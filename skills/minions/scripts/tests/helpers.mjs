@@ -803,11 +803,12 @@ export function script(env, name, code) {
   return `node "${file}"`;
 }
 
-export function probeScript(env, name, code, root = env.dir) {
-  const file = path.join(root, '.minions', 'probes', 't', name);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, code);
-  return `node {probes}/t/${name}`;
+// the environment for a call that a check makes in somebody else's place, only to time it: without the mark of the run, whose board the tool would refuse to write
+export const OTHERS_ENV = "Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'MINIONS_OF_RUN'))";
+
+// a command that shows a fault, whole as text: the name says only what the script is
+export function probeScript(env, name, code) {
+  return inlineScript(code);
 }
 
 // a check then lists the results that results.txt of its folder holds, one on each line: passed, failed or skipped, then the name

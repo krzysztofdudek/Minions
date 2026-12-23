@@ -173,7 +173,7 @@ function waitJson(w) {
 }
 
 function ranJson(x) {
-  return { card: x.card.no, probe: x.probe.no, green: x.run.exit === 0 && !x.run.tampered, run: x.run.no };
+  return { card: x.card.no, probe: x.probe.no, green: x.run.exit === 0, run: x.run.no };
 }
 
 function waitLines(ctx, waits) {
@@ -227,7 +227,7 @@ export function cmdRelease(ctx) {
     ctx.append([{ do: 'release', version, date, cards: shippedCards(b, since).map((c) => c.id), leaves: entries.map((x) => x.leaf.id), batch: batch?.id ?? undefined, repo: repo ?? undefined, description: described?.written ? described.file : undefined }, { do: 'tag', tag: closes, state: 'closed' }]);
   }
   const ran = write ? waits.flatMap((w) => w.probes.map((probe) => ({ card: w.card, probe, run: runProbe(ctx, probe, top, { expect: 'pass', where: batch ? 'batch' : 'target', batch: batch?.id }) }))) : [];
-  const passed = (x) => x.run.exit === 0 && !x.run.tampered;
+  const passed = (x) => x.run.exit === 0;
   // a card whose every check reads the release notes is declared done once they pass on the section just written; the board counts only checks run after that declaration, so they run again
   const closing = write ? waits.filter((w) => b.liveProbes(w.card).length === w.probes.length && w.probes.every((p) => ran.some((x) => x.probe.id === p.id && passed(x)))) : [];
   if (closing.length) {

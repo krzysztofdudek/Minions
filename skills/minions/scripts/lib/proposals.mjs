@@ -35,10 +35,13 @@ function whereText(b, card) {
   return tag ? `the tag ${tag} (${plural(b.proposalsInTag(tag).length, 'proposal')} there)` : 'the top of the tree';
 }
 
-export function proposalLines(b, card, { again = false } = {}) {
+export function proposalLines(b, card, { again = false, hang = null } = {}) {
+  const outside = hang && b.requirementParent(card)?.kind !== 'requirement';
   const lines = [again
     ? `${cut(card.title, 60)}: it came back, added to proposal ${card.no} (${plural(1 + (card.findings ?? []).length, 'time')})`
-    : `${card.no} proposed as a requirement under ${whereText(b, card)}: no work and no question by itself`];
+    : outside
+      ? `${card.no} proposed as a requirement outside the tree${card.tags.length ? `, in the tag ${card.tags[0]}` : ''}: no work and no question by itself; the session that leads the board hangs it under the requirement it belongs to with ${hang}`
+      : `${card.no} proposed as a requirement under ${whereText(b, card)}: no work and no question by itself`];
   const asks = b.proposalAsks(card);
   if (asks.length) lines.push(`proposal ${card.no} goes to the owner, since ${asks.map((a) => a.text).join(', and ')}`);
   if (card.finding) lines.push(`proposal ${card.no} waits on the list of findings the owner reads at the release`);

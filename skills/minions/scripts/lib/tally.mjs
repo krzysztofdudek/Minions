@@ -12,7 +12,7 @@ export function newTally() {
 
 const NOTED = new Set(['criteria', 'wording', 'readagain']);
 export const notedBack = (kind) => NOTED.has(kind);
-export const twinKey = (t) => JSON.stringify([t.probe, t.cmd, t.at, t.files]);
+export const twinKey = (t) => JSON.stringify([t.probe, t.cmd, t.at]);
 export const conflictFiles = (fail) => (fail.files ?? (fail.detail ?? '').split(', ')).filter(Boolean);
 export const greenKey = (commit, check) => `${commit}\0${check}`;
 
@@ -200,7 +200,7 @@ function keepVerdict(b, e, freeKinds) {
 
 function keepGreen(b, r) {
   const batch = r?.batch ? b.batches.get(r.batch) : null;
-  if (!batch || r.probe || !r.configured || r.state !== 'done' || r.dirty || r.tampered || (r.detached && r.endCommit !== r.commit)) return;
+  if (!batch || r.probe || !r.configured || r.state !== 'done' || r.dirty || (r.detached && r.endCommit !== r.commit)) return;
   const key = greenKey(r.commit, r.check);
   batch.tally.greens.set(key, batch.tally.greens.get(key) || r.exit === 0);
 }

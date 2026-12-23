@@ -48,21 +48,6 @@ export const ownTested = (x) => !!(x.tests?.length || x.named);
 // only a requirement agreed before tests of its own has a [run] criterion with no test proven by a green run of its check; one nobody agreed has no such proof
 const suiteProves = (req) => !!req.agreed && !req.agreed.ownTests;
 
-export function openRepairs(p) {
-  const newest = new Map();
-  for (const r of p.repairs ?? []) {
-    for (const f of r.files ?? []) if (f.after) newest.set(f.path, { path: f.path, before: f.before, after: f.after, batch: r.batch ?? null, n: r.n, at: r.at });
-  }
-  return [...newest.values()].filter((x) => (p.files.find((f) => f.path === x.path)?.sha256 ?? null) !== x.after);
-}
-
-function registerRepairs(p, repairs) {
-  p.files = p.files.map((f) => {
-    const r = repairs.find((x) => x.path === f.path && x.after);
-    return r ? { ...f, sha256: r.after } : f;
-  });
-}
-
 const ENTRY_KINDS = ['drift', 'doubt'];
 
 const entryId = (review, kind, entry) => `${review}:${kind}:${entry}`;
@@ -930,7 +915,7 @@ export class Board {
 
   runOk(card, check) {
     if (!check) return null;
-    const ok = (r) => r.check === check && r.configured && r.state === 'done' && r.exit === 0 && r.expect !== 'fail' && !r.dirty && !r.tampered
+    const ok = (r) => r.check === check && r.configured && r.state === 'done' && r.exit === 0 && r.expect !== 'fail' && !r.dirty
       && (!r.detached || (r.endCommit ?? null) === (r.commit ?? null));
     return this.greenAt(card, ok, this.runsOfCheck(check));
   }
@@ -976,7 +961,7 @@ export class Board {
   }
 
   probeGreen(card, probe) {
-    return this.greenAt(card, (r) => r.probe === probe.id && r.state === 'done' && r.exit === 0 && !r.tampered, this.runsOfProbe(probe.id));
+    return this.greenAt(card, (r) => r.probe === probe.id && r.state === 'done' && r.exit === 0, this.runsOfProbe(probe.id));
   }
 
   reviewsCovering(card) {
@@ -1156,8 +1141,14 @@ export class Board {
     return out;
   }
 
+  // criteria he agreed are his order of the work
+  namesAgreed(card) {
+    return !!card.brings?.length && card.brings.every((x) => agreedRequirement(this.cards.get(x.ref)));
+  }
+
   // a matter waits for the owner's own yes, whatever work it came from
   aboutCommissioned(card) {
+    if (this.namesAgreed(card)) return true;
     if (card.kind === 'idea' || card.kind === 'requirement' || isMatter(card)) return false;
     if (this.cardsOf(card.caused_by).some((c) => c.accepted) || this.cardsOf(card.from_cards).some((c) => c.accepted)) return true;
     const src = card.from ? this.entity(card.from) : null;
@@ -1407,7 +1398,7 @@ export class Board {
 
   // a run that recorded results, of the check run as configured: the whole check, with its own result and those its reader lists, or its command for chosen tests
   outcomeRun(r, check) {
-    if (r.probe || r.check !== check || r.state !== 'done' || r.dirty || r.tampered || (!r.tests?.length && !ownOutcome(r))) return false;
+    if (r.probe || r.check !== check || r.state !== 'done' || r.dirty || (!r.tests?.length && !ownOutcome(r))) return false;
     const chk = this.config.check(check);
     if (!chk) return false;
     return r.asked ? !!chk.only && r.cmd === chk.only : r.cmd === chk.cmd;
@@ -2711,7 +2702,7 @@ export function twinsOf(batch) {
   return (batch.reports.at(-1)?.probe_twins ?? []).filter((t) => !t.own || batch.active.includes(t.own));
 }
 
-export function guardCards(p) {
+function guardCards(p) {
   return [p.card, ...(p.attached ?? []).map((a) => a.card)];
 }
 
@@ -2757,7 +2748,7 @@ export function byRank(a, b) {
 
 export function redOnTarget(b, run) {
   if (run.state !== 'done' || run.where !== 'target' || run.dirty || run.failedLanding) return false;
-  if (!(run.exit !== 0 || run.tampered || run.flaky) || couldNotStart(run)) return false;
+  if (!(run.exit !== 0 || run.flaky) || couldNotStart(run)) return false;
   if (run.probe) {
     const p = b.probes.get(run.probe);
     const c = p ? b.cards.get(p.card) : null;
@@ -4244,7 +4235,7 @@ const HANDLERS = {
     b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, writer: splitId(e.id)[0] });
   },
   'probe.add'(b, e) {
-    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, criterion: Number.isInteger(e.criterion) ? e.criterion : null, batch: e.batch ?? null, attached: [], repairs: [] });
+    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, criterion: Number.isInteger(e.criterion) ? e.criterion : null, batch: e.batch ?? null, attached: [] });
     const green = e.green ? b.runs.get(e.green) : null;
     if (green && !green.probe) {
       green.probe = p.id;
@@ -4279,16 +4270,6 @@ const HANDLERS = {
     on.named ??= {};
     if (tests) on.named[index] = tests;
     else delete on.named[index];
-  },
-  'probe.files'(b, e) {
-    const p = b.probes.get(e.probe);
-    if (!p) return;
-    const known = new Set(p.files.map((f) => f.path));
-    p.files = [...p.files, ...(e.files ?? []).filter((f) => !known.has(f.path))];
-  },
-  'probe.repair'(b, e) {
-    const p = b.probes.get(e.probe);
-    if (p) p.repairs.push({ files: e.files ?? [], batch: e.batch ?? null, n: e.n, at: e.at });
   },
   'probe.retire'(b, e) {
     const p = b.probes.get(e.probe);
@@ -4608,7 +4589,7 @@ const HANDLERS = {
       check: e.check ?? null, cmd: e.cmd ?? null, repo: e.repo ?? null, where: e.where ?? 'other', batch: e.batch ?? null, group: Array.isArray(e.group) ? e.group : null, review: e.review ?? null,
       probe: e.probe ?? null, commit: e.commit ?? null, depth: e.depth ?? null, lacks: e.lacks ?? null, dirty: !!e.dirty, state: e.state ?? 'done', exit: e.exit ?? null, secs: e.secs ?? null,
       tail: e.tail ?? '', not_covered: e.not_covered ?? null, pid: e.pid ?? null, expect: e.expect ?? 'pass', flaky: !!e.flaky,
-      tampered: e.tampered ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null, failing: Array.isArray(e.failing) ? e.failing : null, machine: e.machine ?? null,
+      refused: e.refused ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null, failing: Array.isArray(e.failing) ? e.failing : null, machine: e.machine ?? null,
       configured: !e.probe && !e.asked && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,
       asked: Array.isArray(e.asked) ? e.asked : null, tests: Array.isArray(e.tests) ? e.tests : null, tests_note: e.tests_note ?? null, ciBranch: e.ci_branch ?? null,
     });
@@ -4660,10 +4641,7 @@ const HANDLERS = {
     for (const j of r.verdict.flags) {
       if (!j?.clear || e.by !== r.reviewer || !r.flags.some((f) => f.ref === j.ref)) continue;
       const p = b.probes.get(j.ref);
-      if (p && !p.retired) {
-        registerRepairs(p, r.flags.find((f) => f.ref === j.ref)?.repairs ?? []);
-        continue;
-      }
+      if (p && !p.retired) continue;
       b.cleared.set(j.ref, { review: r.id, by: e.by, why: String(j.clear), tip: r.kind === 'batch' ? r.to : null, n: e.n, at: e.at });
       const x = b.batches.get(j.ref);
       if (x && b.markersWaiting(x)) x.markersFine = { files: markerFiles(x.lastBack), n: e.n, review: r.id, by: e.by };
@@ -4795,7 +4773,6 @@ const HANDLERS = {
   fine(b, e) {
     if (!['owner', 'lead', 'console'].includes(e.by) || !e.ref) return;
     const p = b.probes.get(e.ref);
-    if (p) registerRepairs(p, openRepairs(p));
     for (const d of b.flagDoubts(e.ref)) {
       const said = `the ${e.by === 'owner' ? 'owner' : 'lead'} said the change is fine`;
       if (d.entry.state === 'open') closeEntry(d.entry, { ...e, note: said }, null);

@@ -144,7 +144,7 @@ test("two writers each open a review: the one that does not number takes a label
   assert.doesNotMatch(e.ok(['next']), /duplicate numbers/);
   const probes = e.events().filter((x) => x.do === 'probe.add');
   assert.deepEqual(probes.map((p) => p.cmd).sort(), shown.sort());
-  assert.deepEqual(probes.map((p) => p.files), [[], []], 'a command stands whole in the record and names no file of the board');
+  assert.ok(probes.every((p) => !('files' in p)), 'a command stands whole in the record and names no file of the board');
 }));
 
 test('configuration folds over the defaults; owner-only keys and loosening need words', withEnv({}, (e) => {

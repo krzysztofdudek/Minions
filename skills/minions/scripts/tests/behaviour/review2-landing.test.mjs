@@ -2,19 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, git, wtOf } from '../board.mjs';
-
-function probeFile(e, rel, code) {
-  const f = path.join(e.dir, '.minions', 'probes', ...rel.split('/'));
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.writeFileSync(f, code);
-}
+import { withEnv, script, probeScript, commitFile, git, wtOf } from '../board.mjs';
 
 test('a probe that writes an output file into the working folder does not leave a landed card in checking', withEnv({}, (e) => {
   e.board('the goal', e.passing(script(e, 'ok.mjs', 'process.exit(0)\n')));
   const card = e.card('export button', '[run] green', ['--words', 'add an export button']);
-  probeFile(e, 'p/export.mjs', "import fs from 'node:fs';\nfs.writeFileSync('probe-output.txt', 'ran\\n');\nprocess.exit(fs.existsSync('export.txt') ? 0 : 1);\n");
-  e.ok(['probe', String(card), 'node {probes}/p/export.mjs']);
+  const writes = probeScript(e, 'export.mjs', "import fs from 'node:fs';\nfs.writeFileSync('probe-output.txt', 'ran\\n');\nprocess.exit(fs.existsSync('export.txt') ? 0 : 1);\n");
+  e.ok(['probe', String(card), writes]);
   const wt = wtOf(e.ok(['dispatch', String(card)]));
   fs.rmSync(path.join(wt, 'probe-output.txt'), { force: true });
   commitFile(wt, 'export.txt', 'export\n', '1: export button');
