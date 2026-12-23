@@ -2,6 +2,8 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { makeReader } from './reader.mjs';
 import { makeLeadSender, sendToThread } from './leadthread.mjs';
 import { leadThreadOf } from './watch.mjs';
+import { findBoards, patternsOf } from './boards.mjs';
+import { commonDir } from './git.mjs';
 
 const { env, sending } = workerData ?? {};
 const say = (root, said) => parentPort.postMessage({ root, said });
@@ -23,9 +25,11 @@ function pass(roots) {
   });
 }
 
-function look({ roots, sweep }) {
+// git names the folders of each board, and the hub has them from here
+function look({ sweep }) {
+  const roots = findBoards(patternsOf(env), env);
   reader.only(roots);
-  parentPort.postMessage({ wants: roots.map((root) => [root, reader.wanted(root)]) });
+  parentPort.postMessage({ boards: roots.map((root) => [root, { wanted: reader.wanted(root), common: commonDir(root) }]) });
   for (const root of sweep ? roots : []) {
     try {
       reader.sweep(root);

@@ -198,7 +198,7 @@ They carry no numbers, and git merges this file by keeping the lines both sides 
 - The engine and the hub each stay under 500 MB on a long board, and the hub answers in a second or two.
 - A landing and a gate on an interval hold neither the board nor its read of the record while their checks and probes run.
 - The engine and the hub, run through a day's worth of work on a test board, stay under 500 MB: the record of the busiest day the tool's own board has seen, about 28,000 events, written hour by hour while the engine lands two batches an hour, with the memory of both processes sampled through the whole day.
-- On a record of 100,000 entries the hub reads each entry once, at its start or after it is written, however many things in it ask about the board; a look with nothing new reads nothing; and the hub answers before the first reading ends.
+- On a record of 100,000 entries the hub reads each entry once, at its start or after it is written, however many things in it ask about the board; a look with nothing new reads nothing; and the hub answers before the first reading ends, and while a git it started does not return.
 - A board that took in what came in parts, and was asked between them, equals the board read whole.
 - A process reads the record once. Afterwards it reads only what was appended, and a line only once it is whole.
 - A process sees a file rewritten or removed as it is now.

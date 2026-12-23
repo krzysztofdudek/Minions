@@ -68,7 +68,7 @@ One reader, in a thread of its own beside the hub's answers, holds the record of
 It reads an entry once, at the hub's start or when it comes, and adds it to the board it holds; it reads a record whole again only when a file of it was rewritten or an entry came that belongs before the last one, as another clone's may.
 A look at a record that did not change reads nothing.
 Only a board with a lead thread is held whole; of another board the reader holds its entries, and builds the board once a day to clear its logs.
-The hub answers while the reader works.
+The reader also finds the boards, so what has to be waited for in place, such as git or a slow disk, is waited for there: the hub answers while the reader works or waits, and at its start it needs no part of a record before its first answer.
 
 **One driver per board.**
 An engine holds `local/engine.lock` while it runs and writes there `holder.json` (`pid`, `via`: `hub`, `url`, `parent`, `machine`, `started`).

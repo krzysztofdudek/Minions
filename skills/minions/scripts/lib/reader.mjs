@@ -100,13 +100,14 @@ export function makeReader({ env = process.env } = {}) {
   return { wanted, board, letGo, sweep, only };
 }
 
-// The hub's reader in a thread beside it, so the hub answers while a record is read. It is asked for one look at a time: what comes while it works waits for the next.
+// The hub's reader in a thread beside it, so the hub answers while a record is read and while git, a lock or a disk is waited for: what waits in place, waits
+// there. It finds the boards too, since git names their folders. It is asked for one look at a time: what comes while it works waits for the next.
 export class ReaderBeside {
   constructor({ env = process.env, say = () => {}, told = () => {} } = {}) {
     this.env = env;
     this.say = say;
     this.told = told;
-    this.wants = new Map();
+    this.boards = new Map();
     this.sending = new Int32Array(new SharedArrayBuffer(4));
     this.busy = false;
     this.sweeps = false;
@@ -128,8 +129,8 @@ export class ReaderBeside {
     });
     w.on('message', (m) => {
       if (m.said != null) this.say(m.root, m.said);
-      if (m.wants) {
-        this.wants = new Map(m.wants);
+      if (m.boards) {
+        this.boards = new Map(m.boards);
         if (!this.closed) this.told();
       }
       if (m.looked) this.busy = false;
@@ -138,16 +139,24 @@ export class ReaderBeside {
     return w;
   }
 
-  wanted(root) {
-    return this.wants.get(root) ?? null;
+  roots() {
+    return [...this.boards.keys()];
   }
 
-  look(roots, { sweep = false } = {}) {
+  wanted(root) {
+    return this.boards.get(root)?.wanted ?? null;
+  }
+
+  commonOf(root) {
+    return this.boards.get(root)?.common ?? null;
+  }
+
+  look({ sweep = false } = {}) {
     this.sweeps ||= sweep;
     if (this.busy || this.closed) return;
     this.busy = true;
     this.worker ??= this.open();
-    this.worker.postMessage({ roots, sweep: this.sweeps });
+    this.worker.postMessage({ sweep: this.sweeps });
     this.sweeps = false;
   }
 
@@ -159,6 +168,7 @@ export class ReaderBeside {
       this.worker.postMessage({ end: true });
       await Promise.race([this.gone, patience]);
     }
-    await this.worker?.terminate();
+    // a thread that waits for a program ends only with it
+    await Promise.race([this.worker?.terminate(), patience]);
   }
 }

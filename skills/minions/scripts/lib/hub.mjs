@@ -226,12 +226,15 @@ export function makeDriver({ env = process.env, log = () => {}, carryEvery = CAR
   return { pass, pause, close, begin: (u) => { url = u; } };
 }
 
-export function makeHub({ env = process.env, id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null, syncEvery = SYNC_EVERY * 1000, syncLimit = SYNC_LIMIT * 1000, looked = () => {} } = {}) {
+export function makeHub({ env = process.env, id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null, syncEvery = SYNC_EVERY * 1000, syncLimit = SYNC_LIMIT * 1000, find = () => findBoards(patternsOf(env), env), look = () => {} } = {}) {
   let roots = [];
-  const scan = () => {
-    roots = findBoards(patternsOf(env), env);
+  const see = () => {
+    roots = find();
     driver?.pass(roots);
-    looked(roots);
+  };
+  const scan = () => {
+    see();
+    look();
   };
   scan();
   const scans = setInterval(scan, scanEvery);
@@ -255,7 +258,7 @@ export function makeHub({ env = process.env, id = randomBase36(16), allowHosts =
     clearInterval(scans);
     if (syncs) clearInterval(syncs);
   });
-  return { server, id, boards: () => roots };
+  return { server, id, see, boards: () => roots };
 }
 
 function hubAt(port) {
@@ -308,13 +311,13 @@ export function codeSignature(dir = CODE_DIR) {
 
 // a landing into the repository the code runs from writes the new code file by file, and a round cut by the restart ends halfway:
 // the hub restarts only between them. The engine of a stopped hub ends by itself: its round is not waited for
-export function restartWaits(roots, dir = CODE_DIR) {
+export function restartWaits(roots, dir = CODE_DIR, commonOf = () => null) {
   for (const root of roots) {
     const r = readJson(localDir(root, 'engine.round.json'), null);
     const d = r?.busy ? engineDriver(root) : null;
     if (d?.parent && d.pid === r.busy && !orphaned(d)) return `a round runs on ${path.basename(root)}`;
   }
-  for (const c of new Set([...roots, dir].map((d) => commonDir(d)).filter(Boolean))) {
+  for (const c of new Set([...roots, dir].map((d) => commonOf(d) ?? commonDir(d)).filter(Boolean))) {
     const pid = lockHolder(path.join(c, 'minions-land.lock'));
     if (pid && pidAlive(pid)) return `a landing runs in ${path.basename(path.dirname(c))}`;
   }
@@ -359,7 +362,7 @@ export function newerInstalled(env = process.env, own = PLUGIN_ROOT) {
 // a newer installed copy of the plugin is restarted on without that look.
 // The engines are paused first and looked at from the next look on, when the pause has reached them; a paused engine does not go on,
 // so the restart comes even when the old code is back by then
-function watchCode(roots, say, pause, restart, env) {
+function watchCode(roots, say, pause, restart, env, commonOf) {
   const code = codeSignature();
   let seen = code;
   let told = null;
@@ -375,7 +378,7 @@ function watchCode(roots, say, pause, restart, env) {
       pause();
       return;
     }
-    const waits = restartWaits(roots());
+    const waits = restartWaits(roots(), CODE_DIR, commonOf);
     if (waits) {
       if (told !== waits) say(newer ? `the plugin is now ${newer.version}: the hub restarts once nothing runs (${waits})` : `the hub's code changed: it restarts once nothing runs (${waits})`);
       told = waits;
@@ -730,7 +733,7 @@ export async function cmdHub(ctx) {
   // opened only once the hub holds its port: a hub that is refused sends no lead anything
   let reader = null;
   const driver = makeDriver({ env, log: say, wantedOf: (root) => reader?.wanted(root) ?? null });
-  const hub = makeHub({ env, allowHosts, driver, looked: (roots) => reader?.look(roots), syncEvery: syncEvery * 1000 });
+  const hub = makeHub({ env, allowHosts, driver, find: () => reader?.roots() ?? [], look: () => reader?.look(), syncEvery: syncEvery * 1000 });
   const { server, id } = hub;
   try {
     port = await listen(server, host, port);
@@ -760,9 +763,12 @@ export async function cmdHub(ctx) {
   process.stdout.write(`${url}\n`);
   if (doorUrl) process.stdout.write(`door for other machines: ${doorUrl}${hubKey(env).key ? '' : ` · no key is set, so it refuses every request until ${ctx.m} hub key --new`}\n`);
   if (!patternsOf(env).length) process.stdout.write(`no patterns yet: ${ctx.m} hub find add "<folder pattern>"\n`);
+  // the repository the code runs from is asked for once
+  const ownCommon = commonDir(CODE_DIR);
+  const commonOf = (d) => (d === CODE_DIR ? ownCommon : reader.commonOf(d));
   driver.begin(url);
-  reader = new ReaderBeside({ env, say: (root, l) => say(root ? `${path.basename(root)}: ${l}` : l), told: () => driver.pass(hub.boards()) });
-  const sweep = () => reader.look(hub.boards(), { sweep: true });
+  reader = new ReaderBeside({ env, say: (root, l) => say(root ? `${path.basename(root)}: ${l}` : l), told: () => hub.see() });
+  const sweep = () => reader.look({ sweep: true });
   sweep();
   const sweeps = setInterval(sweep, SWEEP_EVERY);
   ctx.quiet = true;
@@ -785,7 +791,7 @@ export async function cmdHub(ctx) {
       // a restart listens on the same port, so it waits until the port is free
       if (why !== 'restart') setTimeout(() => resolve(why), 5000).unref();
     };
-    const code = watchCode(hub.boards, say, driver.pause, () => stop('restart'), env);
+    const code = watchCode(hub.boards, say, driver.pause, () => stop('restart'), env, commonOf);
     for (const sig of ['SIGINT', 'SIGTERM', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])]) process.once(sig, () => stop('stop'));
   });
   if (ended !== 'restart') return null;
