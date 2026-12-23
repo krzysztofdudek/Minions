@@ -40,11 +40,10 @@ The tool asks the owner no question of its own: at the takeover limit the batch 
 A stop the engine cannot move by itself (a reached daily budget, a runner that cannot start, a refused push, a pull request its last visit left as it found it, a batch that used its tries) asks him nothing: it is a named wait (11.4) in `next`, and the watch reports it to whoever leads the board.
 The repository names no language for the owner; the tool tells only English from the rest, by two short lists: words that are hardly ever a word of another language (`the`, `add`, `soon`), and English words that other languages also have or borrow (`to`, `on`, `it`, `fix`).
 His words are English when at least one is from the first list, at least one in four is from either, and those are at least twice as many as the words with a letter outside a to z; so one `café` changes nothing. <!-- lawcheck-waive english-only -- the example word shows a letter outside a to z -->
-What he quotes is left out when he wrote anything beside it; without words of his, English is assumed.
+What he quotes is left out when he wrote anything beside it; without words of his, English is assumed. Nothing the tool prints depends on which it is.
 
 What waits on him beside the questions (an idea or a proposed requirement, a change above, a proposed pruning, a pull request to merge, a shown result) is told in the tool's own sentences around the lines written for him, each saying what the thing is, what changed and what each answer does.
-For an owner whose words are not English, each sentence is told as the board's phrase for it in his language when the board holds one, written before this rule: a sentence is fixed English with places for its values (`A new idea, not agreed yet: {1}`, `It reaches {1} requirement(s)`, `If you say "{1}", it is dropped and the earlier text holds.`).
-A thing is told all in phrases when every one of its sentences has one, and all in English otherwise; it is never held back for a phrase, and nothing asks for one.
+These sentences are English on every board, and no setting changes them; the owner's words and the lines written for him stand in them as they were recorded.
 Labels, card numbers and a runner's error stay out of the text: the question keeps them as `detail`, which `show Q<n>` prints as `for agents: …` and the engine's log shows.
 
 A defect the tool files (a red test, a CI run that fails, a flaky check) carries its title as the owner's line, and nothing asks for another; a lead or the console may write a better one with `edit <card> --plain "…"`. A defect that lands in ideas gets its line with the other ideas that lack one (7.3).
