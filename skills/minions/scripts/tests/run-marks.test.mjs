@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { SCRIPT, commitFile, track, until, withEnv, wtOf } from './helpers.mjs';
+import { SCRIPT, commitFile, script, track, until, withEnv, wtOf } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const LINUX = process.platform === 'linux';
@@ -50,12 +50,10 @@ async function killedHard(child) {
 
 test('the leftovers sweep stops what a run started once the run is gone, and leaves a run that still goes alone', { skip: !LINUX }, withEnv({}, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  const dir = path.join(e.dir, '.minions', 'probes', 'x');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'spawns.mjs'), SPAWNS);
+  const spawns = script(e, 'spawns.mjs', SPAWNS);
   fs.writeFileSync(path.join(e.dir, 'go.txt'), 'go\n');
   const seen = path.join(e.base, 'seen.json');
-  const run = track(spawn(process.execPath, [SCRIPT, 'run', 'guard', '--cmd', `node {probes}/x/spawns.mjs "${seen}"`], { cwd: e.dir, env: e.env(), stdio: 'ignore' }));
+  const run = track(spawn(process.execPath, [SCRIPT, 'run', 'guard', '--cmd', `${spawns} "${seen}"`], { cwd: e.dir, env: e.env(), stdio: 'ignore' }));
   let probePid = null;
   let child = null;
   try {

@@ -12,11 +12,12 @@ import { clearsGround, ruleOfWords } from './flags.mjs';
 import { readySettings } from './ready.mjs';
 import { localText } from './sync.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
-import { registerProbe, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, namesBoardFolder, boardFolderText, boardFolderRefusal, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
+import { registerProbe, probeRunOf, unrunText, runWaitingProbes, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook } from './probes.mjs';
+import { refuseCommand } from './faultshown.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { listStranded } from './reviews.mjs';
 import { workGone, workGoneText, workGoneMove } from './moves.mjs';
-import { probesDir, CONTAINER_WAITS, probeContainer } from './runs.mjs';
+import { CONTAINER_WAITS, probeContainer } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
@@ -32,7 +33,7 @@ import { decisionLine, laterTarget, showTag, untaggedNote, endedRuleLines } from
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
-import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText, newCriteria, partOn, partBase } from './state.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, blockerText, byRank, agreedText, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText, newCriteria, partOn, partBase } from './state.mjs';
 import { earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, forceRule, lackText, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
@@ -97,7 +98,6 @@ export function cmdInit(ctx) {
   const commit = top ? head(top) : null;
   const rec = path.join(root, REC);
   ensureDir(path.join(rec, 'events'));
-  ensureDir(path.join(rec, 'probes'));
   ensureDir(path.join(rec, 'local', 'inbox'));
   fs.writeFileSync(path.join(rec, '.gitignore'), shared ? 'local/\n/events/\n' : '*\n');
   fs.writeFileSync(path.join(rec, '.gitattributes'), '* -text\n');
@@ -835,6 +835,8 @@ function letFindingIn(ctx, ev, inp) {
 export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {}) {
   const results = [];
   const mended = [];
+  // a command that may not stand refuses the whole list, before any card of it is filed
+  for (const inp of inputs) if (inp.probe && !inp.probeOpts) refuseCommand(ctx.root, inp.probe, probeCheckout(ctx, { repo: inp.repo ?? null }));
   // no frame holds the board across an input: registering its probe runs the probe, which a sweep waits on without its board
   for (const inp of inputs) {
     const brings = inp.brings ?? null;
@@ -878,48 +880,12 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       ...(inp.kind === 'requirement' ? { tests: OWN_TESTS } : {}),
       ...(inp.inChange ? { in_change: inp.inChange.id } : {}),
     };
-    let probe = inp.probe;
+    const probe = inp.probe;
     let probeNote = null;
-    if (probe) {
-      const missing = missingProbeFiles(ctx.root, probe);
-      if (missing.length && !inp.probeOpts) throw new Refusal(probeMissingText(missing), `do: write the probe's files under ${probesDir(ctx.root)} first, then file the card again`);
-      if (missing.length) {
-        probeNote = `${probeMissingText(missing)}; card filed without it`;
-        probe = null;
-      }
-    }
-    if (probe && namesProbeFolder(ctx.root, probe)) {
-      if (!inp.probeOpts) throw probeFolderRefusal(ctx.root);
-      probeNote = `${probeFolderText(ctx.root)}; card filed without it: name it in the command as {probes}/<its path there>`;
-      probe = null;
-    }
-    if (probe && namesBoardFolder(ctx.root, probe)) {
-      if (!inp.probeOpts) throw boardFolderRefusal(ctx.root);
-      probeNote = `${boardFolderText(ctx.root)}; card filed without it: name it in the command as {probes}/<its path there>`;
-      probe = null;
-    }
-    if (probe && namesMainCheckout(ctx.root, probe)) {
-      if (!inp.probeOpts) throw mainCheckoutRefusal(ctx.root);
-      probeNote = `${mainCheckoutText(ctx.root)}; card filed without it: ${MAIN_CHECKOUT_WAY}`;
-      probe = null;
-    }
-    const outside = probe ? fileOutside(ctx.root, probe, [inp.probeOpts?.cwd, ctx.repoDir(inp.repo ?? null, { quiet: true })]) : null;
-    if (outside) {
-      if (!inp.probeOpts) throw fileOutsideRefusal(ctx.root, outside);
-      probeNote = `${fileOutsideText(outside)}; card filed without it: write it under ${probesDir(ctx.root)} and name it as {probes}/<its path there>`;
-      probe = null;
-    }
-    const writes = probe ? recordingOnBoard(ctx.root, probe, inp.probeOpts?.cwd ?? ctx.repoDir(inp.repo ?? null, { quiet: true }) ?? ctx.cwd) : null;
-    if (writes) {
-      if (!inp.probeOpts) throw recordingRefusal(ctx.root, writes);
-      probeNote = `${recordingText(ctx.root, writes)}; card filed without it: ${RECORDING_WAY}`;
-      probe = null;
-    }
     const shapeless = inp.fallback && !criteria.length;
     if (shapeless && !probe) ev.criteria = [resolvedCriterion(ev.title)];
     // a probe that runs in a dev container is filed with no run, so filing starts no container
-    const deferred = !!probe && !inp.probeOpts && runsInContainer(ctx.root, probe, probeCheckout(ctx, { repo: inp.repo ?? null }), probeContainer(ctx));
-    if (deferred && readsToolSource(ctx.root, probe)) throw toolSourceRefusal();
+    const deferred = !!probe && !inp.probeOpts && runsInContainer(ctx.root, probeCheckout(ctx, { repo: inp.repo ?? null }), probeContainer(ctx));
     // a paused board files nothing that a container would serve: the add says so, as a probe run does
     if (deferred && ctx.board().paused) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start')}, then add the card again`);
     // the probe runs before the card is filed, and the card goes into the record with its probe in one write: a probe stopped while it runs files nothing
@@ -927,15 +893,15 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
     let outcome = null;
     let waiting = false;
     if (probe && !deferred) {
-      const { run, files } = probeRunOf(ctx, { repo: inp.repo ?? null }, probe, inp.probeOpts ?? {});
+      const run = probeRunOf(ctx, { repo: inp.repo ?? null }, probe, inp.probeOpts ?? {});
       // a found card of a report is filed while its probe waits for the board's start, so the report goes on; an add by hand files nothing
       if (run.waits && !inp.probeOpts) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start')}, then add the card again`);
       if (run.waits) waiting = true;
-      else if (run.exit !== 0 && showsFault(run)) attach = { run, files };
+      else if (run.exit !== 0 && showsFault(run)) attach = { run };
       else outcome = { passes: run.exit === 0, run };
     }
-    if (brings && inp.kind === 'defect' && !inp.redTest && outcome) {
-      throw new Refusal(`${outcome.passes ? `the probe passes already: it shows nothing broken (R${outcome.run.no})` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}`}; no card is filed`, `do: give a command that exits 1 while the fault is there (${ctx.retry('', { drop: ['probe'] })} --probe "<command>"), or the failing test (${ctx.retry('', { drop: ['probe'] })} --test "<test name>")`);
+    if (inp.kind === 'defect' && outcome && !inp.probeOpts && (outcome.passes || (brings && !inp.redTest))) {
+      throw new Refusal(`${outcome.passes ? `the probe passes already: it shows nothing broken (R${outcome.run.no})` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}`}; ${inputs.indexOf(inp) ? 'the cards before it are filed' : 'no card is filed'}`, `do: give a command that exits 1 while the fault is there (${ctx.retry('', { drop: ['probe'] })} --probe "<command>"), or the failing test (${ctx.retry('', { drop: ['probe'] })} --test "<test name>")`);
     }
     if (inp.acceptNow && outcome && !cannotLook(outcome.run)) {
       const why = outcome.passes ? `the probe passes already: it shows nothing (R${outcome.run.no})` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}`;
@@ -959,15 +925,8 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
     if (inp.with?.length) items.push((prev) => ({ do: 'change', no: NEXT, what: 'new', on: prev[0].id, cards: inp.with.map((c) => c.id), summary: `the new requirement "${cut(ev.title, 60)}"`, ...(ctx.isOwner && !ev.criteria?.length ? { held: true } : {}), owner: true }));
     if (inp.inChange) items.push((prev) => ({ do: 'change.part', change: inp.inChange.id, part: { what: 'new', on: prev[0].id } }));
     if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(inp.by ? { by: inp.by } : {}) }));
-    if (attach) items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files: attach.files, run: attach.run.id, filed: true }));
-    if (deferred) {
-      const files = recordedFiles(ctx.root, probe);
-      items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files, filed: true }));
-    }
-    if (waiting) {
-      const files = recordedFiles(ctx.root, probe);
-      items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files, filed: true }));
-    }
+    if (attach) items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, run: attach.run.id, filed: true }));
+    if (deferred || waiting) items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, filed: true }));
     if (inp.namedTest && ev.criteria?.[0]?.by === 'run') items.push((prev) => ({ do: 'criterion.tests', card: prev[0].id, criterion: 0, check: inp.namedTest.check, tests: [inp.namedTest.test] }));
     const reading = inp.with?.length ? readingAgainKeys(ctx.board()) : null;
     const added = ctx.append(items);
@@ -2301,7 +2260,7 @@ function runFirstRuns(ctx, card) {
       continue;
     }
     if (refusal) continue;
-    const why = run.exit === 0 && !run.tampered ? `the probe passes already: it shows nothing (R${run.no})` : `the probe shows nothing (R${run.no}): ${unrunText(run)}`;
+    const why = run.exit === 0 ? `the probe passes already: it shows nothing (R${run.no})` : `the probe shows nothing (R${run.no}): ${unrunText(run)}`;
     refusal = new Refusal(`P${p.no} of card ${card.no}: ${why}`, `do: fix the probe or the dev container that runs it, then ${ctx.cmd(`probe ${card.no}`)} again; or have the console retire P${p.no}: ${ctx.cmd(`probe retire P${p.no} --why "…"`)}`);
   }
   if (refusal) throw refusal;
@@ -3423,8 +3382,7 @@ export function cmdFine(ctx) {
     ctx.out(`${b.label(ent)}: the conflict markers in ${ent.lastBack.detail} are fine; the next landing of ${b.label(ent)} takes them as they are`);
     return;
   }
-  const flagged = ent.kind_ === 'batch' ? !!ent.landed?.protect?.length : openRepairs(ent).length > 0;
-  if (!flagged) throw new Refusal(`${b.label(ent)} has no protection change`, ctx.cmd('health'));
+  if (!ent.landed?.protect?.length) throw new Refusal(`${b.label(ent)} has no protection change`, ctx.cmd('health'));
   if (b.fine.has(ent.id)) throw new Refusal(`${b.label(ent)} is marked fine already`, ctx.cmd('health'));
   ctx.append([{ do: 'fine', ref: ent.id }]);
   ctx.out(`${b.label(ent)}: the protection change is fine; the flag clears`);

@@ -7,11 +7,10 @@ import { git, dirtyFiles, revParse, isAncestor, topLevel, deadlineOf } from './g
 import { reviewCheckout } from './reviews.mjs';
 import { breaksText } from './breaks.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText, deliversPr } from './batches.mjs';
-import { probesDir, runLine, substitute, verdictWord, probeBox, probeContainer, commandInContainer } from './runs.mjs';
+import { runLine, substitute, verdictWord, probeBox, probeContainer, commandInContainer } from './runs.mjs';
 import { showsFault } from './probes.mjs';
-import { findingLine } from './faultshown.mjs';
-import { probeRoot } from './carried.mjs';
-import { ownProbes, twinFolder, twinLines } from './twins.mjs';
+import { COMMAND_FORM, findingLine } from './faultshown.mjs';
+import { ownProbes, twinLines } from './twins.mjs';
 import { backReason } from './moves.mjs';
 import { decisionLine } from './views.mjs';
 import { tagArg } from './tags.mjs';
@@ -122,7 +121,7 @@ function neededResources(ctx, cards) {
 }
 
 function useLine(ctx, name, dir) {
-  const box = probeBox(ctx.root, dir, undefined, { container: true });
+  const box = probeBox(ctx.root, dir, { container: true });
   return ctx.cmd(`use ${name} -- ${box ? `devcontainer exec --workspace-folder ${quote(box.top)} <command>` : '<command>'}`);
 }
 
@@ -521,10 +520,10 @@ export function workerBrief(ctx, batch) {
     cl.push(...exhibitLines(ctx, c));
     cl.push(...addedLines(b, c));
     const items = c.criteria.map((x, i) => `${critText(b, x)}${fromLeaf(b, c, i)}${testsToPass(ctx, c, i)}`);
-    const vars = { probes: probesDir(ctx.root), dir: batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }), root: ctx.root };
+    const vars = { dir: batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }), root: ctx.root };
     for (const p of [...c.probes.map((id) => b.probes.get(id)), ...c.criteria.flatMap((_, i) => b.leafTests(c, i))]) {
       if (p && !p.retired) {
-        const box = probeBox(ctx.root, vars.dir, probeRoot(ctx.root, p), { container: probeContainer(ctx) });
+        const box = probeBox(ctx.root, vars.dir, { container: probeContainer(ctx) });
         items.push(`probe P${p.no} ${box ? 'passes in the dev container of its checkout' : 'passes'}: \`${box ? commandInContainer(box, p.cmd) : substitute(p.cmd, vars)}\` (fails now; if it cannot pass as written, replace it as the rules above say)`);
       }
     }
@@ -597,7 +596,7 @@ export function workerBrief(ctx, batch) {
   const landsCommit = inGit && (batch.result ?? 'merge') === 'merge' && !batch.here && !deliversPr(b, batch.repo ?? null) && b.config.joinOf(batch.repo ?? null) !== 'ff';
   const several = inGit && cards.length > 1;
   const own = ownProbes(b, batch);
-  const twinHow = `write its twin, one command that exits 1 at a commit before the fix it guards and green on your tip, its files outside your checkout, written in ${path.join(probesDir(ctx.root), twinFolder(batch))}${path.sep} and named in the command as {probes}/${twinFolder(batch)}/<its file name>. List it under "probe_twins" as {replaces: "P<n>", cmd, files: [<their paths>], at: <that commit>, why}; the tool retires the old one when the batch lands.`;
+  const twinHow = `write its twin, one that exits 1 at a commit before the fix it guards and green on your tip: ${COMMAND_FORM}. List it under "probe_twins" as {replaces: "P<n>", cmd, at: <that commit>, why}; the tool retires the old one when the batch lands.`;
   const seeing = batch.result === 'show' || cards.some((c) => c.criteria.some((cr) => cr.by === 'see'));
   const described = (batch.result ?? 'merge') === 'merge' && !releasedIn(b, batch) ? guardedDescription(b) : null;
   let k = 3;
@@ -720,7 +719,7 @@ function reviewCardLines(ctx, c, review, batch, budget, apart = false) {
     const red = runs.find(showsFault);
     const blind = red ? null : runs.find((r) => r.exit !== 0);
     const commit = batch ? review.to : c.landed?.checked ?? c.landed?.commit;
-    const green = apart ? b.probeGreen(c, p) : runs.find((r) => r.exit === 0 && !r.tampered && r.commit === commit);
+    const green = apart ? b.probeGreen(c, p) : runs.find((r) => r.exit === 0 && r.commit === commit);
     items.push(`${pad(`probe P${p.no}`)}seen: ${red ? 'red before' : blind ? `not seen red, only failing for another reason (R${blind.no}, exit ${blind.exit})` : 'not seen red'}, ${green ? `green at ${short(green.commit)}` : 'not green yet'}`);
   }
   if (items.length) {
@@ -930,8 +929,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   how.push(`   ${DOUBT_HOW}`);
   let k = 6;
   if (rewrites.length) how.push(`${k++}. Test rewrites: judge each one listed under What the tool saw. A rewrite is right when its new expectation asserts the same act the old one guarded, changed only as its cards change it. One that loosens a check, or drops what it guarded for something the cards do not change, is a finding: it blocks with a result or a command that fails now, and without one it is a card with "blocks": false. In a round after changes, judge each rewrite those changes touched. Name each rewrite you judged in "covered".`);
-  if (twins.length) how.push(`${k++}. Probe replacements: judge each one listed under What the tool saw; the twins' files are under ${probesDir(ctx.root)}${path.sep}B<n>${path.sep}. A twin is right when it guards the same act as the probe it retires, changed only as its cards change it. One that guards less, or retires a probe whose act the cards do not change, is a finding: it blocks with a result or a command that fails now, and without one it is a card with "blocks": false. Name each replacement you judged in "covered".`);
-  if (swaps.length) how.push(`   A probe of the batch's own card (${swaps.map((t) => b.label(t.probe)).join(' ')}) is replaced by the worker its work is judged by, and the batch lands only when you approve. It is right only when the old probe is faulty or cannot pass as written, and the new one guards the same act, never less. Read both commands and their files. One that is not right blocks, in any round.`);
+  if (twins.length) how.push(`${k++}. Probe replacements: judge each one listed under What the tool saw. A twin is right when it guards the same act as the probe it retires, changed only as its cards change it. One that guards less, or retires a probe whose act the cards do not change, is a finding: it blocks with a result or a command that fails now, and without one it is a card with "blocks": false. Name each replacement you judged in "covered".`);
+  if (swaps.length) how.push(`   A probe of the batch's own card (${swaps.map((t) => b.label(t.probe)).join(' ')}) is replaced by the worker its work is judged by, and the batch lands only when you approve. It is right only when the old probe is faulty or cannot pass as written, and the new one guards the same act, never less. Read both commands. One that is not right blocks, in any round.`);
   if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one question each, written as the owner would be asked it; the board's lead decides whether it reaches him: the question, its context, two to four options and what each leads to, the one you recommend and why, and the option things stay with meanwhile, or that nothing waits. Ask only what he could answer from knowing the product alone.`);
   if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. A new sentence of the product description, or a new command that shows a defect on a card this batch does not carry, is judged the same way: clear it when a card of this batch or an accepted card delivers what it states. Doubt it when it loosens what protects the owner without a reason the cards give, or promises what no card delivers: write one plain line for the lead, who keeps the change or files the card that restores it; the owner is not asked. A verdict that leaves one unjudged is refused.`);
   const aboutNo = cards[0]?.no ?? 1;

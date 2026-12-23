@@ -2,20 +2,23 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { git, head } from './git.mjs';
-import { insidePath, samePath, short, cut } from './util.mjs';
+import { Refusal, insidePath, samePath, short, cut } from './util.mjs';
 import { namedOutcomes, coversNames } from './outcomes.mjs';
 import { notRunOf, notRunReason } from './runs.mjs';
 import { checkGroup } from './named.mjs';
 import { testBackers } from './backing.mjs';
 import { checkOfTest } from './bring.mjs';
-import { shellCommands } from './probes.mjs';
+import { RECORDING_WAY, recordingOnBoard, recordingText, shellCommands } from './probes.mjs';
 import { isTestFile } from './served.mjs';
 
-// What shows a reviewer's finding: a named result of a check, or a command. Both are read at the commit the review judges, in its checkout.
+// What shows a fault: a named result of a check, or a command, which stands whole as text and reaches no further than the checkout it runs in. A reviewer's finding is read at the commit the review judges.
 
-export const SHOWN_FORM = '"probe": "<one command, whole, as text: it names only files the judged commit holds, exits 1 while the fault is there and with another code when it cannot look>", with a longer check written inside it (node -e "…"), or "test": "<a result of a check that fails now, by its exact name>" (a check\'s own name is its own result; "check": "<name>" says whose result it is)';
+export const COMMAND_FORM = 'one command, whole, as text: it names only files of the checkout it runs in, exits 1 while the fault is there and with another code when it cannot look; a longer check is a program written inside it (node -e "…"), with no file beside it';
 
-const BOARD_FOLDER = /\{probes\}|\{root\}|\bMINIONS_(?:PROBES|ROOT)\b/;
+export const SHOWN_FORM = `"probe": "<${COMMAND_FORM}>", or "test": "<a result of a check that fails now, by its exact name>" (a check\'s own name is its own result; "check": "<name>" says whose result it is)`;
+
+const BOARD_FOLDER = /(?<!\$)\{(?:probes|root)\}|(?:\$\{?|%|\benv\.)MINIONS_(?:PROBES|ROOT)\b/;
+const SHELLS = /^(?:sh|bash|dash|zsh|ksh)(?:\.exe)?$/i;
 const RUNNERS = /^(?:node|deno|bun|tsx|ts-node|python[\d.]*|ruby|perl|php|sh|bash|dash|zsh|ksh|pwsh|powershell)(?:\.exe)?$/i;
 const BEFORE = /^(?:env|npx|exec|time|timeout|nice|command|!|[\d.]+[smh]?|-.*|[A-Za-z_]\w*=.*)$/;
 const INLINE = /^(?:-[a-z]*[cepm]|--eval|--print)(?:=|$)/;
@@ -29,6 +32,56 @@ const isFile = (file) => {
     return false;
   }
 };
+
+// a program that carries its own text: which word that text is, or -1
+function inlineAt(words) {
+  const at = words.findIndex((w) => !BEFORE.test(w));
+  if (at < 0 || !RUNNERS.test(path.basename(words[at]))) return -1;
+  const file = words.findIndex((w, i) => i > at && CODE_FILE.test(w));
+  const flag = words.findIndex((w, i) => i > at && INLINE.test(w));
+  if (flag < 0 || (file >= 0 && file < flag)) return -1;
+  return words[flag].includes('=') ? flag : flag + 1;
+}
+
+const runsShell = (words, at) => at > 0 && SHELLS.test(path.basename(words.find((w) => !BEFORE.test(w))));
+
+// the commands a command holds inside its words: what sh -c is handed, and a $(…) in quotes
+export function innerCommands(words) {
+  const at = inlineAt(words);
+  return [
+    ...(runsShell(words, at) && words[at] != null ? [words[at]] : []),
+    ...words.flatMap((w, i) => (i === at ? [] : [...w.matchAll(/\$\(([^()]*)\)/g)].map((m) => m[1]))),
+  ];
+}
+
+// the words that are text and no file: what a search looks for, the script of sed or awk, what echo says, what test compares with
+function textWords(words) {
+  const at = words.findIndex((w) => !BEFORE.test(w));
+  if (at < 0) return new Set();
+  const start = words[at] === 'git' && words.includes('grep') ? words.indexOf('grep') : at;
+  const name = path.basename(words[start]);
+  const rest = words.map((_, i) => i).slice(start + 1);
+  if (/^(?:echo|printf)$/.test(name)) {
+    const out = rest.findIndex((i) => /^\d*>/.test(words[i]));
+    return new Set(out < 0 ? rest : rest.slice(0, out));
+  }
+  if (/^(?:test|\[|\[\[)$/.test(name)) return new Set(rest.filter((i) => /^(?:==?|!=|=~)$/.test(words[i - 1])));
+  if (!/^(?:[ef]?grep|rg|ag|ack|sed|g?awk|jq)$/.test(name)) return new Set();
+  const given = rest.filter((i) => /^(?:-[A-Za-z]*e|--regexp|--expression)$/.test(words[i - 1]));
+  if (given.length) return new Set(given);
+  if (rest.some((i) => /^(?:-[A-Za-z]*f|--file(?:=.*)?|--from-file)$/.test(words[i]))) return new Set();
+  return new Set(rest.filter((i) => !/^(?:-.*|\d+)$/.test(words[i])).slice(0, 1));
+}
+
+// the text of a command without the bodies its here-documents hand on, and those bodies
+function withoutBodies(cmd) {
+  const bodies = [];
+  const text = String(cmd).replace(/(?<!<)<<-?\s*(["']?)([A-Za-z_]\w*)\1([^\n]*)\n([\s\S]*?)\n[ \t]*\2(?=\n|$)/g, (all, q, word, rest, body) => {
+    bodies.push(body);
+    return rest;
+  });
+  return { text, bodies };
+}
 
 // the script an interpreter is handed, or every file of node --test: a file that is not there makes the interpreter fail by itself, which shows nothing of the code
 function scriptsOf(words) {
@@ -89,27 +142,104 @@ function strayHolding(dir, commit, name) {
   }) ?? null;
 }
 
-// why a command given to show a finding cannot show it, before it is run, or null
+const FULL = /^(?:~|\$HOME\b|\$\{HOME\}|[\\/]|[A-Za-z]:[\\/])/;
+const boardText = (name) => `its command names ${name}, in the board's own folder, where nothing of it is kept: a command stands whole as text`;
+const mainText = (root) => `its command names the main checkout, ${root}: it runs in a checkout of its own, whose files it names from their top or as {dir}/<the file>`;
+const outsideText = (file) => `its command names ${file}, a file outside the checkout it judges`;
+
+// Where a place a command names lies: `full` when it is written as a full path, `sure` when the word is a file name and no other text.
+function placeProblem(root, dir, name, file, { full, sure }) {
+  const inDir = insidePath(file, dir);
+  if ([root, dir].some((top) => insidePath(file, path.join(top, '.minions')) && !(inDir && !insidePath(file, path.join(dir, '.minions')))) && (sure || isFile(file))) return boardText(name);
+  if (full && insidePath(file, root) && (!inDir || samePath(root, dir))) return mainText(root);
+  return !inDir && isFile(file) && !toolFile(file) ? outsideText(file) : null;
+}
+
+const LOOKED_FOR = /\b(?:includes|indexOf|startsWith|endsWith|match|matchAll|search|split|replace|replaceAll|test|exec|RegExp)\(\s*["'`/][^"'`\n]*$/;
+const IN_PROGRAM = [/(["'`])((?:\/|[A-Za-z]:[\\/])[^"'`\n]*)\1/dg, /(^|[\s"'`=:(<>|;&])((?:\/|[A-Za-z]:[\\/])[^\s"'`;|&<>()]+)/dg, /(^|[^\w./\\-])((?:\.[\\/])?\.minions[\\/][^\s"'`;|&<>()]+)/dg];
+
+// a program is read as text: what it looks for in another text is no file it names, and a name in the board's folder counts only when a file has it
+function programProblem(root, dir, text) {
+  const looked = (at) => LOOKED_FOR.test(text.slice(Math.max(0, at - 300), at));
+  // a program that makes a board of its own first clears or sets the variables that name this one
+  const ownBoard = (m) => /\bdelete\s+[\w.]*$/.test(text.slice(0, m.index)) || /^\s*=(?!=)/.test(text.slice(m.index + m[0].length));
+  for (const m of text.matchAll(new RegExp(BOARD_FOLDER, 'g'))) if (!looked(m.index) && !ownBoard(m)) return boardText(m[0]);
+  for (const names of IN_PROGRAM) {
+    for (const m of text.matchAll(names)) {
+      if (looked(m.indices[2][0])) continue;
+      const full = FULL.test(m[2]);
+      const problem = placeProblem(root, dir, m[2], path.resolve(dir, m[2]), { full, sure: false });
+      if (problem) return problem;
+    }
+  }
+  return null;
+}
+
+function shellProblem(root, dir, text, from) {
+  let base = from;
+  for (const words of shellCommands(text)) {
+    const inline = inlineAt(words);
+    const texts = textWords(words);
+    const scripts = scriptsOf(words);
+    for (const inner of innerCommands(words)) {
+      const problem = shellProblem(root, dir, inner, base);
+      if (problem) return problem;
+    }
+    for (const [i, word] of words.entries()) {
+      if (texts.has(i)) continue;
+      if (i === inline) {
+        const problem = runsShell(words, inline) ? null : programProblem(root, dir, word);
+        if (problem) return problem;
+        continue;
+      }
+      if (BOARD_FOLDER.test(word)) return boardText(word);
+      const name = word.replace(/^\d*[<>]+&?/, '');
+      const value = name.replace(/^(?:-{1,2})?[\w-]+=/, '');
+      const file = placeOf(value.replace(/[*?[].*$/s, ''), base, dir);
+      if (!file) continue;
+      const problem = placeProblem(root, dir, value, file, { full: FULL.test(value), sure: value === name });
+      if (problem) return problem;
+      if (scripts.includes(word) && !isFile(file) && !insidePath(file, dir)) return `its command runs ${file}, which cannot be found`;
+    }
+    if (words[0] === 'cd') base = words[1] ? placeOf(words[1], base, dir) : null;
+  }
+  return null;
+}
+
+// why a command reaches past the checkout it runs in, or null: it names a file outside it or in the board's folder, or records on this board
+export function reachProblem(root, cmd, dir) {
+  const { text, bodies } = withoutBodies(cmd);
+  const problem = shellProblem(root, dir, text, dir) ?? bodies.map((x) => programProblem(root, dir, x)).find(Boolean);
+  if (problem) return { text: problem };
+  const writes = recordingOnBoard(root, text, dir);
+  return writes ? { text: recordingText(root, writes), way: RECORDING_WAY } : null;
+}
+
+export const wayOf = (reach) => reach?.way ?? `give ${COMMAND_FORM}`;
+
+export function refuseCommand(root, cmd, dir) {
+  const reach = reachProblem(root, cmd, dir);
+  const text = reach?.text ?? commandProblem(cmd, dir, null);
+  if (text) throw new Refusal(`${text}; nothing is recorded`, `do: ${wayOf(reach)}`);
+}
+
+// why a command that keeps to its checkout cannot show a fault there, before it is run, or null: at a commit, only what that commit holds counts
 export function commandProblem(cmd, dir, commit) {
-  if (BOARD_FOLDER.test(cmd)) return 'its command names the board\'s own folder ({probes}/ or {root}), where nothing of it is kept any more: a command stands whole as text';
-  const at = commit ? short(commit) : 'the judged work';
+  const at = commit ? short(commit) : 'the checkout';
   let base = dir;
-  for (const words of shellCommands(cmd)) {
+  for (const words of shellCommands(withoutBodies(cmd).text)) {
     if (words[0] === 'cd') {
       base = words[1] ? placeOf(words[1], base, dir) : null;
       continue;
     }
     const scripts = scriptsOf(words);
-    for (const word of words) {
-      const file = placeOf(word, base, dir);
-      if (!file) continue;
+    const texts = textWords(words);
+    for (const [i, word] of words.entries()) {
+      const file = texts.has(i) ? null : placeOf(word, base, dir);
+      if (!file || !insidePath(file, dir)) continue;
       const script = scripts.includes(word);
       const there = isFile(file);
       if (!script && !there) continue;
-      if (!insidePath(file, dir)) {
-        if (there && toolFile(file)) continue;
-        return there ? `its command names ${file}, a file outside the checkout it judges` : `its command runs ${file}, which cannot be found`;
-      }
       const how = held(dir, commit, file);
       if (how === 'as it is' || (!script && ignored(dir, commit, file)) || (script && !there && fs.existsSync(file))) continue;
       const name = path.relative(dir, file).split(path.sep).join('/');

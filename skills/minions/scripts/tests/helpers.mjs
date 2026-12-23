@@ -810,11 +810,9 @@ export function script(env, name, code) {
   return `node "${file}"`;
 }
 
-export function probeScript(env, name, code, root = env.dir) {
-  const file = path.join(root, '.minions', 'probes', 't', name);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, code);
-  return `node {probes}/t/${name}`;
+// a command that shows a fault, whole as text: the name says only what the script is
+export function probeScript(env, name, code) {
+  return inlineScript(code);
 }
 
 // a check then lists the results that results.txt of its folder holds, one on each line: passed, failed or skipped, then the name

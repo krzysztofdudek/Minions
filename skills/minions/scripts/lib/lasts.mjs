@@ -72,7 +72,7 @@ function keepRun(b, r) {
   const l = b.lasts;
   if (r.state === 'running') return;
   if (!r.probe && r.n >= (l.ran.get(r.check)?.n ?? 0)) l.ran.set(r.check, r);
-  if (r.state !== 'done' || r.tampered || r.dirty || !['target', 'landing'].includes(r.where)) return;
+  if (r.state !== 'done' || r.dirty || !['target', 'landing'].includes(r.where)) return;
   if ((!r.probe && !r.configured) || couldNotStart(r)) return;
   const key = resultKey(r.check, r.probe);
   keepNewest(b, l.results, key, r);

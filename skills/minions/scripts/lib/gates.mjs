@@ -49,8 +49,8 @@ export function dueGates(b, repo) {
 }
 
 // a run its time limit stopped twice, or a check whose command could not start, did not run: it is neither red nor green
-const isRed = (run) => (run.exit !== 0 && !notRunOf(run)) || !!run.tampered;
-const isNotRun = (run) => notRunOf(run) && !run.tampered;
+const isRed = (run) => (run.exit !== 0 && !notRunOf(run));
+const isNotRun = (run) => notRunOf(run);
 
 function runCheck(ctx, name, dir, repo, ciBranch) {
   const chk = ctx.board().config.check(name);
@@ -65,7 +65,7 @@ function runOnce(ctx, name, dir, repo) {
 }
 
 function greenRun(b, g, part, r) {
-  if (r.state !== 'done' || r.exit !== 0 || r.dirty || r.tampered || !r.commit || !['target', 'landing'].includes(r.where)) return false;
+  if (r.state !== 'done' || r.exit !== 0 || r.dirty || !r.commit || !['target', 'landing'].includes(r.where)) return false;
   return r.check === part && !r.probe && r.configured;
 }
 

@@ -1,14 +1,11 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { NEXT } from './store.mjs';
-import { splitId } from './ids.mjs';
-import { runCommand, probesDir, probeBox, probeContainer, probeNotRun, containerNote, CONTAINER_WAITS, CUT_OFF } from './runs.mjs';
+import { runCommand, probeBox, probeContainer, probeNotRun, containerNote, CONTAINER_WAITS, CUT_OFF } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
-import { Refusal, sha256File, samePath, insidePath } from './util.mjs';
-import { probeRoot, holdsFile } from './carried.mjs';
+import { Refusal, samePath } from './util.mjs';
 import { COMMANDS, isRead } from './commands.mjs';
 import { findCommand, parseArgs } from './args.mjs';
 import { locateRoot } from './root.mjs';
+import { innerCommands, refuseCommand } from './faultshown.mjs';
 
 export const PROBE_TIMEOUT = 300;
 
@@ -16,237 +13,32 @@ export const PROBE_TIMEOUT = 300;
 export const FAULT_EXIT = 1;
 
 export function showsFault(run) {
-  return run?.state === 'done' && run.exit === FAULT_EXIT && !run.tampered && !run.uncaught;
+  return run?.state === 'done' && run.exit === FAULT_EXIT && !run.uncaught;
 }
 
-// a probe that should pass and could not look: it ended with neither 0 nor its fault's exit 1, or on an error it did not catch; a changed file of it is a protection matter and stays red
+// a probe that should pass and could not look: it ended with neither 0 nor its fault's exit 1, or on an error it did not catch
 export function cannotLook(run) {
-  return run?.state === 'done' && !run.tampered && run.exit !== 0 && (run.exit !== FAULT_EXIT || !!run.uncaught);
+  return run?.state === 'done' && run.exit !== 0 && (run.exit !== FAULT_EXIT || !!run.uncaught);
 }
 
 export function unrunText(run) {
   if (probeNotRun(run)) return containerNote(run);
-  if (run.tampered) return `a file of it changed (${run.tampered})`;
   if (run.exit === CUT_OFF) return 'it was cut off at its time limit, so it says nothing';
   if (run.uncaught) return 'it stops on an error it does not catch: only a probe\'s own exit 1 shows its fault, and an error it does not catch says it could not run';
   return `it exits ${run.exit}, not 1: a probe exits 1 to show its fault, and any other failure says it could not run`;
 }
 
-const SCRIPT = /\.(mjs|cjs|js|ts|mts|cts)$/i;
-const RELATIVE = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(["'])(\.\.?\/[^"'\n]+)\1/g;
-
-function helpersOf(file) {
-  if (!SCRIPT.test(file)) return [];
-  let text;
-  try {
-    text = fs.readFileSync(file, 'utf8');
-  } catch {
-    return [];
-  }
-  const out = [];
-  for (const m of text.matchAll(RELATIVE)) out.push(path.resolve(path.dirname(file), m[2].split('?')[0]));
-  return out;
-}
-
-export function probeFiles(root, cmd) {
-  const dir = probesDir(root);
-  const out = [];
-  const seen = new Set();
-  const take = (file) => {
-    const rel = path.relative(dir, file).split(path.sep).join('/');
-    if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || seen.has(rel)) return;
-    seen.add(rel);
-    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return;
-    out.push({ path: rel, sha256: sha256File(file) });
-    helpersOf(file).forEach(take);
-  };
-  const re = /\{probes\}[\/\\]([^\s"']+)/g;
-  let m;
-  while ((m = re.exec(String(cmd)))) take(path.join(dir, ...m[1].split('\\').join('/').split('/')));
-  return out;
-}
-
-export function unrecordedHelpers(root, probes, writer) {
-  const out = [];
-  for (const p of probes) {
-    const files = p.files ?? [];
-    if (p.retired || !files.length || splitId(p.id)[0] !== writer) continue;
-    if (!files.every((f) => holdsFile(path.join(probesDir(root), ...f.path.split('/')), f.sha256))) continue;
-    const known = new Set(files.map((f) => f.path));
-    const more = probeFiles(root, p.cmd).filter((f) => !known.has(f.path));
-    if (more.length) out.push({ probe: p, files: more });
-  }
-  return out;
-}
-
-export function missingProbeFiles(root, cmd) {
-  const out = [];
-  const re = /\{probes\}[\/\\]([^\s"']+)/g;
-  let m;
-  while ((m = re.exec(String(cmd)))) {
-    const rel = m[1].split('\\').join('/');
-    const file = path.join(probesDir(root), ...rel.split('/'));
-    let ok = false;
-    try {
-      ok = fs.statSync(file).isFile();
-    } catch {}
-    if (!ok && !out.includes(rel)) out.push(rel);
-  }
-  return out;
-}
-
-export function probeMissingText(missing) {
-  return `the probe names ${missing.map((f) => `{probes}/${f}`).join(', ')}, which ${missing.length > 1 ? 'do' : 'does'} not exist: a probe file must exist when the probe is registered`;
-}
-
-// {root} names the main checkout wherever a command reads through it (cd {root}, git -C {root} show, cat "{root}"/file, {root}/skills/…). As a bare argument to a script (node {probes}/x.mjs {root}) it stays as written: the probe reads the record through it and names no checkout
-const ROOT_TOKEN = /((?<=\.(?:mjs|cjs|js)\b[^;&|\n()`]*[\s"'=])\{root\}(?=["']?(?:[\s;&|)]|$)))|\{root\}/g;
-
-function plainCommand(root, cmd) {
-  const text = String(cmd).replace(ROOT_TOKEN, (all, bare) => (bare ? all : root)).split('{probes}').join('').split('\\').join('/');
-  return text.split(/(\s+)/).map((t) => (t.includes('/') ? path.posix.normalize(t) : t)).join('');
-}
-
-function realOf(dir) {
-  try {
-    return fs.realpathSync(dir);
-  } catch {
-    return dir;
-  }
-}
-
-export function namesMainCheckout(root, cmd) {
-  const text = plainCommand(root, cmd);
-  return [root, realOf(root)].some((dir) => namesFolder(text, dir));
-}
-
-export function namesProbeFolder(root, cmd) {
-  const text = plainCommand(root, cmd);
-  const dir = probesDir(root);
-  return [dir, realOf(dir), path.relative(root, dir).split(path.sep).join('/')].some((d) => namesFolder(text, d));
-}
-
-export function probeFolderText(root) {
-  return `the probe names a file of the board's folder, ${probesDir(root)}, by a path: nothing records that file, so it can change unseen`;
-}
-
-export function probeFolderRefusal(root) {
-  return new Refusal(probeFolderText(root), `do: name it in the command as {probes}/<its path there>, then register the probe again`);
-}
-
-// the board's folder holds the record: a file of it that a probe names by any path but {probes}/ is recorded by no one, so it can change unseen
-const BOARD_FOLDER_NAME = /(?<![^\s"'=:(<>|;&`])\.minions(?![\w.-])/;
-
-export function namesBoardFolder(root, cmd) {
-  const text = plainCommand(root, cmd);
-  const dir = path.join(root, '.minions');
-  return BOARD_FOLDER_NAME.test(text) || [dir, realOf(dir)].some((d) => namesFolder(text, d));
-}
-
-export function boardFolderText(root) {
-  return `the probe names a file of the board's folder, ${path.join(root, '.minions')}, outside its probes folder by a path: nothing records that file, so it can change unseen`;
-}
-
-export function boardFolderRefusal(root) {
-  return new Refusal(boardFolderText(root), `do: put the script under ${probesDir(root)} and name it in the command as {probes}/<its path there>, then register the probe again`);
-}
-
-function namesFolder(text, dir) {
-  const here = String(dir).split('\\').join('/').replace(/\/+$/, '');
-  if (!here) return false;
-  for (let at = text.indexOf(here); at !== -1; at = text.indexOf(here, at + 1)) {
-    const before = text.charAt(at - 1);
-    const after = text.charAt(at + here.length);
-    if (!/[A-Za-z0-9_.-]/.test(before) && !/[A-Za-z0-9_.-]/.test(after)) return true;
-  }
-  return false;
-}
-
-const FULL_PATH = /(?:^|[\s"'=:(<>|;&`])((?:\/|[A-Za-z]:[\\/])[^\s"'`;|&<>()]+)/g;
-
-function toolFolders() {
-  return String(process.env.PATH ?? '').split(path.delimiter).filter((d) => path.isAbsolute(d));
-}
-
-export function fileOutside(root, cmd, inside = []) {
-  const kept = [root, ...inside.filter(Boolean)];
-  const tools = toolFolders();
-  for (const m of String(cmd).matchAll(FULL_PATH)) {
-    const file = m[1];
-    let ok = false;
-    try {
-      ok = fs.statSync(file).isFile();
-    } catch {}
-    if (!ok) continue;
-    if (kept.some((dir) => insidePath(file, dir))) continue;
-    if (tools.some((dir) => samePath(path.dirname(file), dir))) continue;
-    return file;
-  }
-  return null;
-}
-
-export function fileOutsideText(file) {
-  return `the probe names ${file} by its full path, outside the board's folder: nothing records that file, so it can change unseen, and once its folder is emptied the probe fails at every run`;
-}
-
-export function fileOutsideRefusal(root, file) {
-  return new Refusal(fileOutsideText(file), `do: write it under ${probesDir(root)} and name it in the command as {probes}/<its path there>, then register the probe again`);
-}
-
-export const MAIN_CHECKOUT_WAY ='write the command against {dir}, the checkout the probe runs in';
-
-export function mainCheckoutText(root) {
-  return `the probe names the main checkout, ${root}: it tests that checkout, which gets the change only when the batch lands, so the probe cannot pass before then`;
-}
-
-export function mainCheckoutRefusal(root) {
-  return new Refusal(mainCheckoutText(root), `do: ${MAIN_CHECKOUT_WAY}, instead of ${root}: node {dir}/<the file>`);
-}
-
-export function tamperedFile(root, probe) {
-  const dir = probeRoot(root, probe);
-  for (const f of probe.files ?? []) {
-    const file = path.join(dir, ...f.path.split('/'));
-    if (!fs.existsSync(file)) return f.path;
-    if (sha256File(file) !== f.sha256) return f.path;
-  }
-  return null;
-}
-
-export function recordedFiles(root, cmd) {
-  return probeFiles(root, cmd);
-}
-
-// The board's folder is not in git, so no batch or target checkout has it: a command that names a file there by a path from its own folder can run only from the board root.
-const BOARD_FOLDER_PATH = /(?:^|[\s"'])(?:\.\/)?\.minions[\\/]/;
-
-export function runsFromBoardRoot(cmd) {
-  return BOARD_FOLDER_PATH.test(String(cmd));
-}
-
-export function probeCwd(ctx, cmd, dir) {
-  return runsFromBoardRoot(cmd) ? ctx.root : dir;
-}
-
 export function runProbe(ctx, probe, cwd, { expect = 'pass', where, batch, group, review } = {}) {
-  const t = tamperedFile(ctx.root, probe);
-  const card = ctx.board().cards.get(probe.card);
-  const common = { check: 'probe', cmd: probe.cmd, repo: card?.repo ?? null, where: where ?? 'other', batch, group, review, probe: probe.id, expect };
-  if (t) {
-    const [ev] = ctx.append([{ do: 'run', no: NEXT, ...common, commit: null, dirty: false, state: 'done', exit: null, secs: 0, tail: `${t} changed since the probe was registered`, tampered: t }]);
-    return ev;
-  }
-  return runCommand(ctx, { ...common, cwd: probeCwd(ctx, probe.cmd, cwd), timeout: PROBE_TIMEOUT, probes: probeRoot(ctx.root, probe) });
+  const repo = ctx.board().cards.get(probe.card)?.repo ?? null;
+  return runCommand(ctx, { check: 'probe', cmd: probe.cmd, repo, where: where ?? 'other', batch, group, review, probe: probe.id, expect, cwd, timeout: PROBE_TIMEOUT });
 }
-
-const red = (r) => r.exit !== 0 || !!r.tampered;
 
 // Runs probes that should pass, one after another, ending with the first red.
 export function runProbes(ctx, probes, cwd, opts = {}) {
   const out = [];
   for (const probe of probes) {
     out.push(runProbe(ctx, probe, cwd, opts));
-    if (red(out.at(-1))) break;
+    if (out.at(-1).exit !== 0) break;
   }
   return out;
 }
@@ -268,9 +60,9 @@ export function probeCheckout(ctx, card) {
   return ctx.root;
 }
 
-export function runsInContainer(root, cmd, dir, container = true) {
+export function runsInContainer(root, dir, container = true) {
   if (process.platform === 'win32') return false;
-  return !!probeBox(root, runsFromBoardRoot(cmd) ? root : dir, probesDir(root), { container });
+  return !!probeBox(root, dir, { container });
 }
 
 // a twin does not wait for a first run: its red-before is judged by its batch
@@ -321,7 +113,7 @@ export function runWaitingProbes(ctx, wanted = () => true, opts = {}) {
     } catch {
       continue;
     }
-    if (ctx.board().paused && probeBox(ctx.root, probeCwd(ctx, probe.cmd, dir), probeRoot(ctx.root, probe), { container: probeContainer(ctx) })) {
+    if (ctx.board().paused && probeBox(ctx.root, dir, { container: probeContainer(ctx) })) {
       ran.push({ card, probe, run: null });
       continue;
     }
@@ -331,32 +123,12 @@ export function runWaitingProbes(ctx, wanted = () => true, opts = {}) {
   return ran.map(({ card, probe, run }) => {
     if (!run) return `P${probe.no} of card ${card.no}: ${CONTAINER_WAITS}`;
     const nb = ctx.board();
-    const green = run.exit === 0 && !run.tampered;
+    const green = run.exit === 0;
     return `P${probe.no} of card ${card.no} on ${nb.branchOf(card.repo ?? null)}: ${green ? 'green' : probeNotRun(run) ? 'not run' : 'RED'} (R${run.no}) · card ${card.no} is in ${nb.column(nb.cards.get(card.id))}`;
   });
 }
 
-const TOOL_SOURCE = /skills[\\/]minions[\\/]scripts[\\/]lib(?![\w.-])/;
-
-// a probe that reads or slices the tool's own lib folder breaks at every refactor of it, while what people see stays right
-export function readsToolSource(root, cmd) {
-  const texts = [String(cmd)];
-  for (const f of probeFiles(root, cmd)) {
-    try {
-      texts.push(fs.readFileSync(path.join(probesDir(root), ...f.path.split('/')), 'utf8'));
-    } catch {}
-  }
-  return texts.some((t) => TOOL_SOURCE.test(t));
-}
-
-export function toolSourceRefusal() {
-  return new Refusal(
-    "the probe reads a file of the tool's own source (skills/minions/scripts/lib): a refactor of the tool fails it while what people see stays right, so a probe drives a command of the tool instead",
-    'do: write the probe to run a command of the tool, then record it again',
-  );
-}
-
-// The words a shell hands the tool, one list per command: quotes come off, and ; & | ( ) a backquote or a line end end a command. A backslash before a space keeps the space in the word; any other stays as it is: the tool reads it as a path separator in a probe command.
+// The words a shell hands the tool, one list per command: quotes come off, and ; & | ( ) a backquote or a line end end a command. A backslash before a space or a quote keeps it in the word; any other stays as it is: the tool reads it as a path separator in a probe command.
 export function shellCommands(text) {
   const out = [];
   let words = [];
@@ -379,12 +151,18 @@ export function shellCommands(text) {
       if (chars[i] !== '\n') word = (word ?? '') + chars[i];
       continue;
     }
+    if (ch === '\\' && (chars[i + 1] === '"' ? quote !== "'" : chars[i + 1] === "'" && !quote)) {
+      word = (word ?? '') + chars[++i];
+      continue;
+    }
     if (quote) {
       if (ch === quote) quote = null;
       else word += ch;
     } else if (ch === '"' || ch === "'") {
       quote = ch;
       word ??= '';
+    } else if (ch === '&' && (/[<>]/.test(chars[i - 1] ?? '') || chars[i + 1] === '>')) {
+      word = (word ?? '') + ch;
     } else if (ch === '\n' || /[;&|()`]/.test(ch)) {
       endCommand();
     } else if (/\s/.test(ch)) {
@@ -401,8 +179,9 @@ const TOOL_FILE = /^minions(?:\.(?:mjs|cjs|js|cmd))?$/i;
 
 // The recording command of the tool (any command but the reads) that a probe command runs against the board the probe belongs to, or null. With --root or --record it runs against the board that names; with neither, against the board of the folder the probe runs in, which is the probe's own board: a check's own board never wins there.
 export function recordingOnBoard(root, cmd, cwd = process.cwd()) {
-  for (const line of shellCommands(cmd)) {
-    const words = line.map((w) => w.split('{root}').join(root));
+  for (const words of shellCommands(cmd)) {
+    const inner = innerCommands(words).map((x) => recordingOnBoard(root, x, cwd)).find(Boolean);
+    if (inner) return inner;
     const at = words.findIndex((w) => TOOL_FILE.test(w.split(/[\\/]/).pop()));
     if (at < 0) continue;
     const argv = words.slice(at + 1);
@@ -415,7 +194,7 @@ export function recordingOnBoard(root, cmd, cwd = process.cwd()) {
     } catch {
       continue;
     }
-    if (args.bool('help') || isRead(spec, args)) continue;
+    if (name === 'help' || args.bool('help') || isRead(spec, args)) continue;
     if (!args.has('root') && !args.has('record')) return name;
     try {
       const named = args.has('root') ? locateRoot({ cwd, flagRoot: args.get('root'), env: {} }) : locateRoot({ cwd, flagRecord: args.get('record'), env: {} });
@@ -431,10 +210,6 @@ export function recordingText(root, name) {
   return `the probe runs ${name}, a command that records, on the board it belongs to, ${root}: every run would change that board's record`;
 }
 
-export function recordingRefusal(root, name) {
-  return new Refusal(recordingText(root, name), `do: ${RECORDING_WAY}, then register the probe again`);
-}
-
 function refuseOwnWorker(b, card, who) {
   if (!b.inOpenBatch(card)) return;
   const ob = b.batchOf(card);
@@ -443,31 +218,20 @@ function refuseOwnWorker(b, card, who) {
   }
 }
 
-// the checks of a probe's command and the run that shows whether its fault is there; the card may be filed later (a card's repo is all the checks read of it)
+// the run that shows whether the fault of a command is there; the card may be filed later (a card's repo is all this reads of it)
 export function probeRunOf(ctx, card, cmd, { cwd, where, batch, review } = {}) {
-  const missing = missingProbeFiles(ctx.root, cmd);
-  if (missing.length) throw new Refusal(probeMissingText(missing), `do: write ${missing.map((f) => path.join(probesDir(ctx.root), ...f.split('/'))).join(', ')} first, then register the probe again`);
-  if (namesProbeFolder(ctx.root, cmd)) throw probeFolderRefusal(ctx.root);
-  if (namesBoardFolder(ctx.root, cmd)) throw boardFolderRefusal(ctx.root);
-  if (readsToolSource(ctx.root, cmd)) throw toolSourceRefusal();
-  if (!card.landed && namesMainCheckout(ctx.root, cmd)) throw mainCheckoutRefusal(ctx.root);
   const dir = cwd ?? probeCheckout(ctx, card);
-  const writes = recordingOnBoard(ctx.root, cmd, probeCwd(ctx, cmd, dir));
-  if (writes) throw recordingRefusal(ctx.root, writes);
-  const outside = fileOutside(ctx.root, cmd, [dir]);
-  if (outside) throw fileOutsideRefusal(ctx.root, outside);
-  const files = recordedFiles(ctx.root, cmd);
-  const run = runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: where ?? 'other', batch, review, cwd: probeCwd(ctx, cmd, dir), timeout: PROBE_TIMEOUT, expect: 'fail' });
-  return { run, files };
+  refuseCommand(ctx.root, cmd, dir);
+  return runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: where ?? 'other', batch, review, cwd: dir, timeout: PROBE_TIMEOUT, expect: 'fail' });
 }
 
 // the board is read in calls of their own: no frame holds it while the probe runs
 export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, filed, at } = {}) {
   refuseOwnWorker(ctx.board(), card, by ?? ctx.who.by);
   if (card.landed?.result) throw new Refusal(`card ${card.no}'s result was ${card.landed.result === 'show' ? 'shown' : 'recorded'}, not merged: no run could ever count for a probe added now`, `do: file a card for what the probe should show, with the probe`);
-  const { run, files } = probeRunOf(ctx, card, cmd, { cwd, where, batch, review });
+  const run = probeRunOf(ctx, card, cmd, { cwd, where, batch, review });
   if (run.exit === 0) return { passes: true, run };
   if (!showsFault(run)) return { unrun: true, run };
-  const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: card.id, cmd, files, run: run.id, at: at ?? undefined, review: review ?? undefined, filed: filed || undefined, ...(by ? { by } : {}) }]);
+  const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: card.id, cmd, run: run.id, at: at ?? undefined, review: review ?? undefined, filed: filed || undefined, ...(by ? { by } : {}) }]);
   return { probe: p, run };
 }

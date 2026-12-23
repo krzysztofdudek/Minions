@@ -13,7 +13,7 @@ after(() => {
   for (const d of made) fs.rmSync(d, { recursive: true, force: true });
 });
 
-const PROBE = 'import fs from "node:fs";\nconsole.log(JSON.stringify({ probes: process.env.MINIONS_PROBES, dir: process.env.MINIONS_DIR, root: process.env.MINIONS_ROOT, file: fs.existsSync(process.env.MINIONS_PROBES + "/B1/a.mjs") }));\nprocess.exit(Number(process.env.EXIT ?? 0));\n';
+const PROBE = 'import fs from "node:fs";\nconsole.log(JSON.stringify({ dir: process.env.MINIONS_DIR, root: process.env.MINIONS_ROOT, file: fs.existsSync(process.env.MINIONS_DIR + "/B1/a.mjs") }));\nprocess.exit(Number(process.env.EXIT ?? 0));\n';
 
 const CONTAINER_PROBES = process.platform === 'win32' && 'dev-container probes are not supported on Windows';
 
@@ -29,18 +29,17 @@ function copyOf({ devcontainer = true } = {}) {
     fs.mkdirSync(path.join(dir, '.devcontainer'));
     fs.writeFileSync(path.join(dir, '.devcontainer', 'devcontainer.json'), '{ "name": "probe copy" }\n');
   }
+  fs.mkdirSync(path.join(dir, 'B1'));
+  fs.writeFileSync(path.join(dir, 'B1', 'a.mjs'), PROBE);
   git(dir, 'add', '-A');
   git(dir, '-c', 'user.name=Minions', '-c', 'user.email=minions@example.test', 'commit', '-q', '-m', 'the checkout');
-  const probes = path.join(root, '.minions', 'probes');
-  fs.mkdirSync(path.join(probes, 'B1'), { recursive: true });
-  fs.writeFileSync(path.join(probes, 'B1', 'a.mjs'), PROBE);
   const wt = path.join(place, 'copy');
   git(dir, 'worktree', 'add', '-q', '--detach', wt, 'HEAD');
-  return { dir, root, probes, wt, place, probeOnCopy: { root, probes, cmd: 'node {probes}/B1/a.mjs', env: {}, timeout: 60 } };
+  return { wt, place, probeOnCopy: { root, cmd: 'node {dir}/B1/a.mjs', env: {}, timeout: 60 } };
 }
 
 test('a probe of a check copy runs in a dev container that holds the copy\'s own folder, found once the folder exists, and the probe runs there', { skip: CONTAINER_PROBES }, async () => {
-  const { probes, wt, place, probeOnCopy } = copyOf();
+  const { wt, place, probeOnCopy } = copyOf();
   const stand = containerStandIns(place);
   const saved = process.env.PATH;
   process.env.PATH = stand.PATH;
@@ -57,7 +56,6 @@ test('a probe of a check copy runs in a dev container that holds the copy\'s own
   assert.equal(run.status, 0, run.stderr);
   const out = JSON.parse(run.stdout);
   assert.equal(out.dir, shellPath(fs.realpathSync.native(wt)));
-  assert.equal(out.probes, shellPath(fs.realpathSync.native(probes)));
   assert.equal(out.file, true);
   assert.ok(stand.box('c1').mounts.some((m) => fs.realpathSync(wt).startsWith(`${m}${path.sep}`) || m === fs.realpathSync(wt)), stand.box('c1').mounts.join(' '));
 });

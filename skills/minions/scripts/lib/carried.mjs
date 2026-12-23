@@ -2,9 +2,8 @@ import { findLog } from './logs.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { localDir, writerId } from './store.mjs';
-import { probesDir } from './runs.mjs';
 import { splitId } from './ids.mjs';
-import { sha256File, ensureDir } from './util.mjs';
+import { sha256File } from './util.mjs';
 import { clockMs } from './clock.mjs';
 
 export const CARRY_MAX = 4 * 1024 * 1024;
@@ -45,34 +44,12 @@ export function runLogFile(root, r) {
   return own && splitId(r.id)[0] === writerId(root) && holds(own, r.log) ? own : null;
 }
 
-export function probeRoot(root, probe) {
-  const files = probe.files ?? [];
-  const here = probesDir(root);
-  const local = files.map((f) => path.join(here, ...f.path.split('/')));
-  if (files.every((f, i) => holds(local[i], f.sha256))) return here;
-  if (files.some((f, i) => holds(local[i], null) && !holds(local[i], f.sha256))) return here;
-  if (!files.every((f) => holds(sharedFile(root, f.sha256), null))) return here;
-  const there = localDir(root, 'shared', 'probes', probeFolder(probe));
-  for (const f of files) {
-    const file = path.join(there, ...f.path.split('/'));
-    if (holds(file, f.sha256)) continue;
-    ensureDir(path.dirname(file));
-    fs.copyFileSync(sharedFile(root, f.sha256), file);
-  }
-  return there;
-}
-
-function probeFolder(probe) {
-  return probe.id.replace(/[^A-Za-z0-9_.-]/g, '_');
-}
-
 export function carriedFiles(root, b) {
   const me = writerId(root);
   const out = [];
   const add = (sha, file) => {
     if (sha && small(file)) out.push({ sha, file });
   };
-  for (const p of b.probes.values()) for (const f of p.files ?? []) add(f.sha256, path.join(probesDir(root), ...f.path.split('/')));
   for (const c of b.cards.values()) {
     for (const x of c.exhibits) if (x.sha && !x.board && x.writer === me) add(x.sha, localDir(root, 'exhibits', ...x.file.split('/')));
   }
@@ -89,7 +66,6 @@ export function spentFiles(b, now = clockMs()) {
   const name = (sha, isSpent) => {
     if (sha) (isSpent ? spent : live).add(sha);
   };
-  for (const p of b.probes.values()) for (const f of p.files ?? []) name(f.sha256, old(p.retired?.at));
   for (const c of b.cards.values()) {
     if (!c.exhibits.length) continue;
     const ended = c.mark === 'dropped' ? c.markAt : b.isDone(c) ? c.landed?.at ?? c.done?.at : null;

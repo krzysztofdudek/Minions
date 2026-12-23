@@ -419,7 +419,7 @@ export function stats(ctx) {
     const k = r.probe ? 'probe' : r.check ?? '?';
     const s = (runs[k] ??= { green: 0, red: 0, flaky: 0, secs: [] });
     if (r.state !== 'done') continue;
-    if (r.exit === 0 && !r.tampered) s.green++;
+    if (r.exit === 0) s.green++;
     else s.red++;
     if (r.flaky) s.flaky++;
     if (r.secs != null) s.secs.push(r.secs);
