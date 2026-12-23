@@ -34,12 +34,12 @@ test('t3-workflow: with workflows off a dispatch says which setting to turn on, 
   t.off();
   const r = e.run(['dispatch', String(c1)]);
   assert.equal(r.code, 1);
-  assert.match(r.err, /^minions: the worker runner starts agents as T3 workflows, and they are off: card \d+ stays in Ready: T3 says "Workflows are off/m);
+  assert.match(r.err, new RegExp(`^minions: the worker runner starts agents as T3 workflows, and they are off: card ${c1} stays in Ready: T3 says "Workflows are off`, 'm'));
   assert.match(r.err, /"workflowsEnabled": true/);
   assert.deepEqual(batches(e), []);
   assert.equal(e.thing(c1).column, 'ready');
   e.ok(['engine', 'on', '--words', 'drive']);
-  assert.match(e.ok(['_engine', '--once']), /could not dispatch \d+: the worker runner starts agents as T3 workflows, and they are off/);
+  assert.match(e.ok(['_engine', '--once']), new RegExp(`could not dispatch ${c1}: the worker runner starts agents as T3 workflows, and they are off`));
   assert.deepEqual(batches(e), []);
   assert.match(e.run(['runner', 'test', 'worker']).err, /^minions: the worker runner starts agents as T3 workflows, and they are off: T3 says/m);
   assert.ok(!t.calls().some((c) => c[1] === 'start'));
