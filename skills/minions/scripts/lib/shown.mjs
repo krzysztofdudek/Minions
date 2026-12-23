@@ -209,6 +209,8 @@ function heldBy(b, it) {
   return [];
 }
 
+export const questionItem = (q) => ({ kind: 'question', item: `Q${q.no}`, ref: q.id, since: q.at });
+
 // one thing that waits for the owner, as another program reads it; `asks` is the title of the lead's thread, which stands outside the print: another title is no other
 // thing to answer; `off` is his putting it off, when he did
 export function waitOf(b, key, it, asks, off = null) {
