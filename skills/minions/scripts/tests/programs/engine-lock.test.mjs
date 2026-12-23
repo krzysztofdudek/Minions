@@ -11,7 +11,7 @@ import { setup, card, agents, batches } from '../engine-tree-kit.mjs';
 
 test('engine: under a hub an engine that is off starts no agent, and one the console turns on starts its work', withEnv({}, async (e) => {
   setup(e);
-  e.ok(['engine', 'off']);
+  e.ok(['engine', 'off', '--why', 'by hand']);
   const c1 = card(e, 'make it', '[run] it works', ['--area', 'a']);
   const child = await hubUntilUrl(e);
   try {

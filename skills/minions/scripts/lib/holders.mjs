@@ -222,7 +222,7 @@ export class Holders {
       }
       if (x.type === 'criterion' && x.detail?.probes?.length) return none(`probe ${x.detail.probes.map((p) => `P${p.no}`).join(' and ')} to pass on ${b.branchOf(card.repo ?? null)}`, { move: ctx.cmd(`show P${x.detail.probes[0].no}`) });
       if (x.type === 'criterion' && x.c.by === 'run') return this.runWait(card, x.detail?.check);
-      if (x.type === 'close') return held('the session that leads the board, which reads its report and closes it');
+      if (x.type === 'close' || (x.type === 'look' && b.closedByLead(card))) return held('the session that leads the board, which reads its report and closes it');
       if (x.type === 'look' || x.c?.by === 'see') return this.look(card);
       return none('a criterion nobody checks');
     });

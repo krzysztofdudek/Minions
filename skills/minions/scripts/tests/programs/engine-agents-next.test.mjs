@@ -133,7 +133,7 @@ test('engine: cancelling a batch ends the worker running on it, and what the wor
     await until('the worker is gone', () => !pidAlive(first), 5000);
     // a round writes the end once the stopped wrapper is gone; on macOS a killed process stays listed until it is reaped
     // the engine stays off, so that round does not start the card again
-    e.ok(['engine', 'off']);
+    e.ok(['engine', 'off', '--why', 'by hand']);
     await until('the end of the worker is recorded', () => { tick(e); return ends(e).length; }, 5000);
     assert.equal(ends(e).pop().state, 'lost');
     assert.equal(fs.readFileSync(path.join(copy, 'draft.txt'), 'utf8'), 'half done\n');
@@ -211,7 +211,7 @@ test('engine: a worker running on a batch that is cancelled gives up the dev con
   try {
     assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /B1 cancelled/);
     await until('the worker is gone', () => !pidAlive(first), 5000);
-    e.ok(['engine', 'off']);
+    e.ok(['engine', 'off', '--why', 'by hand']);
     await until('the end of the worker is recorded', () => { tick(e); return ends(e).length; }, 5000);
     assert.deepEqual(docker.calls('rm'), ['rm -f -v id1']);
     assert.deepEqual(docker.left(), {});
@@ -259,7 +259,7 @@ test('engine: cancelling a batch leaves a worker that another machine started ru
   const batch = gaia.ok(['_engine', '--once']).match(/(B\S+) dispatched: 1 card/)[1];
   const worker = await firstPid(pids, 'the worker wrote its pid');
   try {
-    gaia.ok(['engine', 'off']);
+    gaia.ok(['engine', 'off', '--why', 'by hand']);
     gaia.ok(['sync']);
     mac.ok(['sync']);
     assert.match(mac.ok(['cancel', batch, '--why', 'not now']), new RegExp(`is not stopped here: it worked on ${batch}, which is cancelled, and still runs on Gaia`));

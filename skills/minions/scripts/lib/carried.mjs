@@ -7,7 +7,7 @@ import { splitId } from './ids.mjs';
 import { sha256File, ensureDir } from './util.mjs';
 import { clockMs } from './clock.mjs';
 
-export const CARRY_MAX = 4 * 1024 * 1024;
+const CARRY_MAX = 4 * 1024 * 1024;
 
 export function sharedFile(root, sha) {
   return localDir(root, 'shared', 'files', sha);
@@ -29,7 +29,7 @@ function small(file) {
   }
 }
 
-export function runLogName(r) {
+function runLogName(r) {
   return `R${r.firstNo ?? r.no}.log`;
 }
 

@@ -6,12 +6,12 @@ import { landsAfter } from './turns.mjs';
 import { twinToCancel } from './state.mjs';
 import { threadChangedAt } from './runners.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
-import { pidAlive, plural } from './util.mjs';
+import { pidAlive } from './util.mjs';
 import { clockMs } from './clock.mjs';
 import { Holders, HELD_COLUMNS } from './holders.mjs';
 import { folderHolds } from './use.mjs';
 
-export function howLong(ms) {
+function howLong(ms) {
   const min = Math.floor(Math.max(0, ms) / 60000);
   if (min < 1) return 'under a minute';
   if (min < 60) return `${min} min`;
@@ -173,13 +173,8 @@ function timed(b, all, nowMs) {
   return all.sort((x, y) => y.ms - x.ms);
 }
 
-export function mentions(e, id) {
-  if (e.id === id) return true;
-  return Object.entries(e).some(([k, v]) => k !== 'id' && (v === id || (Array.isArray(v) && v.includes(id))));
-}
-
 // a silent agent still runs: the lead may leave it as it is
-export function mayStay(w) {
+function mayStay(w) {
   return w.kind === 'silent';
 }
 

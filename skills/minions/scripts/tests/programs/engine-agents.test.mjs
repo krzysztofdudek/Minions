@@ -50,7 +50,7 @@ test('engine: an agent that runs past its timeout is stopped and recorded as tim
   await settle(e);
   assert.match(tick(e), /A1 ended: timeout/);
   assert.match(fs.readFileSync(logPath(e.dir, 'A1.log'), 'utf8'), /stopped after 1 s \(timeout\)/);
-  e.ok(['engine', 'off']);
+  e.ok(['engine', 'off', '--why', 'by hand']);
   await settle(e);
 }));
 
@@ -100,7 +100,7 @@ test('engine: an agent the tool stopped ends lost, even when its wrapper handed 
   // the stop is on the agent's log before its processes are killed; a process killed on Windows can hand in exit 1 first
   fs.appendFileSync(logPath(e.dir, 'A1.log'), `${JSON.stringify({ minions: 'stop', agent: 'A1', part: 'wrapper', pid: 1, why: 'B1 was cancelled: not now', under: 'test', at: new Date().toISOString() })}\n`);
   fs.writeFileSync(path.join(local, 'A1.result.json'), `${JSON.stringify({ exit: 1, signal: null, timedOut: false, secs: 0.5 })}\n`);
-  e.ok(['engine', 'off']);
+  e.ok(['engine', 'off', '--why', 'by hand']);
   assert.match(tick(e), /A1 ended: lost/);
   assert.equal(lastEnd(e), 'lost');
   go(e, 'B1');
