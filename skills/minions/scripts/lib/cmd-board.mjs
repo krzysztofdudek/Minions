@@ -1303,6 +1303,7 @@ function sameCriterion(x, y) {
 
 function refuseHandBack(ctx, card) {
   if (card.done || card.landed) throw new Refusal(`card ${card.no} is done: the owner's tick closed it, so it stays his`, ctx.cmd(`show ${card.no}`));
+  if (card.accepted) throw new Refusal(`card ${card.no} is a task the owner took: only his exact words hand it back to the agents; nothing is recorded`, ctx.retry(`--words "<the owner's exact words>"`, { drop: ['words', 'by'] }));
   if (card.by !== ctx.who.by) throw new Refusal(`card ${card.no} is the owner's own task, added by ${card.by}: only the agent that added it hands it back to the agents`, ctx.cmd(`show ${card.no}`));
 }
 

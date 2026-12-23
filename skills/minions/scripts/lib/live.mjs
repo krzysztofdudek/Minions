@@ -5,7 +5,7 @@ import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
 import { budgetReached, engineDriver, drivenElsewhere, stallText, liveWorkers, reviewerDue, reviewStalled } from './engine.mjs';
 import { NEWS_WAIT, waitsNews, toldNews } from './news.mjs';
-import { ownerItems, ownTasks, outsideItems, awayCards, refCards } from './views.mjs';
+import { ownerItems, outsideItems, awayCards, refCards } from './views.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
 import { pidAlive, plural } from './util.mjs';
 import { clockMs } from './clock.mjs';
@@ -160,7 +160,7 @@ export function standsOn(ctx) {
   const remotes = holds(b).filter((h) => h.kind === 'remote');
   const counts = {
     credit: credit || budget ? 1 : 0,
-    owner: ownerItems(ctx).length + ownTasks(b).length,
+    owner: ownerItems(ctx).length,
     gates: b.openBatches().filter((x) => prText(b, x)).length,
     outside: outsideItems(ctx).length,
     away: away.length + remotes.length,

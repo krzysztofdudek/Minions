@@ -24,7 +24,7 @@ function traceState(b) {
 export const doorOn = (b) => traceState(b).state === 'on';
 
 // his own task and work whose result is shown or recorded land nothing in the product
-export const exempt = (card) => card.for === 'owner' || EXEMPT_RESULTS.has(card.result);
+export const exempt = (card) => card.for === 'owner' || !!card.handedBack || EXEMPT_RESULTS.has(card.result);
 
 // A matter: work that does not change the product, for the owner or for an agent. It has words of its own, names no requirement and stands outside the tree and the release note.
 export const isMatter = (card) => card.kind !== 'requirement' && exempt(card);
@@ -42,6 +42,7 @@ export function thingOf(b, card) {
     return isMatter(card) || (ordered && !named) ? 'matter' : 'card';
   }
   if (card.by === 'owner') return 'word';
+  if (card.for === 'owner') return 'task';
   if (card.finding) return 'finding';
   if (card.kind === 'requirement') return 'proposal';
   return isMatter(card) || (holdsMatters(b) && !card.brings) ? 'waiting matter' : 'unaccepted';

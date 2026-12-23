@@ -3771,6 +3771,14 @@ const HANDLERS = {
     const owned = c.for === 'owner';
     if ('from_cards' in e.set) relink(c, e);
     setCard(b, c, set);
+    // a task proposed to the owner and handed back before he took it still waits for him, as a matter
+    if (owned && c.for !== 'owner' && !c.accepted) {
+      c.handedBack = true;
+      c.thing = thingOf(b, c);
+    } else if (!owned && c.for === 'owner' && !c.accepted) {
+      delete c.handedBack;
+      c.thing = thingOf(b, c);
+    }
     if (c.kind === 'requirement') reword(b, c, criteria, e);
     if (names && !workIn(c)) {
       c.brings = namedLeaves(set.brings, c.brings ?? []);

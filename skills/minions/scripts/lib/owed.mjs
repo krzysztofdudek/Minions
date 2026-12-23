@@ -278,7 +278,7 @@ export function dutyLine(b, d) {
   return `O${d.no} ${d.ref}: "${cut(d.text, 90)}" · ${momentText(d.moment, { past: true })} · since ${d.at}${cards.length ? ` · cards ${cards.join(' ')}` : ''}`;
 }
 
-export function owedLines(ctx, { max = 5 } = {}) {
+export function owedLines(ctx, { max = 5, agreedOnly = false } = {}) {
   const b = ctx.board();
   const lines = [];
   const block = (head, list) => {
@@ -288,7 +288,7 @@ export function owedLines(ctx, { max = 5 } = {}) {
   };
   const open = openDuties(b);
   block(`owed outside: ${plural(open.length, 'duty', 'duties')}, for a caller with access to that system`, open);
-  const items = openItems(b);
+  const items = openItems(b).filter((d) => !agreedOnly || d.agreed);
   const waits = items.filter((d) => !d.agreed).length;
   const agreed = items.length - waits;
   block(`to go out: ${[waits ? `${plural(waits, 'item')} for the owner's yes` : null, agreed ? `${agreed} agreed, for a caller with access to the place` : null].filter(Boolean).join(', ')}`, items);
