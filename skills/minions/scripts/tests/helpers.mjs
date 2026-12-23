@@ -61,6 +61,8 @@ export const PATIENCE = 180000;
 export const PROCESSES = !!process.env.MINIONS_TEST_PROCESSES;
 // a command that runs as a program of its own knows the new form of the record only when it is handed the module that keeps it
 const KEEPER = `--import=${pathToFileURL(path.join(HERE, 'present.mjs'))}`;
+// and so does one that a test starts with the environment of its own process
+if (process.env[TRIAL]) process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, KEEPER].filter(Boolean).join(' ');
 const RECORDS = ['events', 'record'];
 const KEEPS_RUNNING = new Set(['hub', 'hook', '_exec']);
 // also with processes: older() and olderAdd() run the tool inside the test
@@ -562,7 +564,7 @@ export class Env {
     delete base.T3CODE_THREAD_ID;
     const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), [STARTED_IN]: this.base, ...ownHome(path.join(this.base, 'user')), ...this.fixed, ...extra };
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete e[k];
-    if (e[TRIAL]) e.NODE_OPTIONS = [e.NODE_OPTIONS, KEEPER].filter(Boolean).join(' ');
+    if (e[TRIAL] && !e.NODE_OPTIONS?.includes(KEEPER)) e.NODE_OPTIONS = [e.NODE_OPTIONS, KEEPER].filter(Boolean).join(' ');
     return e;
   }
   run(args, opts = {}) {

@@ -115,7 +115,7 @@ function ends(b, e, { req, ch, list }) {
     case 'card.demote': return named.includes(req.id);
     // a card the lead tidies away says nothing for him
     case 'card.mark': return named.includes(req.id) || (e.state === 'dropped' && his(e) && works.some((c) => named.includes(c.id)));
-    case 'release': return works.some((c) => b.sameRepo(c.repo, e.repo));
+    case 'release': return works.some((c) => b.sameRepo(c.repoGiven, e.repo));
     default: return false;
   }
 }
