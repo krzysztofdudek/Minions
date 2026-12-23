@@ -79,7 +79,7 @@ for (const [by, how, comes, says] of ROWS) {
 for (const [how, says, after] of [[FAILS, /the named tests of \[run\] \d of card \d+ fail: "the page is safe" after the merge/, 'back'], [CUT, /suite not run, stopped at its time limit twice \(R\d+\); main was not touched/, 'reported'], [PASSES, /^B1 landed at /m, 'landed']]) {
   test(`the landing of a fix runs the failing test its defect card names, on the merge: ${{ back: 'red sends it back', reported: 'cut off it waits', landed: 'green it lands' }[after]}`, withEnv({}, (e) => {
     board(e);
-    const leaf = e.leaf('pages are safe', '[run:suite] nobody sees another one\'s page');
+    const leaf = e.leaf('pages are safe', '[see] nobody sees another one\'s page');
     const card = Number(e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'the page is safe', '--words', 'mend it']).match(/^(\d+) /m)[1]);
     const wt = wtOf(e.ok(['dispatch', String(card)]));
     commitFile(wt, 'page.txt', 'closed\n', 'close the page');

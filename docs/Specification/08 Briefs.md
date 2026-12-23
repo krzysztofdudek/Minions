@@ -59,7 +59,7 @@ requirement 12 · <title>: serves it on main at <commit>: 8 lines in 3 files
   src/fee.mjs: 1-6
   … 1 more file: <command> impact 12 --lines
 requirement 13 · <title>: no line comes from it: no card under it has landed
-The lines are read from git as the target stands, for the requirements the cards come from (`impact <n> --lines` reads them the same way). Three files are named per requirement, and the command that prints the rest. The reads of the section share twenty seconds: a requirement that gets no answer in that time names the command instead (`the map gave no answer here: <command> impact 12 --lines`), and so does the hub's copy of a brief, which reads no lines. The section holds 1784 characters; a requirement past that names only its command.
+The lines are read from git as the target stands, for the requirements the cards come from (`impact <n> --lines` reads them the same way). Three files are named per requirement, and the command that prints the rest. The reads of the section share twenty seconds: a requirement that gets no answer in that time names the command instead (`the map gave no answer here: <command> impact 12 --lines`), and so does the hub's copy of a brief, which reads no lines. One whose history git cannot read says `its lines are unread, git could not read the commits: <the reason>` with the command (6.1). The section holds 1784 characters; a requirement past that names only its command.
 
 ## Pruned in reach of your cards        (only when a pruning in force reaches a card of the batch)
 - X1 on requirement 12 (<title>): <what is out> is out, the rest of the branch stays at work · why: <why> · knocked on 3 times

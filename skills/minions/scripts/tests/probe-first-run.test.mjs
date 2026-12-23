@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { withEnv, script, commitFile, probeScript, SCRIPT } from './helpers.mjs';
+import { withEnv, script, commitFile, probeScript, SCRIPT, askTheRealDocker } from './helpers.mjs';
 import { containerStandIns } from './container-stand-ins.mjs';
+
+askTheRealDocker();
 
 const SKIP = process.platform === 'win32' && 'the stand-ins are sh scripts';
 const FAULT = 'import fs from "node:fs";\nprocess.exit(fs.existsSync("g.txt") ? 0 : 1);\n';

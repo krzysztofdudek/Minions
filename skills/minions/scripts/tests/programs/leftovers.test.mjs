@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { withEnv, git, commitFile, wtOf, stubDocker, until, track, script, SCRIPT } from '../board.mjs';
+import { withEnv, git, commitFile, wtOf, stubDocker, until, track, script, SCRIPT, askTheRealDocker } from '../board.mjs';
 import { killTree } from '../../lib/runs.mjs';
 import { containerLeftovers } from '../../lib/leftovers.mjs';
 import { pidAlive } from '../../lib/util.mjs';
+
+askTheRealDocker();
 
 const LINUX = process.platform === 'linux';
 const DOCKER = process.platform !== 'win32';

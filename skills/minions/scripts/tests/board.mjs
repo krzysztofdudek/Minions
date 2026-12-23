@@ -9,6 +9,7 @@
 //   e.wrote(() => …)                whether the call changed the files of the record of any board under e.base; it throws for a command run outside
 //   e.thing(id)                     what show says of one entry, as data
 //   e.round()                       one pass of the engine, inside the test's process as any command that ends; what it printed
+//   askTheRealDocker()              for a file about containers, after its imports; other files are told there are none
 //   e.clock.shift(ms)               moves the clock, which a test does only here: when every command is a process the call ends it as skipped
 //
 // criteria is one text or a list, each with its [run] or [see]; [see] ok when none is given. A card and a matter get the owner's words, so they are
@@ -48,7 +49,7 @@ import { PROCESSES, runInside, script, withEnv as withFolder } from './helpers.m
 
 export {
   BIN, PATIENCE, POSIX_SHELL, PROCESSES, SCRIPT, TOOL,
-  boardOf, cloneRepo, codeOf, commitFile, explainFailure, firstPid, git, imageOf, inlineScript, jsonWhenWhole, linkTool, listsResults, makeRepo, markRunnable, midday, node,
+  askTheRealDocker, boardOf, cloneRepo, codeOf, commitFile, explainFailure, firstPid, git, imageOf, inlineScript, jsonWhenWhole, linkTool, listsResults, makeRepo, markRunnable, midday, node,
   oneLocalDay, parts, pidsWhenWhole, probeScript, readSpec, readingOf, script, shellPath, skillPart, stopByCommand, stopServer, stubDocker,
   tmpDir, track, until, waitForGo, withoutWindowStarts, wtOf,
 } from './helpers.mjs';
