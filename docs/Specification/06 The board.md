@@ -63,7 +63,7 @@ Column of a card, derived:
 | `owner` | the owner's own task (`for: owner`), not done: proposed while not accepted, his once accepted |
 | `agreed` | a requirement (below) that is accepted and not delivered |
 | `delivered` | a requirement that is accepted, not changed since agreed, and whose own criteria are each proven on the target, an `[owner]` criterion by his tick (below), or one that only holds others with every agreed requirement under it delivered (below) |
-| `parked` | marked deferred, or under a tag that is put away |
+| `parked` | marked deferred, or under a tag that is put away (a defect the tool filed for a red result: only when every tag of it is, 6.1) |
 | `dropped` | marked so |
 
 A **requirement** (`--kind requirement`) is something to agree on, never work for a worker: the tasks cut from it are (`add --under <requirement>.<n>`, 7.2).
