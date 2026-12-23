@@ -88,3 +88,9 @@ test('The page a session starts with marks a tag the owner put away as put away,
   assert.match(e.ok(['next']), /^tags: later 0\/1 \(parked\)$/m);
   assert.match(JSON.parse(start(e)).hookSpecificOutput.additionalContext, /^Tags: later 0\/1 \(parked\)$/m);
 }));
+
+test('summary: the command that prints what changed today is a command of the console, so it prints the page', withEnv({}, (e) => {
+  e.board('the goal');
+  summary(e);
+  assert.match(e.ok(['today']), PAGE);
+}));

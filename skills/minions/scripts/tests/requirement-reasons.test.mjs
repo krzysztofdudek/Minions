@@ -88,3 +88,9 @@ test('a pruning, a dropped change and a dropped idea show their reason and the o
   assert.match(show, new RegExp(`^dropped: customers read them in the browser · by owner \\("nie, wystarczy przeglądarka"\\) on ${DAY}$`, 'm'));
   assert.deepEqual(e.json(['show', '7']).mark, { state: 'dropped', why: 'customers read them in the browser', by: 'owner', words: 'nie, wystarczy przeglądarka' });
 }));
+
+test('every requirement under a branch shows which of the three origins it has', withEnv({ git: false }, (e) => {
+  board(e);
+  e.ok(['add', 'invoices in euro', '--kind', 'requirement', '--from', '2', '--plain', 'Amounts are in euro.', '--c', '[run] euro', '--words', 'the client pays in euro only']);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((no) => e.json(['show', String(no)]).origin.ordered.origin), ['owner', 'owner', 'source', 'exists', 'owner', 'owner']);
+}));
