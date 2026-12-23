@@ -472,7 +472,7 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
   A later report of the batch keeps each replacement an earlier one named, until a report names its probe again or withdraws it under `withdraw_twins` (a list of probe labels, `["P7"]`): the withdrawn probe stays as it was, and the landing does not retire it. A replacement of a card's own probe is kept only while the later report hands that card in as done.
   After each report the tool prints every twin the batch holds, the ones an earlier report named marked as kept, and the ones it withdraws; the worker's brief lists the twins the batch holds too.
   A probe of the batch's cards that turns red and is not named there still sends the batch back.
-  The retired probe is a change to what protects (9); every review of the batch lists the replacement to judge (8.2).
+  Every review of the batch lists the replacement to judge (8.2).
   Such a batch waits for a review before it lands, whatever the class of its cards and the mode of the board.
 - A probe of a card of the batch itself must pass.
   Its worker may replace it the same way, under `probe_twins`, only when the probe is faulty or cannot pass as written, and only with one that guards the same act, never less.

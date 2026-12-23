@@ -879,7 +879,7 @@ function removeOldStartFiles(dir, pattern) {
 }
 
 export function reconcileRuns(ctx) {
-  removeOldStartFiles(ctx.local('runs'), /^R[a-z0-9-]+\.json$/);
+  removeOldStartFiles(ctx.local('runs'), /^(R[a-z0-9-]+|\.x-[a-z0-9]+)\.json$/);
   let b;
   try {
     b = ctx.board();
