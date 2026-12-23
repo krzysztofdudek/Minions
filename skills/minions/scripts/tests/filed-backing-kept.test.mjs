@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, wtOf, codeOf } from './helpers.mjs';
+import { withEnv, script, commitFile, wtOf, codeOf } from './helpers.mjs';
 
 // a suite that writes a JUnit report: each line of results.txt in the folder it runs in is a test and its outcome; given names, it runs only those it has
 function suite(e) {
@@ -130,5 +130,3 @@ test('an interval check red on the target files the card of each failed test a c
   assert.deepEqual(cameFrom(e, tax.no), [1]);
   assert.equal(cardTitled(e, /^Check slow is red/).length, 0);
 }));
-
-const red = (e) => cards(e).filter((c) => c.red_test).map((c) => e.json(['show', String(c.no)]));

@@ -1,8 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { withEnv, script, git, commitFile, wtOf, codeOf } from '../board.mjs';
+import { withEnv, script, commitFile, wtOf } from '../board.mjs';
 
 // a suite that writes a JUnit report: each line of results.txt in the folder it runs in is a test and its outcome; given names, it runs only those it has
 function suite(e) {

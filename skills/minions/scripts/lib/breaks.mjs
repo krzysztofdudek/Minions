@@ -2,7 +2,6 @@ import { parseLabel } from './ids.mjs';
 import { cut } from './util.mjs';
 
 export const BREAKS_HOW = 'quote what it breaks: "breaks": {"card": <n>, "quote": "…"} for a criterion, {"requirement": <n>, "quote": "…"}, {"owner": "D<n>", "quote": "…"} or {"test": "<name>"}; if it breaks nothing written, "beyond": true';
-export const ARGUES_HOW = 'one that says what is written is wrong gives "argues" in place of "breaks", in the same form';
 export const LEAF_HOW = 'a finding that blocks nothing takes one of three forms: it breaks the criterion of an agreed requirement, "breaks": {"requirement": <n>, "quote": "<the criterion\'s words>"} with "test": "<the failing test that shows it, by its exact name>"; or it proposes a requirement, "beyond": true (or "argues" in place of "breaks") with "title", "plain" and "done" criteria; or it adds to a card or proposal that exists, "adds_to": <its number>';
 
 const ELLIPSIS = /^(?:…|\.{3})+|(?:…|\.{3})+$/g;

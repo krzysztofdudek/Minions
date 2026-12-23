@@ -22,7 +22,7 @@ import { farParts, boardKey } from './boards.mjs';
 import { nameRecord } from './root.mjs';
 import { plainProblem } from './plain.mjs';
 import { breaksOf } from './breaks.mjs';
-import { proposes, branchOf, sameProposal, proposalTarget, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
+import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
 import { windowsText } from './windows.mjs';
@@ -637,7 +637,7 @@ export function addsToTarget(ctx, value, { refuse, probe, own, noun, instead, fi
   const card = cardOf(ctx, value);
   if (!card) refuse(`adds_to names a card that exists, got ${JSON.stringify(value)}`);
   if (card.mark === 'dropped') refuse(`card ${card.no} is dropped: ${instead()}`);
-  if (proposalTarget(ctx.board(), card)) {
+  if (isProposal(card) && !card.mark) {
     if (!proposes) refuse(`card ${card.no} is a proposed requirement: only ${noun} that is beyond what is written or argues with it comes back to it; ${instead()}`);
     if (probe) refuse(`${noun} that comes back to proposal ${card.no} carries no probe: a proposal is no work`);
     return card;

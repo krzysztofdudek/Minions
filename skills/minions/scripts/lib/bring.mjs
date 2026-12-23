@@ -2,7 +2,7 @@ import { doorOn, isMatter, matterNames, namesRequirements, resultAfter } from '.
 import { unprovable } from './tree.mjs';
 import { leafText } from './state.mjs';
 import { namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
-import { cut, hasWords, plural, Refusal, UsageError } from './util.mjs';
+import { cut, hasWords, Refusal, UsageError } from './util.mjs';
 import { checkMissing } from './input.mjs';
 
 // What a card that changes the product is filed and edited with: the criteria of requirements it brings the code to, and for a defect what shows it broken.
@@ -18,7 +18,7 @@ const listed = (keys) => {
 
 export const given = (v) => (Array.isArray(v) ? v.some((x) => given(x)) : v != null && (typeof v === 'object' || String(v).trim() !== ''));
 const textOfInput = (inp) => Object.keys(TEXT_NAMES).filter((k) => given(inp[k]));
-export const textFlags = (args) => Object.keys(TEXT_FLAGS).filter((f) => args.has(f)).map((f) => TEXT_FLAGS[f]);
+const textFlags = (args) => Object.keys(TEXT_FLAGS).filter((f) => args.has(f)).map((f) => TEXT_FLAGS[f]);
 
 const HOLDS_NONE = 'a card that changes the product holds no text of its own: it names the criteria of a requirement it brings the code to, and reads as they do';
 
@@ -248,7 +248,7 @@ export function unnamedLine(ctx, card) {
   if (!card.brings || card.criteria.length) return null;
   const req = card.brings.map((x) => b.cards.get(x.ref)).find(Boolean);
   if (!req) return null;
-  return `card ${card.no} names no criterion of ${plural(card.brings.length, 'requirement') === '1 requirement' ? `requirement ${req.no}` : 'its requirements'} yet: name one (${ctx.cmd(`edit ${card.no} --under ${req.no}.<n>`)}), or bring the one it builds with it (${ctx.cmd(`edit ${req.no} --add-c "<criterion>" --with ${card.no}`)})`;
+  return `card ${card.no} names no criterion of ${card.brings.length === 1 ? `requirement ${req.no}` : 'its requirements'} yet: name one (${ctx.cmd(`edit ${card.no} --under ${req.no}.<n>`)}), or bring the one it builds with it (${ctx.cmd(`edit ${req.no} --add-c "<criterion>" --with ${card.no}`)})`;
 }
 
 // the add that files work for a requirement, in the form this board takes
