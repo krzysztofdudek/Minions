@@ -7,12 +7,12 @@
 //   a text         that is owed to another system and went out, or never will
 //
 // The line of the second write says what left, and with what: "Q12; D7 with 5 6; D3 with C7". When a card, a tag, a reference or a change named there is open
-// again, what left with it is put back as it was before the act that opened it is applied.
+// again, what left with it is put back as it was before the act that opened it is applied, and so is what an act names by itself.
 import { labelOf } from './labels.mjs';
 import { filesOf } from './shapes.mjs';
 
 const FOLDER = { decisions: 'rules', questions: 'questions', duties: 'duties' };
-const PART = { D: 'decisions', Q: 'questions' };
+const PART = { D: 'decisions', Q: 'questions', O: 'duties' };
 
 const isOpen = (board, card) => (card.kind === 'requirement' ? card.mark !== 'dropped' : !['done', 'delivered', 'dropped'].includes(board.column(card)));
 const GROUND = /^(card|tag|ref|area):(.+)$/;
@@ -106,22 +106,42 @@ const escaped = (name) => name.replace(/[%;\s]/g, encodeURIComponent);
 
 export const goneText = (gone) => gone.map(({ label, names }) => (names.length ? `${label} with ${names.map(escaped).join(' ')}` : label)).join('; ');
 
+// what such a line says went: { label, names } for each
+export const goneOf = (text) => text.split('; ').map((one) => {
+  const [label, list = ''] = one.split(' with ');
+  return { label, names: list.split(' ').filter(Boolean).map(decodeURIComponent) };
+});
+
 // the files of what left with one of these names, by what the lines of the second writes say of it
 export function filesGoneWith(texts, names) {
-  const files = new Set();
-  for (const one of texts.flatMap((text) => text.split('; '))) {
-    const [label, list = ''] = one.split(' with ');
+  const left = texts.flatMap(goneOf).filter((one) => one.names.some((name) => names.has(name)));
+  return new Set(left.map((one) => fileOfLabel(one.label)).filter(Boolean));
+}
+
+// The files of the questions and rules with these ids, by the last text of each: a line of a write says a number alone. The newest lines come first.
+export function filesNamed(texts, ids, textOf) {
+  const left = new Set(ids);
+  const files = [];
+  const labels = new Set([...texts].reverse().flatMap((text) => text.split('; ').map((one) => one.split(' with ')[0])));
+  for (const label of labels) {
+    if (!left.size) break;
     const file = fileOfLabel(label);
-    if (file && list.split(' ').some((name) => names.has(decodeURIComponent(name)))) files.add(file);
+    const text = file && textOf(file);
+    if (text && left.delete(JSON.parse(text).id)) files.push(file);
   }
   return files;
 }
 
 const HUNDRED = 100;
 export function fileOfLabel(label) {
-  const [, letter, no] = label.match(/^([DQ])(\d+)$/) ?? [];
+  const [, letter, no] = label.match(/^([DQO])(\d+)$/) ?? [];
   return letter ? `${FOLDER[PART[letter]]}/${Math.floor(no / HUNDRED)}/${no}.json` : null;
 }
+
+export const isRule = (label) => /^D\d+$/.test(label);
+
+// whether a file is of a kind that leaves the record when it ends
+export const mayGo = (file) => Object.values(FOLDER).some((folder) => file.startsWith(`${folder}/`));
 
 // the names that are open now and were not before
 export const openedSince = (before, after) => new Set([...after].filter((name) => !before.has(name)));

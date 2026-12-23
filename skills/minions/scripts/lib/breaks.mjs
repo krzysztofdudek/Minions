@@ -1,5 +1,6 @@
 import { parseLabel } from './ids.mjs';
 import { cut } from './util.mjs';
+import { namedOn } from './ending.mjs';
 
 export const BREAKS_HOW = 'quote what it breaks: "breaks": {"card": <n>, "quote": "…"} for a criterion, {"requirement": <n>, "quote": "…"}, {"owner": "D<n>", "quote": "…"} or {"test": "<name>"}; if it breaks nothing written, "beyond": true';
 export const SHOWS_HOW = 'exactly one of "test": "<the failing test that shows it, by its exact name>", "cmd": "<a command that exits 1 while the fault is there>" or, on a [see] or [owner] criterion only, "seen": "<what was seen>"';
@@ -88,7 +89,7 @@ function namedOf(b, x, key) {
     return { ref: { ref: c.id, criterion: k, quote: x.quote.trim() } };
   }
   const p = parseLabel(String(x.owner));
-  const ent = p && ['decision', 'question'].includes(p.kind) ? b.findLabel(p) : null;
+  const ent = p && ['decision', 'question'].includes(p.kind) ? namedOn(b, String(x.owner))?.thing : null;
   if (!ent) return { problem: `"owner" names a decision or a question (D<n> or Q<n>) that holds his words, got ${JSON.stringify(x.owner)}` };
   const texts = p.kind === 'decision'
     ? (ent.words != null || ent.by === 'owner' ? [ent.words, ent.text] : [])
@@ -96,7 +97,7 @@ function namedOf(b, x, key) {
   const label = b.label(ent);
   if (!texts.filter(Boolean).length) return { problem: `${label} holds no words of the owner` };
   const q = quoted(x.quote, texts.filter(Boolean));
-  return q.problem ? { problem: `${label}: ${q.problem}` } : { ref: { ref: ent.id, quote: x.quote.trim() } };
+  return q.problem ? { problem: `${label}: ${q.problem}` } : { ref: { ref: b.entity(ent.id)?.id ?? label, quote: x.quote.trim() } };
 }
 
 function whatText(b, x) {

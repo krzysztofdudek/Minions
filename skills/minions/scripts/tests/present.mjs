@@ -15,10 +15,10 @@ import { processCache, randomBase36, readJson, Refusal, sleepSync, writeJson } f
 import { handKeeper } from '../lib/trial.mjs';
 import { goOnWaiting } from '../lib/kept-waits.mjs';
 import { leadOf } from '../lib/watch.mjs';
-import { act, goneIn } from '../lib/record/use-cases/act.mjs';
+import { act } from '../lib/record/use-cases/act.mjs';
+import { goneFrom } from '../lib/record/use-cases/gone.mjs';
 import { settled, standingAfter } from '../lib/record/use-cases/standing.mjs';
 import { changesBetween, readBoard, writeBoard } from '../lib/record/domain/board.mjs';
-import { fileOfLabel } from '../lib/record/domain/leaving.mjs';
 import { gitStore, newRecord, SEEN } from '../lib/record/adapters/store/git.mjs';
 
 // what the door of the record hands over (lib/record/door.mjs)
@@ -65,20 +65,12 @@ function stateOf(root, store = storeOf(root)) {
 
 // what was before this board was read, by the lines of the writes under its tip and by the texts they left
 function pastOf(root, state) {
-  let lines = null;
-  const all = () => (lines ??= storeOf(root).lines(null, state.tip));
+  const gone = goneFrom({ store: storeOf(root), tip: () => past.tip, files: state.files, boardWith: (files) => boardOf(root, { ...state, files }) });
   const past = {
+    ...gone,
     tip: state.tip,
     // the number of the last act that is over by this moment
-    lastBy: (ms) => all().reduce((n, line) => (!line.second && Date.parse(line.at) + 1000 <= ms ? Math.max(n, line.n ?? splitId(line.id)[1]) : n), 0),
-    gone: () => goneIn(all()),
-    textOf: (file) => storeOf(root).versions(file, 2, past.tip).find((one) => typeof one.text === 'string')?.text ?? null,
-    // this board with a question or a rule that has gone, as it stood last, or null when there was none of that number
-    withGone(label) {
-      const file = fileOfLabel(label);
-      const text = file && past.tip !== null ? past.textOf(file) : null;
-      return text === null ? null : boardOf(root, { ...state, files: new Map(state.files).set(file, text) });
-    },
+    lastBy: (ms) => gone.acts().reduce((n, line) => (Date.parse(line.at) + 1000 <= ms ? Math.max(n, line.n ?? splitId(line.id)[1]) : n), 0),
   };
   return past;
 }

@@ -12,7 +12,6 @@ export const REASONS = {
   held: 'it asks what another machine is told of a batch or a run that one machine holds, and no card says yet who holds it and where',
   gone: 'it asks for what a shared board of the new form does away with: labels of a machine, sync.push and sync.keep, merged files, a batch that another machine goes on with',
   past: 'the command answers from the past entries of the board, which the new form does not hand out',
-  ended: 'it asks for a question, a rule or a text after it has ended, and nothing reads the past of one thing back yet',
   setting: 'it sets a setting that the new form does not have',
   asks: 'who asks stays with a question as it was when it was asked, and the test wants the name the lead has now',
   files: 'it writes or reads the event files, damages them or counts what lies in them',
@@ -23,32 +22,11 @@ export const REASONS = {
 
 export const LIST = {
   cards: {
-    'A rule is replaced once.test.mjs': {
-      'a replacement that has run out with its tag is not named as the rule that holds now': 'ended',
-      'a rule that was replaced or ended is not replaced again, by his words or in a proposal': 'ended',
-      'of two proposals that wait on one rule, the first yes holds and the second is refused with what holds now and whose it is': 'ended',
-    },
-    'behaviour/change-parts.test.mjs': {
-      'all parts turn in the one write that lands the last card, a retired requirement stays in the record pointing at its change, and a revert turns every part back': 'ended',
-    },
     'behaviour/Settings by the owner\'s words.test.mjs': {
       'a pace setting or the product repository is set by any caller without words, and every other key is refused without the owner\'s words with nothing recorded': 'setting',
     },
     'behaviour/cold-build.test.mjs': {
       'each build after a change compares with the board as it stood at the moment, also when the moment moves': 'past',
-    },
-    'behaviour/decision-reach.test.mjs': {
-      'a rule without the owner\'s words is refused to the lead, a session and an agent of the board with nothing recorded, and replacing one without them only proposes the change': 'ended',
-    },
-    'behaviour/ended-with-nothing.test.mjs': {
-      'a rule ended with nothing in its place leaves no rule in force: no brief or list of rules prints its text, and its own history shows the owner\'s words that ended it': 'ended',
-    },
-    'behaviour/outside-question.test.mjs': {
-      'an answer from outside is recorded by anyone with who gave it, and against the default it prints what must be undone': 'ended',
-    },
-    'behaviour/owed.test.mjs': {
-      'a reference holds one open duty: a newer state replaces it, a revert or a return owes the line for going back, and a state reached again owes again': 'ended',
-      'the first card of a reference that enters a column owes one duty for the reference, not repeated while it is open; it lists oldest first and only a caller closes it': 'ended',
     },
     'behaviour/owner-json.test.mjs': {
       'owner --json names the lead to tell of the answer by the title of its thread that this computer keeps, null while none is known, and another title leaves every print as it was': 'asks',
@@ -57,9 +35,6 @@ export const LIST = {
       'a card brought back or done is marked only for what changes the plan': 'past',
       'the document a worker hands in with its report is no change of the plan, and an edit after its work is': 'past',
       'the plan marks each card new, reworded, moved, state changed or dropped since the start of today, with the earlier values': 'past',
-    },
-    'behaviour/refs.test.mjs': {
-      'show of a decision names the cards it let in, also after it is taken back': 'ended',
     },
     'behaviour/tag-parents.test.mjs': {
       'a tag is given a parent, moved to another and taken out of the tree by the console or with the words of the owner; from anyone else nothing is recorded': 'past',
@@ -74,46 +49,11 @@ export const LIST = {
     'behaviour/views.test.mjs': {
       'series: progress counts, parking hides cards from Ready and proposals, an agent cannot close a declared series': 'past',
     },
-    'behaviour/withdraw-standing.test.mjs': {
-      'a question to the lead is withdrawn at the next round once every card it holds is done, dropped or landed': 'ended',
-    },
-    'card-tick-question-withdrawn.test.mjs': {
-      'a tick asked as a question about one card leaves the owner\'s list once he ticks each of the card\'s criteria of his by its number, and the refused answer promises no return': 'ended',
-    },
     'cold-build-kept.test.mjs': {
       'a later build of the board state takes its owner\'s last look from the build before and folds it no second time': 'past',
     },
-    'decision-reach-kept.test.mjs': {
-      'a batch records the rulings and defaults it was built under; an answer against a default or an overturn holds the batches not yet out and lists those out': 'ended',
-      'agents\' rulings are in no digest; list decisions and the page keep them, and the owner overturns one in one move; briefs stop carrying it': 'ended',
-    },
-    'once-rulings.test.mjs': {
-      'a ruling that answers a question stands under the card the question holds, and stays there once overturned': 'ended',
-      'an answer with no scope reaches the card the question holds: it sits under the card\'s decisions, and Overturn keeps it there': 'ended',
-    },
     'owner-table-kept.test.mjs': {
       'the console does each console act without his words, recorded as acts of the lead, and each act of the table of his is refused without them': 'setting',
-    },
-    'programs/rules-of-a-role.test.mjs': {
-      'list decisions keeps a rule of a card only while that card is open': 'ended',
-    },
-    'programs/stop-hold.test.mjs': {
-      'A worker\'s stuck report, also a second one on another question, reaches the lead thread and puts no question to the owner': 'ended',
-      'after the owner accepts the proof the card lands, and no worker asks about it again': 'ended',
-    },
-    'tag-branch-kept.test.mjs': {
-      'closing a branch lists its rules; they reach no brief afterwards, and one moved to an area still does': 'ended',
-    },
-    'withdraw-console.test.mjs': {
-      'a withdrawal stays when the card it held is dropped and reopened': 'ended',
-      'the console withdraws an open question to the owner with his words and a reason: it leaves his list, frees the card it held, and an answer is refused': 'ended',
-    },
-    'withdraw-standing-kept.test.mjs': {
-      'the engine withdraws by itself a question it put to the owner that holds no card, and says it asks the owner nothing; a question the owner asked himself stays': 'ended',
-    },
-    'withdrawn-question.test.mjs': {
-      'a question about one card that holds nothing leaves the owner\'s list when he ticks that card, and says why': 'ended',
-      'a question whose only card is dropped leaves the owner\'s list with its reason, comes back when the card is reopened, and a question that holds another open card stays': 'ended',
     },
   },
   machine: {
