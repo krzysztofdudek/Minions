@@ -429,7 +429,7 @@ export function stopAgentTree(ctx, a, why = 'stopped by Minions', { run = true }
 // The prompt is built before its agent has a number, so it carries this token where the number goes. Building it later would change which refusal comes first.
 export const AGENT_TOKEN = '{agent-number}';
 
-export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt, code, before = [], repo, gitRef, root, title, key }) {
+export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt, code, before = [], repo, gitRef, root, title, key, note = '' }) {
   const b = ctx.board();
   const runner = runnerOf(b, role);
   if (!runner) return null;
@@ -443,16 +443,22 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
     const agent = `${writerId(ctx.root)}-A${no}`;
     const text = prompt.replaceAll(AGENT_TOKEN, `A${no}`);
     const env = agentEnv(ctx.root, name, { ...process.env, ...ctx.env });
-    const vars = { prompt: text, dir: cwd, root: ctx.root, ...agentVars(choice), log, repo: repo ?? cwd, ref: gitRef ?? '', title: title ?? '', agent };
-    const argv = buildArgv(runner.cmd, vars);
-    const launch = launchSpec(argv, env);
+    const vars = { prompt: text + note, dir: cwd, root: ctx.root, ...agentVars(choice), log, repo: repo ?? cwd, ref: gitRef ?? '', title: title ?? '', agent };
+    let argv = buildArgv(runner.cmd, vars);
+    let launch = launchSpec(argv, env);
+    // cmd.exe takes no line break and no quote-like character: there the note is left to the brief, which holds the same
+    if (note && launch.viaCmd && cmdUnsafe(role, runner.cmd, vars, {}) === '{prompt}') {
+      vars.prompt = text;
+      argv = buildArgv(runner.cmd, vars);
+      launch = launchSpec(argv, env);
+    }
     if (launch.viaCmd) {
       const from = choice?.from ?? `agents.${role}.*`;
       const key = cmdUnsafe(role, runner.cmd, vars, { model: from, provider: from, effort: from, options: from, dir: 'the worktree path', root: 'the record path', log: 'the record path', usage: 'the record path', repo: 'the repository path', ref: 'the target or the batch branch' });
       if (key) throw new Refusal(`${key} holds a character that cmd.exe cannot take safely (" % ^ & | < > ! or a line break): the ${role} runner is not started`, `do: ask the owner to change ${key}`);
     }
     writeJson(path.join(dir, `A${no}.json`), {
-      argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, text), cwd, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: name, MINIONS_AGENT: agent, ...(root ? { MINIONS_WORKSPACE: 'root' } : {}) }, bin: BIN, log, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
+      argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, vars.prompt), cwd, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: name, MINIONS_AGENT: agent, ...(root ? { MINIONS_WORKSPACE: 'root' } : {}) }, bin: BIN, log, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
       pidFile: path.join(dir, `A${no}.pid`), code: true, group: true,
     }, { mode: 0o600 });
     const childEnv = withoutCode({ ...process.env, ...ctx.env, MINIONS_ROOT: ctx.root });

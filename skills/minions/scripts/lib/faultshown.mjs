@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { git, head } from './git.mjs';
-import { Refusal, insidePath, samePath, short, cut } from './util.mjs';
+import { Refusal, insidePath, samePath, short, cut, quote } from './util.mjs';
 import { namedOutcomes, coversNames } from './outcomes.mjs';
-import { notRunOf, notRunReason } from './runs.mjs';
+import { notRunOf, notRunReason, substitute } from './runs.mjs';
 import { checkGroup } from './named.mjs';
 import { testBackers } from './backing.mjs';
 import { checkOfTest } from './bring.mjs';
@@ -340,17 +340,23 @@ export function resultNow(ctx, { name, check: asked = null, criteria = [], repo 
   return { check, run, why: `${what} ${went === 'passed' ? 'passes' : 'was skipped'} (R${run.no})` };
 }
 
+// every finding a batch has to mend, whole: whoever reads it needs no other place
+export const findingLines = (ctx, b, batch) => b.standingFindings(batch).map((x) => ({ ...x, label: b.findingLabel(x.key), text: findingLine(b, x.no, x.finding, [], (args) => ctx.cmd(args)).replace(/^V\d+ finding: /, '') }));
+
 // a finding about no card holds its command itself, as text; any other command stands on the card as its probe
 export const shownText = (x) => (x.test == null ? `the command \`${cut(x.cmd, 120)}\`` : x.test === x.check ? `the result of check ${x.check} itself` : `the result "${x.test}" of ${x.check}`);
 
+// {dir} stands for the checkout, and whoever mends a finding runs its command from there
+const runnable = (cmd) => substitute(cmd, { dir: '.' });
+
 // a confirmed finding as a brief gives it to who mends it or judges it: what shows it stands whole, under Cards when it is the probe of a card the batch holds
-export function findingLine(b, no, f, active = null) {
+export function findingLine(b, no, f, active = null, cmd = null) {
   const p = f.probe ? b.probes.get(f.probe) : null;
   const under = p && (!active || b.guardedCards(p).some((c) => active.includes(c.id)));
   const shows = [
-    p ? `Its probe ${b.label(f.probe)} must pass; its command ${under ? 'stands whole under Cards.' : `is \`${p.cmd}\``}` : null,
-    f.shown?.test != null ? `T${shownText(f.shown).slice(1)}, which failed in ${b.label(f.shown.run)}, must pass.` : null,
-    f.shown?.cmd != null ? `This command, which failed in ${b.label(f.shown.cmdRun)}, must pass: \`${f.shown.cmd}\`` : null,
+    p ? `Its probe ${b.label(f.probe)} must pass; its command ${under ? 'stands whole under Cards.' : `is \`${runnable(p.cmd)}\``}` : null,
+    f.shown?.test != null ? `T${shownText(f.shown).slice(1)}, which failed in ${b.label(f.shown.run)}, must pass.${cmd ? ` Run it: \`${cmd(`run ${quote(f.shown.check)}${f.shown.test === f.shown.check ? '' : ` --test ${quote(f.shown.test)}`}`)}\`` : ''}` : null,
+    f.shown?.cmd != null ? `This command, which failed in ${b.label(f.shown.cmdRun)}, must pass: \`${runnable(f.shown.cmd)}\`` : null,
   ].filter(Boolean);
   return [`V${no} finding: ${f.title}: ${f.why ?? ''}${f.where ? ` (${f.where})` : ''}.`, ...shows].join(' ');
 }

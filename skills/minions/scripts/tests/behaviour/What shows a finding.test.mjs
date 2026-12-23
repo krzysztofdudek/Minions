@@ -231,3 +231,26 @@ test('a verdict that says there is nothing to find is taken: an empty list, with
   const { hand } = board(e);
   assert.match(hand({ findings: [] }).out, /^V1 approve: B1/m);
 }));
+
+test('a confirmed finding is named with what shows it where its batch is shown, in its brief and in the message that raises the next worker', withEnv({}, (e) => {
+  const { wt, judge } = board(e);
+  assert.match(judge({ test: 'the page is safe' }).out, /^V1 changes: B1 back to w1/m);
+  const named = /the page is open: anyone reads it\. The result "the page is safe" of fast, which failed in R\d+, must pass\. Run it: `[^`]* run fast --test "the page is safe"[^`]*`/;
+  assert.match(e.ok(['show', 'B1']), new RegExp(`^stands from V1: ${named.source}`, 'm'));
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /V1 finding: the page is open: .*Run it: `[^`]* run fast --test "the page is safe"/);
+  assert.match(e.ok(['takeover', 'B1', '--worker', 'w2', '--why', 'the first one is gone']), new RegExp(`Mend this finding:\\n- V1\\.1 ${named.source}`));
+}));
+
+test('a command that shows a finding is given whole where its batch is shown and to the next worker, with the checkout written as the folder it runs in', withEnv({}, (e) => {
+  const long = `node "{dir}/checks/Is it closed.mjs" --as "${'two words '.repeat(20).trim()}"`;
+  const { judge } = board(e, { files: { 'checks/Is it closed.mjs': 'process.exit(1);\n' } });
+  assert.match(judge({ probe: long }).out, /^V1 changes: B1 back to w1/m);
+  const whole = `Its probe P1 must pass; its command is \`${long.replace('{dir}', '.')}\``;
+  assert.ok(e.ok(['show', 'B1']).includes(whole));
+  assert.ok(e.ok(['takeover', 'B1', '--worker', 'w2', '--why', 'the first one is gone']).includes(whole));
+}));
+
+test('a batch review with no confirmed finding approves the batch, and it lands by itself', withEnv({}, (e) => {
+  const { hand } = board(e);
+  assert.match(hand({ findings: [], covered: 'all' }).out, /^V1 approve: B1[\s\S]*B1 landed/m);
+}));

@@ -543,7 +543,7 @@ export function workerBrief(ctx, batch) {
     const back = [];
     if (f?.kind === 'changes') {
       for (const x of f.v?.findings ?? []) {
-        back.push(`- ${findingLine(b, f.v.no, x, batch.active)}`);
+        back.push(`- ${findingLine(b, f.v.no, x, batch.active, (a) => ctx.cmd(a))}`);
       }
     } else if (f) {
       const run = f.ran;
@@ -567,7 +567,7 @@ export function workerBrief(ctx, batch) {
   }
   const told = batch.lastBack?.kind === 'changes' && batch.state !== 'reported' ? batch.lastBack.review : null;
   const stands = b.standingFindings(batch).filter((x) => x.key.slice(0, x.key.lastIndexOf(':')) !== told);
-  section(out, 'Findings that stand', stands.length ? ['Each keeps this batch out while what shows it fails, or, with nothing that shows it, until a review speaks of it; leaving its card out ends none. When one is itself wrong, say why in the report: "disputes": [{"finding": "V<n>.<n>", "why": "…"}].', ...stands.map((x) => `- ${findingLine(b, x.no, x.finding, batch.active)}${b.upheld(batch, x.key) ? ` ${b.label(b.upheld(batch, x.key))} judged the finding and it stands: ${b.upheld(batch, x.key).verdict.because}` : ''}`)] : []);
+  section(out, 'Findings that stand', stands.length ? ['Each keeps this batch out while what shows it fails, or, with nothing that shows it, until a review speaks of it; leaving its card out ends none. When one is itself wrong, say why in the report: "disputes": [{"finding": "V<n>.<n>", "why": "…"}].', ...stands.map((x) => `- ${findingLine(b, x.no, x.finding, batch.active, (a) => ctx.cmd(a))}${b.upheld(batch, x.key) ? ` ${b.label(b.upheld(batch, x.key))} judged the finding and it stands: ${b.upheld(batch, x.key).verdict.because}` : ''}`)] : []);
   const held = batch.active.length ? twinLines(b, [batch]) : [];
   section(out, 'Probe twins this batch holds', held.length ? ['An earlier report named these. Each later report keeps one until it withdraws it: list its probe under "withdraw_twins" as ["P<n>"] in the report, and the probe then stays as it was.', ...held] : []);
   section(out, 'Cards that left this batch', leftLines(b, batch));
@@ -821,7 +821,7 @@ function findingBrief(ctx, review, { code, fromEnv }) {
   out.push(`Another reviewer confirmed this finding, and it keeps the batch from landing. Judge the finding itself, not the rest of the work. The work stands at ${short(review.to)} in ${reviewCheckout(ctx, review)}. Change no file there.`, NO_USER);
   const dec = decisions(b, 'reviewer', cards);
   section(out, 'Boundaries', dec.boundaries);
-  section(out, 'The finding', [`- ${findingLine(b, from.no, f)}`, ...(breaksText(b, f) ? [`- it ${breaksText(b, f)}`] : [])]);
+  section(out, 'The finding', [`- ${findingLine(b, from.no, f, null, (a) => ctx.cmd(a))}`, ...(breaksText(b, f) ? [`- it ${breaksText(b, f)}`] : [])]);
   section(out, 'What may be wrong with it', [review.why]);
   const budget = { left: BRIEF_DOCS };
   section(out, 'The cards it is about', cards.flatMap((c) => reviewCardLines(ctx, c, review, batch, budget)));
@@ -888,7 +888,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const prev = last && last.id !== review.id && last.n < review.n ? last : null;
   const delta = !debt && prev?.verdict.verdict === 'changes' && !review.passed;
   const open = debt || review.passed ? [] : b.standingFindings(batch);
-  section(out, 'Open findings', open.map((x) => `- ${findingLine(b, x.no, x.finding)}`));
+  section(out, 'Open findings', open.map((x) => `- ${findingLine(b, x.no, x.finding, null, (a) => ctx.cmd(a))}`));
   const known = knownAlready(b, cards);
   section(out, 'Known already', known.map((c) => `${c.no} · ${c.title}   [${b.column(c)}]`));
   section(out, 'Red on the target, known and being fixed', knownRedLines(b, cards, review.repo ?? null));
