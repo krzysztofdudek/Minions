@@ -59,7 +59,7 @@ test('bring: the prompt carries --root when the record is not at the top of the 
   fs.mkdirSync(sub);
   e.ok(['init', 'the goal', '--words', 'go'], { cwd: sub });
   e.ok(['set', 'product', 'repo', '--words', 'w'], { cwd: sub });
-  e.ok(['repo', 'add', 'repo', e.dir, '--words', 'w'], { cwd: sub });
+  e.ok(['repo', 'add', 'repo', e.dir], { cwd: sub });
   const c1 = card(e, 'make it', ['--words', 'w'], { cwd: sub }, '[see] it works');
   const out = e.ok(['dispatch', c1, '--bring'], { cwd: sub });
   assert.ok(out.includes(`run: minions brief B1 --root ${quote(sub)}. Do what it prints.`), out);
@@ -574,7 +574,7 @@ test('bring: in a linked worktree the copy of a shared record is not the record;
   fs.mkdirSync(sub, { recursive: true });
   e.ok(['init', 'the importer', '--words', 'go', '--shared'], { cwd: sub });
   e.ok(['set', 'product', 'repo', '--words', 'w'], { cwd: sub });
-  e.ok(['repo', 'add', 'repo', e.dir, '--words', 'w'], { cwd: sub });
+  e.ok(['repo', 'add', 'repo', e.dir], { cwd: sub });
   git(e.dir, 'add', '-A');
   git(e.dir, 'commit', '-q', '-m', 'records');
   const wt = own(e, 'feature');

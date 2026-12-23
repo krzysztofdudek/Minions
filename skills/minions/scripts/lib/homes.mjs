@@ -1,4 +1,4 @@
-import { parseCards } from './input.mjs';
+import { parseCards, refuseDropped } from './input.mjs';
 import { siftOn, siftHomes, offText, NOT_PROOF } from './sift.mjs';
 import { treeIndex, homeOf, fixedHome, homeText, homeJson, requirementsCameFrom } from './tree.mjs';
 import { isMatter, matterNames } from './door.mjs';
@@ -21,6 +21,7 @@ export function cmdHome(ctx) {
   const card = parseCards(ctx, [a.pos[0]], { what: 'card' })[0];
   if (!treeIndex(b).tops.length) throw noTree(ctx);
   if (!a.pos[1]) {
+    refuseDropped(ctx, ['words'], 'putting a card under a requirement');
     const h = homeOf(b, card);
     if (ctx.json) return { card: card.no, home: homeJson(b, h) };
     ctx.out(h ? `card ${card.no}: ${homeText(b, h)}` : isMatter(card) ? `card ${card.no}: ${MATTER_PLACE}` : `card ${card.no} has no place in the tree yet: ${ctx.m} home ${card.no} <requirement>`);

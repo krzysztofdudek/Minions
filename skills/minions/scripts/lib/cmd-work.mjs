@@ -481,6 +481,7 @@ export function cmdClose(ctx) {
     ctx.out('the board is closed: every later write is refused');
     return;
   }
+  refuseDropped(ctx, ['summary'], 'closing a shared board');
   printStats(ctx, stats(ctx));
   fs.rmSync(ctx.rec, { recursive: true, force: true });
   ctx.out(`closed: ${ctx.rec} removed`);
@@ -517,7 +518,7 @@ export function cmdDoctor(ctx) {
 }
 
 export function cmdStop(ctx) {
-  if (!ctx.args.pos.length) return ctx.args.bool('hard') && !ctx.args.bool('soft') ? hardStop(ctx) : softStop(ctx);
+  if (!ctx.args.pos.length) return ctx.args.bool('soft') || !ctx.args.bool('hard') ? softStop(ctx) : hardStop(ctx);
   const a = ctx.resolve(ctx.args.pos[0] ?? '', ['agent']);
   ctx.requireConsole(`stopping A${a.no}`);
   if (a.state !== 'running') throw new Refusal(`A${a.no} is not running (${a.state})`, ctx.cmd(`show A${a.no}`));

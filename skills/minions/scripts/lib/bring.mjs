@@ -146,6 +146,7 @@ export function takeBrings(ctx, inputs, { list = false } = {}) {
     const inList = (what) => () => `do: give that card ${what}, then ${ctx.retry()}`;
     if (inp.remark && namesRequirements(b)) remarkForm(ctx, inp, where, list);
     if (inp.kind === 'requirement' || isMatter(inp)) {
+      if (!names && [inp.about ?? []].flat().length) throw new Refusal(`${where}--about names items of a scope, for a card that changes the product, and this one is ${isMatter(inp) ? 'a matter' : 'a requirement'}; ${NONE}`, list ? inList('no "about"')() : ctx.retry('', { drop: ['about'] }));
       if (inp.kind !== 'requirement' && names) throw new Refusal(`${matterNames(list ? `card ${i + 1} of the list` : 'this card', leavesNamed(ctx, inp.under, { where }).map((x) => b.cards.get(x.ref)))}; ${NONE}`, list ? `do: leave "under" out of that card, then ${ctx.retry()}` : ctx.retry('', { drop: ['under'] }));
       if (names) throw new Refusal(`${where}a requirement hangs under another by --from: --under names what a card brings the code to; ${NONE}`, list ? `do: leave "under" out of that card, then ${ctx.retry()}` : ctx.retry('', { drop: ['under'] }));
       if (given(inp.test)) throw new Refusal(`${where}--test names the failing test of a defect; ${NONE}`, list ? `do: leave "test" out of that card, then ${ctx.retry()}` : ctx.retry('', { drop: ['test'] }));

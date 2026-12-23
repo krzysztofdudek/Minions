@@ -41,6 +41,9 @@ export async function prepareAll() {
   for (const m of ALONGSIDE) await loadModule(m);
 }
 
+// the arguments of the last command that ran, with what it asked of them
+export const reading = { last: null };
+
 // Returns the exit code, or a promise of it for a command that keeps running (hub, hook, the engine loop).
 export function cli(argv, { cwd, env, stdin }) {
   const { command, named, index } = commandOf(argv);
@@ -122,6 +125,8 @@ export function cli(argv, { cwd, env, stdin }) {
       // --json is read by a program, which the page would break
       if (!ctx.json && !OWN_WRITERS.has(command) && !command.startsWith('_')) loadedModule('./hook.mjs').pageAfterSummary(ctx);
     }
+    args.asked.clear();
+    reading.last = args;
     const result = spec.run(ctx);
     if (typeof result?.then === 'function') return result.then(finish, fail);
     return finish(result);

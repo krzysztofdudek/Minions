@@ -2377,6 +2377,7 @@ function probeNamed(ctx, card) {
   const before = earlierOf(b, card, index);
   const same = every ? before.every.filter((x) => x === check).map((x) => `every item ${x} lists`) : before.tests.filter((t) => names.includes(t)).map((t) => `"${t}"`);
   if (same.length) needsWhy(ctx, same.join(', '), card, index);
+  else refuseDropped(ctx, ['why'], 'replacing the tests of a criterion, or retiring a probe');
   ctx.append([{ do: 'criterion.tests', card: card.id, criterion: index, check, tests: names, ...(every ? { every: true } : {}), ...(same.length ? { why: a.get('why') } : {}) }]);
   if (every) {
     const now = ctx.board().cards.get(card.id);
@@ -2423,6 +2424,7 @@ function probeAhead(ctx, req, names, usage) {
   const { check, chk } = checkNamed(ctx, criteria[index], at, usage, names);
   const same = namedBeforeChange(b, req, criteria, index).tests.filter((t) => names.includes(t));
   if (same.length) needsWhy(ctx, quotedNames(same), req, index);
+  else refuseDropped(ctx, ['why'], 'replacing the tests of a criterion, or retiring a probe');
   ctx.append([{ do: 'criterion.tests', card: req.id, criterion: index, change: ch.id, check, tests: names, ...(same.length ? { why: a.get('why') } : {}) }]);
   ctx.out(`${at}, is proven by ${names.length > 1 ? 'the tests' : 'the test'} ${quotedNames(names)} of ${check}`);
   const where = namedPlace(ctx, req);

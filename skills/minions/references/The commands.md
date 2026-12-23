@@ -981,7 +981,7 @@ Console. Records what a helper's platform printed when it ended without the tool
 
 His words. Rewrites the target's commits that no remote holds yet, made since the board started, so that they carry no sign of the board: a landing gets the message its worker gave in the report (else git's own for a merge of its branch), a revert git's own, and any other commit loses the card numbers its subject starts with and the board's lines in its body. Files, authors and dates stay; the target moves to the rewritten tip and the record names the new commits. Use it once on a repository whose landings were made before the tool kept its marks out of repositories. Refused while an open batch started from a commit it would rewrite: let that batch land or cancel it first. It prints the branches that still hold the old commits.
 
-`minions scrub [--repo <name>] [--dry] --words "…"`
+`minions scrub [--repo <name>] --words "…"`, or `minions scrub [--repo <name>] --dry`
 
 - `--repo <name>`: the repository registered with `repo add`; without it, the board's own.
 - `--dry`: shows how many commits it would rewrite and the first ten subjects before and after, and changes nothing. It needs no words.

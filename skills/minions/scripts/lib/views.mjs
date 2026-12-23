@@ -19,7 +19,7 @@ import { followCiByHand, pushBranch, noCardText } from './pushes.mjs';
 import { delivery } from './lasts.mjs';
 import { health, healthDetail, stats, targetTip, notIntegrated } from './health.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
-import { criterionText } from './input.mjs';
+import { criterionText, refuseDropped } from './input.mjs';
 import { farText } from './boards.mjs';
 import { runLine, runCommand, verdictWord, notRunOf, notRunReason } from './runs.mjs';
 import { testLines, testsJson, namedText as namedTestsText, itemsText, outcomesFor, namedVerdict, speaksFor } from './outcomes.mjs';
@@ -790,14 +790,22 @@ function noCardOfRun(ctx, run) {
 
 export function cmdShow(ctx) {
   const t = ctx.args.pos[0];
+  const ofCard = (given = ['tree', 'doc']) => refuseDropped(ctx, given, 'showing a card');
   if (!t) {
+    ofCard();
     return cmdNext(ctx);
   }
+  if (t === 'ref' || t === 'source') ofCard();
   if (t === 'ref') return showRef(ctx, ctx.args.pos.slice(1).join(' '));
   if (t === 'source') return showSource(ctx, ctx.args.pos.slice(1).join(' '));
   const tag = shownTag(ctx, t);
-  if (tag) return showTag(ctx, tag);
+  if (tag) {
+    ofCard();
+    return showTag(ctx, tag);
+  }
   const ent = ctx.resolve(t);
+  if (ent.kind_ !== 'card') ofCard();
+  else if (ctx.args.bool('doc')) refuseDropped(ctx, ['tree'], 'a card shown whole, not its document alone');
   const b = ctx.board();
   const out = [];
   let json = { label: b.label(ent) };

@@ -53,8 +53,6 @@ function sameEvents(a, b) {
   return true;
 }
 
-const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'local', 'close', 'reopen', 'park', 'unpark', 'top', 'done', 'bottom', 'boundary', 'here', 'bring', 'force', 'detach', 'debt', 'drive', 'stop', 'status', 'once', 'again', 'all', 'tree', 'back', 'off', 'results', 'nothing-waits', 'raised', 'narrow', 'revert', 'every']);
-
 export class Ctx {
   constructor({ args, cwd, env, stdin, command, wordsFilter = false }) {
     forgetAnswers();
@@ -332,11 +330,11 @@ export class Ctx {
       // an option that means nothing here keeps the value it was given, under a placeholder; a flag after it is never taken as that value
       if (name && unmeant.includes(name)) {
         if (a.includes('=')) parts.push(quote(`--<option>${a.slice(name.length + 2)}`));
-        else if (!BOOL_FLAGS.has(name) && raw[i + 1] !== undefined && !raw[i + 1].startsWith('--')) parts.push('--<option>');
+        else if (!this.args.booleans.has(name) && raw[i + 1] !== undefined && !raw[i + 1].startsWith('--')) parts.push('--<option>');
         continue;
       }
       if (name && drop.includes(name)) {
-        if (!a.includes('=') && !BOOL_FLAGS.has(name)) i++;
+        if (!a.includes('=') && !this.args.booleans.has(name)) i++;
         continue;
       }
       if (name && rename[name]) {

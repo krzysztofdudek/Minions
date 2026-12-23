@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { COMMANDS, FORMS, flagsOf } from '../../lib/commands.mjs';
+import { parseArgs } from '../../lib/args.mjs';
+import { COMMANDS, FORMS, droppedFlags, flagsOf } from '../../lib/commands.mjs';
 import { codeOf, commitFile, withEnv, wtOf } from '../board.mjs';
 
 const WORDS = ['--words', 'w'];
@@ -97,5 +98,22 @@ test('An option a command does not use is refused, and the refusal names it; no 
   ]) {
     const r = refused(e, args, new RegExp(`takes --${named} only for .*it would be dropped here; nothing is recorded`));
     assert.doesNotMatch(r.err.split('\n').find((l) => l.startsWith('try: ')), new RegExp(`--${named}\\b`));
+  }
+}));
+
+test('the call a refusal offers keeps every argument of the call but the refused option', withEnv({}, (e) => {
+  e.board('g');
+  const offered = (argv) => e.run(argv).all.match(/^try: minions (.*)$/m)?.[1];
+  assert.equal(offered(['stop', '--hard', 'A1']), 'stop A1');
+  // use runs on until it is stopped, so no in-process call of it ends
+  for (const [command, spec] of Object.entries(COMMANDS).filter(([c]) => c !== 'use')) {
+    for (const option of new Set([...(spec.booleans ?? []), 'json'])) {
+      const flag = `--${option}`;
+      for (const args of [[flag, 'p1', 'p2'], ['p1', flag, 'p2'], ['p1', 'p2', flag]]) {
+        const argv = [...args, '--version'];
+        const refused = droppedFlags(command, parseArgs(argv, new Set(spec.booleans ?? []))).map((x) => `--${x.name}`);
+        assert.equal(offered([command, ...argv]), [command, ...argv.filter((a) => !refused.includes(a))].join(' '));
+      }
+    }
   }
 }));
