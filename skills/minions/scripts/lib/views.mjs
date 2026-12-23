@@ -8,7 +8,7 @@ import { rulelessLines } from './news.mjs';
 import { partlyLanded, releasedOver, partlyLine, landedUnbackedWork, splitOutside, olderTrend, commitsReleasedOver, releaseRequirements, requirementStanding, unprovenWork, unprovenLines } from './shipping.mjs';
 import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
-import { treeIndex, homeOf, homeText, homeJson, backed, NOT_BEHIND } from './tree.mjs';
+import { treeIndex, homeOf, homeText, homeJson } from './tree.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, groupMoves, consoleMoves, proposals, backReason, heldText, prText, checkoutWait, markersHeld, leftoverMove, sessionName, noOneRefText } from './moves.mjs';
 import { holderLine, proofLine } from './waits.mjs';
@@ -27,7 +27,7 @@ import { knownRedLines } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runWaitingProbes, cannotLook } from './probes.mjs';
 import { cut, cutTail, short, secs, Refusal, UsageError, plural, lineDiff, localDay } from './util.mjs';
-import { byRank, blockerText, agreedText, isProposal, carriedText, twoCarriers, twoCarriersText, cardsPhrase, guardText, ownTested, changeParts, changeAgreed, changeCards, nobodyBuilds, meetsOf } from './state.mjs';
+import { byRank, blockerText, agreedText, isProposal, carriedText, twoCarriers, twoCarriersText, cardsPhrase, guardText, ownTested, changeParts, changeAgreed, changeCards, nobodyBuilds, meetsOf, leafText } from './state.mjs';
 
 const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, acceptCmd } from './cmd-board.mjs';
@@ -59,14 +59,13 @@ import { changeLines, changeJson, changeRow, touchOf, touchLines, countsText, pa
 import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, textSay, mergeSay, changeSay, laterSay, lookSay, sayLine, traceSay } from './foryou.mjs';
-import { traceAsked, traceLine, doorOn, unbacked, firstDayText, isMatter, filedMatter, matterRule } from './door.mjs';
-import { MATTER_PLACE } from './homes.mjs';
+import { traceAsked, traceLine, doorOn, unbacked, isMatter, filedMatter, matterRule } from './door.mjs';
 import { renameText, earlierOf, earlierText, isNamed } from './rewording.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { endText, endedLine } from './reviews.mjs';
 import { shownText } from './faultshown.mjs';
 import { bringsText, bringsJson } from './bring.mjs';
-import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText, decidedWithout, decidedWithoutLines, PERIODS, offerLines, offersOf } from './sift.mjs';
+import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText, decidedWithout, decidedWithoutLines, PERIODS, } from './sift.mjs';
 import { withinLines, readAtGate, gateLines } from './within.mjs';
 import { ideaTold, unbackedIdeaTold, changeTold, changeReach, pruneTold, mergeTold, lookTold, traceTold } from './told.mjs';
 
@@ -181,19 +180,11 @@ export function openTagRules(b) {
   return sortTags([...tags]).filter((t) => !b.tagInClosedBranch(t)).map((tag) => ({ tag, count: live.filter((fs) => fs.includes(`tag:${tag}`)).length })).filter((x) => x.count);
 }
 
-// a card whose only place in the tree is one the decision model gave, or a hand set before home linked cards
-export function placeOnly(b, card) {
-  if (card.kind === 'requirement') return false;
-  const h = homeOf(b, card);
-  return !!h && !backed(h);
-}
-
 export function columnCounts(b) {
   const c = { ideas: 0, ready: 0, owner: 0, doing: 0, checking: 0, done: 0, agreed: 0, delivered: 0, parked: 0, dropped: 0 };
   let blocked = 0;
   let unshaped = 0;
   let outside = 0;
-  let unbacked = 0;
   for (const card of b.cards.values()) {
     const col = b.column(card);
     c[col]++;
@@ -201,10 +192,9 @@ export function columnCounts(b) {
       if (b.blocked(card)) blocked++;
       if (b.unshaped(card)) unshaped++;
       if (b.outsideEngine(card)) outside++;
-      if (placeOnly(b, card)) unbacked++;
     }
   }
-  return { ...c, blocked, unshaped, outside, unbacked, batches: b.openBatches().length };
+  return { ...c, blocked, unshaped, outside, batches: b.openBatches().length };
 }
 
 export function ownTasks(b) {
@@ -390,7 +380,7 @@ export function digest(ctx, { withRules = true } = {}) {
   if (own) engineLines.push(`this board names no code repository: its cards are worked in place, in ${ctx.repoDir(null, { quiet: true }) ?? ctx.root}, and finished by their reports`);
   else if (current && b.mode === 'shared' && !cfg.get('product')) engineLines.push(`this board's record is shared and names no product repository, so a card that names no repository is worked in the record's own folder · ${ctx.cmd('set product <repository name>')}`);
   const k = columnCounts(b);
-  const ready = `${k.ready} ready${k.blocked || k.unshaped || k.outside || k.unbacked ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : '', k.outside ? `${k.outside} outside the engine's tags` : '', k.unbacked ? `${k.unbacked} with ${NOT_BEHIND}` : ''].filter(Boolean).join(', ')})` : ''}`;
+  const ready = `${k.ready} ready${k.blocked || k.unshaped || k.outside ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : '', k.outside ? `${k.outside} outside the engine's tags` : ''].filter(Boolean).join(', ')})` : ''}`;
   const cards = [`cards: ${k.ideas} ideas · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'}${carriedCards(b).length ? ` (${carriedCards(b).length} carried outside one)` : ''} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`];
   for (const c of carriedCards(b)) cards.push(`in work outside a batch: card ${c.no} (${cut(c.title, 60)}), ${carriedText(c).replace(/^carried outside a batch /, 'carried ')}     → ${ctx.m} done ${c.no} --note "…"`);
   const traced = traceLine(ctx);
@@ -512,7 +502,7 @@ function criterionEvidence(ctx, card, it) {
     if (it.c.by === 'run' && it.untested && !it.suite) return { level: 'pending', text: `${t}: no test of its own: ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${it.index + 1}` };
     if (it.c.by === 'run' && it.ok) return { level: 'seen', text: `${t}: R${it.run.no} ${it.check} green on the target at ${short(it.run.commit)}, proven by the whole suite only: no test of its own (${ctx.m} probe ${card.no} --test "<test name>" --criterion ${it.index + 1})` };
     if (it.c.by === 'run') return { level: 'pending', text: `${t}: a green run of ${it.check ?? 'a check'} on the target; no test of its own` };
-    if (it.c.by === 'see') return it.ok ? { level: 'said', text: `${t}: ${it.see.review ? `${b.label(b.reviews.get(it.see.review))} by` : 'seen by'} ${it.see.by}${it.see.card ? ` on card ${b.cards.get(it.see.card).no}` : ''}${it.see.note ? `: ${cut(it.see.note, 80)}` : ''}` } : { level: 'pending', text: `${t}: someone looks at the target` };
+    if (it.c.by === 'see') return it.ok ? { level: 'said', text: `${t}: ${it.see.review ? `${b.label(it.see.review)} by` : 'seen by'} ${it.see.by}${it.see.card ? ` on card ${b.cards.get(it.see.card).no}` : ''}${it.see.note ? `: ${cut(it.see.note, 80)}` : ''}` } : { level: 'pending', text: `${t}: someone looks at the target` };
     return { level: it.ok ? 'said' : 'pending', text: `${t}${it.ok ? ': ticked by the owner' : ''}` };
   }
 }
@@ -640,6 +630,25 @@ function evidence(ctx, card) {
   }
   if (!st.reviewOk) ev.push({ level: 'pending', text: 'a review the policy requires' });
   return ev;
+}
+
+// a card that names requirements prints its criteria under the one each comes from, with that one's title and line for the owner; what names no criterion follows them
+function doneWhenLines(b, card, ev) {
+  const line = (i) => `  ${i + 1}. ${ev[i].level}: ${ev[i].text}`;
+  const all = ev.map((_, i) => i);
+  const leaves = (card.brings ?? []).map((x) => b.cards.get(x.ref)).filter(Boolean);
+  if (!leaves.length) return ev.length ? ['done when:', ...all.map(line)] : [];
+  const under = new Set();
+  const out = ['done when:'];
+  for (const req of leaves) {
+    const { title, plain } = leafText(b, card, req).text;
+    out.push(`  requirement ${req.no} · ${title}`, ...(plain ? [`    for the owner: ${plain}`] : []));
+    for (const i of all.filter((x) => card.whence?.[x]?.ref === req.id)) {
+      under.add(i);
+      out.push(line(i));
+    }
+  }
+  return [...out, ...all.filter((i) => !under.has(i)).map(line)];
 }
 
 function carriedJson(card) {
@@ -819,12 +828,13 @@ export function cmdShow(ctx) {
         return;
       }
       out.push(`${c.no} · ${c.title}`);
+      if (c.kind === 'requirement' && c.plain) out.push(`for the owner: ${c.plain}`);
       out.push(`${b.column(c)}${c.priority != null ? ` · priority ${c.priority}` : ''} · ${c.class}${c.difficulty !== 'ordinary' ? ` · difficulty ${c.difficulty}` : ''} · ${c.kind}${c.area ? ` · area ${c.area}` : ''}${c.tags.length ? ` · tags ${c.tags.join(' ')}` : ''}${c.repo && (b.otherRepo(c.repo) || !ctx.repoAround()) ? ` · repo ${c.repo}` : ''} · by ${c.by}`);
       if (c.refs.length) out.push(`refs: ${c.refs.join(' ')}`);
       for (const w of b.windowsOf(c)) out.push(`window ${w.window} (${w.tag ? `tag ${w.tag}` : 'its own'})`);
       if (b.outRef(c)) out.push(`goes out under: ${b.outRef(c)}`);
       else if (c.refs.length) out.push(`goes out under: not chosen (${ctx.m} edit ${c.no} --out <one of its references>)`);
-      if (c.plain) out.push(`for the owner: ${c.plain}`);
+      if (c.plain && c.kind !== 'requirement' && !c.brings) out.push(`for the owner: ${c.plain}`);
       if (c.why) out.push(`${c.plain ? 'why, for agents' : 'why'}: ${c.why}`);
       if (c.brings) out.push(bringsText(b, c));
       if (breaksText(b, c)) out.push(breaksText(b, c));
@@ -843,25 +853,19 @@ export function cmdShow(ctx) {
       } else if (b.prunedBy(c).length) out.push(`pruned by ${b.prunedBy(c).map((p) => `X${p.no}`).join(' ')}`);
       if (treeIndex(b).tops.length) {
         const home = homeOf(b, c);
-        const none = c.kind === 'requirement' ? `none, it is outside the tree (${ctx.m} edit ${c.no} --from <requirement> hangs it under one)` : isMatter(c) ? MATTER_PLACE : `none yet (${ctx.m} home ${c.no} <requirement>)`;
+        const none = c.kind === 'requirement' ? `none, it is outside the tree (${ctx.m} edit ${c.no} --from <requirement> hangs it under one)` : isMatter(c) ? 'none, it is a matter: work that does not change the product stands outside the tree' : 'none, it names no requirement';
         out.push(`place in the tree: ${home ? homeText(b, home) : none}`);
       }
       const situations = b.pruningsReaching(c).filter((p) => !p.branch);
       if (situations.length) out.push(`a situation is pruned in its branch: ${situations.map((p) => `X${p.no} (${cut(p.what, 60)})`).join(' · ')}`);
       out.push(...originLines(b, c, ctx.m));
-      const day = firstDayText(b, c);
-      if (day) out.push(`first day: ${day}`);
       out.push(...requirementLines(ctx, c));
       const ev = evidence(ctx, c);
-      if (ev.length) {
-        out.push('done when:');
-        ev.forEach((e, i) => out.push(`  ${i + 1}. ${e.level}: ${e.text}`));
-      }
+      out.push(...doneWhenLines(b, c, ev));
       if (c.kind === 'requirement' && ev.length) out.push(metLine(b, c));
       for (const d of b.itemsOf(c)) out.push(`goes out: ${itemLine(b, d)}`);
       out.push(...siftedLines(b, c.id));
       out.push(...withinLines(b, c));
-      out.push(...offerLines(ctx, c));
       const bl = b.holdingBack(c);
       if (bl.length) out.push(`blocked by: ${bl.map((x) => blockerText(x)).join(', ')}`);
       const holder = holderLine(ctx, c);
@@ -890,7 +894,7 @@ export function cmdShow(ctx) {
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}${c.markBy === 'owner' ? ` · by owner${c.markWords ? ` ("${cut(c.markWords, 200)}")` : ''} on ${localDay(c.markAt)}` : ''}`);
       out.push(...logLines(ctx, [...new Set([c.batch, c.landed?.batch])].map((id) => b.batches.get(id)).filter(Boolean), [c]));
       if (c.doc) out.push(`document (${plural(c.doc.length, 'character')}):`, ...c.doc.split('\n').map((l) => `  ${l}`.trimEnd()));
-      json = { ...json, ...cardJson(ctx, c), holder, decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), ownRequirement: b.boundaryOf(c).own, origin: originJson(b, c), offers: offersOf(b, c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), mark: c.mark ? { state: c.mark, why: c.markWhy, by: c.markBy ?? null, words: c.markBy === 'owner' ? c.markWords ?? null : null } : null, places, delivery: c.kind === 'requirement' ? deliveryJson(b.requirementState(c)) : null, first_day: firstDayText(b, c) };
+      json = { ...json, ...cardJson(ctx, c), holder, decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), origin: originJson(b, c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), mark: c.mark ? { state: c.mark, why: c.markWhy, by: c.markBy ?? null, words: c.markBy === 'owner' ? c.markWords ?? null : null } : null, places, delivery: c.kind === 'requirement' ? deliveryJson(b.requirementState(c)) : null };
       break;
     }
     case 'batch': {
@@ -1230,7 +1234,7 @@ export function cmdList(ctx) {
       const src = ctx.resolve(String(a.get('from')), ['card']);
       cards = cards.filter((c) => c.from_cards.includes(src.id));
     }
-    for (const c of cards) rows.push({ line: `${cardShort(b, c, { everyClass: true })} · ${b.column(c)}${b.blocked(c) ? ' (blocked)' : ''}${['agreed', 'delivered'].includes(b.column(c)) ? `: ${requirementText(b, c)}` : ''}${placeOnly(b, c) ? ` · ${NOT_BEHIND}` : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
+    for (const c of cards) rows.push({ line: `${cardShort(b, c, { everyClass: true })} · ${b.column(c)}${b.blocked(c) ? ' (blocked)' : ''}${['agreed', 'delivered'].includes(b.column(c)) ? `: ${requirementText(b, c)}` : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
   } else if (what === 'findings') {
     for (const c of b.findingsWaiting()) rows.push({ line: `${cardShort(b, c, { everyClass: true })}${c.plain ? ` · ${c.plain}` : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
   } else if (what === 'batches') {
@@ -1505,7 +1509,7 @@ function ownerWaits(ctx) {
 }
 
 const COUNTED = {
-  config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.priority': ['priority set', 'priorities set'], 'card.edit': ['card edit'], 'card.form': ['form mark', 'form marks'], 'card.home': ['place in the tree', 'places in the tree'],
+  config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.priority': ['priority set', 'priorities set'], 'card.edit': ['card edit'], 'card.form': ['form mark', 'form marks'],
   'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], later: ['item put off', 'items put off'], 'later.back': ['item brought back', 'items brought back'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
   tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'duty.agree': ['item agreed to go out', 'items agreed to go out'], 'probe.add': ['probe'], 'criterion.tests': ['naming of tests', 'namings of tests'], 'probe.retire': ['retired probe'], 'probe.repair': ['probe changed in place', 'probes changed in place'], 'probe.unretire':['probe back on guard', 'probes back on guard'], 'probe.attach': ['card joined a probe', 'cards joined a probe'], 'probe.detach': ['card left a probe', 'cards left a probe'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['source reading', 'source readings'],
   init: ['board set up', 'boards set up'], 'batch.cancel': ['batch cancelled', 'batches cancelled'], 'batch.fail': ['batch failed', 'batches failed'], 'change.apply': ['change applied', 'changes applied'], run: ['check run', 'check runs'], prune: ['pruning', 'prunings'], 'prune.accept': ['pruning put in force', 'prunings put in force'], 'source.override': ['override of one source by another', 'overrides of one source by another'], 'source.under': ['source put under another', 'sources put under another'], release: ['release', 'releases'],

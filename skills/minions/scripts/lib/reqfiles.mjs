@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { readEvents } from './store.mjs';
 import { probesDir } from './runs.mjs';
 import { firstWorked } from './shipping.mjs';
 import { parseArgs } from './args.mjs';
@@ -16,11 +15,10 @@ import { fileStem } from './relink.mjs';
 import * as B from './cmd-board.mjs';
 import * as S from './sources.mjs';
 import { cmdMove } from './reqmove.mjs';
-import { homeOf } from './tree.mjs';
 
 const NONE = 'nothing is recorded';
 const KEYS = ['no', 'board', 'title', 'stage', 'parent', 'tags', 'refs', 'change', 'version', 'after', 'related', 'cause', 'travels', 'changed', 'difficulty', 'area'];
-const CARD_KEYS = ['no', 'board', 'kind', 'title', 'stage', 'brings', 'test', 'parent', 'home', 'after', 'related', 'cause', 'tags', 'refs', 'class', 'difficulty', 'area', 'breaks'];
+const CARD_KEYS = ['no', 'board', 'kind', 'title', 'stage', 'brings', 'test', 'parent', 'after', 'related', 'cause', 'tags', 'refs', 'class', 'difficulty', 'area', 'breaks'];
 const SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Agreed', 'Quotes', 'Document'];
 const CARD_SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Probes', 'Document'];
 // what a card that names criteria may hold besides its header: none of it is its own text
@@ -152,8 +150,6 @@ function namedInFiles(b, c, held) {
 export function cardFileText(b, c, held) {
   const brings = namedInFiles(b, c, held);
   const line = (k, v) => (v.length ? [`${k}: ${v.join(' ')}`] : []);
-  const h = homeOf(b, c);
-  const placed = h && (h.by === 'hand' || h.by === 'sifted') && held.has(h.req.id) ? [`home: ${h.req.no} ${h.by === 'hand' ? 'by hand' : `sifted${h.p != null ? ` ${h.p}` : ''}`}`] : [];
   const head = [
     `no: ${c.no}`,
     ...(b.loop ? [`board: ${b.loop}`] : []),
@@ -163,7 +159,6 @@ export function cardFileText(b, c, held) {
     ...line('brings', brings),
     ...(brings.length && c.redTest ? [`test: ${c.redTest.test}`] : []),
     ...line('parent', heldAbove(b, c, held).map((x) => x.no)),
-    ...placed,
     ...linkLines(b, c, held),
     ...breaksLine(b, c, held),
     ...line('tags', c.tags),
@@ -210,9 +205,9 @@ function heldAbove(b, card, held) {
   return out.sort((x, y) => Number(x.no) - Number(y.no));
 }
 
-// the cards still to do that hang under a requirement, or that the tree gives a place by hand or by the decision model
+// the cards still to do that hang under a requirement, 
 export function openCards(b) {
-  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && live(c) && !c.done && !c.landed && (!b.boundaryOf(c).own || homeOf(b, c))).sort(byRank);
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && live(c) && !c.done && !c.landed && !b.boundaryOf(c).own).sort(byRank);
 }
 
 function treeCards(b) {
@@ -258,7 +253,6 @@ export function cmdExport(ctx) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.copyFileSync(from, to);
   }
-  const worked = firstWorked(b, readEvents(ctx.root));
   const onWay = [...new Set(cards.flatMap((c) => b.onItsWay(c).filter((w) => w.agreed).map((w) => `C${w.ch.no}`)))];
   let written = 0;
   let same = 0;
@@ -280,7 +274,7 @@ export function cmdExport(ctx) {
   }
   for (const [name, c] of names) {
     const file = path.join(dir, name);
-    const text = fileText(b, c, c.firstVersion ?? worked.get(c.id));
+    const text = fileText(b, c, firstWorked(b, c));
     if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) {
       same++;
       continue;
@@ -383,12 +377,6 @@ function parseFile(name, text, card = false) {
     return got.map(Number);
   };
   const parents = numbers('parent');
-  let home = null;
-  if (head.home != null) {
-    const m = head.home.match(/^(\d+) (?:(by hand)|sifted(?: (\d*\.?\d+))?)$/);
-    if (!m) errs.push(`${name}: home: ${head.home} reads "<requirement> by hand" or "<requirement> sifted <how sure, 0 to 1>"`);
-    else home = { no: Number(m[1]), hand: !!m[2], p: m[3] != null ? Number(m[3]) : null };
-  }
   const brings = (head.brings ?? '').split(/\s+/).filter(Boolean).flatMap((t) => {
     const m = /^(\d+)(?:\.(\d+))?$/.exec(t);
     if (!m) errs.push(`${name}: brings ${t} reads <requirement>.<n>, a criterion the card brings the code to`);
@@ -441,7 +429,7 @@ function parseFile(name, text, card = false) {
   return {
     errors: errs, name, no, tests, breaks, travels: head.travels || null, changed: !!head.changed, probes, agreed, version: head.version || null, change: head.change ?? null, board: head.board ?? null, card, kind: card ? head.kind ?? 'task' : 'requirement', stage: head.stage ?? null,
     class: head.class ?? null, difficulty: head.difficulty ?? null, area: head.area ?? null, brings, test: head.test || null, ...links,
-    title: head.title ?? '', parents, home, tags: (head.tags ?? '').split(/\s+/).filter(Boolean), refs: refs.map((r) => parseRef(r)?.ref ?? r),
+    title: head.title ?? '', parents, tags: (head.tags ?? '').split(/\s+/).filter(Boolean), refs: refs.map((r) => parseRef(r)?.ref ?? r),
     plain: body('For the owner'), why: body('Why'), criteria, quotes, doc: body('Document'),
   };
 }
@@ -669,8 +657,7 @@ export function cmdImport(ctx) {
     return;
   }
   const done = [];
-  const worked = firstWorked(b, readEvents(ctx.root));
-  const textOf = (board, card) => fileText(board, card, card.firstVersion ?? worked.get(card.id));
+  const textOf = (board, card) => fileText(board, card, firstWorked(board, card));
   const texts = new Map(plans.filter((p) => p.card).map((p) => [p.card.no, textOf(b, p.card)]));
   const ran = new Set();
   // a rename goes first, and a file read after it is read against the board again: the files that name the requirement by its title follow it

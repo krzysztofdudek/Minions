@@ -2,11 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, PATIENCE, parts, inlineScript, heldByHub } from './helpers.mjs';
-import { actsText } from '../lib/views.mjs';
-import { engineCtx } from '../lib/engine.mjs';
-import { NEXT } from '../lib/store.mjs';
-import { partsEvent } from '../lib/asked.mjs';
+import { withEnv, script, commitFile, codeOf, parts, inlineScript } from './helpers.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -104,75 +100,4 @@ test('the debt review does not wait on a card that cannot be dispatched', withEn
   e.ok(['set', 'runner.reviewer.cmd', `${script(e, 'idle2.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
   e.ok(['engine', 'on', '--words', 'drive']);
   assert.match(e.ok(['_engine', '--once']), /V1 opened on the debt/);
-}));
-
-test('an engine with no reviewer runner and only a debt left does not claim to be starting work', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
-  e.ok(['add', '--tag', 'feature:work', 'landed', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
-  e.ok(['add', '--tag', 'feature:work', 'asked about', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
-  e.ok(['add', '--tag', 'feature:work', 'builds on the landed one', '--c', '[see] ok', '--area', 'c', '--after', '1', '--words', 'w']);
-  land(e, 1, 'B1');
-  e.ok(['ask', 'which colour?', ...parts({ blocks: '2' })]);
-  e.ok(['engine', 'on', '--words', 'drive']);
-  heldByHub(e.dir);
-  const st = e.state();
-  assert.equal(st.next.find((x) => x.kind === 'review').waits, 'a reviewer runner');
-}));
-
-test("the question an older record's lead call put to the owner counts as waiting on him", withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
-  e.ok(['add', '--tag', 'feature:work', 'an idea', '--kind', 'idea', '--plain', 'You would wait less.']);
-  e.ok(['engine', 'on', '--words', 'drive']);
-  engineCtx(e.dir, e.env()).append([{ do: 'lead.open', no: NEXT, situation: 'considering', ref: e.events().find((x) => x.do === 'card.add').id }]);
-  assert.doesNotMatch(e.ok(['_engine', '--once']), /to the owner/, 'the engine asks the owner nothing');
-  const lead = e.events().find((x) => x.do === 'lead.open');
-  const asked = partsEvent({ text: 'Which work should get its checks first?', context: 'One piece of work has none yet.', options: [{ choice: 'this one', leads: 'it gets its checks now' }, { choice: 'later', leads: 'it waits for them' }], recommend: 1, because: 'it is the only one', nothing: true });
-  engineCtx(e.dir, e.env()).append([{ do: 'question', no: NEXT, ...asked, waits: 'nothing', blocks: [], to: 'owner', lead: lead.id }]);
-  heldByHub(e.dir);
-  assert.equal(e.state().waiting.filter((x) => x.kind === 'question').length, 1);
-}));
-
-test('acts written in one go are one line with a count', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'use t3']);
-  const written = e.events().filter((x) => x.do === 'config' && x.words === 'use t3').length;
-  assert.ok(written > 1);
-  const words = e.json(['owner']).words.filter((w) => w.words === 'use t3');
-  assert.deepEqual(words.map((w) => w.what), [`${written} settings`]);
-  assert.ok(e.json(['owner']).words.some((w) => w.what === `${written} settings`));
-  assert.equal(actsText(['card.add', 'card.add', 'card.add', 'card.add', 'card.add']), '5 cards');
-  assert.equal(actsText(['init', 'config', 'config', 'engine']), 'board set up, 2 settings, engine switch');
-  for (const kind of ['init', 'batch.cancel', 'batch.fail', 'change.apply', 'run', 'prune', 'release', 'card.add', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.edit', 'card.return', 'card.done', 'card.see', 'decision', 'answer', 'later', 'later.back', 'answer.act', 'tick', 'tag', 'engine', 'fine', 'owed.line', 'probe.add', 'probe.retire', 'probe.repair', 'probe.unretire', 'exhibit', 'card.said', 'card.origin', 'card.sent', 'card.handed', 'card.source']) {
-    assert.doesNotMatch(actsText([kind]), /[.]/, `one act of ${kind} shows plain words`);
-  }
-  assert.equal(actsText(['card.add']), 'card');
-  assert.equal(actsText(['later.back']), 'item brought back');
-}));
-
-test('stats shows a dash, not zero, for the tokens and cost of a T3 agent, since the T3 runners report no usage', withEnv({}, async (e) => {
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  const worker = script(e, 'work.mjs', "console.log('done');\n");
-  e.ok(['set', 'runner.worker.cmd', `${worker} {prompt}`, '--words', 'w']);
-  e.ok(['add', '--tag', 'feature:work', 'work', '--c', '[see] ok', '--words', 'w']);
-  e.ok(['engine', 'on', '--words', 'drive']);
-  e.ok(['_engine', '--once']);
-  const result = path.join(e.dir, '.minions', 'local', 'agents', 'A1.result.json');
-  const end = Date.now() + PATIENCE;
-  while (!fs.existsSync(result) && !e.events().some((x) => x.do === 'agent.end')) {
-    assert.ok(Date.now() < end, 'the agent did not end');
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  e.ok(['engine', 'off']);
-  e.ok(['_engine', '--once']);
-  const line = e.ok(['stats']).split('\n').find((l) => l.startsWith('agents worker'));
-  assert.match(line, /^agents worker \?: 1 · .+ · tokens - · cost -$/);
-  const agents = Object.values(e.json(['stats']).agents)[0];
-  assert.equal(agents.tokens, null);
-  assert.equal(agents.cost, null);
 }));

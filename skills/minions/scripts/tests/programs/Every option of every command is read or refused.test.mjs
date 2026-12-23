@@ -227,7 +227,6 @@ const CALLS = {
   "trace": [["", null], ["start --words w", untraced], ["out --words w", null]],
   "outside": [["", null], ["cut code:lib/x.mjs --why w --on {leaf} --words w", unclaimed]],
   "impact": [["{leaf}", null]],
-  "home": [["{card}", null], ["--all", sifting]],
   "sift": [["{leaf}", sifting, true]],
   "quote": [["{leaf} jira:A-1#1", source]],
   "overturn": [["D1 --words w", ok('decide "no red" --scope all --words w')]],

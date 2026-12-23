@@ -50,14 +50,10 @@ test('a requirement filed under a requirement it came from is not sent to the de
   assert.equal(home(e, 6)?.by, 'came');
 }));
 
-test('a requirement outside the tree has no place in show, the decision model is not asked where it goes, and home refuses it as outside the tree, whichever record names a place for it', withEnv({}, (e) => {
+test('a requirement outside the tree has no place in show, the decision model is not asked where it goes', withEnv({}, (e) => {
   tree(e);
   modelOn(e);
   e.ok(['add', 'payments clear', '--kind', 'requirement', '--plain', 'Payments clear.', '--c', '[see] a payment clears', ...words]);
   assert.equal(asked(e).some((r) => 'c6' in r.questions), false, 'the decision model is not asked where a requirement goes');
   assert.match(e.ok(['show', '6']), /^place in the tree: none, it is outside the tree \(minions edit 6 --from <requirement> hangs it under one\)$/m);
-  e.ok(['add', '--under', '2.1', ...words]);
-  const before = home(e, 7);
-  assert.equal(e.wrote(() => assert.match(e.run(['home', '7', '6']).all, /requirement 6 is outside the tree: no branch holds it: a card stands only under an agreed requirement of the tree with criteria of its own, not proposed, pruned, stale or retired; nothing is recorded/)), false, 'a refused home records nothing');
-  assert.deepEqual(home(e, 7), before);
 }));

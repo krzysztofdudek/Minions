@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { unprovable } from './tree.mjs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile } from './store.mjs';
 import { machineName } from './machine.mjs';
@@ -39,14 +40,13 @@ import { criteriaBack } from './criteria.mjs';
 import { accountLines } from './account.mjs';
 import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, resultAfter, matterNames, matterRule, requirementsNamed, HELD, markDoorStart, filesMatters, keepsMatter, namesRequirements, repoNameOf, nameProduct, NO_PRODUCT, criteriaNamed, criterionNo } from './door.mjs';
 import { checkWithin, needsReading, withinText, withinMend, withinReqsText } from './within.mjs';
-import { unprovable } from './homes.mjs';
 import { leaves, sameText, textOf } from './rebase.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, samePath, plural, sha256File, localDay, short } from './util.mjs';
 import { parseWindow } from './windows.mjs';
 import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
 import { refuseUnsent, itemStageText } from './owed.mjs';
-import { readDraft, recordDraft, readingLines, strangerStreak, readLead, draftReading, draftMatter, ownersReading, writeUpOwed, TOLD_PARTS, siftHomes, homeLines, siftOffers, siftChange } from './sift.mjs';
+import { readDraft, recordDraft, readingLines, strangerStreak, readLead, draftReading, draftMatter, ownersReading, writeUpOwed, TOLD_PARTS, siftChange } from './sift.mjs';
 import { followEdits, followLine } from './relink.mjs';
 import { takeBrings, refuseCardText, bringsEdit, asNamed, namesToo, unnamedLine, shapeCmd, namesOnly } from './bring.mjs';
 
@@ -999,12 +999,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       joined.forEach((l) => ctx.out(l));
     }
   }
-  const homes = siftHomes(ctx, results.map((r) => r.card));
-  if (!silent) homeLines(ctx, results.map((r) => r.card), homes).forEach((l) => ctx.out(l));
-  const offers = siftOffers(ctx, results.map((r) => r.card), homes);
-  if (!silent) offers.forEach((l) => ctx.out(l));
-  // after the sifting, which may have read each card's place; the sifting lines above already show its offers
-  mended.forEach(({ card, held }) => mendLines(ctx, card, held, { offered: false }).forEach((l) => ctx.out(l)));
+  mended.forEach(({ card, held }) => mendLines(ctx, card, held).forEach((l) => ctx.out(l)));
   return results;
 }
 
@@ -1436,7 +1431,7 @@ function lastBacking(ctx, card, from, gone) {
   if (!card.accepted || card.kind === 'requirement' || b.isDone(card) || card.mark === 'dropped' || exempt(card) || !doorOn(b)) return;
   if (unbacked(b, card) || !unbacked(b, { ...card, from_cards: from })) return;
   const reqs = gone.filter((t) => t.kind === 'requirement');
-  throw new Refusal(`card ${card.no} would be left with ${HELD}: ${reqs.length ? `requirement ${reqs.map((r) => r.no).join(' ')} is` : `card ${gone.map((t) => t.no).join(' ')} leads to`} the last agreed requirement it stands under; nothing is recorded`, `do: put it under the requirement that replaces it first (${ctx.cmd(`home ${card.no} <requirement>`)}), then ${ctx.retry()}`);
+  throw new Refusal(`card ${card.no} would be left with ${HELD}: ${reqs.length ? `requirement ${reqs.map((r) => r.no).join(' ')} is` : `card ${gone.map((t) => t.no).join(' ')} leads to`} the last agreed requirement it stands under; nothing is recorded`, `do: put it under the requirement that replaces it first (${ctx.cmd(`edit ${card.no} --from <requirement>`)}), then ${ctx.retry()}`);
 }
 
 function takeBackLinks(ctx, card, set) {
@@ -1495,10 +1490,16 @@ export function cmdEdit(ctx) {
   if (items.length) ctx.append(items);
 }
 
+function refuseWorkersEdit(ctx, b, card) {
+  const ob = !ctx.isOwner && b.inOpenBatch(card) ? b.batchOf(card) : null;
+  if (ob?.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker does not edit its cards; the report is the record`, `do: say it in the report of B${ob.no}: a proof line, a note, a card in "found", or the card as "stuck" with the question`);
+}
+
 function editCard(ctx, card) {
   const a = ctx.args;
   const b = ctx.board();
   const set = {};
+  refuseWorkersEdit(ctx, b, card);
   refuseCardText(ctx, card);
   if (a.has('title')) set.title = a.get('title');
   if (a.has('why')) set.why = a.get('why');
@@ -1583,10 +1584,6 @@ function editCard(ctx, card) {
   const notes = [...takeBackLinks(ctx, card, set), ...engineTagNotes(ctx, 'tags' in set ? [{ no: card.no, tags: set.tags }] : [])];
   const keys = Object.keys(set);
   if (!keys.length && !a.has('probe') && priority === undefined) throw new UsageError('edit needs at least one field', ctx.retry(namesOnly(b, card) ? '--under <requirement>.<n>' : '--c "<criterion>"'));
-  if (b.inOpenBatch(card) && !ctx.isOwner && !(keys.length === 1 && keys[0] === 'plain' && !a.has('probe'))) {
-    const ob = b.batchOf(card);
-    if (ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker does not edit its cards; the report is the record`, `do: say it in the report of B${ob.no}: a proof line, a note, a card in "found", or the card as "stuck" with the question`);
-  }
   if (b.inOpenBatch(card)) {
     const ob = b.batchOf(card);
     const same = (x, y) => JSON.stringify([...(x ?? [])].sort()) === JSON.stringify([...(y ?? [])].sort());
@@ -1709,7 +1706,7 @@ function editWith(ctx, card, set) {
     tellReadAgain(ctx, reading).forEach((l) => ctx.out(l));
     return;
   }
-  if (!card.accepted) throw new Refusal(`requirement ${card.no} is not agreed yet, so no text of it is in force to change: edit it as it stands and put the card under it (${ctx.m} home ${cards[0].no} ${card.no}); the owner's yes agrees them together; nothing is recorded`, ctx.retry('', { drop: ['with'] }));
+  if (!card.accepted) throw new Refusal(`requirement ${card.no} is not agreed yet, so no text of it is in force to change: edit it as it stands and put the card under it (${ctx.m} edit ${cards[0].no} --from ${card.no}); the owner's yes agrees them together; nothing is recorded`, ctx.retry('', { drop: ['with'] }));
   const { base, after } = writtenOn(ctx, card);
   const onto = ontoSet(ctx, set, base);
   if (sameText(leaves(base, onto), base)) throw new Refusal(`the edit changes nothing of the text of requirement ${card.no}${after ? ` that C${after.no} leaves` : ''}; nothing is recorded`, ctx.cmd(`show ${card.no}`));
@@ -1857,7 +1854,7 @@ function underArg(ctx, cards) {
   const card = cards[0];
   if (isMatter(card)) throw new Refusal(`card ${card.no} is a matter, work that does not change the product: it names no requirement; nothing is recorded`, ctx.cmd(`show ${card.no}`));
   if (card.brings) throw new Refusal(`card ${card.no} names the criteria it brings the code to itself: an edit names others; nothing is recorded`, ctx.cmd(`edit ${card.no} --under ${raw}`));
-  if (card.kind !== 'defect') throw new Refusal(`card ${card.no} is ${card.kind === 'idea' ? 'an idea' : `a ${card.kind}`}, and --under names the criterion a defect breaks: a task or an idea stands under the requirement it builds or keeps; nothing is recorded`, ctx.cmd(`home ${card.no} ${m[1]}`));
+  if (card.kind !== 'defect') throw new Refusal(`card ${card.no} is ${card.kind === 'idea' ? 'an idea' : `a ${card.kind}`}, and --under names the criterion a defect breaks: a task or an idea stands under the requirement it builds or keeps; nothing is recorded`, ctx.cmd(`edit ${card.no} --from ${m[1]}`));
   const b = ctx.board();
   const req = b.find('card', Number(m[1]));
   if (!req || req.kind !== 'requirement') throw new Refusal(`there is no requirement ${m[1]}: --under names a requirement and one of its criteria; nothing is recorded`, ctx.cmd('requirements'));
