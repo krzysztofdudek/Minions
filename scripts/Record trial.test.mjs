@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import report, { FILE_ITSELF, TESTS, answer, judge, listedOf, outcomesIn } from './Record trial.mjs';
-import { AREAS, LIST, REASONS } from './Record trial list.mjs';
+import { AREAS, ASKED, LIST, REASONS } from './Record trial list.mjs';
 import { declarations, holdsByVariable } from './Run chosen tests.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -66,5 +66,15 @@ test('every entry of the list names a test its file holds, an area and a reason 
       if (x.name !== FILE_ITSELF && !declared.written.includes(x.name) && !declared.built.some((form) => form.test(x.name)) && !holdsByVariable(declared, x.name)) wrong.push(`no test ${x.name} in ${name}`);
     }
   }
+  assert.deepEqual(wrong, []);
+});
+
+test('every test under the word asked, and no other, names the test that asks its question on the new form, and that one is there and is not on the list', () => {
+  const under = Object.values(LIST).flatMap((files) => Object.entries(files)).flatMap(([name, tests]) => Object.entries(tests).filter(([, reason]) => reason === 'asked').map(([one]) => `${name} · ${one}`));
+  assert.deepEqual(Object.entries(ASKED).flatMap(([name, tests]) => Object.keys(tests).map((one) => `${name} · ${one}`)).sort(), under.sort());
+  const wrong = Object.values(ASKED).flatMap((tests) => Object.values(tests)).filter(([name, one]) => {
+    const at = path.join(ROOT, TESTS, name);
+    return !fs.existsSync(at) || !declarations(fs.readFileSync(at, 'utf8')).written.includes(one) || listedOf(LIST, `${TESTS}${name}`).some((x) => x.name === one);
+  });
   assert.deepEqual(wrong, []);
 });

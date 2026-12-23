@@ -56,6 +56,9 @@ export function gitRemote(folder, { place, branch, limit, old = OLD, start = git
   const wordsOf = ({ err, out }) => [err, out.match(/^!\t[^\t]*\t(.*)$/m)?.[1]].filter(Boolean).join('\n') || 'git gave no reason';
 
   function seen() {
+    // git keeps it in a file of its own until a sweep packs it
+    const named = textOf(path.join(dir, ...SEEN.split('/')));
+    if (named !== null && ID.test(named)) return named;
     const r = call(['rev-parse', '--quiet', '--verify', SEEN]);
     if (r.ok) return r.out;
     if (r.err) throw failed('tell what it has seen on its remote', r);

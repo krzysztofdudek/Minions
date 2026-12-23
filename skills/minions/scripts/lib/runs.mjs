@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { git, head, dirtyFiles, topLevel, commonDir, depthOf, isAncestor } from './git.mjs';
-import { LockHeld, adoptLock, dirLock, lockHolder, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, shq } from './util.mjs';
+import { LockHeld, adoptLock, dirLock, lockHolder, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, shq, runName } from './util.mjs';
 import { imageTagsOf, lockImageTags, removeImages } from './containers.mjs';
 import { endRunIn, enterBox } from './shared-box.mjs';
 import { launchSpec } from './runners.mjs';
@@ -974,11 +974,11 @@ export function runLine(b, r) {
   const name = r.probe ? `${b.label(r.probe)} probe` : r.check;
   const where = r.commit ? ` · ${short(r.commit)}` : '';
   const dirty = r.dirty ? ' · dirty' : '';
-  if (r.state === 'running') return `R${r.no} ${name} running (pid ${r.pid})${where}`;
-  if (r.state === 'gap') return `R${r.no} ${name} cut off by a gap in the engine's rounds: run again${where}`;
-  if (r.state === 'cut') return `R${r.no} ${name} cut off by its time limit: run once more${where}`;
-  if (r.state === 'lost') return `R${r.no} ${name} lost: its process ended without a result${where}`;
+  if (r.state === 'running') return `${runName(r)} ${name} running (pid ${r.pid})${where}`;
+  if (r.state === 'gap') return `${runName(r)} ${name} cut off by a gap in the engine's rounds: run again${where}`;
+  if (r.state === 'cut') return `${runName(r)} ${name} cut off by its time limit: run once more${where}`;
+  if (r.state === 'lost') return `${runName(r)} ${name} lost: its process ended without a result${where}`;
   const flaky = r.flaky ? ' · flaky' : '';
-  if (notRunOf(r)) return `R${r.no} ${name} not run: ${notRunReason(r)} · ${secs(r.secs)}${where}${dirty}`;
-  return r.exit === 0 ? `R${r.no} ${name} green · ${secs(r.secs)}${where}${dirty}${flaky}` : `R${r.no} ${name} RED (exit ${r.exit}) · ${secs(r.secs)}${where}${dirty}`;
+  if (notRunOf(r)) return `${runName(r)} ${name} not run: ${notRunReason(r)} · ${secs(r.secs)}${where}${dirty}`;
+  return r.exit === 0 ? `${runName(r)} ${name} green · ${secs(r.secs)}${where}${dirty}${flaky}` : `${runName(r)} ${name} RED (exit ${r.exit}) · ${secs(r.secs)}${where}${dirty}`;
 }

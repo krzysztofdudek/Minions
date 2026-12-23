@@ -39,7 +39,7 @@ import { dropBranch, keepCommits, onNoOtherBranch, keptText, refsText, staysText
 import { CHANGELOG, noCardLine, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
 import { proveRedBefore } from './redbefore.mjs';
 import { descriptionFile, guardedDescription, fileTouched, fileMerged, descriptionRefusal, descriptionUndo } from './description.mjs';
-import { Refusal, UsageError, LockHeld, dirLock, lockHolder, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
+import { Refusal, UsageError, LockHeld, dirLock, lockHolder, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson, runName } from './util.mjs';
 import { checkMissing, emptyCriterion } from './input.mjs';
 import { askLanding, askedLandings, endAsked, takeTurn, turnHeld, turnText as landingNow } from './landqueue.mjs';
 import { Ctx } from './context.mjs';
@@ -273,7 +273,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   const t = here ? null : freshTarget(ctx, repoDir, { repo });
   if (t && !t.tip) throw noTarget(ctx, t, repoDir);
   const seen = b.n;
-  const [ev] = ctx.append([(prev, nextNo) => {
+  const [ev] = ctx.append([(prev, nextNo, takeBack) => {
     const no = nextNo('batch');
     const w = worker ?? `w${no}`;
     if (bring) {
@@ -288,6 +288,11 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
       fs.mkdirSync(path.dirname(worktree), { recursive: true });
       git(repoDir, ['worktree', 'add', '-q', '-b', branch, worktree, tip]);
       worktree = realpath(worktree);
+      const made = { worktree, branch };
+      takeBack?.(() => {
+        git(repoDir, ['worktree', 'remove', '--force', made.worktree], { allowFail: true });
+        git(repoDir, ['branch', '-q', '-D', made.branch], { allowFail: true });
+      });
       writeRootPointer(worktree, ctx.root);
       base = tip;
     }
@@ -1292,7 +1297,7 @@ function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTi
         continue;
       }
       if (sorted?.green) return r.red;
-      if (sorted?.beyond.length) return { ...r.red, text: `${r.red.text}: it is known red on ${target}, but fails more here than on ${target} (R${sorted.base.no}): ${failText(sorted.beyond)}` };
+      if (sorted?.beyond.length) return { ...r.red, text: `${r.red.text}: it is known red on ${target}, but fails more here than on ${target} (${runName(sorted.base)}): ${failText(sorted.beyond)}` };
       out.known.push(k);
     }
     if (!fresh.length) return null;
@@ -1415,7 +1420,7 @@ function knownLines(b, v) {
   const target = b.branchOf(v.repo ?? null);
   const out = [...(v.said ?? []), ...(v.known?.length ? [`not charged, known red on ${target} and being fixed: ${v.known.map((k) => b.knownText(k)).join(', ')}`] : [])];
   for (const l of v.left ?? []) {
-    out.push(`not charged for what still fails in ${l.k.check}: it fails on ${target} too (R${l.base.no}) and is not what card ${l.k.card.no} fixes: ${failText(l.failing)}`);
+    out.push(`not charged for what still fails in ${l.k.check}: it fails on ${target} too (${runName(l.base)}) and is not what card ${l.k.card.no} fixes: ${failText(l.failing)}`);
   }
   return out;
 }
@@ -2344,7 +2349,7 @@ function recordKnown(ctx, batch, v, tip) {
       none.length ? `${unfiledText(none, check)}: ${nameCheckCmd(ctx, check)}` : null,
       card ? `it holds no landing until it is green on ${target} again` : null,
     ].filter(Boolean).join('; ');
-    lines.push(`B${batch.no} not charged for ${check}: it is red on ${target} by itself too (R${run.no}); ${said}`);
+    lines.push(`B${batch.no} not charged for ${check}: it is red on ${target} by itself too (${runName(run)}); ${said}`);
   }
   return lines;
 }

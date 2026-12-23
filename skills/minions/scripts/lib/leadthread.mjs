@@ -160,7 +160,7 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
       const stamp = nowIso(new Date(now()));
       // before the state is written: a crash in between records it again, which changes nothing, and never loses it
       if (onWay.answers?.length) {
-        ctx.append(onWay.answers.map((x) => ({ do: 'answer.taken', ...x, thread: onWay.thread })));
+        ctx.append(onWay.answers.map((x) => ({ do: 'answer.taken', ...x, thread: onWay.thread })), undefined, { here: true });
         ctx.invalidate();
       }
       writeJson(file, { thread, sent: { ...sent, ...Object.fromEntries(onWay.keys.map((k) => [k, stamp])) }, last: onWay.keep ? last : { look: onWay.look, at: stamp } });

@@ -18,7 +18,7 @@ import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, wr
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
-import { Refusal, UsageError, cut, short, pidAlive, readJson, readText, samePath, hasWords } from './util.mjs';
+import { Refusal, UsageError, cut, short, pidAlive, readJson, readText, samePath, hasWords, runLabel } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, markPaused, askToStop, agentThread, resumeStopped, isT3Runner } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
@@ -197,8 +197,8 @@ function ciResult(ctx, b, name) {
   ctx.out(`${name} reads the result of the CI, which runs it after a landing: nothing runs on this machine`);
   ctx.out(last ? `last result: ${runLine(b, last)}` : `last result: none yet`);
   if (ciLine) ctx.out(ciLine);
-  if (last && last.exit !== 0 && last.exit != null) ctx.out(`its output: ${ctx.m} log R${last.no}`);
-  return { run: null, executed: false, last: last ? { run: `R${last.no}`, exit: last.exit, commit: last.commit } : null, ci: ci ? { branch: ci.branch, commit: ci.commit, state: ci.state } : null };
+  if (last && last.exit !== 0 && last.exit != null && last.no != null) ctx.out(`its output: ${ctx.m} log R${last.no}`);
+  return { run: null, executed: false, last: last ? { run: runLabel(last), exit: last.exit, commit: last.commit } : null, ci: ci ? { branch: ci.branch, commit: ci.commit, state: ci.state } : null };
 }
 
 export function cmdRuns(ctx) {
