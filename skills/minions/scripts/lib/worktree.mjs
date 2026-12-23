@@ -249,11 +249,17 @@ export function rulesView(b) {
   const open = [...b.cards.values()].filter((c) => !CLOSED.includes(b.column(c)));
   const agents = agentsAtWork(b).map((x) => ({ label: `A${x.agent.no}`, role: x.agent.role, cards: b.cardsOf(x.cards) }));
   const among = new Set(b.decisionsInForce().map((d) => d.id));
+  // asked once for all rules, which are thousands on an old board
+  const over = new Map();
+  for (const x of [...among].map((id) => b.decisions.get(id))) for (const id of new Set(x.over ?? [])) over.set(id, [...(over.get(id) ?? []), x]);
   const facts = (d, end) => {
-    const reached = end ? [] : open.filter((c) => ROLES.some((r) => b.reaches(d, r, [c])));
+    // what a rule reaches is the same for each role it is for, so one of them is asked
+    const { roles } = b.decisionReach(d);
+    const role = ROLES.find((r) => roles.includes('all') || roles.includes(r));
+    const reached = end || !role ? [] : open.filter((c) => b.reaches(d, role, [c]));
     const nos = new Set(reached.map((c) => c.no));
     const at = end ? [] : agents.filter((a) => a.cards.some((c) => nos.has(c.no)) && b.reaches(d, a.role, a.cards));
-    const gives = [...among].map((id) => b.decisions.get(id)).filter((x) => (x.over ?? []).includes(d.id)).map((x) => ({ label: b.label(x.id), where: groundText(b, x).replace(/^\[|\]$/g, '') || 'everywhere' }));
+    const gives = (over.get(d.id) ?? []).map((x) => ({ label: b.label(x.id), where: groundText(b, x).replace(/^\[|\]$/g, '') || 'everywhere' }));
     return {
       ...hangOf(b, d), where: groundText(b, d).replace(/^\[|\]$/g, '') || 'everywhere',
       over: (d.over ?? []).map((id) => b.label(id)), givesTo: gives,
