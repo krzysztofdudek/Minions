@@ -73,7 +73,8 @@ test('an agent sets --plain alone on a card that exists, accepted or in an open 
   assert.doesNotMatch(e.ok(['show', '1']), /for the owner|for agents/);
   const wt = wtOf(e.ok(['dispatch', '1']));
   assert.match(e.run(['edit', '1', '--why', 'x'], { cwd: wt }).err, /its worker does not edit its cards/);
-  assert.match(e.ok(['edit', '1', '--plain', PLAIN], { cwd: wt }), /^1 edited: plain/m);
+  assert.match(e.run(['edit', '1', '--plain', PLAIN], { cwd: wt }).err, /its worker does not edit its cards/);
+  assert.match(e.ok(['edit', '1', '--plain', PLAIN]), /^1 edited: plain/m);
   const shown = e.ok(['show', '1']).split('\n');
   assert.equal(shown[2], `for the owner: ${PLAIN}`);
   assert.equal(shown[3], 'why, for agents: the list cache drops them');

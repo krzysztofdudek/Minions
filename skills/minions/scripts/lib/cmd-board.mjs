@@ -1483,10 +1483,16 @@ export function cmdEdit(ctx) {
   if (items.length) ctx.append(items);
 }
 
+function refuseWorkersEdit(ctx, b, card) {
+  const ob = !ctx.isOwner && b.inOpenBatch(card) ? b.batchOf(card) : null;
+  if (ob?.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker does not edit its cards; the report is the record`, `do: say it in the report of B${ob.no}: a proof line, a note, a card in "found", or the card as "stuck" with the question`);
+}
+
 function editCard(ctx, card) {
   const a = ctx.args;
   const b = ctx.board();
   const set = {};
+  refuseWorkersEdit(ctx, b, card);
   refuseCardText(ctx, card);
   if (a.has('title')) set.title = a.get('title');
   if (a.has('why')) set.why = a.get('why');
@@ -1570,10 +1576,6 @@ function editCard(ctx, card) {
   const notes = [...takeBackLinks(ctx, card, set), ...engineTagNotes(ctx, 'tags' in set ? [{ no: card.no, tags: set.tags }] : [])];
   const keys = Object.keys(set);
   if (!keys.length && !a.has('probe') && priority === undefined) throw new UsageError('edit needs at least one field', ctx.retry(namesOnly(b, card) ? '--under <requirement>.<n>' : '--c "<criterion>"'));
-  if (b.inOpenBatch(card) && !ctx.isOwner && !(keys.length === 1 && keys[0] === 'plain' && !a.has('probe'))) {
-    const ob = b.batchOf(card);
-    if (ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker does not edit its cards; the report is the record`, `do: say it in the report of B${ob.no}: a proof line, a note, a card in "found", or the card as "stuck" with the question`);
-  }
   if (b.inOpenBatch(card)) {
     const ob = b.batchOf(card);
     const same = (x, y) => JSON.stringify([...(x ?? [])].sort()) === JSON.stringify([...(y ?? [])].sort());
