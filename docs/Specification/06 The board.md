@@ -292,7 +292,7 @@ A matter with no criterion is handed out like any other. After its report it wai
 
 ### 6.2 Acceptance: what lets a card into Ready
 
-A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whatever the words, the intake or a decision say, and only `accept` lets it in. A requirement is agreed at `card.add` only by the owner's words: no decision and no intake agrees one an agent files (7.3, `accept`). A finding (below) is accepted only by rule 3, and only by a decision of the owner's own words. A matter (6.1) is accepted only by rule 1, or by rule 3 with a decision of the owner's own words: an open intake, a decision of the lead and the work it came from let none in. Any other card is accepted at `card.add` when one of these holds:
+A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whatever the words, the intake or a decision say, and only `accept` lets it in. A requirement is agreed at `card.add` only by the owner's words: no decision and no intake agrees one an agent files, and rule 3 takes in no requirement, a finding among them (7.3, `accept`). A finding (below) is accepted only by rule 3, and only by a decision of the owner's own words. A matter (6.1) is accepted only by rule 1, or by rule 3 with a decision of the owner's own words: an open intake, a decision of the lead and the work it came from let none in. Any other card is accepted at `card.add` when one of these holds:
 
 1. the owner filed it (`--words`);
 2. its kind is `defect`, it names where it was found in work the owner asked for, and the tool saw it: it carries a probe that failed when it was registered.
