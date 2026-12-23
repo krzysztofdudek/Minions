@@ -143,8 +143,15 @@ function makeWhole(b, thing) {
   for (const key of Object.keys(thing)) delete thing[key];
   Object.assign(thing, whole);
   if (thing.kind_ !== 'card') return;
+  for (const { no, id } of thing.items.map((one) => b.duties.get(one))) if (!b.nos.duty.get(no)) b.nos.duty.set(no, id);
   b.treeMoved(thing);
   waitAgain(b, thing);
+}
+
+// a text that went out from a matter which has ended is with the whole of that matter, and the line of the matter has its number
+function textOfEnded(b, no) {
+  const card = b.past ? [...b.cards.values()].find((one) => one.texts?.includes(label('duty', no))) : null;
+  return card ? b.wholeOf(card).items.map((id) => b.duties.get(id)).find((text) => text.no === no) : null;
 }
 function bringBack(b, e) {
   const over = (id) => (typeof id === 'string' ? [b.cards.get(id) ?? b.changes.get(id)].filter((x) => x?.over) : []);
@@ -420,7 +427,7 @@ export class Board {
 
   find(kind, no) {
     const id = this.nos[kind].get(no);
-    return id ? this[KINDS[kind].map].get(id) : null;
+    return id ? this[KINDS[kind].map].get(id) : kind === 'duty' ? textOfEnded(this, no) : null;
   }
 
   findLabel(p) {

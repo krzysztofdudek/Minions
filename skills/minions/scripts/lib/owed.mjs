@@ -299,6 +299,7 @@ export function owedLines(ctx, { max = 5, agreedOnly = false } = {}) {
 export function cmdDuties(ctx) {
   const b = ctx.board();
   const all = ctx.args.bool('all');
+  if (all) for (const card of b.cards.values()) if (card.texts) b.wholeOf(card);
   const list = all ? standing(b) : [...openDuties(b), ...openItems(b)].sort((x, y) => x.n - y.n);
   if (ctx.json) return { duties: list.map((d) => dutyJson(b, d)) };
   if (!list.length) {
@@ -363,7 +364,7 @@ function addItem(ctx, [raw, ...rest]) {
   const lacks = [set.text == null ? 'its exact text' : null, set.place == null ? '--place, where it goes' : null, set.to == null ? '--to, whom it goes to' : null].filter(Boolean);
   if (lacks.length) throw new UsageError(`an item that goes out needs ${lacks.join(' and ')}`, ctx.cmd(DUTY_USAGE));
   const [e] = ctx.append([{ do: 'duty', no: NEXT, card: card.id, ...set }]);
-  return e.id;
+  return e;
 }
 
 // what another process wrote about the item since it was read refuses the act: his yes and what went out stand for the text that was read
@@ -464,7 +465,7 @@ export function cmdDuty(ctx) {
       if (ctx.args.has('read') && !readAsNow(ctx, d)) throw new Refusal(`O${d.no} does not read as it was read: ${readsNow(d)}`, ctx.cmd(`duty skip O${d.no} --read ${itemMark(d)} --why "…"`));
       write(ctx, d, { do: 'duty.skip', duty: d.id, why });
     }
-    return told(ctx, d.id);
+    return told(ctx, d);
   }
   if (how === 'edit' || how === 'agree') throw new Refusal(`O${d.no} is what ${d.ref} is owed when its cards move: its text comes from the owner's table, and only an item of a matter takes ${how}; nothing is recorded`, ctx.cmd('owed'));
   refuseDropped(ctx, ['where', 'at', 'read'], 'what goes out from a matter');
@@ -476,9 +477,9 @@ export function cmdDuty(ctx) {
 }
 
 // the item as it stands after the act, and its matter when that act closed it
-function told(ctx, id) {
+function told(ctx, { id, no }) {
   const b = ctx.board();
-  const d = b.duties.get(id);
+  const d = b.duties.get(id) ?? b.find('duty', no);
   const card = b.cards.get(d.card);
   ctx.out(itemLine(b, d));
   const left = b.itemsToGo(card).length;

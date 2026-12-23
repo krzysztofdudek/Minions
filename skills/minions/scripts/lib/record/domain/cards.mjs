@@ -13,6 +13,7 @@
 // What only one machine knows of a card, the texts of its reports and the verdicts on it, lies in a file of that machine (HERE).
 import { leavingLines } from './ended.mjs';
 import { STANDING } from './criteria.mjs';
+import { labelOf } from './labels.mjs';
 import { same, teller } from './told.mjs';
 import { readWords, wordsText } from './words.mjs';
 
@@ -28,7 +29,7 @@ const FIELDS = {
   breaks: null, redTest: null, passed: null, unreproduced: null, redFiled: false, seen: null, beyond: false, argues: null, stops: null, finding: false, selfNamed: false, cut: false, findings: [],
   thing: null, accepted: null, shelved: null, unshownWork: null, demoted: null, handedBack: null, mark: null, markWhy: null, markBy: null, markWords: null, markAt: null, markN: null, twinOf: null, prunedUnder: null,
   brings: null, whence: null, said: null, named: null, aside: null, probes: [], agreed: null, textN: null, untouched: null, reread: null, retired: null, form: null, did: null, didN: null, held: null, standing: null,
-  batch: null, carried: null, holder: null, over: null, found: null, commits: null, landed: null, done: null, released: null, sees: [], ticks: [], tickN: {}, tickWhen: {}, exhibits: [], items: [], returns: [], resetN: 0, backN: 0, editN: null, planned: null,
+  batch: null, carried: null, holder: null, over: null, found: null, commits: null, landed: null, done: null, released: null, sees: [], ticks: [], tickN: {}, tickWhen: {}, exhibits: [], items: [], returns: [], resetN: 0, backN: 0, editN: null, planned: null, texts: null,
 };
 const AGREED = ['title', 'plain', 'criteria', 'doc'];
 const textNow = (card) => Object.fromEntries(AGREED.map((key) => [key, card[key] ?? null]));
@@ -167,7 +168,7 @@ const brought = (whence, criteria, ref) => whence.flatMap((from, i) => (from.ref
 
 // what a line tells of a card that ended, each field in the form of the board; any other is gone with its file
 const LINE = {
-  kind: 'task', title: '', plain: null, class: 'standard', tags: [], refs: [], caused_by: [], repo: null, repoGiven: null, accepted: null, for: null, result: null, landed: null, done: null, released: null, retired: null, form: null, redTest: null, batch: null, over: null, found: null, twinOf: null,
+  kind: 'task', title: '', plain: null, class: 'standard', tags: [], refs: [], caused_by: [], repo: null, repoGiven: null, accepted: null, for: null, result: null, landed: null, done: null, released: null, retired: null, form: null, redTest: null, batch: null, over: null, found: null, twinOf: null, texts: null,
 };
 // a person who did something to it stands on its line, an agent does not
 const person = (by) => (by === 'owner' ? by : null);
@@ -190,6 +191,8 @@ const LINE_FORMS = {
     },
     read: (found) => ({ found }),
   },
+  // the numbers of the texts that went out from a matter, by which a command may still name one
+  texts: { of: ['texts'], write: ({ texts, items }, board) => texts ?? (items.length ? items.map((id) => labelOf(board, id)) : NONE), read: (texts) => ({ texts }) },
   // its own commits, where the landing says which they are
   commits: { of: ['commits'], write: ({ commits }) => commits ?? NONE, read: (commits) => ({ commits }) },
   ended: {
@@ -273,7 +276,7 @@ const ENDING = leavingLines({
   takes: (name) => /^(?:cards|requirements)\/(?:\d+|unnumbered)\/[^/]+\.json$|^finished\/(?:\d+|unnumbered)\.jsonl$/.test(name),
   ended: /^finished\//,
   linesIn: (folder) => `finished/${folder}.jsonl`,
-  lineOnly: ['over', 'found'],
+  lineOnly: ['over', 'found', 'texts'],
   more: {
     write(card, { spell, place }, board) {
       const not = Object.entries(NOT_SO).filter(([, isSo]) => isSo(card)).map(([key]) => [key, 'null']);

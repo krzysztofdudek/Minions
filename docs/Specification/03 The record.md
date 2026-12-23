@@ -560,6 +560,7 @@ A command that names an ended card or change reads it whole from the history. An
 | `done` | who declared it done and when |
 | `found` | the findings that count for it: what each `names`, and the `title` of one added to it. Health counts them |
 | `commits` | its own commits |
+| `texts` | the texts that went out from a matter, by their numbers: a command may name one |
 | `ended` | `how` (`landed`, `done` or `dropped`), `n` and `at`; for a dropped one also `why`, `under` which pruning, and whose words |
 | `worked` | of a dropped requirement: from when and where the product did it, and since when no more. A version asks this |
 | `accepted` | `false`, when nobody had let it into work |
