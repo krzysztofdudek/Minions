@@ -2906,7 +2906,7 @@ export function byRank(a, b) {
   return a.rank - b.rank || compareNos(a, b);
 }
 
-export function redOnTarget(b, run) {
+function redOnTarget(b, run) {
   if (run.state !== 'done' || run.where !== 'target' || run.dirty || run.failedLanding) return false;
   if (!(run.exit !== 0 || run.flaky) || couldNotStart(run)) return false;
   if (run.probe) {

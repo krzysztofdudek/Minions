@@ -16,7 +16,7 @@ import { localText, sendsItself } from './sync.mjs';
 import { parseCards, parseCriteria, parseCriterion, emptyCriterion, criterionText, readJsonInput, splitTokens, selectCards, refuseDropped } from './input.mjs';
 import { registerProbe, probeRunOf, unrunText, runWaitingProbes, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook } from './probes.mjs';
 import { refuseCommand } from './faultshown.mjs';
-import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
+import { worktreePattern, worktreePath, removeWorktree, targetOf, refuseBlocked } from './batches.mjs';
 import { listStranded } from './reviews.mjs';
 import { workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { CONTAINER_WAITS, probeContainer } from './runs.mjs';
@@ -3149,6 +3149,8 @@ export function cmdCarry(ctx) {
   if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}, whose worker carries it; nothing is recorded`, ctx.cmd(`show B${b.batchOf(c).no}`));
   const col = b.column(c);
   if (!c.carried && col !== 'ready') throw new Refusal(`card ${c.no} is ${col}: only a card in Ready is taken into work; nothing is recorded`, ctx.cmd(`show ${c.no}`));
+  // carry puts product work into work like a hand-out, so it asks the door too
+  if (!c.carried) refuseBlocked(ctx, c, b.dispatchBlockers(c).filter((x) => ['unbacked', 'requirement', 'stale', 'pruned', 'readagain'].includes(x.kind)));
   const carrier = String(a.get('carrier') ?? '').trim();
   if (!carrier) throw new UsageError(`carry ${c.no} needs who carries it: --carrier "<thread or agent>"`, ctx.retry('--carrier "<thread or agent>"'));
   const raw = a.get('progress');

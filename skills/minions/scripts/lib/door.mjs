@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { unprovable } from './tree.mjs';
-import { agreedRequirement, changeAgreed, changedSinceAgreed, redOnTarget, byRank, partOn } from './state.mjs';
+import { agreedRequirement, changeAgreed, changedSinceAgreed, byRank, partOn, changeParts } from './state.mjs';
 import { revParse } from './git.mjs';
 import { readJson, Refusal } from './util.mjs';
 
@@ -133,10 +133,10 @@ export function unagreedChanges(b, card) {
 }
 
 // a requirement with no criteria in force that an agreed change the card travels with gives its first criteria: the card stands under them as the change reads
-function bringsFirstCriteria(b, card, r) {
+function bringsFirstCriteria(b, card, r, { words = false } = {}) {
   if (r.criteria.length) return false;
   return [...b.travelling].map((id) => b.changes.get(id)).some((ch) => {
-    if (!ch || ch.dropped || ch.applied || ch.inForce || ch.readAgain?.length || !ch.cards.includes(card.id) || !changeAgreed(b, ch)) return false;
+    if (!ch || ch.dropped || ch.applied || ch.inForce || ch.readAgain?.length || !ch.cards.includes(card.id) || (!words && !changeAgreed(b, ch))) return false;
     const part = partOn(ch, r);
     return part?.what === 'edit' && Array.isArray(part.set?.criteria) && part.set.criteria.length > 0;
   });
@@ -166,14 +166,19 @@ function notInForce(b, r, { laid = false, light = false } = {}) {
 // Why the door holds a card, or null when it lets it pass or does not ask. A card that names criteria passes when every requirement it names is in force, one with
 // words of its own when one of those it names is. kind: argues (it says a text is wrong), unagreed (its change waits for his yes), none.
 export function unbacked(b, card, { words = false, light = false } = {}) {
-  if (card.kind === 'requirement' || exempt(card) || card.redFiled || redFix(b, card)) return null;
+  if (card.kind === 'requirement' || exempt(card) || card.redFiled) return null;
   // a finding that argues with a text stands under the requirement it argues with: his words take it in from there, as any card under one
   if (card.argues && !words) return { kind: 'argues' };
   const open = unagreedChanges(b, card);
-  if (open.length) return words ? null : { kind: 'unagreed', changes: open, reqs: nearestRequirements(b, card) };
+  if (open.length && !words) return { kind: 'unagreed', changes: open, reqs: nearestRequirements(b, card) };
+  // his words agree the changes on their way, and with them only the requirements those bring new: every other one the card names is asked as always
+  const brought = new Set(open.flatMap((ch) => changeParts(ch).filter((x) => x.what === 'new').map((x) => x.on)));
   const reqs = namedRequirements(b, card);
-  const bad = reqs.filter((r) => notInForce(b, r, { laid: bringsFirstCriteria(b, card, r), light }));
-  const passes = reqs.length && (card.brings ? !bad.length : bad.length < reqs.length);
+  // one named without a criterion beside a requirement the change brings only places the card: it is asked every thing but criteria of its own
+  const places = (r) => brought.size > 0 && !criteriaNamed(card.brings?.filter((x) => x.ref === r.id)).length;
+  const bad = reqs.filter((r) => !(brought.has(r.id) && !r.mark && !b.prunedBy(r).length) && notInForce(b, r, { laid: places(r) || bringsFirstCriteria(b, card, r, { words }), light }));
+  // a card with words of its own that names nothing stands on the change it travels with alone
+  const passes = reqs.length ? (card.brings ? !bad.length : bad.length < reqs.length) : !card.brings && open.length;
   return passes ? null : { kind: 'none', reqs: bad, some: bad.length < reqs.length, light };
 }
 
@@ -189,12 +194,6 @@ export function ideaStep(b, card) {
   if (!why) return take;
   if (why.kind === 'unagreed') return owner;
   return { lead: true, held: true, args: `edit ${n} --under <requirement>.<n>` };
-}
-
-// a card filed for a check red on the target goes to work at once even when the record gives it nothing to stand under
-function redFix(b, card) {
-  const src = card.from ? b.entity(card.from) : null;
-  return src?.kind_ === 'run' && redOnTarget(b, src);
 }
 
 // no requirement in force behind a card in work's way: what dispatch and the engine hold a card for

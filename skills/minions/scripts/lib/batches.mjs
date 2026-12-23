@@ -180,6 +180,12 @@ function heldRefusal(ctx, card, hold) {
   return Object.assign(new Refusal(`${unbackedText(b, card, hold.why)}; the owner's words alone take no card there: it stays in Ready; nothing is recorded`, `do: ${mendLines(ctx, card, hold.why).join('\n')}`), { held: [card.id] });
 }
 
+export function refuseBlocked(ctx, c, bl) {
+  const door = bl.find((x) => x.kind === 'unbacked');
+  if (door) throw heldRefusal(ctx, c, door);
+  if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => blockerText(x)).join(', ')}`, ctx.cmd(`show ${bl[0].card ? bl[0].card.no : bl[0].question ? 'Q' + bl[0].question.no : c.no}`));
+}
+
 export function dispatch(ctx, cards, { worker, model, here, bring, force, carrier } = {}) {
   cards = cards.map((c) => ctx.board().cards.get(c.id) ?? c);
   const b = ctx.board();
@@ -201,9 +207,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     if (b.waitsForRelease(c)) throw new Refusal(`card ${c.no} waits for the release: a probe reads ${CHANGELOG}, and a batch may not edit that file`, ctx.cmd(`show ${c.no}`));
     const bl = b.dispatchBlockers(c);
-    const door = bl.find((x) => x.kind === 'unbacked');
-    if (door) throw heldRefusal(ctx, c, door);
-    if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => blockerText(x)).join(', ')}`, ctx.cmd(`show ${bl[0].card ? bl[0].card.no : bl[0].question ? 'Q' + bl[0].question.no : c.no}`));
+    refuseBlocked(ctx, c, bl);
     if (b.unshaped(c)) throw new Refusal(`card ${c.no} has no criterion and no probe: nobody could tell when it is done`, shapeCmd(ctx, c));
   }
   const picks = [...new Set(cards.map((c) => pickKey(c)))];

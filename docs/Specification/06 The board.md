@@ -358,11 +358,11 @@ Exempt is a matter (6.1): the owner's own task (`--for owner`) and a card whose 
 
 Backing is read from the record each time it is needed, never stamped at the door, so the rule holds on every path into work.
 `dispatch` (also `--here`, `--bring` and `--force`), the engine and the lead hold an accepted card in Ready or put away with one blocker, `no agreed requirement behind it`, while the door would refuse it; a requirement that is changed since agreed, stale or pruned holds it under its own name instead.
-`land --here`, `done --note`, `add --done` and `carry` refuse such a card and record nothing (`card <n> is blocked by: no agreed requirement behind it: <act> is refused; nothing is recorded`), with the ways to mend it.
+`carry` puts a card in work, so it refuses such a card as `dispatch` does. `land --here`, `done --note` and `add --done` refuse it and record nothing (`card <n> is blocked by: no agreed requirement behind it: <act> is refused; nothing is recorded`), with the ways to mend it.
 A card that comes back by `reopen`, `return`, `cancel` or `revert`, or that `requirements import` or a sync from a clone on an older tool brings with an acceptance, meets the same blocker until this board's tree backs it.
 `edit --unfrom` that would take away the last link that backs an accepted card not done is refused, and names `edit <card> --from <requirement>` to put its replacement first.
 A card in work (in a batch, or carried) finishes as it is.
-A fix for a check red on the target goes to work at once; once landed it stays in Checking until a requirement backs it.
+A card the tool filed for a red check goes to work at once; once landed it stays in Checking until a requirement backs it.
 `owner` shows one line with how many accepted cards wait for a requirement (`<k> cards wait for a requirement before anyone works them: the lead puts each under one, in rank order`), and `next` lists them in rank order with the command that backs the first.
 
 The engine's first start or round under this rule, on a board that changes a product, records `door.start` with the target's tip.
