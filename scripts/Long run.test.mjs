@@ -41,11 +41,20 @@ if (args[1] === 'list') {
     Object.assign(run, { status: 'completed', conclusion: red ? 'failure' : 'success' });
   }
   fs.writeFileSync(path.join(here, 'runs.json'), JSON.stringify(runs));
+  if (plan.cancelled) for (const r of runs) Object.assign(r, { status: 'completed', conclusion: 'cancelled' });
   const branch = args.indexOf('--branch') < 0 ? null : args[args.indexOf('--branch') + 1];
   process.stdout.write(JSON.stringify(runs.filter((r) => branch === null || r.headBranch === branch)));
   // the call that waits is cut off here, where it would go on waiting
   if (plan.hold && branch !== null) process.kill(process.ppid, 'SIGKILL');
 } else if (args[1] === 'download') {
+  if (plan.down) {
+    process.stderr.write('error connecting to api.github.com\\n');
+    process.exit(1);
+  }
+  if (plan.cancelled) {
+    process.stderr.write('no valid artifacts found to download\\n');
+    process.exit(1);
+  }
   const dir = args[args.indexOf('--dir') + 1];
   for (let index = 0; fs.existsSync(path.join(here, 'runner-' + args[2] + '-' + index)); index++) {
     fs.cpSync(path.join(here, 'runner-' + args[2] + '-' + index, 'long'), path.join(dir, 'long-' + index), { recursive: true });
@@ -56,6 +65,22 @@ if (args[1] === 'list') {
 const LIB = "export function take(n) {\n  if (n < 0) {\n    throw new Error('below zero');\n  }\n  return n;\n}\n";
 const TAKE = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { take } from '../lib.mjs';\ntest('a number below zero is refused', () => { assert.throws(() => take(-1), /below zero/); });\n";
 const SOFT = TAKE.replace("assert.throws(() => take(-1), /below zero/);", 'assert.equal(take(1), 1);');
+
+// scripts/test.sh without its dev container: the named program or test files, and with MINIONS_CALLS one counted start of each kind for each file
+const TEST_SH = `#!/bin/sh
+if [ "$1" = --program ]; then shift; exec node "$@"; fi
+if [ -n "\${MINIONS_CALLS:-}" ]; then
+  mkdir -p "$MINIONS_CALLS"
+  for file in "$@"; do
+    case "$file" in -*) continue ;; esac
+    echo "$file" >> "$MINIONS_CALLS/git"
+    echo "$file" >> "$MINIONS_CALLS/node"
+    [ -z "\${COSTLY:-}" ] || echo "$file" >> "$MINIONS_CALLS/git"
+    echo "$(grep -c . "$file") $file" >> "$MINIONS_CALLS/processor"
+  done
+fi
+exec node --test "$@"
+`;
 
 function world(t, fn) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'long-test-'));
@@ -89,9 +114,10 @@ function world(t, fn) {
   git('init', '-q', '--bare', '-b', 'main', path.join(base, 'origin.git'));
   git('init', '-q', '-b', 'main');
   git('remote', 'add', 'origin', path.join(base, 'origin.git'));
-  for (const name of ['Long run.mjs', 'Plant faults.mjs', 'candidate.mjs']) write(`scripts/${name}`, fs.readFileSync(new URL(`./${name}`, import.meta.url), 'utf8'));
+  for (const name of ['Long run.mjs', 'Plant faults.mjs', 'candidate.mjs', 'Shard tests.mjs', 'Test costs.mjs', 'soak.mjs']) write(`scripts/${name}`, fs.readFileSync(new URL(`./${name}`, import.meta.url), 'utf8'));
   write('skills/minions/scripts/lib/outcomes.mjs', 'export const parseJunit = () => [];\n');
-  write('scripts/test.sh', '#!/bin/sh\nshift\nexec node "$@"\n', 0o755);
+  write('scripts/test.sh', TEST_SH, 0o755);
+  write('scripts/Test times per file.csv', 'file,linux,macos,windows\ntests/take.test.mjs,200,1,1\ntests/other.test.mjs,400,1,1\n');
   write('.github/workflows/long.yml', 'name: long\n');
   write('lib.mjs', LIB);
   write('tests/take.test.mjs', TAKE);
@@ -202,4 +228,118 @@ test('no long run is taken for a run of the suite, holds more than 12 jobs or is
   assert.doesNotMatch(long, /secrets\.|github\.token|\n    permissions:/);
   assert.match(long, /\n      group: long-place-\$\{\{ matrix\.place \}\}\n      queue: max\n/);
   assert.doesNotMatch(long, /run: .*\$\{\{/);
+});
+
+const RED = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\ntest('one is two', () => { assert.equal(1, 2); });\n";
+
+test('named test files run whole on GitHub, cut into jobs by their times, and give the exit code of the worst', onPosix, (t) => {
+  world(t, ({ git, write, commit, run, runs, onOrigin }) => {
+    write('tests/other.test.mjs', RED);
+    const tip = commit('red');
+    const r = run('t', tip, 'tests', 'tests/take.test.mjs', 'tests/other.test.mjs');
+    assert.equal(r.code, 1, r.out + r.said);
+    assert.match(r.out, /^== other\.test\.mjs$/m);
+    assert.match(r.out, /^== take\.test\.mjs$/m);
+    assert.match(r.out, /a number below zero is refused/);
+    assert.match(r.out, /one is two/);
+    const { runs: jobs } = JSON.parse(git('show', '-s', '--format=%B', runs()[0].headSha));
+    assert.deepEqual(jobs, [{ files: ['tests/other.test.mjs'] }, { files: ['tests/take.test.mjs'] }]);
+    assert.deepEqual(onOrigin(), []);
+  });
+});
+
+test('the same files run over and over on GitHub: each job says how many of its rounds were green, and a red round names the test and the round', onPosix, (t) => {
+  world(t, ({ git, write, commit, run, runs }) => {
+    const green = run('g', git('rev-parse', 'HEAD'), 'rounds', '3', 'tests/take.test.mjs');
+    assert.equal(green.code, 0, green.out + green.said);
+    assert.match(green.out, /^== rounds 1 to 2$[\s\S]*^2 of 2 rounds green[\s\S]*^== rounds 3 to 3$[\s\S]*^1 of 1 rounds green/m);
+    write('tests/take.test.mjs', RED);
+    const red = run('r', commit('red'), 'rounds', '1', 'tests/take.test.mjs');
+    assert.equal(red.code, 1, red.out + red.said);
+    assert.match(red.out, /^round 1: RED .* failed: one is two$/m);
+    assert.match(red.out, /^0 of 1 rounds green/m);
+    assert.equal(runs().length, 2);
+  });
+});
+
+test('what each named file costs is counted on the tip and on the base beside it, in one table', onPosix, (t) => {
+  world(t, ({ git, write, commit, run }) => {
+    const base = git('rev-parse', 'HEAD');
+    write('tests/take.test.mjs', `${TAKE}// one line more\n`);
+    write('tests/new.test.mjs', TAKE);
+    const tip = commit('more');
+    const r = run('c', tip, 'costs', 'tests/take.test.mjs', 'tests/new.test.mjs', '--base', base);
+    assert.equal(r.code, 0, r.out + r.said);
+    const rows = r.out.trim().split('\n').map((line) => line.trim().split(/ {2,}/));
+    assert.deepEqual(rows[0], ['file', 'tip git', 'tip node', 'tip docker', 'tip seconds', 'base git', 'base node', 'base docker', 'base seconds']);
+    assert.deepEqual(rows[1], ['tests/new.test.mjs', '1', '1', '0', '4', '-', '-', '-', '-']);
+    assert.deepEqual(rows[2], ['tests/take.test.mjs', '1', '1', '0', '5', '1', '1', '0', '4']);
+    assert.equal(rows.length, 3);
+  });
+});
+
+test('a long run whose results cannot be fetched keeps its branch for the next call, and a run with no result is never green', onPosix, (t) => {
+  world(t, ({ git, json, run, runs, onOrigin }) => {
+    const tip = git('rev-parse', 'HEAD');
+    json('plan.json', { down: true });
+    const lost = run('one', tip, 'tests', 'tests/take.test.mjs');
+    assert.equal(lost.code, 126, lost.out + lost.said);
+    assert.match(lost.said, /long\/one stays/);
+    assert.deepEqual(onOrigin(), ['long/one']);
+    json('plan.json', {});
+    const again = run('one', tip, 'tests', 'tests/take.test.mjs');
+    assert.equal(again.code, 0, again.out + again.said);
+    assert.equal(runs().length, 1);
+    assert.deepEqual(onOrigin(), []);
+    json('plan.json', { cancelled: true, hold: false });
+    const cancelled = run('two', tip, 'tests', 'tests/take.test.mjs');
+    assert.equal(cancelled.code, 126, cancelled.out + cancelled.said);
+    assert.match(cancelled.out, /no result of job 0/);
+    assert.deepEqual(onOrigin(), []);
+  });
+});
+
+test('no push for a run on GitHub brings a commit that holds a file of a board, one a later commit took away and one of a base included', onPosix, (t) => {
+  world(t, ({ dir, env, git, write, commit, run, onOrigin }) => {
+    git('checkout', '-q', '-b', 'work');
+    write('.minions/board.json', '{}');
+    const held = commit('board');
+    git('rm', '-q', '-r', '.minions');
+    const clean = commit('board gone');
+    for (const args of [['x', clean, 'tests', 'tests/take.test.mjs'], ['x', 'main', 'faults', 'tests/take.test.mjs', '--base', clean]]) {
+      const r = run(...args);
+      assert.equal(r.code, 2, r.out + r.said);
+      assert.match(r.said, new RegExp(`${held.slice(0, 7)} holds \\.minions/board\\.json`));
+    }
+    const made = spawnSync(process.execPath, [path.join(dir, 'scripts', 'candidate.mjs'), 'start', 'B1', clean], { cwd: dir, env, encoding: 'utf8' });
+    assert.equal(made.status, 2, made.stdout + made.stderr);
+    assert.match(made.stdout, new RegExp(`${held.slice(0, 7)} holds \\.minions/board\\.json[^\\n]*nothing was pushed`));
+    assert.deepEqual(onOrigin(), []);
+    assert.equal(git('ls-remote', 'origin', 'refs/heads/candidate/*'), '');
+  });
+});
+
+test('tidy takes away the branch of an ended long run whose tip landed or is on no other branch, and it keeps no candidate of a closed batch', onPosix, (t) => {
+  world(t, ({ dir, env, git, write, commit, json, run, onOrigin }) => {
+    const tidy = () => spawnSync(process.execPath, [path.join(dir, 'scripts', 'candidate.mjs'), 'tidy'], { cwd: dir, env, encoding: 'utf8' });
+    const left = (name, tip) => {
+      json('plan.json', { down: true });
+      assert.equal(run(name, tip, 'tests', 'tests/take.test.mjs').code, 126);
+      json('plan.json', {});
+    };
+    git('checkout', '-q', '-b', 'closed');
+    write('x.txt', 'x');
+    const closed = commit('closed');
+    spawnSync(process.execPath, [path.join(dir, 'scripts', 'candidate.mjs'), 'start', 'B1', closed], { cwd: dir, env });
+    left('gone', closed);
+    git('checkout', '-q', '-b', 'open', 'main');
+    write('y.txt', 'y');
+    left('kept', commit('open'));
+    git('checkout', '-q', 'main');
+    git('branch', '-q', '-D', 'closed');
+    const r = tidy();
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.deepEqual(onOrigin(), ['long/kept']);
+    assert.equal(git('ls-remote', 'origin', 'refs/heads/candidate/*'), '');
+  });
 });
