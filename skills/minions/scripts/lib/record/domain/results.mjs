@@ -111,6 +111,7 @@ function resultFrom(held, board, find, of, command = board.config.check(of.check
   return x;
 }
 
+const behindIn = (told, x) => (x.last?.run.n ?? 0) >= told.last.run.n;
 const within = (map, key) => map.get(key) ?? map.set(key, new Map()).get(key);
 const listOf = (x) => (x.every ? 'every' : JSON.stringify(x.tests));
 const put = (tests, { repo, check }, x) => within(within(within(tests, check), repo), `${x.cmd}\0${x.only}`).set(listOf(x), x);
@@ -151,7 +152,10 @@ export const OTHER_RESULTS = {
     after((board, find) => {
       for (const held of files.get(file)?.[part] ?? []) {
         const of = { repo: held.repo, check: held.check };
-        put(board.proofs.tests, of, resultFrom(held, board, find, of, held));
+        const x = resultFrom(held, board, find, of, held);
+        // another machine may have named this list since, and then its results are told to all: the later ones speak
+        const told = board.proofs.tests.get(of.check)?.get(of.repo)?.get(`${x.cmd}\0${x.only}`)?.get(listOf(x));
+        if (!told?.last || behindIn(told, x)) put(board.proofs.tests, of, x);
       }
     });
   },

@@ -38,7 +38,7 @@ function groupPlan(b, g, whole, always) {
   const chk = b.config.check(g.check);
   const entire = !!chk && (namesCheck(g.check, g.names) || (always && !chk.only));
   if (!entire && (!chk?.only || !g.names.length)) return {};
-  return { how: { cmd: entire ? chk.cmd : chk.only, only: entire ? undefined : g.names, timeout: chk.timeout ?? 1800, exclusive: chk.exclusive, retries: chk.retries ?? 0 } };
+  return { how: { cmd: entire ? chk.cmd : chk.only, only: entire ? undefined : g.names, timeout: chk.timeout ?? 1800, retries: chk.retries ?? 0 } };
 }
 
 // how each criterion of the group stands in the run that checked it

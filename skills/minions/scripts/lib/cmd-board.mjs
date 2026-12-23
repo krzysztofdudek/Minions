@@ -47,7 +47,7 @@ import { accountLines } from './account.mjs';
 import { bareMatter, changesProduct, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, resultAfter, matterNames, matterRule, ideaStep, requirementsNamed, HELD, markDoorStart, filesMatters, keepsMatter, repoNameOf, nameProduct, NO_PRODUCT, criteriaNamed, criterionNo, productLine } from './door.mjs';
 import { checkWithin, needsReading, withinText, withinMend, withinReqsText } from './within.mjs';
 import { leaves, sameText, textOf } from './rebase.mjs';
-import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, samePath, plural, sha256File, localDay, short } from './util.mjs';
+import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, samePath, plural, sha256File, localDay, short, runLabel } from './util.mjs';
 import { parseWindow } from './windows.mjs';
 import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
@@ -670,7 +670,7 @@ export function testsJson(r) {
 
 // the tests a criterion names, the check they are tests of, and how each went in the run that settles them
 export function namedJson(x) {
-  return { check: x.check, tests: x.tests, ...(x.every ? { every: true, items: itemsMet(x) } : {}), run: x.run ? `R${x.run.no}` : null, commit: x.run?.commit ?? null, verdict: x.verdict, outcomes: x.outcomes ?? [] };
+  return { check: x.check, tests: x.tests, ...(x.every ? { every: true, items: itemsMet(x) } : {}), run: x.run ? runLabel(x.run) : null, commit: x.run?.commit ?? null, verdict: x.verdict, outcomes: x.outcomes ?? [] };
 }
 
 export function testsParts(r) {
@@ -3047,7 +3047,7 @@ function refuseDoubtToOwner(ctx, q, pointed) {
   if (!flagged) return;
   const label = b.label(flagged);
   throw new Refusal(`Q${q.no} asks about the doubted change ${label}, which the lead settles and never hands to the owner as Q${pointed.no}; nothing is recorded`,
-    `do: answer it yourself: keep the change, which keeps what exists (${ctx.cmd(`answer Q${q.no} "keep the change: <why, one line>"`)}), or file the card that restores what ${label} removed and answer with it`);
+    `do: settle it within the owner's rules: answer that the change is kept, which keeps what exists (${ctx.cmd(`answer Q${q.no} "keep the change: <why, one line>"`)}), or file the card that restores what ${label} removed and answer with it; where his rules do not settle which, ask him a question of its own`);
 }
 
 // the open question to the owner that a lead's answer passes to: one he answered already is no question to wait on

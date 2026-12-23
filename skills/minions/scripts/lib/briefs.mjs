@@ -16,7 +16,7 @@ import { tagArg } from './tags.mjs';
 import { changesOfCard, partText } from './changes.mjs';
 import { changeParts, partBase, readAgainText, leafText } from './state.mjs';
 import { textOf, leaves, alters, sameCriterion } from './rebase.mjs';
-import { cut, cutTail, short, plural, Refusal, quote, samePath, personAt } from './util.mjs';
+import { cut, cutTail, short, plural, Refusal, quote, samePath, personAt, runName } from './util.mjs';
 import { copyIn, thisCopy, shown } from './copies.mjs';
 import { resourcesOf } from './resources.mjs';
 import { inboxPath } from './input.mjs';
@@ -692,8 +692,8 @@ export function visitBrief(ctx, batch) {
     `   ${NO_TRACE}`,
     `3. A gate red, or a card joined since the last report: fix it here, commit (the message by the repository's own rules), push, and report again with every card of the batch, as ${ctx.cmd(`brief B${n}`)} says in its rules 6 and 7.`,
     changesProduct(b)
-      ? `4. Each remark not filed yet, once, with its address, in one of three forms. A remark that shows an agreed criterion unmet is a defect on that criterion, with the failing test that shows it, and it joins this pull request when the owner or the session that leads the board lets it in: ${ctx.cmd(`add --kind defect --under <requirement>.<n> --test "<failing test>" --from B${n} --remark <address> --again`)}. A remark that asks for what the product should promise, which no requirement says, is a proposed requirement that waits on the list of findings: ${ctx.cmd(`add "<title>" --kind requirement --plain "…" --c "<criterion>" --from B${n} --remark <address>`)}. Anything else is one question in five parts, the answer you propose being the option you recommend, and his to answer: ${ownerAsk(ctx, `--meanwhile <n>|--nothing-waits --from B${n} --remark <address> --scope card:${remarkCards}`, '<what the person asks>?')}. One question to him at a time: the rest wait for a later visit`
-      : `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner or the session that leads the board lets it in: ${ctx.cmd(`add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else is one question in five parts, the answer you propose being the option you recommend, and his to answer: ${ownerAsk(ctx, `--meanwhile <n>|--nothing-waits --from B${n} --remark <address> --scope card:${remarkCards}`, '<what the person asks>?')}. One question to him at a time: the rest wait for a later visit`,
+      ? `4. Each remark not filed yet, once, with its address, in one of three forms. A remark that shows an agreed criterion unmet is a defect on that criterion, with the failing test that shows it, and it joins this pull request when the owner or the session that leads the board lets it in: ${ctx.cmd(`add --kind defect --under <requirement>.<n> --test "<failing test>" --from B${n} --remark <address> --again`)}. A remark that asks for what the product should promise, which no requirement says, is a proposed requirement that waits on the list of findings: ${ctx.cmd(`add "<title>" --kind requirement --plain "…" --c "<criterion>" --from B${n} --remark <address>`)}. Anything else is one question in five parts, the answer you propose being the option you recommend, and his to answer: ${ownerAsk(ctx, `--blocks <cards> --from B${n} --remark <address> --scope card:${remarkCards}`, '<what the person asks>?')}. One question to him at a time: the rest wait for a later visit`
+      : `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner or the session that leads the board lets it in: ${ctx.cmd(`add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else is one question in five parts, the answer you propose being the option you recommend, and his to answer: ${ownerAsk(ctx, `--blocks <cards> --from B${n} --remark <address> --scope card:${remarkCards}`, '<what the person asks>?')}. One question to him at a time: the rest wait for a later visit`,
     '5. Never write under the pull request: no comment, reply, review, resolved or closed thread, and no closing of the pull request. The owner answers people.',
     worker && hold
       ? `6. Never merge it: card ${hold.card.no} is held by Q${hold.question.no} ("${cut(hold.question.text, 100)}"), and nothing it holds is merged before the answer. When the forge reports that it can be merged, record that (step 7) and stop.`
@@ -720,7 +720,7 @@ function reviewCardLines(ctx, c, review, batch, budget, apart = false) {
       const home = batch ? batch.id : c.landed?.batch;
       const made = (x) => x.check === check && x.commit === commit && x.state === 'done' && !x.probe && !x.dirty && (x.where === 'target' || x.where === 'landing' || (x.where === 'batch' && x.batch === home));
       const r = apart ? b.runOk(c, check) : (b.lastRun((x) => made(x) && x.exit === 0) ?? b.lastRun(made));
-      items.push(`${pad(t)}${r ? `seen: R${r.no} ${check} ${verdictWord(r)} at ${short(r.commit)}` : apart ? 'not seen green since it was finished' : `not run at ${short(commit)}`}`);
+      items.push(`${pad(t)}${r ? `seen: ${runName(r)} ${check} ${verdictWord(r)} at ${short(r.commit)}` : apart ? 'not seen green since it was finished' : `not run at ${short(commit)}`}`);
     } else if (cr.by === 'see') items.push(`${pad(t)}${said ? `said: "${cut(said, 160)}"` : 'said: nothing'}`);
     else items.push(`${pad(t)}${c.ticks.size ? 'ticked by the owner' : 'waits for the owner'}`);
   }
@@ -738,7 +738,7 @@ function reviewCardLines(ctx, c, review, batch, budget, apart = false) {
     const green = apart ? b.probeGreen(c, p) : runs.find((r) => r.exit === 0 && r.commit === commit);
     const why = c.kind === 'defect' && p.card === c.id ? batch?.reports.at(-1)?.cards[c.id]?.no_test : null;
     if (why) items.push(`${pad(`probe P${p.no}`)}no result shows the fix, its report says: "${cut(why, 300)}": judge whether that holds`);
-    items.push(`${pad(`probe P${p.no}`)}seen: ${red ? 'red before' : blind ? `not seen red, only failing for another reason (R${blind.no}, exit ${blind.exit})` : 'not seen red'}, ${green ? `green at ${short(green.commit)}` : 'not green yet'}`);
+    items.push(`${pad(`probe P${p.no}`)}seen: ${red ? 'red before' : blind ? `not seen red, only failing for another reason (${runName(blind)}, exit ${blind.exit})` : 'not seen red'}, ${green ? `green at ${short(green.commit)}` : 'not green yet'}`);
   }
   if (items.length) {
     lines.push('   done when:');
@@ -934,13 +934,13 @@ function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     else if (passed) how.push(`V${passed.no} approved this batch at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
     if (open.length) how.push('The open findings came here with their cards from an earlier batch: give one that is not resolved again, as a finding that blocks. One only described that you do not give again is taken as mended.');
     how.push(
-      `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
+      `1. Repeat no run the tool recorded green on this commit, and start no check marked heavy. ${logRef}`,
       `2. Look first at what was only said: proof lines and [see] criteria.`,
-      `3. Hunt for what the proof does not show, inside What you check. Write only in the temp folder.`,
+      `3. Hunt for what the proof does not show, inside What you check. Write only in temp.`,
       showing,
       rule4,
       `   A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.`,
-      `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit.${known.length ? ' Do not report again what stands under Known already.' : ''}`,
+      `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit; name the rest in "not_covered".${known.length ? ' Do not report again what stands under Known already.' : ''}`,
     );
   }
   if (known.length) how.push('   To add to one of those cards that waits in ideas, give the finding "adds_to": <its number> and "blocks": false; an accepted card takes nothing added.');

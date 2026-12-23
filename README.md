@@ -19,7 +19,7 @@ I gave agents long lists and came back later. I kept finding the same problems:
 Minions puts rules around this, and a program keeps them:
 
 - **Your test command decides.** The tool runs it on the merged result before anything lands. A red result goes back to the agent that wrote the code.
-- **Only what you agreed to is worked.** An agent that notices something else files it as an idea. A finding about work you asked for is decided by the session that leads the board, which takes in only what a person using the product would plausibly hit and tells you each day. Everything else waits for your yes.
+- **Only what you agreed to is worked.** An agent that notices something else files it as an idea. A finding about work you asked for is decided by the session that leads the board within your rules; it takes in only what a person using the product would plausibly hit and tells you each day. Everything else waits for your yes.
 - **One agent per part of the code.** Each card names the part it touches. Two agents never work in the same part at the same time.
 - **A complaint needs proof.** A reviewer stops work only with a command that fails while the defect is there. A finding about work you asked for, even a defect in its fix, is for the session that leads the board to decide.
 - **Everything is written down.** Each decision made in your name carries the sentence you said. Each landing carries the test run that allowed it.

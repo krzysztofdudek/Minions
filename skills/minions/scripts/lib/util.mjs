@@ -249,6 +249,10 @@ export function short(commit) {
   return commit ? String(commit).slice(0, 7) : '-';
 }
 
+// a run by its number, and one of another machine, or one whose log is gone, by its day
+export const runLabel = (run) => (run.no == null ? null : `R${run.no}`);
+export const runName = (run) => runLabel(run) ?? `a run of ${localDay(run.at)}`;
+
 export function plural(n, one, many) {
   return `${n} ${n === 1 ? one : many ?? one + 's'}`;
 }
@@ -379,24 +383,6 @@ export function lockHolder(dir) {
   const pid = Number(owner[0]) || null;
   if (!pid || (owner[2] && fs.existsSync(path.join(dir, `released.${owner[2]}`)))) return null;
   return pid;
-}
-
-// the lock passes to this process while it is still held, so it outlives the process that took it
-export function adoptLock(dir, token) {
-  const owner = path.join(dir, 'owner');
-  try {
-    if (fs.readFileSync(owner, 'utf8').split('\n')[2] !== token) return null;
-    const next = path.join(dir, `owner.${randomBase36(12)}`);
-    fs.writeFileSync(next, `${process.pid}\n${nowIso()}\n${token}\n`);
-    fs.renameSync(next, owner);
-  } catch {
-    return null;
-  }
-  return () => {
-    let seen = null;
-    try { seen = fs.readFileSync(owner, 'utf8'); } catch {}
-    if ((seen ?? '').split('\n')[2] === token) removeLockDir(dir, token);
-  };
 }
 
 function takeStale(dir, seen) {

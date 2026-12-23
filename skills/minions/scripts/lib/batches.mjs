@@ -7,7 +7,7 @@ import { NEXT, markLanding, readBoard, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, keepRef, dropKeptRef, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents, depthOf } from './git.mjs';
 import { containersHolding, removeDevContainers, removeDevImages } from './containers.mjs';
-import { runCommand, notRunOf } from './runs.mjs';
+import { runCommand, notRunOf, haltRuns } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, showsFault, unrunText, saidBy, PROBE_TIMEOUT } from './probes.mjs';
 import { findingLooks, looksNow, sortLooks, backKind, keysOf, unmendedText, mendedText, heldProbe, notRunWhy, leaveMended } from './mended.mjs';
@@ -39,7 +39,7 @@ import { dropBranch, keepCommits, onNoOtherBranch, keptText, refsText, staysText
 import { CHANGELOG, noCardLine, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
 import { proveRedBefore } from './redbefore.mjs';
 import { descriptionFile, guardedDescription, fileTouched, fileMerged, descriptionRefusal, descriptionUndo } from './description.mjs';
-import { Refusal, UsageError, LockHeld, dirLock, lockHolder, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
+import { Refusal, UsageError, LockHeld, dirLock, lockHolder, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson, runName } from './util.mjs';
 import { checkMissing, emptyCriterion } from './input.mjs';
 import { askLanding, askedLandings, endAsked, takeTurn, turnHeld, turnText as landingNow } from './landqueue.mjs';
 import { Ctx } from './context.mjs';
@@ -1298,7 +1298,7 @@ function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTi
         continue;
       }
       if (sorted?.green) return r.red;
-      if (sorted?.beyond.length) return { ...r.red, text: `${r.red.text}: it is known red on ${target}, but fails more here than on ${target} (R${sorted.base.no}): ${failText(sorted.beyond)}` };
+      if (sorted?.beyond.length) return { ...r.red, text: `${r.red.text}: it is known red on ${target}, but fails more here than on ${target} (${runName(sorted.base)}): ${failText(sorted.beyond)}` };
       out.known.push(k);
     }
     if (!fresh.length) return null;
@@ -1317,7 +1317,7 @@ function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTi
     return back[0]?.red ?? null;
   };
   for (const { lc, chk } of checks) {
-    const r = runCommand(ctx, { check: lc, cmd: chk.cmd, cwd: dir, where, ...of, repo, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
+    const r = runCommand(ctx, { check: lc, cmd: chk.cmd, cwd: dir, where, ...of, repo, timeout: chk.timeout, retries: chk.retries });
     out.check ??= r;
     out.checks.push(r);
     if (notRunOf(r)) return holdOn(lc, r);
@@ -1421,7 +1421,7 @@ function knownLines(b, v) {
   const target = b.branchOf(v.repo ?? null);
   const out = [...(v.said ?? []), ...(v.known?.length ? [`not charged, known red on ${target} and being fixed: ${v.known.map((k) => b.knownText(k)).join(', ')}`] : [])];
   for (const l of v.left ?? []) {
-    out.push(`not charged for what still fails in ${l.k.check}: it fails on ${target} too (R${l.base.no}) and is not what card ${l.k.card.no} fixes: ${failText(l.failing)}`);
+    out.push(`not charged for what still fails in ${l.k.check}: it fails on ${target} too (${runName(l.base)}) and is not what card ${l.k.card.no} fixes: ${failText(l.failing)}`);
   }
   return out;
 }
@@ -2324,7 +2324,7 @@ function checkTip(ctx, batch, wt, tip, merged, items) {
   try {
     return items.map((it) => {
       const chk = ctx.board().config.check(it.check);
-      return runCommand(ctx, { check: it.check, cmd: chk.cmd, cwd: wt, where: 'target', batch: batch.id, repo: batch.repo ?? null, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
+      return runCommand(ctx, { check: it.check, cmd: chk.cmd, cwd: wt, where: 'target', batch: batch.id, repo: batch.repo ?? null, timeout: chk.timeout, retries: chk.retries });
     });
   } finally {
     const back = git(wt, ['checkout', '-q', '-f', '--detach', merged], { allowFail: true });
@@ -2351,7 +2351,7 @@ function recordKnown(ctx, batch, v, tip) {
       none.length ? `${unfiledText(none, check)}: ${nameCheckCmd(ctx, check)}` : null,
       card ? `it holds no landing until it is green on ${target} again` : null,
     ].filter(Boolean).join('; ');
-    lines.push(`B${batch.no} not charged for ${check}: it is red on ${target} by itself too (R${run.no}); ${said}`);
+    lines.push(`B${batch.no} not charged for ${check}: it is red on ${target} by itself too (${runName(run)}); ${said}`);
   }
   return lines;
 }
@@ -3969,6 +3969,7 @@ export function cancel(ctx, batch, why) {
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to cancel`, ctx.cmd(`show B${batch.no}`));
   const stood = b.standingFindings(batch);
   ctx.append([{ do: 'batch.cancel', batch: batch.id, why }]);
+  haltRuns(ctx, batch.id);
   const listed = listStranded(ctx, stood, `B${batch.no} was cancelled, and no card holds it`);
   const { stopped, working, elsewhere } = stopAgentsOn(ctx, batch, `B${batch.no} was cancelled${why ? `: ${why}` : ''}`);
   releaseBatchEnvironment(ctx, batch);
