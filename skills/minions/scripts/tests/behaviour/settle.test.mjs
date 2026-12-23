@@ -19,7 +19,7 @@ const runner = (e, name, code) => `${script(e, name, code)} {prompt}`;
 const tick = (e) => e.round();
 const moves = (e) => e.json(['next']).moves;
 const agents = (e) => e.json(['list', 'agents']).agents;
-const leadCalls = (e) => agents(e).filter((a) => a.role === 'lead');
+const leadCalls = (e) => agents(e).filter((a) => a.label.startsWith('L'));
 const questions = (e) => e.json(['list', 'questions']).questions;
 
 function setup(e) {

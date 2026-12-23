@@ -19,7 +19,7 @@ function libCtx(e) {
 
 const waitMatters = (e) => leadMatters(libCtx(e)).filter((m) => m.kind === 'wait');
 const waits = (e) => e.json(['health', 'waits']).items;
-const leadCalls = (e) => e.json(['list', 'agents']).agents.filter((a) => a.role === 'lead');
+const leadCalls = (e) => e.json(['list', 'agents']).agents.filter((a) => a.label.startsWith('L'));
 const questions = (e) => e.json(['list', 'questions']).questions;
 const batches = (e) => e.json(['list', 'batches']).batches;
 
