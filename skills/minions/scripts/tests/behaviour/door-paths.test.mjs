@@ -99,15 +99,17 @@ test('a fix for a check red on the target is handed out at once with nothing beh
   owner(e, ['set', 'runner.worker.cmd', 'node -e 0 {prompt}']);
   owner(e, ['engine', 'on']);
   owner(e, ['engine', 'off']);
+  const suite = e.leaf('the shop stays whole', '[run] the suite is green');
+  e.ok(['probe', String(suite), '--test', 'fast']);
   const menu = e.card('the menu', '[run] green', ['--area', 'menu']);
   commitFile(e.dir, 'broken', 'x\n', 'break it');
   const first = e.ok(['dispatch', String(menu)]);
   commitFile(wtOf(first), 'menu.txt', 'menu\n', 'menu');
   assert.match(e.run(['report', first.match(/^(B\d+) open: /m)[1], '--done', 'all'], { cwd: wtOf(first) }).all, /red on main by itself/);
-  const filed = e.json(['list', 'cards']).cards.filter((x) => /is red by itself/.test(x.title)).at(-1);
+  const filed = e.json(['list', 'cards']).cards.filter((x) => /the check fast fails$/.test(x.title)).at(-1);
   assert.ok(filed, 'the red check on the target filed a card');
   const no = filed.no;
-  assert.deepEqual(e.thing(no).links.from, [], 'the record gives it nothing to stand under');
+  assert.deepEqual(e.thing(no).links.from, [suite], 'it stands under the requirement that names the check');
   assert.equal(column(e, no), 'ready', 'it goes to work at once');
   const out = e.ok(['dispatch', String(no)]);
   const batch = out.match(/^(B\d+) open: /m)[1];
@@ -116,7 +118,6 @@ test('a fix for a check red on the target is handed out at once with nothing beh
   git(wt, 'commit', '-q', '-m', 'mend it');
   assert.match(e.run(['report', batch, '--done', 'all'], { cwd: wt }).all, new RegExp(`^${batch} landed at `, 'm'));
   assert.equal(column(e, no), 'done', 'it closes with nothing behind it');
-  assert.match(e.ok(['requirements']), new RegExp(`^worked with no requirement behind them: 1 card \\(${no}\\)$`, 'm'));
 }));
 
 test('commits on the target that no card brought, and a pull request merged outside, read not integrated at the next landing and at the gate, and a backed card that adopts them mends it', withEnv({}, (e) => {
@@ -225,8 +226,7 @@ test('change apply and adding a criterion to an agreed requirement without the o
   assert.match(agreed.all, /only proposes a requirement: agreeing requirement 6 takes the owner's words; nothing is recorded/);
   assert.match(e.run(['accept', '6', '--note', 'x', '--line', 'l', ...told]).all, /^minions: accept has no option --about, --decided, --means; nothing is recorded$/m);
   assert.doesNotMatch(e.ok(['owner']), /written in your place/);
-  assert.deepEqual(e.json(['requirements']).agreed, { words: 3, intake: { requirements: 0, criteria: 0 }, session: 0 });
-  assert.doesNotMatch(e.ok(['requirements']), /brought by the intake in his place/);
+  assert.deepEqual(e.json(['requirements']).agreed, { words: 3, session: 0 });
 }));
 
 test('acceptance at filing takes in only a card already backed: his words, a rule that accepts and an open intake leave an unbacked card in Ideas', withEnv({}, (e) => {

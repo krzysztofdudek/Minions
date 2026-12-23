@@ -269,3 +269,12 @@ test('with review.clears on, a debt review opens for a change to what protects w
   assert.match(brief, /^Changes to what protects, not cleared \(1\); you judge each one, on his words "reviewers may clear what they looked at":$/m);
   assert.match(brief, /^- B1: deleted test lines: tests\/a\.test\.mjs \(-3 \+0\)$/m);
 }));
+
+test('with review.clears on, a debt review is refused when there is neither a batch in the debt nor an uncleared change to what protects', withEnv({}, (e) => {
+  setup(e);
+  let r;
+  const wrote = e.wrote(() => (r = e.run(['review', '--debt'])));
+  assert.equal(r.code, 1);
+  assert.match(r.all, /nothing landed is waiting for a debt review/);
+  assert.equal(wrote, false);
+}));

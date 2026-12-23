@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { SCRIPT, commitFile, script, track, until, withEnv, wtOf } from './helpers.mjs';
+import { SCRIPT, script, track, until, withEnv } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const LINUX = process.platform === 'linux';
@@ -40,12 +40,6 @@ function withMark(mark) {
       return false;
     }
   });
-}
-
-async function killedHard(child) {
-  const exited = new Promise((resolve) => child.once('exit', resolve));
-  child.kill('SIGKILL');
-  await exited;
 }
 
 test('the leftovers sweep stops what a run started once the run is gone, and leaves a run that still goes alone', { skip: !LINUX }, withEnv({}, async (e) => {

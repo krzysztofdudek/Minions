@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { REC } from '../root.mjs';
-import { Board, fold } from '../state.mjs';
+import { fold } from '../state.mjs';
 import { KIND_BY_DO } from '../ids.mjs';
 import { realMs } from '../clock.mjs';
 import { atTheDoor, carrierAround } from '../carrier.mjs';
@@ -27,7 +27,7 @@ const local = (root, ...parts) => path.join(root, REC, 'local', ...parts);
 const waitingFile = (root, id) => local(root, 'waiting', `${id}.json`);
 const asideFile = (root) => local(root, 'aside.json');
 const sentFile = (root) => local(root, 'sent.json');
-export const ownFile = (root, tip) => local(root, 'own', `${tip}.json`);
+const ownFile = (root, tip) => local(root, 'own', `${tip}.json`);
 
 // What a command saw at the place a moment ago is taken for the newest state: a hand-over to a line that moved since is not taken, and then it looks again.
 const LOOK_HOLDS = 10_000;

@@ -31,7 +31,7 @@ const KEPT = new Set(['refs/heads/main', REMOTE]);
 const hasRemote = (dir) => git(dir, 'for-each-ref', '--format=%(refname)').split('\n').includes(REMOTE);
 
 // what neither main nor the remote's main holds goes out of the repository
-export function prune(dir) {
+function prune(dir) {
   git(dir, 'worktree', 'prune');
   for (const ref of git(dir, 'for-each-ref', '--format=%(refname)').split('\n')) if (!KEPT.has(ref)) git(dir, 'update-ref', '--no-deref', '-d', ref);
   fs.rmSync(path.join(dir, '.git', 'ORIG_HEAD'), { force: true });
@@ -52,7 +52,7 @@ export function cutShallow(dir) {
 }
 
 // the repository is put back after each
-export const CANNOT_READ = {
+const CANNOT_READ = {
   'a commit gone': { reason: /fatal: |the record kept no commits/, during: (w, act) => { git(w.shop, 'reset', '-q', '--hard', w.before); if (hasRemote(w.shop)) git(w.shop, 'update-ref', REMOTE, w.before); prune(w.shop); act(); } },
   'below the edge of a shallow clone': { reason: /shallow|fatal: bad object/, during: (w, act) => { cutShallow(w.shop); act(); } },
   'no checkout of the named repository': { reason: /there is no checkout of shop on this machine/, during: (w, act) => { fs.rmSync(w.shop, { recursive: true }); act(); } },
@@ -61,7 +61,7 @@ export const CANNOT_READ = {
 
 // `w` is { e, shop, before, leaf, card, files }: the board, the repository, its commit before the work, the requirement, the card that delivered it, and the files
 // its commits changed; `subjects` says that the record kept no commits and only a subject names the card, which impact never reads
-export function readsAll(w, { subjects = false } = {}) {
+function readsAll(w, { subjects = false } = {}) {
   const { e, leaf, card, files } = w;
   assert.deepEqual(e.json(['show', String(leaf)]).places, { files, cards: [card] });
   if (subjects) return;
@@ -73,7 +73,7 @@ export function readsAll(w, { subjects = false } = {}) {
   assert.equal(typeof e.json(['outside', '--repo', 'shop']).totals.code, 'number');
 }
 
-export function saysUnread(w, name, reason, { subjects = false } = {}) {
+function saysUnread(w, name, reason, { subjects = false } = {}) {
   const { e, leaf, card, files } = w;
   const has = (text, line, why = reason) => {
     const found = text.split('\n').find((l) => l.startsWith(line));

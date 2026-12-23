@@ -34,7 +34,6 @@ fs.writeFileSync(path.join(base, 'report-' + label + '.txt'), r.stdout + r.stder
 
 const tick = (e) => e.round();
 const agents = (e) => e.json(['list', 'agents']).agents.filter((a) => a.label.startsWith('A'));
-const leads = (e) => e.json(['list', 'agents']).agents.filter((a) => a.label.startsWith('L'));
 const runs = (e) => e.json(['list', 'runs']).runs;
 const roundFile = (e) => path.join(e.dir, '.minions', 'local', 'engine.round.json');
 const hourAgo = () => new Date(Date.now() - 3600 * 1000).toISOString();

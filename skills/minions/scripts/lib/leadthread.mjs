@@ -20,19 +20,19 @@ const LOOK_LIMIT_MS = 300000;
 // how long a thread with no title that T3 says is settled, archived or gone is left alone
 export const CLOSED_ASK_MS = 10 * 60000;
 
-export function eventMessage(it) {
+function eventMessage(it) {
   const body = it.owned ? ownerItemLines(it).join('\n') : `${it.line}   → ${it.cmd}`;
   return `Minions here, from the board's watch: ${it.event}\n${body}`;
 }
 
 // several things in one message: one line each, with the command that settles it
-export function batchMessage(items) {
+function batchMessage(items) {
   const one = (s) => s.replace(/\s*\n\s*/g, ' ');
   const lines = items.map((it) => `${it.event} · ${one(it.owned ? ownerItemLines(it)[0] : `${it.line}   → ${it.cmd}`)}`);
   return [`Minions here, from the board's watch: ${items.length} new things`, ...lines].join('\n');
 }
 
-export const messageOf = (items) => (items.length === 1 ? eventMessage(items[0]) : batchMessage(items));
+const messageOf = (items) => (items.length === 1 ? eventMessage(items[0]) : batchMessage(items));
 
 // T3 takes a message to a busy thread as its next turn: nothing is interrupted
 export function sendToThread(env, thread, message) {

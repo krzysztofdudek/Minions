@@ -36,7 +36,7 @@ function remoteGit(b, cwd, args, deadline, more = {}) {
   return r;
 }
 
-export function deadlineOf(env, start = realMs()) {
+function deadlineOf(env, start = realMs()) {
   const secs = Number(env[WITHIN]);
   return secs > 0 ? { at: start + secs * 1000, why: stoppedWhy(secs) } : null;
 }
@@ -105,7 +105,7 @@ class Stop extends Error {
   }
 }
 
-export const recordLine = (loop) => `minions-record/${loop}`;
+const recordLine = (loop) => `minions-record/${loop}`;
 
 // the last moment this computer really saw the shared record: a sync that failed keeps the moment of the one before it that did not
 const seenAt = (s) => (s?.since ? s.seen : s?.at) ?? null;
@@ -132,7 +132,7 @@ export function localText(ctx) {
 
 // What the record's standing on this machine is: local, never synced, or with record commits the remote does not hold.
 // The moves are the tool's arguments, or a command of its own under raw.
-export function recordStanding(ctx) {
+function recordStanding(ctx) {
   const b = ctx.board();
   // A record an earlier version started reads as it did, so it shows no standing line.
   if (!b.init?.standing) return null;

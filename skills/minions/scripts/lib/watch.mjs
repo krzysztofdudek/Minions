@@ -55,7 +55,7 @@ function claim(ctx, name, gather, token) {
 
 // Waits until something gathered is new on this machine and returns each new thing once; the machine keeps the keys it printed in <name>.json and forgets one that is gone.
 // With forMs it gives up after that long with nothing new: { ended: true }.
-export async function waitFor(ctx, { name, gather, forMs = null }) {
+async function waitFor(ctx, { name, gather, forMs = null }) {
   const token = randomBase36(12);
   underLock(ctx, name, () => writeJson(ctx.local(`${name}.json`), { waiter: token, printed: fileOf(ctx, name).printed ?? {} }));
   const start = realMs();
@@ -112,6 +112,7 @@ export const WATCH_EVENTS = [
     wait: 'work that stands still with nobody holding it',
     drift: 'work beyond the order',
     doubt: 'a doubt of a reviewer about a changed test or other safeguard',
+    red: 'a red check that no requirement names',
   } },
 ];
 

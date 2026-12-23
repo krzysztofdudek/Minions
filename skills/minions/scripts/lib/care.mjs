@@ -3,7 +3,7 @@ import { Refusal, cut, plural } from './util.mjs';
 import { clockMs } from './clock.mjs';
 import { expandTemplates } from './ready.mjs';
 
-export const GATES = ['green', 'red', 'pending'];
+const GATES = ['green', 'red', 'pending'];
 
 function refuseNoPr(ctx, batch) {
   const b = ctx.board();
@@ -116,7 +116,7 @@ function older(at, mins, nowMs) {
   return !at || nowMs - Date.parse(at) >= mins * 60000;
 }
 
-export function toolLook(batch) {
+function toolLook(batch) {
   return [...batch.looks].reverse().find((l) => l.tool) ?? null;
 }
 

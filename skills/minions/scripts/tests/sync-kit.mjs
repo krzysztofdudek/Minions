@@ -27,7 +27,7 @@ export function at(e, dir) {
   };
 }
 
-export function identify(dir) {
+function identify(dir) {
   git(dir, 'config', 'user.name', 'Test');
   git(dir, 'config', 'user.email', 'test@example.com');
   git(dir, 'config', 'core.autocrlf', 'false');
@@ -78,7 +78,7 @@ export function world(e, clones = ['one', 'two'], { tracked = false, join = true
   return w;
 }
 
-export function tree(dir) {
+function tree(dir) {
   const out = {};
   const walk = (d) => {
     for (const ent of fs.readdirSync(d, { withFileTypes: true })) {

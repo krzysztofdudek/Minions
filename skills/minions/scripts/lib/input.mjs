@@ -55,7 +55,7 @@ export function parseCards(ctx, tokens, { all, what = 'cards', allowEmpty = fals
   return out;
 }
 
-export const SELECTOR_HOW = 'kind:, area:, tag:, by:, class:, ref:, state:agreed, from:remark or from:review, every part of the selector holding together';
+const SELECTOR_HOW = 'kind:, area:, tag:, by:, class:, ref:, state:agreed, from:remark or from:review, every part of the selector holding together';
 
 // A selector reads as the --accepts of a rule: every part holds for the card. Dropped cards are never in it.
 export function selectCards(ctx, raw, { what = 'cards' } = {}) {

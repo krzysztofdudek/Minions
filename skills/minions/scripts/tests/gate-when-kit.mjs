@@ -1,7 +1,7 @@
 import { git, commitFile } from './helpers.mjs';
 
 export const absent = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?1:0)"`;
-export const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
 export function open(e, card, { probe = null } = {}) {
   const no = e.ok(['add', `card ${card}`, '--c', '[run] green', '--area', `a${card}`, ...(probe ? ['--probe', probe] : []), '--words', 'w']).match(/^(\d+) /m)[1];

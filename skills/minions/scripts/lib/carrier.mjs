@@ -9,7 +9,7 @@ export const PLAIN_C = { LC_ALL: 'C', LANG: 'C', LANGUAGE: undefined };
 const git = (cwd, args) => plainGit(cwd, args, { allowFail: true, env: PLAIN_C });
 
 // why the repository that holds the record is one the board works on: a repository registered to the board
-export function workedOn(root, top) {
+function workedOn(root, top) {
   const own = commonDir(top);
   if (!own) return null;
   const repos = readJson(path.join(root, REC, 'local', 'repos.json'), {});
@@ -20,7 +20,7 @@ export function workedOn(root, top) {
   return null;
 }
 
-export function ownTop(root, top) {
+function ownTop(root, top) {
   return samePath(root, top) ? 'the repository the board\'s cards land in when they name none' : null;
 }
 

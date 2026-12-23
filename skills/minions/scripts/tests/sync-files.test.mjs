@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { withEnv, git, probeScript } from './helpers.mjs';
-import { TOPIC, at, clone, write, commit, world, lineFiles, letPush } from './sync-kit.mjs';
+import { PRESENT, TOPIC, at, clone, write, commit, world, lineFiles, letPush } from './sync-kit.mjs';
 
 test('pictures travel with sync and a run log stays on the machine that made it: the other clone shows the picture and no log, also when both clones attached a picture of one name to one card', withEnv({ git: false }, async (e) => {
   const { one, two } = world(e);

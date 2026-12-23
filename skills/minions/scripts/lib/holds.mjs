@@ -63,9 +63,9 @@ export function budgetUse(b, now = clockNow()) {
   return { agents: { used: today.length, limit: b.config.get('budget.agents.day') } };
 }
 
-export const BUDGETS = ['agents'];
+const BUDGETS = ['agents'];
 
-export function usedUp(u, k) {
+function usedUp(u, k) {
   return u[k].limit != null && u[k].used >= u[k].limit;
 }
 

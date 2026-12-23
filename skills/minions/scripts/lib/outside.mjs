@@ -19,15 +19,15 @@ import { WORDS } from './sources.mjs';
 // requirement's text names, and the files no requirement has among its places). All of it is looked up; the decision model reads none of it.
 
 const NONE = 'nothing is recorded';
-export const OUT_KINDS = ['source', 'words', 'test', 'surface', 'code'];
-export const OUT_TEXT = {
+const OUT_KINDS = ['source', 'words', 'test', 'surface', 'code'];
+const OUT_TEXT = {
   source: ['source line not decided', 'source lines not decided'],
   words: ["line of the owner's words not decided", "lines of the owner's words not decided"],
   test: ['test no requirement names', 'tests no requirement names'],
   surface: ['surface item no requirement names', 'surface items no requirement names'],
   code: ['file no requirement claims', 'files no requirement claims'],
 };
-export const NOT_MEASURED = 'not measured';
+const NOT_MEASURED = 'not measured';
 const UNCOUNTED = { surface: 'surface', code: 'files no requirement claims' };
 
 const UNDECIDED = new Set(['not decomposed yet', 'proposed']);
@@ -61,7 +61,7 @@ function placeOf(b, ids) {
 }
 
 // the last run of a check that read every test's outcome, of the whole suite, on the target; what a check measures over a scope are items of it, not tests
-export function lastWholeRun(b, repo = null) {
+function lastWholeRun(b, repo = null) {
   let last = null;
   for (const c of b.config.checks().filter((x) => x.outcomes && !measuredBy(b, x.name, repo).length)) {
     for (const r of b.runsOfCheck(c.name)) {
@@ -274,7 +274,7 @@ export function entryOpenedText(b, x) {
   return `opened by ${batch ? `the landing of B${batch.no}` : 'a landing'}${x.commit ? ` at ${x.commit.slice(0, 7)}` : ''}`;
 }
 
-export function entryJson(b, e) {
+function entryJson(b, e) {
   const batch = e.opened?.batch ? b.batches.get(e.opened.batch) : null;
   return { kind: e.kind, entry: e.handle, text: e.text, branch: e.branch ? { top: b.cards.get(e.branch.top)?.no ?? null, sub: e.branch.sub ? b.cards.get(e.branch.sub)?.no ?? null : null } : null, opened: e.opened ? { batch: batch ? `B${batch.no}` : null, commit: e.opened.commit ?? null, at: e.opened.at ?? null } : e.opened === null ? 'before the lists were first taken' : b.outsideTaken ? 'since the lists were last taken' : null, cut: e.cut ? { pruning: `X${e.cut.pruning}`, proposed: true } : null, ways: e.ways };
 }

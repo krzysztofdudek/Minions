@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, makeRepo, git, SCRIPT } from './helpers.mjs';
 import { recordText } from './record.mjs';
-import { ALL_SENT, PRESENT, TOPIC, at, clone, write, commit, world, snapshot, remoteTip, lineFiles, ownTip, sameBoard, numbered, letPush } from './sync-kit.mjs';
+import { ALL_SENT, PRESENT, TOPIC, at, write, commit, world, snapshot, remoteTip, lineFiles, ownTip, sameBoard, letPush } from './sync-kit.mjs';
 
 test('sync carries the record on a line of its own and never touches the working copy: committed and fetched always, pushed only with the owner\'s words, pushed again when another clone pushed first', withEnv({ git: false }, (e) => {
   const w = world(e, ['one', 'two', 'three'], { join: false });

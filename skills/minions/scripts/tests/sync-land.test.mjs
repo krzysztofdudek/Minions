@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, makeRepo, git, commitFile } from './helpers.mjs';
-import { ENV, at, clone, world, onMachine, letPush } from './sync-kit.mjs';
+import { ENV, clone, world, onMachine, letPush } from './sync-kit.mjs';
 
 test('a reported batch whose checkout is on another machine is not offered to land here, and land says where it lands instead of calling its work gone', withEnv({ git: false }, (e) => {
   const w = world(e);

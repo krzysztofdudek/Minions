@@ -19,10 +19,6 @@ export function lookWords(l) {
   return `exhibit ${l.exhibit}`;
 }
 
-export function lookRaw(l) {
-  return l.url ?? (l.changes ? PLAN_CHANGES_LOOK : l.plan ? `plan:${l.plan}` : l.exhibit);
-}
-
 const row = (b, c) => ({ no: c.no, title: c.title, plain: c.plain ?? null, word: planWord(b, c), column: b.column(c) });
 
 // What the owner opens in place from a question: the cards of a tag as they stand now, or the cards changed since the moment of 4.1.

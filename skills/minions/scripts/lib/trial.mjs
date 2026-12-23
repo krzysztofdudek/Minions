@@ -9,9 +9,10 @@ import { Refusal } from './util.mjs';
 export const TRIAL = 'MINIONS_TEST_PRESENT';
 
 let handed = null;
-// make(record) gives the module; record is the door of the record's area, which a tool that nobody hands a module never loads
+// make(record) gives the module; record is what the door of the record's area hands over, which a tool that nobody hands a module never loads
 export async function handKeeper(make) {
-  handed = make(await import('./record/door.mjs'));
+  const { sharedRecord, pinnedAt, waitingCount, asideOf, refusalOf } = await import('./record/door.mjs');
+  handed = make({ sharedRecord, pinnedAt, waitingCount, asideOf, refusalOf });
 }
 
 // how a thread of this process is started, so that it is handed the same module: a thread takes no --import that came into the environment after
