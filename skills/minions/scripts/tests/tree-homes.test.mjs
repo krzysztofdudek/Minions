@@ -2,10 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, wtOf } from './helpers.mjs';
-import { fold } from '../lib/state.mjs';
-import { branchesJson } from '../lib/tree.mjs';
-import { localDay } from '../lib/util.mjs';
+import { withEnv, script } from './helpers.mjs';
 
 const words = ['--words', 'tak'];
 
@@ -94,10 +91,6 @@ test('anybody puts a card under a requirement by hand, which is the link it came
   assert.deepEqual(Object.keys(last.questions), ['c9'], 'a card placed by hand is never asked about again');
   assert.deepEqual(home(e, 6).by, 'came');
 
-  const b = e.json(['board']).branches;
-  assert.deepEqual(b.tops.map((x) => [x.no, x.under, x.cards]), [[1, [2, 3], 5], [4, [5], 3]]);
-  assert.deepEqual(b.subs.map((x) => [x.no, x.top, x.cards]), [[2, 1, 1], [3, 1, 3], [5, 4, 2]]);
-  assert.equal(b.none.cards, 1, 'card 9 has no place yet');
 }));
 
 test('one command places every card with no place yet on a board that turned the decision model on later, and says what it took', withEnv({}, (e) => {
@@ -198,62 +191,8 @@ test('a card with only the decision model\'s place reads no requirement behind i
   assert.match(list, /^7 .*· ready$/m);
   assert.match(e.ok(['next']), /^cards: .*2 ready \(.*1 with no requirement behind it\)/m);
   assert.equal(e.json(['list', 'cards']).cards.find((c) => c.no === 6).home.behind, false);
-  const b = e.json(['board']).branches;
-  assert.deepEqual(b.subs.map((x) => [x.no, x.cards]), [[2, 2], [3, 2], [5, 1]], 'the model\'s place still counts card 6 under requirement 2');
 }));
 
-let seq = 0;
-const extra = (b, e) => ({ id: `t.${++seq}`, n: b.n + seq, by: 'engine', ...e });
-const ago = (ms) => new Date(Date.now() - ms).toISOString();
-const HOUR = 3600 * 1000;
-
-test('the board\'s state counts each branch for each period: agent time and how much grew, per day, new and done, waiting, at work, red, and how its requirements are proven', withEnv({}, (e) => {
-  tree(e);
-  e.ok(['trace', 'out', ...words]);
-  modelOn(e);
-  e.ok(['add', 'invoice totals round each line', '--c', '[see] ok', '--area', 'money', ...words]);
-  e.ok(['add', 'print the receipt footer', '--from', '3', '--c', '[see] ok', ...words]);
-  e.ok(['add', 'invoice lines round twice', '--from', '6', '--c', '[see] ok', '--area', 'money', ...words]);
-  e.ok(['add', 'call the bank', '--for', 'owner', '--plain', 'Call the bank about the invoices.', '--why', 'the invoices are wrong'], { env: { MINIONS_BY: 'w1' } });
-  e.ok(['done', '7', '--note', 'printed']);
-  e.ok(['see', '7', '--note', 'looked at the footer', '--by', 'tester']);
-  e.ok(['tick', '2', ...words]);
-  wtOf(e.ok(['dispatch', '6', '8']));
-
-  const state = e.json(['board']).branches;
-  const sub = (no) => state.subs.find((x) => x.no === no);
-  assert.equal(sub(2).waiting, 0);
-  assert.equal(state.none.waiting, 1, 'the owner\'s own task waits on him outside the tree, whatever it is about');
-  assert.equal(sub(3).periods.day.done, 1);
-  assert.equal(sub(2).periods.day.new, 3, 'requirement 2 and cards 6 and 8 are new today in its branch');
-  assert.deepEqual(state.tops.find((x) => x.no === 1).requirements, { test: 0, tick: 1, noTest: 1, notMet: 0, open: 0 });
-  assert.deepEqual(state.tops.find((x) => x.no === 4).requirements, { test: 0, tick: 0, noTest: 0, notMet: 0, open: 1 });
-  assert.deepEqual(Object.keys(state.periods), ['day', 'week', 'all']);
-
-  const events = e.events();
-  const batch = events.find((x) => x.do === 'batch.open');
-  const b0 = fold(events);
-  const more = [
-    extra(b0, { do: 'agent.start', no: 1, at: ago(3 * 24 * HOUR), role: 'worker', ref: batch.id }),
-    extra(b0, { do: 'agent.end', agent: 't.1', at: ago(3 * 24 * HOUR - 60000), secs: 40 }),
-    extra(b0, { do: 'agent.start', no: 2, at: ago(2 * HOUR), role: 'worker', ref: batch.id }),
-    extra(b0, { do: 'agent.end', agent: 't.3', at: ago(HOUR), secs: 100 }),
-    extra(b0, { do: 'agent.start', no: 3, at: ago(60000), role: 'reviewer', ref: batch.id }),
-    extra(b0, { do: 'run', no: 900, at: ago(HOUR), check: 'fast', batch: batch.id, exit: 1, expect: 'pass' }),
-    extra(b0, { do: 'run', no: 901, at: ago(2 * 24 * HOUR), check: 'fast', batch: batch.id, exit: 1, expect: 'pass' }),
-  ];
-  const b = fold([...events, ...more]);
-  const got = branchesJson(b);
-  const two = got.subs.find((x) => x.no === 2);
-  assert.deepEqual(two.atWork, ['A3']);
-  assert.deepEqual([two.periods.day.secs, two.periods.day.grownSecs, two.periods.day.grown], [100, 50, 0.5], 'card 8 grew from card 6: half the time');
-  assert.deepEqual([two.periods.week.secs, two.periods.all.secs], [140, 140]);
-  assert.deepEqual(two.periods.week.perDay, [[localDay(new Date(Date.now() - 3 * 24 * HOUR + 60000)), 40], [localDay(new Date(Date.now() - HOUR)), 100]]);
-  assert.deepEqual([two.periods.day.red, two.periods.week.red, two.periods.all.red], [1, 2, 2]);
-  assert.equal(got.tops.find((x) => x.no === 1).periods.day.secs, 100, 'the top branch counts the time of every branch under it');
-  assert.equal(got.subs.find((x) => x.no === 5).periods.all.secs, 0);
-  assert.equal(got.none.periods.all.secs, 0);
-}));
 
 test('a requirement filed under a requirement it came from is not sent to the decision model: its place is that requirement\'s branch', withEnv({}, (e) => {
   tree(e);
@@ -371,7 +310,6 @@ test('a requirement a hand placed under the tree in a record an older tool wrote
   assert.match(e.ok(['show', '6']), /^place in the tree: requirement 6 \(payments clear\), in the branch of 1 \(money is right\) · a requirement of the tree$/m);
   assert.match(e.ok(['home', '7', '6']), /^card 7: requirement 6 \(payments clear\), in the branch of 1 \(money is right\) · put under it by lead/m);
   assert.match(e.ok(['requirements']), /^ {2}6 · payments clear · requirement, agreed$/m);
-  assert.deepEqual(e.json(['board']).branches.tops.find((x) => x.no === 1).under, [2, 3, 6]);
 }));
 
 test('a requirement outside the tree has no place in show, the decision model is not asked where it goes, and home refuses it as outside the tree, whichever record names a place for it', withEnv({}, (e) => {

@@ -100,12 +100,3 @@ export function orderedJson(b, c) {
 export function unreasoned(b, cards = [...b.cards.values()]) {
   return cards.filter((c) => c.kind === 'requirement' && c.mark !== 'dropped' && orderedOf(b, c)?.reason.kind === 'none');
 }
-
-export function originCounts(b, cards) {
-  const out = { source: 0, owner: 0, exists: 0, none: 0 };
-  for (const c of cards) {
-    const o = orderedOf(b, c);
-    if (o) out[o.origin ?? 'none']++;
-  }
-  return out;
-}

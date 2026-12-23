@@ -31,7 +31,7 @@ test('a question names a tag\'s branch on the wall or the changes on the board a
   assert.equal(look[0].accepted, 1);
   assert.equal(look[1].changes, true);
   assert.deepEqual(look[1].cards.map((c) => c.no).sort(), [1, 2, 3, 4]);
-  assert.deepEqual(e.json(['board']).waiting[0].parts.look, look);
+  assert.deepEqual(e.state().waiting[0].parts.look, look);
   assert.match(e.ok(['show', 'Q1']), /^to look at: the branch release:0\.2 on the wall · the changes on the board$/m);
   const before = e.events().length;
   for (const [what, said] of [['plan:nothere', /there is no tag nothere with a plan to look at/], ['plan', /--look takes an exhibit of a card .* plan:<tag>/]]) {

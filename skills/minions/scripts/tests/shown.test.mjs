@@ -31,7 +31,7 @@ test('an open review of a batch shows in next, owner and the page state, with wh
   const line = /V1 of B1 · cards 1 · reviewer r1/;
   assert.match(e.ok(['next']), line);
   assert.match(e.ok(['owner']), line);
-  for (const got of [e.json(['board']), e.json(['owner']), e.json(['next'])]) {
+  for (const got of [e.state(), e.json(['owner']), e.json(['next'])]) {
     assert.deepEqual(got.reviews.map((r) => [r.label, r.kind, r.batches, r.cards]), [['V1', 'batch', ['B1'], [1]]]);
   }
 }));
@@ -44,12 +44,12 @@ test('an open review of the debt shows while no card is doing or checking, and g
   const line = /review open: V1 of the debt · covers B1 · cards 1 · reviewer r1/;
   assert.match(e.ok(['next']), line);
   assert.match(e.ok(['owner']), /- V1 of the debt · covers B1 · cards 1/);
-  assert.deepEqual(e.json(['board']).reviews.map((r) => [r.label, r.kind, r.batches, r.cards]), [['V1', 'debt', ['B1'], [1]]]);
+  assert.deepEqual(e.state().reviews.map((r) => [r.label, r.kind, r.batches, r.cards]), [['V1', 'debt', ['B1'], [1]]]);
   const code = out.match(/--code ([a-z0-9]+)/)[1];
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [], covered: 'everything' }));
   e.ok(['verdict', 'V1', '--code', code]);
   assert.doesNotMatch(e.ok(['next']), /review open/);
-  assert.deepEqual(e.json(['board']).reviews, []);
+  assert.deepEqual(e.state().reviews, []);
 }));
 
 test('config prints the worktrees value in force and says when the environment set it', withEnv({}, async (e) => {

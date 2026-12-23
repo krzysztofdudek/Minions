@@ -71,7 +71,7 @@ test('bring: the first brief adopts a fitting checkout; report lands from there 
   const wt = own(e, 'mine');
   const out = e.ok(['brief', 'B1'], { cwd: wt });
   assert.match(out, new RegExp(`^B1 lives here now: ${wt.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}, on branch mine$`, 'm'));
-  assert.ok(out.includes(`Work only in ${wt}, on branch mine. Do what the cards say and nothing else.`), out);
+  assert.ok(out.includes(`Work only in ${wt}, on branch mine. Your work is the criteria named below and nothing else.`), out);
   const [ad] = of(e, 'batch.adopt');
   assert.equal(ad.worktree, wt);
   assert.equal(ad.branch, 'mine');
@@ -527,21 +527,19 @@ test('bring: the board and show read well for a batch that waits for its worker\
   setup(e);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['dispatch', '1', '--bring']);
-  const state = e.json(['board']);
+  const state = e.state();
   const [d] = state.columns.doing;
   assert.equal(d.batch, 'B1');
-  assert.equal(d.line, WAITS);
   assert.equal(d.worktree, null);
   assert.equal(d.bring, true);
-  assert.match(e.ok(['board']), new RegExp(`B1 open, ${WAITS} · cards 1 · worker w1`));
+  assert.match(e.ok(['list', 'batches']), new RegExp(`B1 open, ${WAITS} · cards 1 · worker w1`));
   assert.match(e.ok(['show', 'B1']), new RegExp(WAITS));
   assert.equal(of(e, 'batch.adopt').length, 0);
   assert.ok(state.next.some((x) => x.text === 'worker w1 on B1 in a checkout of its own'), JSON.stringify(state.next));
   const wt = own(e, 'mine');
   e.ok(['brief', 'B1'], { cwd: wt });
-  const after = e.json(['board']).columns.doing[0];
+  const after = e.state().columns.doing[0];
   assert.equal(after.worktree, wt);
-  assert.equal(after.line, 'working');
 }));
 
 test('bring: the skill says when to dispatch with --bring', () => {

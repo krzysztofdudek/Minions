@@ -34,14 +34,14 @@ test('a check red on the target again while the defect filed for it is still ope
   e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
   const b2 = landCard(e, 3, (wt) => commitFile(wt, 'footer.txt', 'footer\n', '3: footer'));
   assert.match(b2.out, /^B2 landed at \w+ · fast green in /m);
-  assert.deepEqual(e.json(['board']).known, []);
+  assert.deepEqual(e.state().known, []);
   assert.equal(e.json(['show', '2']).column, 'ready', 'the defect stays open');
   commitFile(e.dir, 'broken.txt', 'x\n', 'someone breaks main again');
   e.ok(['add', 'header', '--c', '[run] green', '--area', 'top', '--words', 'header']);
   const b3 = landCard(e, 4, (wt) => commitFile(wt, 'header.txt', 'header\n', '4: header'));
   assert.match(b3.out, /^B3 not charged for fast: it is red on main by itself too \(R\d+\); card 2 fixes it already; it holds no landing until it is green on main again$/m);
   assert.equal(e.events().filter((x) => x.do === 'card.add').length, 4);
-  assert.deepEqual(e.json(['board']).known.map((k) => [k.check, k.card]), [['fast', 2]]);
+  assert.deepEqual(e.state().known.map((k) => [k.check, k.card]), [['fast', 2]]);
 }));
 
 test('with no engine tags listed, the engine still takes the defect filed for a check red on the target, and no other untagged card', withEnv({}, (e) => {

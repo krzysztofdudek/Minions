@@ -29,6 +29,6 @@ test('a found entry of a report carries references; a record written before refe
   fs.appendFileSync(file, JSON.stringify(old) + '\n');
   assert.deepEqual(e.json(['show', '3']).refs, []);
   assert.match(e.ok(['list', 'refs']), /^jira:Q-1 · nothing accepted · 1 card: 1 ideas$/m);
-  const board = e.json(['board']);
+  const board = e.state();
   assert.ok(board.columns.ready.every((c) => Array.isArray(c.refs)));
 }));

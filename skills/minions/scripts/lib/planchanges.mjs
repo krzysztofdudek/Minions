@@ -1,5 +1,5 @@
 import { fold, byRank, agreedText } from './state.mjs';
-import { lineDiff } from './util.mjs';
+import { lineDiff, plural } from './util.mjs';
 
 const DIFF_LINES = 40;
 const SHAPING = ['card.add', 'card.edit', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.priority', 'card.return', 'card.agree', 'tag'];
@@ -66,12 +66,15 @@ function baseline(b) {
 const ENDS = ['batch.land', 'batch.cancel', 'batch.revert'];
 const TEXT = ['title', 'plain', 'criteria', 'doc'];
 
-// The card's words as the plan has them: the baseline with every edit since applied, except what the worker of its open
-// batch wrote, such as the document a report hands in.
-function planned(c0, sets = []) {
-  const out = { title: c0.title, plain: c0.plain ?? null, criteria: c0.criteria, doc: c0.doc ?? null };
-  for (const set of sets) for (const k of TEXT) if (k in set) out[k] = k === 'criteria' ? (Array.isArray(set[k]) ? set[k] : []) : set[k];
-  return out;
+// The card's words as the plan has them now, whatever act turned them. A part last written by the worker of its open batch,
+// such as the document a report hands in, reads as the plan last set it.
+function planned(c0, c1, sets = [], byWorker = new Set()) {
+  return Object.fromEntries(TEXT.map((k) => {
+    if (!byWorker.has(k)) return [k, c1[k] ?? null];
+    const set = sets.findLast((x) => k in x);
+    if (!set) return [k, c0[k] ?? null];
+    return [k, k === 'criteria' && !Array.isArray(set[k]) ? [] : set[k]];
+  }));
 }
 
 function touched(e) {
@@ -115,23 +118,7 @@ function stateWords(now, c0, c1, agreedAgain) {
   return out;
 }
 
-// What happened to the work since the same moment, beside the changes of the plan: the cards done and the batches that came back (10.2).
-function happened(b, upTo) {
-  const out = [];
-  for (const c of b.cards.values()) {
-    const d = c.landed ?? c.done;
-    if (d && d.n > upTo && b.isDone(c)) out.push({ no: c.no, kind: 'done', n: d.n, at: d.at });
-  }
-  const back = new Map();
-  for (const x of b.batches.values()) if (x.lastBack?.n > upTo) for (const id of x.cards) back.set(id, x.lastBack);
-  for (const [id, f] of back) {
-    const c = b.cards.get(id);
-    if (c) out.push({ no: c.no, kind: 'back', n: f.n, at: f.at });
-  }
-  return out.sort((x, y) => y.n - x.n);
-}
-
-// What changed in the shape of the plan since the moment of 4.1 (10.2): for each card the
+// What changed in the shape of the plan since the moment of 4.1 (4.1): for each card the
 // kinds of its changes and the earlier values. Going into work, landing and being done are not changes of the plan.
 export function planChanges(b) {
   return b.m('planChanges', () => {
@@ -141,12 +128,17 @@ export function planChanges(b) {
     let lastTag = null;
     const working = new Map();
     const edits = new Map();
+    const workers = new Map();
     for (const e of b.events) {
       let work = false;
       if (e.do === 'batch.open') for (const id of e.cards ?? []) working.set(id, new Set(b.batches.get(e.id)?.workers ?? [e.worker]));
       else if (ENDS.includes(e.do)) for (const id of b.batches.get(e.batch)?.cards ?? []) working.delete(id);
       else if (e.do === 'card.return') working.delete(e.card);
       else if (e.do === 'card.edit') work = !!working.get(e.card)?.has(e.by);
+      if (e.n > upTo && e.do === 'card.edit' && e.set) {
+        const parts = workers.get(e.card) ?? workers.set(e.card, new Set()).get(e.card);
+        for (const k of TEXT) if (k in e.set) work ? parts.add(k) : parts.delete(k);
+      }
       if (e.n <= upTo || !SHAPING.includes(e.do) || work) continue;
       const ids = touched(e);
       if (!ids) lastTag = e;
@@ -166,7 +158,7 @@ export function planChanges(b) {
       else {
         const wasParts = {};
         const parts = [];
-        const text = planned(c0, edits.get(c1.id));
+        const text = planned(c0, c1, edits.get(c1.id), workers.get(c1.id));
         if (c0.title !== text.title) parts.push('title'), (wasParts.title = c0.title);
         if ((c0.plain ?? null) !== (text.plain ?? null)) parts.push('plain'), (wasParts.plain = c0.plain ?? null);
         if (!same(crit(c0), crit(text))) parts.push('criteria'), (wasParts.criteria = crit(c0));
@@ -196,7 +188,6 @@ export function planChanges(b) {
       if (col1 === 'parked' && !c0) kinds.push('state'), (ch.states = ['put away']);
       if (!kinds.length) continue;
       ch.kinds = kinds;
-      if ((col1 === 'dropped' || col1 === 'parked') && (kinds.includes('dropped') || ch.states?.includes('put away'))) ch.struck = true;
       const e = last.get(c1.id) ?? lastTag ?? b.events.at(-1);
       ch.n = e.n;
       ch.at = e.at;
@@ -211,7 +202,55 @@ export function planChanges(b) {
       others[k] = (others[k] ?? 0) + 1;
     }
     cards.sort((x, y) => y.n - x.n);
-    return { since: b.since.at, start: !b.init || b.init.n > upTo, counts, others, cards, happened: happened(b, upTo) };
+    return { since: b.since.at, start: !b.init || b.init.n > upTo, counts, others, cards };
   });
 }
 
+
+const KINDS = { new: 'new', reworded: 'reworded', moved: 'moved', state: 'state changed', dropped: 'dropped' };
+const COUNTS = [['new', 'new', 'new'], ['reworded', 'reworded', 'reworded'], ['moved', 'moved', 'moved'], ['state', 'state changed', 'states changed'], ['dropped', 'dropped', 'dropped']];
+const OTHERS = [['rules', 'rule', 'rules'], ['settings', 'setting', 'settings'], ['engine', 'act on the engine', 'acts on the engine'], ['other', 'other act', 'other acts']];
+const PARTS = { title: 'title', plain: 'plain line', criteria: 'criteria', doc: 'document' };
+const SEP = ' · ';
+
+function marks(x) {
+  const w = x.was ?? {};
+  const moved = (x.moved ?? []).flatMap((m) => {
+    if (m === 'order') return [w.place && w.place.after != null ? `was after card ${w.place.after}` : 'was first'];
+    if (m === 'tags') return [(w.tags ?? []).length ? `tags were ${w.tags.join(', ')}` : 'had no tag'];
+    if (m === 'requirement') return [(w.requirement ?? []).length ? `was cut from ${w.requirement.join(', ')}` : 'was cut from no requirement'];
+    if (m === 'after') return [(w.after ?? []).length ? `waited for ${w.after.join(', ')}` : 'waited for no card'];
+    return [];
+  });
+  return x.kinds.map((k) => {
+    let t = KINDS[k];
+    if (k === 'reworded') t += `: ${(x.reworded ?? []).map((p) => PARTS[p] ?? p).join(', ')}`;
+    if (k === 'state') t = (x.states ?? []).join(', ') + (w.word ? ` · was ${w.word}` : '');
+    if (k === 'moved') t += `: ${moved.join(', ')}`;
+    return `[${t}]`;
+  });
+}
+
+// What changed since the start of today as lines: how many of each kind, then each card with its marks and the changed lines of its words. `keep` picks the cards.
+export function todayChanges(b, keep = () => true) {
+  const ch = planChanges(b);
+  const cards = ch.cards.filter((x) => keep(b.find('card', x.no)));
+  const counts = {};
+  for (const x of cards) for (const k of x.kinds) counts[k] = (counts[k] ?? 0) + 1;
+  return { ...ch, cards, counts };
+}
+
+export function todayLines(b, ch) {
+  const since = ch.start ? 'Since the board started' : 'Since the start of today';
+  const counted = COUNTS.filter((k) => ch.counts[k[0]]).map((k) => `${ch.counts[k[0]]} ${ch.counts[k[0]] === 1 ? k[1] : k[2]}`);
+  const out = [ch.cards.length ? `${since}: ${counted.join(SEP)}` : `Nothing in the plan changed. ${since}.`];
+  const others = OTHERS.filter((k) => ch.others?.[k[0]]).map((k) => `${ch.others[k[0]]} ${ch.others[k[0]] === 1 ? k[1] : k[2]}`);
+  if (others.length) out.push(`Also in your name since then: ${others.join(', ')}`);
+  for (const x of ch.cards) {
+    const c = b.find('card', x.no);
+    out.push('', `${x.no} ${c.plain || c.title}${c.kind === 'requirement' ? ' (requirement)' : ''}${SEP}${marks(x).join(' ')}`);
+    for (const l of x.diff ?? []) out.push(`    ${l}`);
+    if (x.more) out.push(`    … ${plural(x.more, 'more changed line')}`);
+  }
+  return out;
+}

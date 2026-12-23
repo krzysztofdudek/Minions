@@ -209,7 +209,7 @@ test('a first sync before anyone pushed the record says what is missing and reco
   one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
   one.m.ok(['sync']);
   two.m.ok(['sync']);
-  assert.equal(two.m.json(['board']).board.goal, 'shared topic');
+  assert.equal(two.m.state().board.goal, 'shared topic');
 }));
 
 test('a shared record whose events git still tracks is told how to stop tracking them', withEnv({ git: false }, (e) => {

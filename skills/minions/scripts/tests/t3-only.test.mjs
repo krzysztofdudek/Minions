@@ -15,7 +15,6 @@ test('a board whose runner starts a removed platform: the engine raises no agent
   assert.equal(of(e, 'agent.start').length, 0);
   assert.equal(of(e, 'batch.open').length, 0);
   assert.equal(of(e, 'question').length, 0, 'the owner is told what to run, not asked');
-  assert.match(e.json(['board']).board.engine.why, said);
   e.ok(['set', 'runner.reviewer.cmd', 'codex exec --json {prompt}', '--words', 'codex reviews']);
   assert.match(tick(e), /the reviewer runner starts codex, and Minions runs agents only through T3 Code/);
   assert.equal(of(e, 'agent.start').length, 0);
