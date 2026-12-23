@@ -21,7 +21,7 @@ An option a command does not use is refused and named, never dropped, also one t
 
 **Labels.** A card is its number (`12`); a list is `12,14` or `12-15`. Other things are a letter and a number: batch `B3`, review `V2`, question `Q7`, decision `D5`, probe `P9`, agent `A6`, run `R12`, change `C1`, pruning `X2`, duty `O3`. A tag is its name (`release:0.5.0`), or `tag:<name>` where it could be read as a label.
 
-**Environment.** `MINIONS_ROOT` names the board as `--root` does, `MINIONS_BY` the name as `--by` does, `MINIONS_REVIEW_CODE` a reviewer's code, `MINIONS_WORKTREES` where batch checkouts go, `MINIONS_HOME` the folder of the user's own Minions settings, else `~/.config/minions` (`$XDG_CONFIG_HOME/minions`; `%APPDATA%\minions` on Windows). In it, `settings.json` holds `hub.port` (written by hand) and what `hub find`, `hub agents`, `hub suites`, `hub resource` and `hub key` set (a file only the user reads once it holds a key), `resources.json` what `use` runs and what waits, and `suites.json` the same for full test suites; `hub.json` is the running hub's note of where it serves, which only the hub writes. `MINIONS_HUB_KEY` holds the hub's key over the settings file, which is how a container gets it. The engine sets `MINIONS_AGENT` for every agent it starts, and the tool refuses any act in the owner's name from a caller that carries it.
+**Environment.** `MINIONS_ROOT` names the board as `--root` does, `MINIONS_BY` the name as `--by` does, `MINIONS_REVIEW_CODE` a reviewer's code, `MINIONS_WORKTREES` where batch checkouts go, `MINIONS_HOME` the folder of the user's own Minions settings, else `~/.config/minions` (`$XDG_CONFIG_HOME/minions`; `%APPDATA%\minions` on Windows). In it, `settings.json` holds `hub.port` (written by hand) and what `hub find`, `hub agents`, `hub suites`, `hub resource` and `hub key` set (a file only the user reads once it holds a key), `resources.json` what `use` runs and what waits, and `suites.json` the same for full test suites; `hub.json` is the running hub's note of where it serves, which only the hub writes. `compared-keys.json` holds the digits compared with `people digits` on this computer, which only that command writes. `MINIONS_HUB_KEY` holds the hub's key over the settings file, which is how a container gets it. The engine sets `MINIONS_AGENT` for every agent it starts, and the tool refuses any act in the owner's name from a caller that carries it.
 
 **When the tool refuses.** A refusal records nothing. It ends with `try:` and the corrected command, or with `do:` and what to do when no single command sets it right: run that, or do what it says. When it needs the owner's words, ask him (`minions ask … --blocks <cards>`) and go on with other work.
 
@@ -596,6 +596,22 @@ Whoever runs the program that shows the owner his list (`owner --json`) and brin
 - `--pick <n>`: the option, counted from 1. His own words, files and a signature are not taken yet.
 - `--person "<who answered>"` and `--at <moment>`: who answered and when, both or neither, such as `--at 2030-01-31T10:00:00Z`. Without them it is the git name of this clone and this moment. A moment that has not come yet is refused.
 - Prints one line of JSON, whatever happens. Exit code 0 and `said`, the whole answer, when it is recorded. Else `code`, `said` and `why`: `answered` (the answer that stands is in `said`, also when the shared record cannot travel now), `gone` (`instead`: the question that took its place), `changed` (`waits`: how it reads now), `no-network` (nothing is recorded, call again later), `unsure` (call again: it says what stands), `stopped` (nothing is recorded and calling again does not help, as when the host lets this clone read and not push: read `why`) or `bad-call`.
+
+#### `people`
+
+Anyone looks at the list. Adding a key, comparing its digits and ending it are for whoever runs the program that people sign with, and for the console on the person's word; an agent of the board is refused. The list is `.minions/people.json`, a file of the repository the board lies in and no part of the record. It is read as it is committed on the branch that repository takes changes on.
+
+`minions people` · `minions people add --file <file>` · `minions people digits "<person>" "<the 20 digits>"` · `minions people end <key> --signed <file> | --words "…"`
+
+- Without more: each person with their keys, whether each counts on this computer, and why not: `waits-for-digits`, `ended`, or the word of the check. It shows the list as this computer last fetched it.
+- `--file <file>`, with `add`: the file holds `{ "person", "entry" }`, the entry as the page made it. One that carries `vouched` counts at once when a key of that person that counts here signed it. Any other is a first key and waits for its digits on each computer. A new address is the same entry added again.
+- `digits "<person>" "<the 20 digits>"`: the digits the person reads from their own page, never ones you worked out or took from the list. The key they fit counts on this computer from then on. `digits-differ`: nothing changes.
+- `--signed <file>`, with `end`: the end the person signed with a key that counts. The last key that counts does not end so (`last-key`).
+- `--words "…"`, with `end`: the person's exact words, when there is no finger for it, as with a lost phone. This also ends the last key. An ended key never comes back; a new one is made. When a revert or a change by hand put one back or took it out of the file, it stays ended and `people` says so: tell the person, and look who did it.
+- An id that begins with `--` goes last, after a `--` of its own.
+- The answer says how the change goes in: straight to the branch, or on a branch of its own where the repository takes pull requests. Open that pull request; until it is taken in, a new key does not count and an ended one goes on counting.
+- A repository that anybody can read is refused, for the list holds a person's words, addresses and the names of computers.
+- `--json`: what it prints, as one line. A refusal is exit code 1 with `code`, the one word, and `why`; nothing is written then. `no-network`: call again later. `unsure`: the change was sent and no answer came, so call again. `stopped`: calling again does not help, read `why`.
 
 #### `withdraw`
 
@@ -1369,7 +1385,7 @@ minions renumber --take
 
 #### `close`
 
-His words. Ends the board, when he says its line of work is over: what he wanted is landed (and released, if it was to be), or he gives the work up. It is refused while a batch is open: wait for its report and landing, or `cancel` it. A local board prints the final `stats` and removes `.minions/`. A shared board records the close, and every later write is refused.
+His words. Ends the board, when he says its line of work is over: what he wanted is landed (and released, if it was to be), or he gives the work up. It is refused while a batch is open: wait for its report and landing, or `cancel` it. A local board prints the final `stats` and removes `.minions/`, all but `people.json`, which is a file of the repository. A shared board records the close, and every later write is refused.
 
 `minions close [--summary "…"] --words "…"`
 

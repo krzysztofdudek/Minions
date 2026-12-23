@@ -22,7 +22,7 @@ test('appends carry ids, a logical clock and proposed numbers; one file per writ
   assert.equal(adds[0].by, 'owner');
   assert.equal(adds[0].words, 'yes');
   assert.match(adds[0].at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
-  assert.equal(fs.readFileSync(path.join(e.dir, '.minions', '.gitignore'), 'utf8'), '*\n');
+  assert.equal(fs.readFileSync(path.join(e.dir, '.minions', '.gitignore'), 'utf8'), '*\n!people.json\n');
   assert.equal(fs.readFileSync(path.join(e.dir, '.minions', '.gitattributes'), 'utf8'), '* -text\n');
 }));
 

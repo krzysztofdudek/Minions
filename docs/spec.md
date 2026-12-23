@@ -17,3 +17,4 @@ Where the code and this file disagree, one of them has a defect.
 - [11. The engine](Specification/11%20The%20engine.md)
 - [12. Session hook](Specification/12%20Session%20hook.md)
 - [13. Tests](Specification/13%20Tests.md)
+- [14. The signed answer](Specification/14%20The%20signed%20answer.md)
