@@ -96,11 +96,13 @@ function world(t, fn) {
   fs.writeFileSync(path.join(bin, 'gh.mjs'), FAKE_GH);
   fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nexec node "${path.join(bin, 'gh.mjs')}" "$@"\n`, { mode: 0o755 });
   const env = {
-    ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, LONG_POLL_MS: '10',
+    ...process.env, HOME: base, PATH: `${bin}${path.delimiter}${process.env.PATH}`, LONG_POLL_MS: '10',
     GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com',
     GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'commit.gpgsign', GIT_CONFIG_VALUE_0: 'false',
   };
   delete env.NODE_TEST_CONTEXT;
+  fs.mkdirSync(path.join(base, '.config'));
+  fs.writeFileSync(path.join(base, '.config', 'private-names'), '');
   const git = (...args) => {
     const r = spawnSync('git', args, { cwd: dir, env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);

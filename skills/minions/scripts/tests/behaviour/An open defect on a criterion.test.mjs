@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, commitFile, wtOf } from '../board.mjs';
+import { withEnv, script, commitFile, wtOf, codeOf, handedIn } from '../board.mjs';
 
 // the command exits 1 while app.txt says nothing of a mend
 const SHOWS = `node -e "process.exit(require('fs').readFileSync('app.txt','utf8').includes('mended')?0:1)"`;
@@ -71,4 +71,56 @@ test('Filing a defect with a result that the last run on the target does not lis
   assert.match(out, /^\d+ /m);
   assert.match(out, /no run has shown the test "the menu closed" yet: R\d+, the last run of fast on main, does not list it; the likeliest of its results: "the menu closes", /);
   assert.doesNotMatch(add('the menu closes'), /no run has shown/);
+}));
+
+const gate = (e, ...over) => e.run(['gate', ...over]).all;
+const holds = (e) => /^not ready: .*not proven/m.test(gate(e));
+const app = (e, text) => {
+  commitFile(e.dir, 'app.txt', `${text}\n`, 'the app changes');
+  e.ok(['run', 'fast']);
+};
+
+test('after his words over a criterion with an open defect, a named result of that criterion that fails on the target holds the release again', withEnv({}, (e) => {
+  const { leaf, defect } = board(e);
+  const card = defect('--probe', SHOWS);
+  assert.ok(holds(e), gate(e));
+  gate(e, '--over', '--words', 'ship it with that fault');
+  assert.ok(!holds(e), gate(e));
+
+  app(e, 'bad');
+  assert.ok(holds(e), `a second fault does not ship under the words over the first: ${gate(e)}`);
+  assert.equal(met(e, leaf), '0');
+}));
+
+test('a defect he let out and mended leaves the rest of the gap standing', withEnv({}, (e) => {
+  const { defect } = board(e);
+  const card = defect('--probe', SHOWS);
+  app(e, 'bad');
+  gate(e, '--over', '--words', 'ship both faults');
+  assert.ok(!holds(e), gate(e));
+
+  e.ok(['drop', card, '--why', 'not a fault', '--words', 'drop it']);
+  assert.ok(!holds(e), gate(e));
+}));
+
+test('a defect that only quotes its criterion follows it to its new place and holds none once it is gone', withEnv({}, (e) => {
+  e.board('a shop', e.passing());
+  const leaf = String(e.leaf('the menu', ['[run] it turns', '[run] it opens', '[run] it closes']));
+  e.run(['run', 'fast']);
+  const line = () => e.ok(['show', leaf]).match(/^met on the target.*/m)[0];
+  const other = e.card('the other thing', '[run] it holds');
+  const wt = wtOf(e.ok(['dispatch', String(other)]));
+  commitFile(wt, 'other.txt', 'x\n', 'the other thing');
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: handedIn([other]) });
+  const code = codeOf(e.ok(['review', '--debt']));
+  const finding = { title: 'the menu sticks', plain: 'Anyone sees it.', why: 'a fault', blocks: true, about: other, breaks: { requirement: leaf, quote: 'it opens' }, probe: 'node -e "process.exit(1)"' };
+  e.ok(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ findings: [finding], covered: 'all' }) });
+  const found = e.json(['list', 'cards']).cards.find((c) => c.kind === 'defect');
+  e.ok(['accept', String(found.no), '--words', 'mend it']);
+  assert.match(line(), /1 met · 2 not met · 3 met/);
+
+  e.ok(['edit', leaf, '--replace-c', '[run] it opens', '--replace-c', '[run] it closes', '--words', 'w']);
+  assert.match(line(), /1 not met · 2 met/);
+  e.ok(['edit', leaf, '--replace-c', '[run] it closes', '--words', 'w']);
+  assert.match(line(), /1 of 1/);
 }));

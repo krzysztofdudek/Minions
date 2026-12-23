@@ -150,7 +150,7 @@ export function cmdMove(ctx, dir, read, from) {
   const namesOf = (f, written) => {
     const refs = [...new Set(f.brings.map((x) => x.no))];
     const brings = refs.map((no) => ({ ref: idOf(written, no), criteria: f.brings.filter((x) => x.no === no && x.n != null).map((x) => x.n) }));
-    return { brings, ...(f.test ? { red_test: { test: f.test, check: checkOfTest(b, f.brings.map((x) => criterionAt(x))) } } : {}) };
+    return { brings, ...(f.seen ? { seen: f.seen } : {}), ...(f.test ? { red_test: { test: f.test, check: checkOfTest(b, f.brings.map((x) => criterionAt(x))) } } : {}) };
   };
   const numberer = ctx.board().numbering;
   const mayKeep = !numberer || numberer.writer === writerId(ctx.root);

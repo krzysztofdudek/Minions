@@ -1,3 +1,4 @@
+import { brokenBy } from './proofs.mjs';
 import { notRunOf } from './runs.mjs';
 import { unprovable } from './tree.mjs';
 import { fileCards } from './cmd-board.mjs';
@@ -33,6 +34,7 @@ function namedByUnfinished(b) {
   for (const card of b.cards.values()) {
     if (card.kind === 'requirement' || card.mark === 'dropped' || b.isDone(card)) continue;
     for (const x of card.brings ?? []) for (const p of x.points) if (p.n != null) out.add(`${x.ref}.${p.n}`);
+    if (card.kind === 'defect') for (const at of brokenBy(b, card)) out.add(`${at.req.id}.${at.index + 1}`);
     card.criteria.forEach((_, i) => {
       const at = b.leafAt(card, i);
       if (at) out.add(`${at.req.id}.${at.index + 1}`);

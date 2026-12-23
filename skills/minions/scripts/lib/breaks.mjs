@@ -2,7 +2,8 @@ import { parseLabel } from './ids.mjs';
 import { cut } from './util.mjs';
 
 export const BREAKS_HOW = 'quote what it breaks: "breaks": {"card": <n>, "quote": "…"} for a criterion, {"requirement": <n>, "quote": "…"}, {"owner": "D<n>", "quote": "…"} or {"test": "<name>"}; if it breaks nothing written, "beyond": true';
-export const LEAF_HOW = 'a finding that blocks nothing takes one of three forms: it breaks the criterion of an agreed requirement, "breaks": {"requirement": <n>, "quote": "<the criterion\'s words>"} with "test": "<the failing test that shows it, by its exact name>"; or it proposes a requirement, "beyond": true (or "argues" in place of "breaks") with "title", "plain" and "done" criteria; or it adds to a card or proposal that exists, "adds_to": <its number>';
+export const SHOWS_HOW = 'exactly one of "test": "<the failing test that shows it, by its exact name>", "cmd": "<a command that exits 1 while the fault is there>" or, on a [see] criterion only, "seen": "<what was seen>"';
+export const LEAF_HOW = `a finding that blocks nothing takes one of three forms: it breaks the criterion of an agreed requirement, "breaks": {"requirement": <n>, "quote": "<the criterion's words>"} with ${SHOWS_HOW}; or it proposes a requirement, "beyond": true (or "argues" in place of "breaks") with "title", "plain" and "done" criteria; or it adds to a card or proposal that exists, "adds_to": <its number>`;
 
 const ELLIPSIS = /^(?:…|\.{3})+|(?:…|\.{3})+$/g;
 const loose = (t) => String(t ?? '').normalize('NFC').toLowerCase().replace(/[“”„«»"]/g, '"').replace(/[‘’`]/g, "'").replace(/\s+/g, ' ').trim();
@@ -121,6 +122,13 @@ export function breaksJson(b, f) {
   if (f.beyond) return { beyond: true };
   if (f.argues) return { argues: whatJson(b, f.argues) };
   return f.breaks ? { breaks: whatJson(b, f.breaks) } : null;
+}
+
+// where the quoted criterion stands now, or -1: a number alone says nothing once the words are gone, and only chooses among those that carry them
+export function quotedAt(card, { criterion, quote }) {
+  const exact = card.criteria.map((k, i) => (k.text === quote ? i : -1)).filter((i) => i >= 0);
+  const hits = exact.length ? exact : card.criteria.map((k, i) => (quoted(quote ?? '', [k.text]).ok ? i : -1)).filter((i) => i >= 0);
+  return hits.includes(criterion - 1) ? criterion - 1 : hits[0] ?? -1;
 }
 
 // the criterion a named thing stands on: the one it names, or the one its quote is taken from
