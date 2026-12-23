@@ -1,4 +1,5 @@
 import { agentLogPath, agentText } from './logs.mjs';
+import { dropBranch, staysText } from './branches.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git, worktreeList, dirtyFiles } from './git.mjs';
@@ -111,12 +112,12 @@ function dropCheckout(ctx, a, wt) {
   if (!r.ok) return { state: 'stays', dir, reason: (r.err || r.out).split('\n')[0] };
   removeDevContainers(containers);
   removeDevImages([wt]);
-  if (branch) git(repoDir, ['branch', '-D', branch], { allowFail: true });
-  return { state: 'removed', dir, branch, containers: containers.length };
+  const dropped = dropBranch(repoDir, branch, { loop: b.loop, name: `A${a.no}-checkout` });
+  return { state: 'removed', dir, branch: dropped.state === 'removed' ? branch : null, stays: staysText(dropped), containers: containers.length };
 }
 
 function lineOf(a, r) {
-  if (r.state === 'removed') return `the T3 checkout ${r.dir} of A${a.no} is removed${r.branch ? ` with its branch ${r.branch}` : ''}${r.containers ? ' and its dev container' : ''}`;
+  if (r.state === 'removed') return `the T3 checkout ${r.dir} of A${a.no} is removed${r.branch ? ` with its branch ${r.branch}` : ''}${r.containers ? ' and its dev container' : ''}${r.stays ? `; ${r.stays}` : ''}`;
   if (r.state === 'stays') return `the T3 checkout ${r.dir} of A${a.no} stays: ${r.reason}`;
   return null;
 }

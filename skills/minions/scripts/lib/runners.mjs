@@ -1,4 +1,5 @@
 import { agentLogPath, agentText, logPath } from './logs.mjs';
+import { dropBranch, staysText } from './branches.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -748,8 +749,9 @@ function dropVisitCheckout(ctx, a) {
   if (r.status !== 0) return `the checkout ${dir} that the visit A${a.no} ran in stays: ${String(r.stderr || r.stdout).trim().split('\n')[0]}`;
   removeDevContainers(containers);
   removeDevImages([dir]);
-  if (branch) run(repoDir, ['branch', '-D', branch]);
-  return null;
+  forgetAnswers();
+  const dropped = dropBranch(repoDir, branch, { loop: b.loop, name: `A${a.no}-visit` });
+  return dropped.state === 'stays' ? staysText(dropped) : null;
 }
 
 export function cmdRunner(ctx) {
