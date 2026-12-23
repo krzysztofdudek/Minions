@@ -216,7 +216,7 @@ function lacks(b, r, state, i, cards) {
   const naming = cards.filter((c) => !workIn(c) && c.mark !== 'dropped' && namesCriterion(c, r, r.criteria[i]));
   const item = state.own.items[i];
   const waits = naming.filter((c) => !item.defects?.includes(c)).map((c) => (b.column(c) === 'parked' ? `${c.no}, put away` : c.no));
-  const lacking = waits.length && !item.defects ? [] : [`lacks the proof: ${whyUnproven(item)}`];
+  const lacking = waits.length && !item.defects && !item.held ? [] : [`lacks the proof: ${whyUnproven(item)}`];
   return [...(waits.length ? [`waits for card ${waits.join(' ')}`] : []), ...lacking].join(', and ');
 }
 
