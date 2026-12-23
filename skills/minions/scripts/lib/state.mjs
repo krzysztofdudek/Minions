@@ -1276,9 +1276,14 @@ export class Board {
     return r.asked ? !!chk.only && r.cmd === chk.only : r.cmd === chk.cmd;
   }
 
+  // asked for every criterion with named tests, over every run of the check
+  outcomeRunsOf(check) {
+    return this.m(`outcomes:${check}`, () => this.runsOfCheck(check).filter((r) => this.outcomeRun(r, check)));
+  }
+
   // a card's named tests, where a run of its check would count for it (greenAt): a run there that lists every one as passed proves them, else the last run there says how they went
   namedAt(card, named) {
-    const runs = this.runsOfCheck(named.check).filter((r) => this.outcomeRun(r, named.check) && speaksFor(r, named)).reverse();
+    const runs = this.outcomeRunsOf(named.check).filter((r) => speaksFor(r, named)).reverse();
     const run = this.greenAt(card, (r) => namedVerdict(outcomesFor(r, named)) === 'green', runs) ?? this.greenAt(card, () => true, runs);
     const outcomes = run ? outcomesFor(run, named) : null;
     const verdict = namedVerdict(outcomes);
@@ -1519,6 +1524,7 @@ export class Board {
   }
 
   placeOf(card) {
+    if (this.startedAs(card)) return null;
     return this.m('places', () => new Map(this.wholeOrder().map((c, i) => [c.id, i + 1]))).get(card.id) ?? null;
   }
 
