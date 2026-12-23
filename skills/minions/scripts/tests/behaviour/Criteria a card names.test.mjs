@@ -57,3 +57,15 @@ test('a list with a criterion an unfinished card names, or with two cards naming
   e.ok(['add', '--file', 'cards.json', '--again']);
   assert.equal(cards(e), had + 2);
 }));
+
+test('a requirement named without a number counts every criterion the card would read as', withEnv({}, (e) => {
+  const { till } = two(e);
+  const card = filed(e.ok(['add', ...under(`${till}.1`), ...WORDS]));
+  const lamp = filed(e.ok(['add', 'lamp', '--kind', 'requirement', '--from', '1', '--plain', 'The lamp works.', '--c', '[see] a', '--c', '[see] b', '--c', '[see] c', '--with', String(card), ...WORDS]));
+  for (const at of [under(String(lamp)), under(`${till}.1`, `${till}.2`, String(lamp))]) {
+    let r;
+    assert.equal(e.wrote(() => { r = e.run(['edit', String(card), ...at, ...WORDS]); }), false);
+    assert.match(r.err, new RegExp(`at most two criteria, and this one would name \\d\\. Split it by criteria, into one card for .*${lamp}\\.`));
+  }
+  e.ok(['edit', String(card), ...under(`${lamp}.1`, `${till}.1`), ...WORDS]);
+}));

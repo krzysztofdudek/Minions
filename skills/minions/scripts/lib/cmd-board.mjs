@@ -1096,6 +1096,8 @@ const titleKey = (title) => String(title).normalize('NFKC').toLowerCase().replac
 
 function addToCard(ctx, card, inp) {
   const b = ctx.board();
+  // an edit cannot add to work that has landed, and a second failing test would take the place of the one the card has
+  if (card.landed || card.done || (inp.redTest && card.redTest && inp.redTest.test !== card.redTest.test)) return ctx.retry('--again');
   const given = [inp.criteria].flat().filter((t) => t != null && String(t).trim() !== '')
     .map((t) => (typeof t === 'object' ? { by: b.config.landCheck() ? 'run' : 'see', ...t } : parseCriterion(t, b.config.landCheck()).c));
   const criteria = given.filter((c) => !card.criteria.some((old) => sameCriterion(old, c))).map(criterionText);

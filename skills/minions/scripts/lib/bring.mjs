@@ -58,7 +58,8 @@ export function leavesNamed(ctx, value, { card = null, where = '', fix = () => c
     if (!ns.includes(n)) ns.push(n);
   }
   const named = [...out].map(([ref, criteria]) => ({ ref, criteria: criteria.sort((x, y) => x - y) }));
-  const leaves = named.flatMap((x) => x.criteria.map((n) => `${b.cards.get(x.ref).no}.${n}`));
+  const reads = b.readsAs({ id: card?.id ?? null, kind: 'task', redTest: null, about: [] }, named);
+  const leaves = reads.brings.flatMap((x) => x.points.filter((p) => p.n != null).map((p) => `${b.cards.get(x.ref).no}.${p.n}`));
   if (leaves.length > MOST_CRITERIA) {
     const parts = [];
     for (let i = 0; i < leaves.length; i += MOST_CRITERIA) parts.push(leaves.slice(i, i + MOST_CRITERIA).join(' and '));
