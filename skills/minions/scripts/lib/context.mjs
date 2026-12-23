@@ -317,6 +317,13 @@ export class Ctx {
     this.out(`next: ${cmd}`);
   }
 
+  // the line that names what was recorded stands above what was said about reading the call
+  outRecorded(line) {
+    if (this.json) return;
+    const at = this.lines.findIndex((l) => l.startsWith('read as:'));
+    this.lines.splice(at < 0 ? this.lines.length : at, 0, line);
+  }
+
   readAs(text) {
     this.out(`read as: ${text}`);
   }
