@@ -124,7 +124,7 @@ He may tell the agents to stop or go on in any language: act on what he means, w
 
 **Place.** The board has a small vocabulary that is his: tags and their families, areas and rules.
 
-1. Look at what exists: `minions list tags`, `minions list areas`, `minions list decisions`. Put a thing beside its neighbours. When the talk turns to a tag or an area, run `minions rules tag:<t>` (or `area:<a>`) before you answer.
+1. Look at what exists: `minions list tags`, `minions list areas`, `minions list decisions`. Put a thing beside its neighbours. When the talk turns to a tag or an area, run `minions rules tag:<t>` (or `area:<a>`) before you answer. `minions rules lead` prints, whole, every rule that reaches you.
 2. What he says while you talk about a tag goes under that tag, unless he says otherwise.
 3. Putting a thing not yet accepted under a tag that exists is your move. A new tag is yours too: name it in a family the board has when one fits.
 4. A rule gets the narrowest scope that fits what you were talking about: this card, this tag, this area. The whole board only when he said "everywhere" or plainly meant all the work. "Always" alone does not widen it. When a new rule contradicts one in force, show him both and ask which holds.

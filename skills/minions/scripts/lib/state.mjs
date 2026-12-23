@@ -1728,6 +1728,27 @@ export class Board {
     return [...this.decisions.values()].filter((d) => this.decisionInForce(d, at));
   }
 
+  // every list of rules starts from these: what was recorded once reaches nobody
+  standingRules() {
+    return this.decisionsInForce().filter((d) => !this.decisionReach(d).once);
+  }
+
+  // those of them that reach something open: a rule hung on cards only while one of those, or one that came from them, is still to be done
+  openRules() {
+    const open = [...this.cards.values()].filter((c) => !['done', 'delivered', 'dropped'].includes(this.column(c)));
+    return this.standingRules().filter((d) => !this.hungOnCards(d) || open.some((c) => this.cardMeets(d, c)));
+  }
+
+  hungOnCards(d) {
+    return this.decisionReach(d).filters.some((f) => f.startsWith('card:'));
+  }
+
+  // what a role is told when no card is named: the rules of single cards stay with those cards, in their briefs and their history
+  rulesOfRole(role) {
+    const list = this.openRules().filter((d) => !this.hungOnCards(d) && ['all', role].some((r) => this.decisionReach(d).roles.includes(r)));
+    return { boundaries: this.widestFirst(list.filter((d) => d.boundary)), rules: this.widestFirst(list.filter((d) => !d.boundary)) };
+  }
+
   // read for every rule against every batch in work at each new decision, so a rule's reach is split once for each scope it has had
   decisionReach(d) {
     return reachOf(d).reach;

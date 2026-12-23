@@ -368,7 +368,7 @@ boundaries and rules for you:
   A card that has waited for a look longer than `checkpoint.look` is a move of its own, `1 card has waited for a look longer than 1440 min: review the debt` (`2 cards have waited …` for more), and the engine opens the review for it under the threshold too.
   With the engine on, the digest says so and lists only the moves the engine does not make itself.
   While no hub drives the engine, it says so instead, and that the engine makes the other moves only once one does (`hub`).
-  Every rule in force for the console is printed, one line each: the boundaries first, then the other rules, the newest first in each group.
+  Every rule in force for the console is printed, one line each: the boundaries first, then the other rules, the newest first in each group. No ruling hung on a card or recorded once stands there, and no ending of a rule.
   Exit code of `next --check`: 0 when at least one move needs no owner, 3 when none; the move that sets the lead thread does not count.
   It prints nothing.
 - `show <label> [--tree] [--doc]`: everything about one entity, compact.
@@ -379,9 +379,10 @@ boundaries and rules for you:
   A card with a plain line shows it first (`for the owner: …`) and its why under it as `why, for agents: …`; a card without one shows `why: …` as before.
 - `show <tag>`, or `show tag:<t>`, which a tag written like a label needs: its title, how many of its cards are done and its state; when it has a parent, the line `under: <root> › … › <tag>`; when tags stand under it, `tags under it:` and each of them at its depth, with its title, how many of its cards are done and its state; its criteria with the owner's ticks; his words when it was given a title or criteria; its cards with their columns; the rules scoped to it; and its history from the record, who did what, when and with which words.
   `--json` gives `{ tag, family, title, state, declared, done, total, columns, criteria, rules, by, words, parent, ancestors: [<nearest first>], children: [{ tag, title, state, done, total, children }], cards, history: [{ at, by, words, what }] }`.
-- `rules <card>`, `rules tag:<t>` or `rules area:<a>`: the rules a brief would hold, each with its ground in brackets.
+- `rules <card>`, `rules tag:<t>`, `rules area:<a>` or `rules lead|worker|reviewer`: the rules a brief would hold, or all that reach the role, each with its ground in brackets.
   A card prints the boundaries and the rules of its worker brief: the brief of its open batch, or of the card alone when no open batch carries it.
   A tag or an area prints the boundaries, the rules that hold on the whole board, and every rule that hangs on it or above it, for every role; each line names the role of its rule.
+  `rules lead`, `rules worker` or `rules reviewer` prints, whole, the boundaries and the rules that reach that role: none hung on a card, which its briefs and `show <card>` hold, and none recorded once.
   `--json` gives `{ rules: [{ label, text, by, boundary, reach }] }`, where `reach` holds the rule's `roles` and `filters`.
 - `show D<n>`: the decision, whether it is in force, what built under it, and, when its `accepts` let cards in, each of those cards with its column, also after the decision has ended (`let in 2 cards:`; `--json` gives `letIn`).
 - `show ref <system>:<key>`: every card that carries the reference, by column, under one line of where the whole stands (6.7) with how many of its cards stand in each column: `jira:ABC-12 · in work · 3 cards: 1 ideas · 1 ready · 1 done`.
@@ -390,6 +391,7 @@ boundaries and rules for you:
 - `list [cards|findings|batches|runs|probes|reviews|decisions|prunings|changes|questions|agents|tags|areas|refs|sources] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>] [--all]`: one line each.
   With `cards`, `batches` or `questions`, the numbers that follow print only those items: `list cards 3 4`, or `list batches B12` with the letter. Numbers after another kind, or a word that is no number, are refused.
   `list findings` lists the findings agents filed that wait in `ideas` for the owner (6.2), in the board's order, each with its plain line; `--json` gives `findings`, each card with its `column`.
+  `list decisions` prints the rules that reach something open: one hung on cards leaves it once those cards and all that came from them are done or dropped. `--all` prints every decision.
   A line of `list decisions` for a ruling in force that is not the owner's ends with the command that overturns it.
   `list decisions --json` and `show D<n> --json` give a ruling's `scope` with card numbers (`card:3`), the form `decide` takes, not the record ids the board keeps.
   `list refs` prints every reference a card carries, in the form of the first line of `show ref`; `--json` gives `{ refs: [{ ref, system, key, stand, columns, cards: [<no>…] }] }`.

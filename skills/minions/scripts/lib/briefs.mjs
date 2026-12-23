@@ -325,12 +325,14 @@ function readThen(b, batch, id) {
 
 export function cmdRules(ctx) {
   const word = String(ctx.args.pos[0] ?? '').trim();
-  if (!word) throw new Refusal('rules takes a card, tag:<t> or area:<a>', ctx.cmd('list decisions'));
+  if (!word) throw new Refusal(`rules takes a card, tag:<t>, area:<a> or a role: ${GROUND_ROLES.join(', ')}`, ctx.cmd('list decisions'));
   const b = ctx.board();
   let cards;
   let roles;
   let heading;
-  if (word.startsWith('tag:')) {
+  if (GROUND_ROLES.includes(word)) {
+    heading = `Rules in force for the ${word}`;
+  } else if (word.startsWith('tag:')) {
     const tag = tagArg(ctx, word.slice(4));
     cards = [groundCard('tag', tag)];
     roles = GROUND_ROLES;
@@ -347,7 +349,7 @@ export function cmdRules(ctx) {
     roles = 'worker';
     heading = 'Rules in force for you';
   }
-  const d = b.decisionsFor(roles, cards);
+  const d = cards ? b.decisionsFor(roles, cards) : b.rulesOfRole(word);
   if (ctx.json) return { rules: [...d.boundaries, ...d.rules].map((x) => ({ label: `D${x.no}`, text: x.text, by: x.by, boundary: !!x.boundary, reach: b.decisionReach(x) })) };
   const among = new Set([...d.boundaries, ...d.rules].map((x) => x.id));
   const boundaries = d.boundaries.map((x) => `- ${decisionLine(b, x, among)}`);
