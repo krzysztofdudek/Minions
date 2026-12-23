@@ -1,0 +1,284 @@
+// The tests of the tool that fail on a board whose record holds only what stands now, each with one word for the reason: area, then file, then test.
+// "Record trial.mjs" holds the list both ways: a test that fails and is not here is red, and one that is here and passes has to come off.
+// It is empty when the new form can take the place of the old one.
+export const AREAS = {
+  cards: 'cards, tags and what the plan says of them',
+  machine: 'one machine\'s own and what passes between clones: sync, the hub, the engine, memory',
+  form: 'the old form itself, which goes with it',
+};
+
+export const REASONS = {
+  sync: 'it syncs, or has two clones of one board: nothing carries the new form to another clone yet',
+  past: 'the command answers from the past entries of the board, which the new form does not hand out',
+  files: 'it writes or reads the event files, damages them or counts what lies in them',
+  older: 'it reads a record of event files as an older tool left it: nothing turns one into the new form yet',
+  copy: 'it runs another copy of the tool, which nobody hands the module that keeps the new form',
+  memory: 'it measures memory, or counts boards held in it by their entries',
+};
+
+export const LIST = {
+  cards: {
+    'Intake line dropped cards.test.mjs': {
+      'owner prints no intake line on a day when the lead has dropped no card, and none once its acts are older than a day': 'past',
+      'owner prints the lead\'s intake of the last day with the count of the cards it dropped and their numbers, in one line': 'past',
+    },
+    'behaviour/cold-build.test.mjs': {
+      'each build after a change compares with the board as it stood at the moment, also when the moment moves': 'past',
+    },
+    'behaviour/intake-day.test.mjs': {
+      'a card the lead put away and the owner then dropped himself keeps no undo: the drop is his': 'past',
+      'a card the lead took and the owner then changed has no undo left to offer': 'past',
+      'owner prints the lead\'s intake of the last day as one line, with the sentences he wrote under it': 'past',
+      'the day line carries the sentence the lead wrote with each decision, as written, and the cards with their undo': 'past',
+    },
+    'behaviour/plan-changes.test.mjs': {
+      'a card brought back or done is marked only for what changes the plan': 'past',
+      'the document a worker hands in with its report is no change of the plan, and an edit after its work is': 'past',
+      'the plan marks each card new, reworded, moved, state changed or dropped since the start of today, with the earlier values': 'past',
+    },
+    'behaviour/say.test.mjs': {
+      'say tells an answer given otherwise, a wording that changed, a question that is gone and a wrong call apart, on standard output, and records nothing': 'past',
+    },
+    'behaviour/tag-parents.test.mjs': {
+      'a tag is given a parent, moved to another and taken out of the tree by the console or with the words of the owner; from anyone else nothing is recorded': 'past',
+    },
+    'behaviour/tag-window.test.mjs': {
+      'tag with a window records it with his words, none clears it, and without his words it is refused': 'past',
+    },
+    'behaviour/today.test.mjs': {
+      'One command prints each card and requirement that is new, reworded, moved, put away or dropped since the start of today, with the earlier value of a changed field. A card going into work or landing is no such change. The command records nothing.': 'past',
+      'today lists a requirement whose text a travelling change turned or a revert turned back, and one the change retired': 'past',
+    },
+    'behaviour/views.test.mjs': {
+      'series: progress counts, parking hides cards from Ready and proposals, an agent cannot close a declared series': 'past',
+    },
+    'cold-build-kept.test.mjs': {
+      'a later build of the board state takes its owner\'s last look from the build before and folds it no second time': 'past',
+    },
+    'give-back.test.mjs': {
+      'the agent that filed an owner\'s task hands it back while nobody has taken it: it waits for the owner as a matter, and his daily line says so': 'past',
+    },
+  },
+  machine: {
+    'behaviour/owner-json.test.mjs': {
+      'a board keeps its key when it is shared, and owner --json says when this computer last saw the shared record, also after a sync that failed': 'sync',
+    },
+    'behaviour/say.test.mjs': {
+      'an answer this clone holds is told whatever keeps the shared record from travelling: no remote any more, or another sync that holds the line': 'sync',
+      'an answer through say on a shared board is on the remote when it is done, and one given while the remote is away or takes nothing is recorded nowhere': 'sync',
+    },
+    'behaviour/tag-parents.test.mjs': {
+      'two copies of the record that each set one half of a loop merge into a tree: the later half is not taken and its history says so': 'sync',
+    },
+    'behaviour/zero-trace.test.mjs': {
+      'a shared board does not sync its record through a repository it works on, and its start says so': 'sync',
+    },
+    'day-memory.test.mjs': {
+      'the engine and the hub, run through a day\'s worth of work on a test board, stay under a set memory ceiling': 'memory',
+    },
+    'hub-restart-load.test.mjs': {
+      'hub: a new hub whose code does not load is reported, and the same address serves again once the code loads': 'copy',
+      'hub: with reported batches always waiting to land, a hub whose code changed restarts after the landing it is in, lands the rest on the new code, and no agent is stopped or started twice': 'copy',
+    },
+    'hub-restart-lock.test.mjs': {
+      'hub: a hub whose code changed does not restart while a landing holds its lock, and restarts once it ends': 'copy',
+    },
+    'hub-restart.test.mjs': {
+      'hub: a stop ends the first hub process too, when the stopped hub ends with exit code 1 as Windows ends a killed process': 'copy',
+      'hub: when its code changes on disk, the hub restarts on it between rounds, serves on the same port and drives its boards again': 'copy',
+    },
+    'landing-memory.test.mjs': {
+      'the landing lane holds no board while it lands batches together': 'memory',
+      'while its checks and probes run, a landing holds neither the board nor its read of the record': 'memory',
+      'while the failing test a defect card names runs, a landing holds neither the board nor its read of the record': 'memory',
+      'while the result that showed a finding runs, a landing holds neither the board nor its read of the record': 'memory',
+    },
+    'programs/Every option of every command is read or refused.test.mjs': {
+      'every option of every command is read by the call that takes it, or the call is refused': 'sync',
+    },
+    'programs/Pace across clones.test.mjs': {
+      'a card that arrives from another clone counts as filed and done at its own time, not at the time of the sync': 'sync',
+    },
+    'programs/Two clones open one card.test.mjs': {
+      'a batch opened on the card that the sync then drops as the later one does not land, and next shows the command that cancels it': 'sync',
+      'two clones whose engines open a card for the same criteria before either has heard of the other hold one card after their sync': 'sync',
+    },
+    'programs/Words over a defect outlast its number.test.mjs': {
+      'words over an open defect still hold after the shared board gives the defect its number': 'sync',
+    },
+    'programs/copies.test.mjs': {
+      'while an engine runs, a write from a copy of minions whose code differs is refused with the engine\'s tool, also at the same version; a copy of the same code and every read pass': 'copy',
+      'with no engine running, a write from a copy whose code differs from the last writer\'s is recorded with one warning naming both copies; reads say nothing': 'copy',
+    },
+    'programs/engine-agents-next.test.mjs': {
+      'engine: cancelling a batch leaves a worker that another machine started running, and says where it still runs': 'sync',
+    },
+    'programs/hub-slow-board.test.mjs': {
+      'hub --status answers and the other boards go on while the engine of one board is in a slow step and the sync of another waits for its remote, each in a process of its own': 'sync',
+    },
+    'programs/hub-stop.test.mjs': {
+      'hub --stop of a hub that restarted on new code returns only once the process that ran the restart is gone too': 'copy',
+      'hub --stop right after the hub restarted on new code waits for the engine of a board the hub had let go before': 'copy',
+    },
+    'programs/lead-message.test.mjs': {
+      'a message on its way to a lead while the hub starts again on new code arrives, and is not sent again': 'copy',
+    },
+    'programs/log-elsewhere.test.mjs': {
+      'on another machine show of the card names the machine that holds the log and the day it goes': 'sync',
+    },
+    'programs/owner-answer-to-lead.test.mjs': {
+      'an answer that came through another program is told to the lead once, on this computer and on another': 'sync',
+      'an answer that came by a sync from another computer is told to the lead once': 'sync',
+    },
+    'programs/say with no room, no push or a last try.test.mjs': {
+      'a remote that can be read and takes no push from this clone is told apart from one that is away, with what it said': 'sync',
+      'an answer that goes in with the last of the tries is told as done, or as uncertain when the remote cannot be asked, and as not sent only when others were first every time': 'sync',
+    },
+    'programs/say.test.mjs': {
+      'a say killed before its push leaves nothing, one killed after it leaves the whole answer, and the same call again ends in one answer': 'sync',
+      'an answer given while another clone withdraws the question is told that it is gone, and leaves no rule and no act': 'sync',
+      'an answer the remote took before it died is told as uncertain, and asked again as the answer that stands; one the remote refuses is recorded nowhere': 'sync',
+      'of two answers given at once from two clones the first at the remote stands, with one rule and the act of its option alone, and the other clones are told who answered': 'sync',
+    },
+    'programs/summary.test.mjs': {
+      'summary: a sync the hub runs in the background leaves the page to the console': 'sync',
+    },
+    'programs/waits.test.mjs': {
+      'a card in two open batches shows in health with how long and the cancel as its move; it goes to the lead once': 'sync',
+    },
+    'record-standing.test.mjs': {
+      'next and health say when the record is local, never synced or has record commits not pushed, each with the command that changes it, and say nothing once it is pushed': 'sync',
+      'share makes an existing local board shared with the owner\'s words, keeping every card, event and number, and another clone reads the same board after a sync': 'sync',
+    },
+    'stop-other-machine.test.mjs': {
+      'stop: an agent another machine started is neither stopped nor signalled here, the stop says where it runs, and a worker started for the same card leaves it alone': 'sync',
+    },
+    'store.test.mjs': {
+      'two writers each open a review: the one that does not number takes a label, their probe folders differ and both probes stay intact after the records meet': 'sync',
+      'two writers: event files merge, a number given twice while the board changed the clone that drives it, as a tool from before the hand-over of numbering wrote it, is reported and renumbered, references resolve': 'sync',
+    },
+    'sync-files.test.mjs': {
+      'a board whose events git tracked keeps every clone\'s events when they stop being tracked: a new clone reads them all after its first sync': 'sync',
+      'a card added on a clone that does not drive answers with its label, and its state is asked for by that label': 'sync',
+      'a command that shows a fault travels whole in the record: one registered on one clone runs on the other after a sync': 'sync',
+      'a first sync before anyone pushed the record says what is missing and records nothing': 'sync',
+      'a shared record leaves the working copy clean after sync, and a clone made from it reads the board after its first sync': 'sync',
+      'a shared record whose events git still tracks is told how to stop tracking them': 'sync',
+      'pictures travel with sync and a run log stays on the machine that made it: the other clone shows the picture and no log, also when both clones attached a picture of one name to one card': 'sync',
+      'the line drops the pictures of finished cards once they are older than sync.keep, and keeps what is still live': 'sync',
+    },
+    'sync-hub.test.mjs': {
+      'a background sync of the hub that hangs is stopped after its time limit: the board stands unsynced with why, nothing it started runs on, and the next period carries the board again': 'sync',
+      'the hub runs sync for every shared board it holds on the period hub --sync-every <seconds> gives it, and 0 turns it off': 'sync',
+      'the hub runs sync for the shared boards it holds, on the period it is given, so a clone sees what another one filed': 'sync',
+    },
+    'sync-labels.test.mjs': {
+      'a duty owed on a clone that does not drive the board takes a label until the driving clone numbers it, and is closed by either': 'sync',
+      'a worker on a clone that does not drive the board reports and shows its card by the label its brief gives, and its report finishes the card': 'sync',
+      'an agent started on a clone that does not number the board yet keeps its log and its end under its label after the number comes': 'sync',
+      'only the clone that drives a shared board gives card numbers: another files under its machine and a sequence, the label stays valid after the number comes, and no number given ever changes': 'sync',
+      'the move for waiting ideas on a clone that does not drive names a labelled card by its label': 'sync',
+      'two batches opened on one card in two clones show as a conflict to settle on both, which clears when one of them is cancelled': 'sync',
+      'two clones on one machine that do not drive the board file their labels from ranges of their own, so a label never names two cards': 'sync',
+      'what a clone that does not drive the board opens takes a label until the driving clone numbers it, so sync never renumbers anything already shown': 'sync',
+      'when the machine that drove a shared board never syncs again, the session that leads it takes the numbering over on the new one: its labels get numbers there and later cards are numbered at once': 'sync',
+    },
+    'sync-land.test.mjs': {
+      'a batch whose checkout the platform made on another machine names that machine when it is not landed here': 'sync',
+      'a batch worked in place on another machine stays that machine\'s to land, though this machine keeps its own checkout at the same path': 'sync',
+      'a reported batch whose checkout is on another machine is not offered to land here, and land says where it lands instead of calling its work gone': 'sync',
+      'two batches on one card that never saw each other stay a conflict after one of them landed: the other is held, not landed again': 'sync',
+      'with deliver pr the driving clone lands a merged pull request of a batch another clone opened, also one it has to check again; that clone removes the checkout and branch of each at its next sync unless they hold work': 'sync',
+    },
+    'sync-remote-choice.test.mjs': {
+      'sync carries the record through the remote of the branch, not through the one deliver.remote names': 'sync',
+      'sync carries the record to origin when deliver.remote names a remote the workspace does not have': 'sync',
+    },
+    'sync.test.mjs': {
+      'a git failure the sync did not expect stops it as unsynced, says what git said, and the next sync goes through': 'sync',
+      'a sync against a remote that never answers ends within its limit with a clear message and the record unchanged': 'sync',
+      'a sync leaves the repository\'s record of its last fetch as another session\'s fetch left it': 'sync',
+      'a sync that cannot reach the remote stands unsynced until one goes through': 'sync',
+      'another session that stashes its own work rolls the clone\'s event file back: the board keeps every event, new events take fresh ids, and sync goes on': 'sync',
+      'init --shared at the top of a code repository with a remote is refused and writes nothing; a shared board already at the top never syncs through that repository, even once its folder is committed': 'sync',
+      'sync carries the record on a line of its own and never touches the working copy: committed and fetched always, pushed only with the owner\'s words, pushed again when another clone pushed first': 'sync',
+      'sync pushes nothing through a repository that holds no commit of the record folder, as a code repository the board lands in, and goes on once a workspace commits it': 'sync',
+      'sync refuses a local record and a repository with no remote': 'sync',
+      'syncs of one clone started at the same moment run one after another and all go through': 'sync',
+      'two clones that wrote one file differently stop the sync loudly with the file named; the digests and the page say the record stands unsynced and since when': 'sync',
+    },
+    'topic-board.test.mjs': {
+      'a shared record in a topic folder is committed and pulled between two clones while one of them works': 'sync',
+    },
+  },
+  form: {
+    'Folding a long record.test.mjs': {
+      'reading a long record works out the order of the requirement tree at most once for each event that changes the tree, and builds the same state': 'files',
+    },
+    'One reader of a long record.test.mjs': {
+      'a board that takes in what comes in parts, and is asked between them, is the board read whole, also when another clone\'s entry belongs before the last': 'files',
+      'a hub reads each entry of a board of 100,000 once, when it starts or after it is written, however many things ask about the board, and a look at a board with nothing new reads nothing': 'files',
+      'the hub answers while it reads a board of 100,000 entries for the first time': 'files',
+    },
+    'Reading a large board.test.mjs': {
+      'on a generated board of 8,000 things and 25,000 acts each command that only reads answers within 5 seconds': 'files',
+    },
+    'behaviour/Board on files.test.mjs': {
+      'a long record cut anywhere, written down and gone on from gives the board that was never written down': 'files',
+    },
+    'behaviour/say.test.mjs': {
+      'say ends in one line of JSON also when the record cannot be written, with nothing recorded': 'files',
+    },
+    'cold-build-kept.test.mjs': {
+      'damaged lines stay right while the record grows, and after a file is mended or replaced': 'files',
+    },
+    'events-read-once.test.mjs': {
+      'a process that read the record sees what is appended after, a line only once it is whole, and a file rewritten or removed as it is now': 'files',
+      'the boards a process folds from the record it keeps are equal, and folding one leaves the record as it was read': 'files',
+    },
+    'hub-stands.test.mjs': {
+      'an engine\'s claim of a shared board fills only a record that names no machine, and never outranks the owner\'s words': 'files',
+    },
+    'jarl-gone.test.mjs': {
+      'help lists no import of a Jarl loop and no series command, and an old record that brought a loop over loads clean': 'older',
+    },
+    'old-record.test.mjs': {
+      'a record written before card links, consideration and documents keeps its target in a folder that is no repository, and shows no line about a missing repository or a rule cost': 'older',
+      'a record written before card links, consideration and documents reads as before': 'older',
+      'a record written before card links, consideration and documents shows no record line in a folder that is no repository': 'older',
+    },
+    'record-standing.test.mjs': {
+      'init in a folder of a git repository that has a remote makes a shared board, and says so; --local keeps the record on this machine; a repository with no remote starts a local board': 'files',
+    },
+    'remote-kept.test.mjs': {
+      'remote: the events a test reads skip a line that is still being written, and count it once it is whole': 'files',
+    },
+    'review-record.test.mjs': {
+      'an append after a half-written last line keeps the new event readable': 'files',
+    },
+    'rules-kept.test.mjs': {
+      'a damaged line of the shared copy counts once, also when this clone holds the same one': 'files',
+      'a damaged line shows in health, next and the owner\'s list, and a whole record shows none': 'files',
+      'doctor names a damaged line of an event file, and the fold goes on without it': 'files',
+    },
+    'session-start-long-record.test.mjs': {
+      'When the page cannot be brought up to date in that time, the start prints the last page kept, with the time it is from and how many events came after it': 'files',
+      'on a generated board of 100,000 events the session start prints its page within 2 seconds': 'files',
+    },
+    'standing-probe-gone.test.mjs': {
+      'help lists no standing probe command, the settings are gone, and an old record with probes loads clean': 'older',
+    },
+    'store.test.mjs': {
+      'event files with CRLF endings are read and appended to; unknown events and fields are ignored': 'files',
+    },
+    'tag-criteria-kept.test.mjs': {
+      'declared, closed and put-away series of an older record read as tags in list tags, show and gate': 'older',
+    },
+    'tag-parents-kept.test.mjs': {
+      'a record written by 0.3.0, with no parents, reads as 0.3.0 printed it': 'older',
+    },
+    'topic-board.test.mjs': {
+      'a record in a folder under a repository\'s top works whole: add, dispatch, report, land and review, each card in its own repository': 'files',
+    },
+  },
+};

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, makeRepo } from './helpers.mjs';
+import { recordText } from './record.mjs';
 import { boardKey } from '../lib/boards.mjs';
 
 function board(e, name) {
@@ -24,8 +24,7 @@ test('--related and --from link a card of another board the hub knows, and show 
   e.ok(['add', 'follows the issue', '--from', `${boardKey(meetings)}#2`, '--words', 'w'], { cwd: work });
   assert.match(e.ok(['show', '1'], { cwd: work }), /^related on another board: 2026\.12\.01 - Meetings app#1$/m);
   assert.match(e.ok(['show', '2'], { cwd: work }), /^came from another board: 2026\.12\.01 - Meetings app#2$/m);
-  const events = path.join(work, '.minions', 'events');
-  assert.doesNotMatch(fs.readdirSync(events).map((f) => fs.readFileSync(path.join(events, f), 'utf8')).join(''), /an issue"|another issue/);
+  assert.doesNotMatch(recordText(work), /an issue"|another issue/);
 
   const unknown = e.run(['edit', '1', '--related', 'nowhere#1'], { cwd: work });
   assert.equal(unknown.code, 1);

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { git, commitFile, script } from './board.mjs';
 import { words, asking } from './Random orders kit.mjs';
 import { Board } from '../lib/state.mjs';
-import { readEvents } from '../lib/store.mjs';
+import { actsOf as givenActs } from './record.mjs';
 import { productText, leafEntries } from '../lib/shipping.mjs';
 import { cutAt, heldByRecord } from '../lib/cuts.mjs';
 import { metOf } from '../lib/proofs.mjs';
@@ -128,9 +128,9 @@ function sideActs(e, { owner, any: act, pick }) {
     },
     // the gate may hold on something else too, and says so with its code after it wrote his words down
     over() {
-      const before = readEvents(e.dir).length;
+      const before = givenActs(e.dir).length;
       owner('gate', '--over');
-      return { code: readEvents(e.dir).length > before ? 0 : 1 };
+      return { code: givenActs(e.dir).length > before ? 0 : 1 };
     },
   };
 }
@@ -184,7 +184,7 @@ export function play(e, roll, moves, { side = false } = {}) {
     order.push([name, ...used].join(' '));
     if (name === 'version') twice.push(...leafEntries(told(asking(e)), { version: '9.0.0' }).map((x) => `${x.group} ${x.leaf.no} right after ${order.length} acts`));
   }
-  return { order, twice, events: readEvents(e.dir) };
+  return { order, twice, events: givenActs(e.dir) };
 }
 
 // Reads a record one entry at a time, and after each compares what the board keeps with the same asked of it whole: what the product does under each requirement,

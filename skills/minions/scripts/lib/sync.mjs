@@ -3,6 +3,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from './spawns.mjs';
 import { carriedFiles, spentFiles, sharedFile, holdsFile } from './carried.mjs';
 import { git as plainGit, remoteGit as plainRemoteGit, topLevel, currentBranch, revParse, isAncestor, commonDir } from './git.mjs';
+import { isPresent } from './trial.mjs';
 import { writerId, sharedEventsDir, ownEventNames, joinEvents, joinTexts, linesOf, takeShared, sharedLoop, localDir, loopFile } from './store.mjs';
 import { REC } from './root.mjs';
 import { SCRIPT } from './context.mjs';
@@ -186,6 +187,7 @@ export function cmdShare(ctx) {
 
 // where a shared record travels: the repository that carries it, its remote and the board's line there; a refusal says what is missing
 function carrierOf(ctx) {
+  if (isPresent(ctx.root)) throw new Refusal('this board tries the new form of the record, and nothing carries such a record to another machine yet; nothing is synced', ctx.cmd('next'));
   const b = ctx.board();
   const loop = b.loop ?? sharedLoop(ctx.root);
   if (b.init ? b.mode !== 'shared' : !loop) throw new Refusal('the record is local: only a shared record travels through git', `do: share it, keeping every card and number: ${ctx.cmd(SHARE)}`);

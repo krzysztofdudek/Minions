@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv } from './board.mjs';
-import { readEvents, sharedEventsDir } from '../lib/store.mjs';
+import { readEvents, sharedEventsDir, readBoard } from '../lib/store.mjs';
 import { fold } from '../lib/state.mjs';
 import { forgetProcessCaches } from '../lib/util.mjs';
 
@@ -65,7 +65,7 @@ test('the boards a process folds from the record it keeps are equal, and folding
   const events = readEvents(e.dir);
   assert.ok(events.every((x) => Object.isFrozen(x)), 'the events a process keeps cannot be changed by whoever reads them');
   const a = fold(events);
-  const b = fold(readEvents(e.dir));
+  const b = readBoard(e.dir);
   assert.deepEqual([...b.cards.values()].map((c) => [c.no, c.title, c.tags]), [...a.cards.values()].map((c) => [c.no, c.title, c.tags]));
   forgetProcessCaches();
   assert.deepEqual(readEvents(e.dir), events, 'what a fresh read gives is what the kept record holds');

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, SCRIPT } from './helpers.mjs';
+import { recordText } from './record.mjs';
 
 test('a check that builds a board of its own writes into that board and not into the one that runs it', withEnv({}, async (e) => {
   const scratch = path.join(e.base, 'scratch');
@@ -18,10 +19,9 @@ fs.writeFileSync(${JSON.stringify(path.join(e.base, 'said.json'))}, JSON.stringi
 `);
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['run', 'build', '--cmd', build]);
-  const record = (dir) => fs.readdirSync(path.join(dir, '.minions', 'events')).map((n) => fs.readFileSync(path.join(dir, '.minions', 'events', n), 'utf8')).join('');
-  const owner = record(e.dir);
+  const owner = recordText(e.dir);
   assert.ok(!owner.includes('scratch card'), owner);
-  assert.ok(record(scratch).includes('scratch card'));
+  assert.ok(recordText(scratch).includes('scratch card'));
   assert.ok(!owner.includes('from a folder with no board'), owner);
   const said = JSON.parse(fs.readFileSync(path.join(e.base, 'said.json'), 'utf8'));
   assert.equal(said.code, 1);

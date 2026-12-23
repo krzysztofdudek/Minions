@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { withEnv } from './helpers.mjs';
+import { actOfOldTool } from './record.mjs';
 import { fold } from '../lib/state.mjs';
 
 const words = ['--words', 'tak'];
@@ -45,9 +44,7 @@ test('an edit changes what a card names and gives it no text, an older card take
   refused(e, ['edit', '4', '--kind', 'defect', ...words], /card 4 has neither a failing test nor a command/);
 
   // a record of a card filed with its own words, as older boards hold them
-  const all = e.events();
-  const n = Math.max(...all.map((x) => x.n)) + 1;
-  fs.appendFileSync(path.join(e.dir, '.minions', 'events', 'older.jsonl'), `${JSON.stringify({ id: `older.${n}`, n, at: all.find((x) => x.n === n - 1).at, by: 'lead', do: 'card.add', no: 5, title: 'print the footer', plain: 'A footer.', criteria: [{ text: 'the footer prints', by: 'see' }], kind: 'task', from_cards: [card(e, 3).id], rank: 5 })}\n`);
+  actOfOldTool(e.dir, { do: 'card.add', no: 5, title: 'print the footer', plain: 'A footer.', criteria: [{ text: 'the footer prints', by: 'see' }], kind: 'task', from_cards: [card(e, 3).id], rank: 5 });
   assert.deepEqual([card(e, 5).title, said(e, 5)], ['print the footer', ['the footer prints']], 'an older card keeps its words');
   refused(e, ['edit', '5', '--title', 'print a footer', ...words], /card 5 changes the product, so it holds no text of its own: .* so it takes no title; nothing is recorded/);
   e.ok(['edit', '5', '--under', '2.1']);

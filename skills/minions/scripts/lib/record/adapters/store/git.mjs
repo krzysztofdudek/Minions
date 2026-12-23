@@ -61,9 +61,9 @@ function environment(dir) {
 
 const startGit = (argv, options) => spawnSync('git', argv, options);
 
-function caller(start, dir, before) {
+function caller(start, dir, before, cwd) {
   return (args, input) => {
-    const { status, signal, stdout, stderr, error } = start(['--no-pager', ...SETTINGS, ...before, ...args], { input, env: environment(dir), maxBuffer: Infinity, windowsHide: true });
+    const { status, signal, stdout, stderr, error } = start(['--no-pager', ...SETTINGS, ...before, ...args], { input, cwd, env: environment(dir), maxBuffer: Infinity, windowsHide: true });
     // git that refuses a long write closes its input early, which is an error here too, but it has answered
     if (error && status === null && !signal) throw new Error(`git cannot run for the record: ${error.message}`, { cause: error });
     return { ok: status === 0, killed: status === null, out: stdout, err: withoutWarnings(stderr.toString('utf8')) };
@@ -218,7 +218,8 @@ export function takeOldLock(dir, name, age = OLD.lock) {
 
 // the store of the record in dir
 export function gitStore(dir, { old = OLD, start = startGit } = {}) {
-  const git = caller(start, dir, [`--git-dir=${dir}`]);
+  // git starts in no folder that is gone, and the one a command was called from may be: it can be a checkout that this command has just taken away
+  const git = caller(start, dir, [`--git-dir=${dir}`], path.isAbsolute(dir) && fs.existsSync(dir) ? dir : undefined);
   const failed = (what, { err }) => new Error(`the record in ${dir} cannot ${what}: ${err || 'git was stopped'}`);
 
   // the ids of these commits, null for one the record does not hold
@@ -313,6 +314,11 @@ export function gitStore(dir, { old = OLD, start = startGit } = {}) {
       }
     },
     read,
+    // the file of the branch says it with no start of git; a tip that a sweep has packed is asked of git
+    tip() {
+      const named = textOf(TIP)?.trim() ?? null;
+      return named !== null && textOf(`objects/${named.slice(0, 2)}/${named.slice(2)}`) !== null ? named : newest()[0];
+    },
     lines(after = null, to = undefined) {
       if ([after, to ?? null].some((tip) => tip !== null && !ID.test(tip))) return null;
       if (to === null) return holds(after) ? [] : null;

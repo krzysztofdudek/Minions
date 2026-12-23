@@ -198,7 +198,7 @@ test('engine off: on a shared board the machine that recorded the newest landing
   assert.equal(pushesHere(ctx, null), true);
   Object.defineProperty(b, 'mode', { value: 'shared' });
   assert.equal(pushesHere(ctx, null), true, 'this machine recorded the landing');
-  const landing = b.events.findLast((x) => x.do === 'batch.land');
+  const landing = e.state().record.findLast((x) => x.do === 'batch.land');
   const [mine] = landing.id.split('.');
   b.apply({ ...landing, do: 'push', state: 'pushed', remote: 'origin', branch: 'next', n: b.n + 1, id: `${mine === 'aaaaaaaa' ? 'bbbbbbbb' : 'aaaaaaaa'}.1` });
   assert.equal(pushesHere(ctx, null), false, 'another machine pushed since');

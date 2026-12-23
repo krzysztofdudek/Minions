@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, makeRepo, git } from './helpers.mjs';
+import { recordText } from './record.mjs';
 import { at, clone, numbered } from './sync-kit.mjs';
 
 function workspace(e, name, { remote = true } = {}) {
@@ -103,8 +104,7 @@ test('share makes an existing local board shared with the owner\'s words, keepin
   one.m.ok(['drop', '1', '--why', 'not needed', '--words', 'w']);
   one.m.ok(['add', 'third', '--c', 'it works', '--words', 'w']);
   const before = one.m.json(['list', 'cards']).cards.map((c) => `${c.no} ${c.title} ${c.column}`);
-  const file = (dir) => fs.readdirSync(path.join(dir, '.minions', 'events')).map((f) => fs.readFileSync(path.join(dir, '.minions', 'events', f), 'utf8')).join('');
-  const lines = file(one.m.dir);
+  const lines = recordText(one.m.dir);
 
   assert.match(one.m.run(['sync']).all, /the record is local: only a shared record travels through git[\s\S]*share --words/);
   assert.match(one.m.run(['share']).all, /sharing the record is the owner's: it needs his exact words/);
@@ -113,7 +113,7 @@ test('share makes an existing local board shared with the owner\'s words, keepin
   const said = one.m.ok(['share', '--words', 'share this board']);
   assert.match(said, /^record at .* is shared now · loop [0-9a-z]{6} · it keeps all \d+ events and every number \(3 cards, 0 batches, 1 decision\)$/m);
   assert.match(said, /commit .*\.minions there once/);
-  assert.ok(file(one.m.dir).startsWith(lines), 'every event stays as it was, the share is added after them');
+  assert.ok(recordText(one.m.dir).startsWith(lines), 'every event stays as it was, the share is added after them');
   assert.equal(one.m.json(['health']).record.kind, 'unsynced');
   assert.deepEqual(one.m.json(['list', 'cards']).cards.map((c) => `${c.no} ${c.title} ${c.column}`), before);
   assert.match(one.m.run(['share', '--words', 'again']).all, /the record is shared already; nothing is written/);
