@@ -1,6 +1,6 @@
 // Whether two boards are one and the same: a board that was written down, read back and gone on from beside the board that went on without it.
 import { Board, HANDLED, fold } from '../lib/state.mjs';
-import { readEvents } from '../lib/store.mjs';
+import { actsOf } from './record.mjs';
 import { lengthenRecord } from './Long record kit.mjs';
 import { act } from '../lib/record/use-cases/act.mjs';
 import { ACTS } from '../lib/record/domain/gate.mjs';
@@ -100,7 +100,7 @@ export function goneOnFrom(events, cuts) {
   return [];
 }
 
-export const actsIn = (e) => structuredClone(readEvents(e.dir));
+export const actsIn = (e) => structuredClone(actsOf(e.dir));
 export const boardOf = (acts) => fold(structuredClone(acts));
 export const afterEach = (acts) => acts.map((_, i) => i + 1);
 

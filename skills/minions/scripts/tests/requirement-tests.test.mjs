@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { listsResults, withEnv, script, commitFile, git } from './helpers.mjs';
+import { changeActs } from './record.mjs';
 
 function cutAndFinish(e, req, card) {
   e.ok(['add', `a card of requirement ${req}`, '--from', String(req), '--c', '[see] ok', '--words', 'w']);
@@ -86,17 +85,7 @@ test('a requirement delivered by a green run of the whole suite before tests of 
   e.ok(['run', 'fast']);
   assert.equal(e.json(['show', '1']).column, 'agreed');
 
-  const events = path.join(e.dir, '.minions', 'events');
-  for (const f of fs.readdirSync(events)) {
-    const file = path.join(events, f);
-    const lines = fs.readFileSync(file, 'utf8').split('\n').map((l) => {
-      if (!l) return l;
-      const ev = JSON.parse(l);
-      delete ev.tests;
-      return JSON.stringify(ev);
-    });
-    fs.writeFileSync(file, lines.join('\n'));
-  }
+  changeActs(e.dir, ({ tests, ...act }) => act);
 
   const show = e.json(['show', '1']);
   assert.equal(show.column, 'delivered', 'a requirement proven by the whole suite before the change is not taken back');

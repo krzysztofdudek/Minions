@@ -97,7 +97,7 @@ function writeHere(ctx, draft) {
     ctx.invalidate();
     const events = draft();
     if (!events.length) return { came: 'nothing' };
-    if (!appendDraft(ctx.root, events)) continue;
+    if (!appendDraft(ctx.root, events, ctx.env)) continue;
     ctx.wrote = true;
     ctx.invalidate();
     return { came: 'written' };

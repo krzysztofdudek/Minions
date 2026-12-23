@@ -144,6 +144,7 @@ export const MACHINE = Object.freeze(Object.keys(THINGS));
 export const NOT_WRITTEN = Object.freeze({
   events: 'the past entries, which the record does not keep',
   byId: 'the past entries by their name',
+  past: 'what answers for the past entries',
   config: 'worked out again from the settings',
   siftIdx: 'worked out again from the sifts',
   runIdx: 'worked out again from the runs',

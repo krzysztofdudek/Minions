@@ -198,6 +198,8 @@ export class Board {
     this.dutyAt = new Map();
     this.actsBy = new Map();
     this.byId = new Map();
+    // a board read from a record that holds only what stands has no past entries: who reads it sets what answers for them
+    this.past = null;
     this.n = 0;
     this.at = null;
     this.init = null;
@@ -396,7 +398,7 @@ export class Board {
   }
 
   get actCount() {
-    return this.events.length;
+    return [...this.actsBy.values()].reduce((sum, count) => sum + count, 0);
   }
 
   machineOf(writer) {
@@ -405,7 +407,14 @@ export class Board {
 
   // the questions below are about the whole past of the board, which it alone walks
   takenSince(n, ids) {
+    if (this.past) return ids.flatMap((id) => this.takenNow(n, id));
     return takenSince(this.events, n, ids);
+  }
+
+  takenNow(n, id) {
+    const { carried } = this.cards.get(id) ?? {};
+    const batches = [...this.batches.values()].filter((x) => x.n > n && x.cards.includes(id));
+    return [...(carried?.n > n ? [{ card: id, carrier: carried.carrier }] : []), ...batches.map((x) => ({ card: id, batch: x.no }))];
   }
 
   tagActs(tag) {
@@ -496,7 +505,7 @@ export class Board {
 
   // a record's time holds whole seconds, so an event in the same second as the moment counts as after it
   sinceAt(ms) {
-    let n = 0;
+    let n = this.past?.lastBy(ms) ?? 0;
     for (const e of this.events) if (Date.parse(e.at) + 1000 <= ms && e.n > n) n = e.n;
     return { n, at: new Date(ms).toISOString() };
   }

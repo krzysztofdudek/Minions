@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fold } from '../lib/state.mjs';
 import { readEvents } from '../lib/store.mjs';
+import { isPresent } from '../lib/trial.mjs';
 import { writeBoard } from '../lib/record/domain/board.mjs';
+import { actsOf } from './record.mjs';
 
 // a record made long on purpose says one act over and over
 const LAST = 300;
@@ -43,7 +45,7 @@ export function everyActWritten(base) {
   for (const dir of boardsUnder(base)) {
     let acts;
     try {
-      acts = readEvents(dir);
+      acts = isPresent(dir) ? actsOf(dir) : readEvents(dir);
       fold(structuredClone(acts));
     } catch {
       // a record that a test broke on purpose is no board
