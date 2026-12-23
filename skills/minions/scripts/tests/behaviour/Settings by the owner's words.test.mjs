@@ -15,7 +15,7 @@ const OTHER = {
   'dispatch.bring': 'true', shell: 'bash', 'budget.agents.day': '500', 'credit.pause': '10', 'remote.timeout': '30', 'engine.tags': 'rel',
   'sift.cmd': 'node sift.mjs', 'sift.timeout': '60', 'sift.beyond': '0.5', 'surface.cmd': 'node surface.mjs', description: 'docs/spec.md', 'log.days': '10',
   'merge.by.api': 'worker', 'target.api': 'next', 'deliver.api': 'pr', 'push.branch.api': 'next', 'land.join.api': 'ff', 'branches.api': 'work/{name}',
-  'checks.fast.cmd': 'node -e 0', 'checks.fast.heavy': 'true', 'checks.fast.exclusive': 'true', 'checks.fast.ci': 'true', 'checks.fast.retries': '1',
+  'checks.fast.cmd': 'node -e 0', 'checks.fast.heavy': 'true', 'checks.fast.exclusive': 'true', 'checks.fast.queues': 'true', 'checks.fast.ci': 'true', 'checks.fast.retries': '1',
   'checks.fast.timeout': '60', 'checks.fast.when': 'release', 'checks.fast.outcomes': 'junit out/junit.xml', 'checks.fast.only': 'node test.mjs {tests}',
   'models.worker.standard': 'any', 'agents.worker.hard': 'one effort=low', 'runner.worker.cmd': 'node -e 0 {prompt}', 'runner.worker.output': 'text',
   'runner.worker.timeout': '60', 'runner.worker.session': 'remote', 'runner.worker.limit': 'out of credit', 'runner.worker.stop': 'node stop.mjs {run}',
