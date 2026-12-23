@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile, probeScript, wtOf } from '../board.mjs';
 
-test('report from stdin files found cards with probes, copies exhibits, keeps notes; refuses uncommitted work', withEnv({}, (e) => {
+test('report from stdin files found cards with probes, copies exhibits; refuses uncommitted work', withEnv({}, (e) => {
   const suite = script(e, 'suite.mjs', "process.stdout.write('failed header fits the screen\\n');\n");
   e.board('g', ['--check', `fast=${suite}`]);
   e.ok(['set', 'checks.fast.outcomes', `command ${suite}`, '--words', 'go']);
@@ -25,7 +25,6 @@ test('report from stdin files found cards with probes, copies exhibits, keeps no
     cards: { [page]: { state: 'done', proof: 'shots/pin.png' } }, not_covered: 'mobile',
     found: [{ under: `${leaf}.1`, test: 'header fits the screen', area: 'ui', probe: fail }, { criteria: ['[see] it is settled'], plain: 'The owner would lose time.', title: 'dark mode' }],
     exhibits: [{ card: page, path: 'shots/pin.png', caption: 'the pin' }],
-    notes: { ui: 'pages live in shots/' },
   });
   const out = e.ok(['report', 'B1', '-'], { cwd: wt, input });
   const filed = /filed (\d+) ideas \(waits for the owner: minions accept \1 --words "…"\) · (\d+) ideas/;
@@ -37,9 +36,6 @@ test('report from stdin files found cards with probes, copies exhibits, keeps no
   assert.ok(fs.existsSync(path.join(e.dir, '.minions', 'local', 'exhibits', String(page), 'pin.png')));
   assert.match(e.ok(['show', String(page)]), new RegExp(`exhibit: ${page}/pin.png \\(the pin\\)`));
   assert.equal(e.json(['show', String(page)]).column, 'checking');
-  const next = e.card('next page', '[see] ok', ['--area', 'ui', '--words', 'w']);
-  const wt2 = wtOf(e.ok(['dispatch', String(next)]));
-  assert.match(e.ok(['brief', 'B2'], { cwd: wt2 }), /## What earlier workers left about this area\nui: pages live in shots\//);
 }));
 
 test('a busy target checkout keeps the batch reported; a cancel with commits removes the branch and keeps the commit on a ref; a shared board closes for writes', withEnv({}, (e) => {
@@ -116,7 +112,7 @@ test('a found entry whose tags are one string is read as one tag', withEnv({}, (
   assert.deepEqual(e.json(['list', 'cards']).cards.find((c) => c.title === 'seen on the way').tags, ['one']);
 }));
 
-test('a report whose exhibits or notes are not well formed records nothing', withEnv({}, (e) => {
+test('a report whose exhibits are not well formed records nothing', withEnv({}, (e) => {
   e.board('g');
   const card = e.card('a', '[see] ok', ['--words', 'w']);
   e.ok(['dispatch', String(card), '--here']);
@@ -129,9 +125,6 @@ test('a report whose exhibits or notes are not well formed records nothing', wit
     [{ exhibits: [{ card }] }, /exhibit entry 1: path is one string/],
     [{ exhibits: [{ card, path: ['shot.png'] }] }, /exhibit entry 1: path is one string/],
     [{ exhibits: [{ card, path: 'shot.png', caption: 3 }] }, /exhibit entry 1: caption is one string/],
-    [{ notes: 'pages live in shots/' }, /notes is a map from an area to one string/],
-    [{ notes: ['pages live in shots/'] }, /notes is a map from an area to one string/],
-    [{ notes: { ui: ['pages live in shots/'] } }, /the note for ui is one string/],
   ];
   const wrote = e.wrote(() => {
   for (const [extra, said] of cases) {

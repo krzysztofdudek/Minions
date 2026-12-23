@@ -163,7 +163,6 @@ export class Board {
     this.dups = [];
     this.series = new Map();
     this.loopedParents = new Set();
-    this.notes = new Map();
     this.engine = { on: false, at: null, machine: null };
     this.paused = null;
     this.landing = new Set();
@@ -4283,7 +4282,7 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     if (e.carrier && !batch.carrier) batch.carrier = { name: e.carrier, n: e.n, at: e.at };
-    batch.reports.push({ n: e.n, writer: splitId(e.id)[0], machine: e.machine ?? null, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], empty: !!e.empty, ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [], commits: e.commits && typeof e.commits === 'object' ? e.commits : null, message: typeof e.message === 'string' ? e.message : null, placed: Array.isArray(e.placed) ? e.placed : [], accounts: Array.isArray(e.test_accounts) ? e.test_accounts : [], renames: Array.isArray(e.renames) ? e.renames : [], edits: Array.isArray(e.edits_named) ? e.edits_named : [] });
+    batch.reports.push({ n: e.n, writer: splitId(e.id)[0], machine: e.machine ?? null, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], empty: !!e.empty, ruling: e.ruling ?? null, links: Array.isArray(e.links) ? e.links : [], commits: e.commits && typeof e.commits === 'object' ? e.commits : null, message: typeof e.message === 'string' ? e.message : null, placed: Array.isArray(e.placed) ? e.placed : [], accounts: Array.isArray(e.test_accounts) ? e.test_accounts : [], renames: Array.isArray(e.renames) ? e.renames : [], edits: Array.isArray(e.edits_named) ? e.edits_named : [] });
     batch.landing = null;
     batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
@@ -4312,7 +4311,6 @@ const HANDLERS = {
       }
     }
     batch.active = keep;
-    for (const [area, text] of Object.entries(e.notes ?? {})) b.notes.set(area, { text, batch: batch.id, by: e.by, at: e.at, n: e.n });
   },
   'batch.landing'(b, e) {
     const batch = b.batches.get(e.batch);
@@ -4670,9 +4668,6 @@ const HANDLERS = {
     q.answer.pick = pick ?? q.answer.pick;
     q.answer.act = pick && q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : 'none';
     q.answer.refused = e.refused ?? null;
-  },
-  note(b, e) {
-    b.notes.set(e.area, { text: e.text, by: e.by, at: e.at, n: e.n });
   },
   renumber(b, e) {
     const ent = b.entity(e.target);

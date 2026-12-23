@@ -9,7 +9,7 @@ Lists that are empty are left out with their heading.
 
 ```
 # Worker brief · batch B3
-You carry batch B3 on the board "<goal, cut to 120 characters>". Work only in <worktree>, on branch <branch>. Do what the cards say and nothing else.
+You carry batch B3 on the board "<goal, cut to 120 characters>". Work only in <worktree>, on branch <branch>. Your work is the criteria named below and nothing else.
 No user reads you: a skill that says to ask one before picking a reading (such as urd) or to talk to the owner (such as ratatoskr) does not apply here; this brief decides.
 
 ## Catch up first                       (only when the target changed a file this batch's checkout changes too, and the batch does not hold its tip yet)
@@ -20,15 +20,19 @@ No user reads you: a skill that says to ask one before picking a reading (such a
 
 ## Cards
 21 · <title>   [<class> · area <area> · <tags>]
-   why: <why>
-   document:                               (only when the card has one)
-   <the card's document, each line indented by three spaces>
+   why: <why>                              (only a card with words of its own)
+   requirement 12 · <title>                (a card that names requirements: one such line for each, with its document)
+   document:                               (only when it has one)
+   <the document, each line indented by three spaces>
    exhibits, look at each:                 (only when the card has one)
    - <full path of the file> (<caption>)
    done when:
-   1. [run:fast] <text>
-   2. [see] <text>
+   1. [run:fast] <text> — requirement 12 criterion 1 · tests of check fast: "<test>"
+   2. [see] <text> — requirement 12 criterion 2
    3. probe P4 passes: `<command>` (fails now; if it cannot pass as written, replace it as the rules above say)
+
+## Requirements that hold over a scope: your work answers to each where it falls inside   (only when one is agreed that no card of the batch names)
+- requirement 30 criterion 1, measured by check speed: <its text, which names the scope in words>
 
 ## What came back                       (only when the batch came back, also after a takeover)
 - landing check red (R31): <tail, cut to 600 characters>
@@ -70,9 +74,6 @@ Every pruning in force that reaches a card of the batch is listed, with its reas
 ## Choices that run until the owner answers   (only when there is one)
 - Q3: <the question> → <the choice that runs>
 
-## What earlier workers left about this area
-ui/board: <note>
-
 ## Known already                         (only when there is one)
 17 · <title>   [ready · area ui/board]
 
@@ -112,8 +113,7 @@ full: <command> (heavy: do not run it)
  "commits": {"21": ["<commit>", …], "22": ["<commit>", …]},      (only for a batch of more than one card in a git repository)
  "not_covered": "what your proof does not show",
  "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect", "difficulty": "…"}],
- "exhibits": [{"card": 21, "path": "…", "caption": "…"}],
- "notes": {"<area>": "3 to 5 lines for the next worker here: where things are, traps, how to test"}}
+ "exhibits": [{"card": 21, "path": "…", "caption": "…"}]}
 
 "commits" says which card each commit serves, also a card you report stuck, waiting or leave out; a commit you name for no card serves every card you report done.      (only with the "commits" line)
 
@@ -130,7 +130,10 @@ Both sentences stand only when they apply, so the brief's fixed text stays withi
 `Choices that run until the owner answers` lists the questions with a default that are open, or passed on to an open one, and are about a card of the brief or a card it came from (7.2): the number, the question and the default.
 The worker builds on it, and an answer against it sends the work back (7.3).
 
-Under a card that came from a requirement, after its document, stand for each such requirement its number and title (`came from the requirement 12 · <title>`), then its document (`its document:`).
+A card that names requirements has no text of its own: under its head line stands each requirement it names, by its number and title (`requirement 12 · <title>`), then its document, and nothing else about what to build. Each criterion under `done when` ends with the requirement and criterion it is (`— requirement 12 criterion 1`) and, when tests are named on it, with `· tests of check <check>: "<test>"`. A test given by a command on the requirement's criterion is listed there with the card's own probes.
+A card with words of its own that came from a requirement shows, after its document, for each such requirement its number and title (`came from the requirement 12 · <title>`), then its document (`its document:`).
+A requirement measured over a scope (`probe --every`) that no card of the batch names is listed under `Requirements that hold over a scope`, with its check and its text, since its scope is written in words and the worker tells what falls inside.
+`Texts of the requirements your change changes` holds, for a card that names requirements, only those its cards name.
 A stale requirement (6.1) adds to that line `· stale: suspended until it is agreed again, rewritten or pruned: do not build toward it; your card's own criteria are what you deliver`; one stale by its source names quoting the newest copy again instead of agreeing it.
 The rules scoped to the requirement reach the brief under `Rules in force for you`, as every rule about a card a card came from does.
 
@@ -140,11 +143,11 @@ Boundaries come first, under their own heading; then the rules, widest first: th
 A rule recorded over another (`decide --over`, 7.4) stands below it whatever its ground, its line says `holds over D<n>` and the other's `gives way to D<n>`, both only when the brief holds both.
 The fixed sentence after the rules says how to read the order.
 A requirement shared by two cards of the brief is given once, and the second card says `(above)`.
-Its document takes from the documents' budget; when it does not fit in what is left, its line reads `came from the requirement 12 · <title>: its document does not fit here: minions show 12`.
+For a card with words of its own, its document takes from the documents' budget; when it does not fit in what is left, its line reads `came from the requirement 12 · <title>: its document does not fit here: minions show 12`.
 
-The documents of the cards in one brief share a budget of 8000 characters, taken in the order of the cards.
+The documents of the named requirements, and of the cards with words of their own, share a budget of 8000 characters in one brief, taken in the order of the cards.
 A document that fits in what is left is given whole.
-One that does not is given as `document, its first part:` with its first 600 characters, cut at a line end where one falls in the second half, and then the line `… <n> more characters: minions show 21 --doc`.
+One that does not is given as `document, its first part:` with its first 600 characters, cut at a line end where one falls in the second half, and then the line `… <n> more characters: minions show 12 --doc`.
 The reviewer's brief gives the documents of its cards the same way, under each card's head line.
 
 For a batch opened with `--here`, the second sentence of the first paragraph reads: `Work in <checkout>, on the branch that is checked out.` The rest of the paragraph stays.
