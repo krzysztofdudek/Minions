@@ -71,7 +71,6 @@ export const FIXED = {
   'engine.tags': { def: null, type: 'tags' },
   'sift.cmd': { def: null, type: 'command' },
   'sift.timeout': { def: 120, type: 'int', min: 1 },
-  'sift.beyond': { def: 0.7, type: 'num', max: 1 },
   'surface.cmd': { def: null, type: 'command' },
   description: { def: null, type: 'path' },
 };

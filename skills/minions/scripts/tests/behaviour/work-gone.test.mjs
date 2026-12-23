@@ -82,3 +82,11 @@ test('a brief of a batch whose working copy and branch are both gone is refused,
   assert.match(r.all, new RegExp(`B1 cannot be briefed: its worktree ${work.wt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} and its branch ${work.branch} are gone`));
   assert.ok(!fs.existsSync(work.wt), 'no working copy is made from a branch that is gone');
 }));
+
+test('a refused brief of a batch whose working copy and branch are both gone offers the cancel, which runs', withEnv({}, (e) => {
+  const work = setup(e);
+  removeWork(e, work);
+  const r = e.run(['brief', 'B1']);
+  assert.equal(r.code, 1, r.all);
+  assert.match(e.ok(tryArgs(r.all)), new RegExp(`B1 cancelled: cards ${work.card} back in Ready`));
+}));

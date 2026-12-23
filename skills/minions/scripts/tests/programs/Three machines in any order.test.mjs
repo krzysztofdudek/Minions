@@ -7,6 +7,7 @@ import { POSIX, hook } from '../Say kit.mjs';
 import { dice } from '../Random orders kit.mjs';
 import { actsGiven } from '../present.mjs';
 import { gitStore } from '../../lib/record/adapters/store/git.mjs';
+import { eachCase } from '../Cases kit.mjs';
 import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
 
 const TITLES = ['red', 'green', 'blue', 'grey', 'black'];
@@ -61,27 +62,25 @@ function play(e, seed, acts) {
 test('three machines that act in any order, with pushes cut off and a remote that goes away and comes back, end on one board, where each act stands once or is set aside on the machine that made it', POSIX, async (t) => {
   let setAside = 0;
   const met = [];
-  for (const seed of [1, 2, 3]) {
-    await t.test(`order ${seed}`, withEnv(ON_TRIAL, (e) => {
-      const { machines, there, log } = play(e, seed, 26);
-      for (let i = 0; i < 2; i++) for (const m of machines) m.ok('sync');
-      const said = log.join('\n');
-      for (const m of machines) assert.equal(m.tip(), there(), said);
-      const [first, ...others] = machines.map((m) => ['list cards', 'list decisions', 'list questions'].map((args) => m.json(...args.split(' '))));
-      for (const other of others) assert.deepEqual(other, first, said);
+  await eachCase([1, 2, 3].map((seed) => [`order ${seed}`, seed]), (seed) => withEnv(ON_TRIAL, (e) => {
+    const { machines, there, log } = play(e, seed, 26);
+    for (let i = 0; i < 2; i++) for (const m of machines) m.ok('sync');
+    const said = log.join('\n');
+    for (const m of machines) assert.equal(m.tip(), there(), said);
+    const [first, ...others] = machines.map((m) => ['list cards', 'list decisions', 'list questions'].map((args) => m.json(...args.split(' '))));
+    for (const other of others) assert.deepEqual(other, first, said);
 
-      const line = gitStore(path.join(machines[0].dir, '.minions', 'record')).lines().filter((one) => !one.second).map(({ id }) => id);
-      assert.equal(new Set(line).size, line.length, `no act stands twice\n${said}`);
-      const aside = machines.flatMap((m) => {
-        const file = path.join(m.dir, '.minions', 'local', 'aside.json');
-        return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).flatMap(({ events }) => events.map(({ id }) => id)) : [];
-      });
-      setAside += aside.length;
-      const written = machines.flatMap((m) => actsGiven(m.dir).map(({ id }) => id));
-      assert.deepEqual([...line, ...aside].sort(), written.sort(), said);
-      met.push(...log);
-    }));
-  }
+    const line = gitStore(path.join(machines[0].dir, '.minions', 'record')).lines().filter((one) => !one.second).map(({ id }) => id);
+    assert.equal(new Set(line).size, line.length, `no act stands twice\n${said}`);
+    const aside = machines.flatMap((m) => {
+      const file = path.join(m.dir, '.minions', 'local', 'aside.json');
+      return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).flatMap(({ events }) => events.map(({ id }) => id)) : [];
+    });
+    setAside += aside.length;
+    const written = machines.flatMap((m) => actsGiven(m.dir).map(({ id }) => id));
+    assert.deepEqual([...line, ...aside].sort(), written.sort(), said);
+    met.push(...log);
+  })(t));
   for (const what of [' away', ' pre-receive', ' post-receive']) assert.ok(met.some((one) => one.includes(what)), `the orders meet${what}`);
   assert.ok(setAside > 0, 'some act met one that did not leave it room');
 });

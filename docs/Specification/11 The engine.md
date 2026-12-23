@@ -142,8 +142,7 @@ Then, in order:
 8. **Shaping.**
    No agent shapes a card: an accepted card with no criterion is in no proposed batch and waits for the session that leads the board, which writes what done means, and `next` names it whether the engine runs or not (`1 ready card has no criterion and waits for the lead, who writes what done means: 12`).
 9. **Dispatch.**
-   A card held by the blocker `no agreed requirement behind it` (6.2.1), or by the decision model's reading of it beyond its requirement (4.2), is in no proposed batch, as no other blocked card is.
-   With the decision model on, the dispatch of a proposed batch reads each of its cards that has no reading for its texts as they stand (4.2); a card read beyond its requirement, or one the model gives no answer on, stays in Ready, the engine says why (`held in Ready: …`) and goes on with the next proposed batch without it. Once a call of the round gave no answer, no other card is read that round; each is read again at the next.
+   A card held by the blocker `no agreed requirement behind it` (6.2.1) is in no proposed batch, as no other blocked card is.
    While open batches are fewer than `wip` (a batch that waits for its pull request does not count), and with `deliver pr` fewer than `pr.open` batches wait for their pull request: take the first proposed batch of `next` whose repository has a checkout on this machine, dispatch it, start a worker.
    A card whose repository has none here is never dispatched, neither in place nor in the record's own checkout: it stays in Ready (7.4), and what is coming next shows it waiting for `a checkout of <name> here`.
    The same holds for steps 3 to 5 and 7: an open batch or a review of a repository with no checkout here (opened on another machine that shares the record) gets no worker and no reviewer from the engine here, and does not escalate; what is coming next shows its worker, its review or its reviewer waiting for `a checkout of <name> here`.

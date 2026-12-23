@@ -1,10 +1,11 @@
 import path from 'node:path';
-import { treeIndex, unprovable } from './tree.mjs';
-import { agreedRequirement, changeAgreed, redOnTarget, byRank, partOn } from './state.mjs';
+import { unprovable } from './tree.mjs';
+import { agreedRequirement, changeAgreed, changedSinceAgreed, byRank, partOn, changeParts } from './state.mjs';
 import { revParse } from './git.mjs';
 import { readJson, Refusal } from './util.mjs';
 
-// No task or idea enters work without an agreed requirement behind it. The door is read from the record each time, never stamped on a card.
+// A card that changes the product goes to work only when the requirements it names are agreed and in force, or are agreed with the change it travels with.
+// The door is read from the record each time, never stamped on a card.
 
 const EXEMPT_RESULTS = new Set(['show', 'record']);
 
@@ -132,49 +133,53 @@ export function unagreedChanges(b, card) {
 }
 
 // a requirement with no criteria in force that an agreed change the card travels with gives its first criteria: the card stands under them as the change reads
-function bringsFirstCriteria(b, card, r) {
+function bringsFirstCriteria(b, card, r, { words = false } = {}) {
   if (r.criteria.length) return false;
   return [...b.travelling].map((id) => b.changes.get(id)).some((ch) => {
-    if (!ch || ch.dropped || ch.applied || ch.inForce || ch.readAgain?.length || !ch.cards.includes(card.id) || !changeAgreed(b, ch)) return false;
+    if (!ch || ch.dropped || ch.applied || ch.inForce || ch.readAgain?.length || !ch.cards.includes(card.id) || (!words && !changeAgreed(b, ch))) return false;
     const part = partOn(ch, r);
     return part?.what === 'edit' && Array.isArray(part.set?.criteria) && part.set.criteria.length > 0;
   });
 }
 
-// a defect names what it breaks or where it came from: a criterion given at accept or in a finding, a test or probe the tool saw red, or the card that caused it
-const namesWhat = (card) => !!(card.breaks || card.redTest || card.probes?.length || card.caused_by?.length);
-
-// work the owner commissioned backs what is missing from it (a card caused by it, or a task filed from it), a finding of its batch or review, and a defect in
-// landed work: the console takes such a card in on his commission
-function commissionBacks(b, card) {
-  if (card.kind === 'idea' || card.kind === 'requirement') return false;
-  if (b.cardsOf(card.caused_by ?? []).some((c) => c.accepted && c.mark !== 'dropped')) return true;
-  // a defect names what it breaks or what caused it: the work it was filed from does not back it
-  if (card.kind !== 'defect' && b.cardsOf(card.from_cards ?? []).some((c) => c.accepted && c.mark !== 'dropped')) return true;
-  const src = card.from ? b.entity(card.from) : null;
-  if (src?.kind_ === 'batch') return true;
-  if (src?.kind_ === 'review' && b.cardsOf(b.reviewScope(src)).some((c) => c.accepted)) return true;
-  return card.kind === 'defect' && b.landedIn(card.repo ?? null);
+// A card names the criteria it brings the code to. One with words of its own, from before every card did, names the requirement it breaks or hangs under by a link, a link `home` made only places it in the tree.
+function namedRequirements(b, card) {
+  if (card.brings) return b.cardsOf([...new Set(card.brings.map((x) => x.ref))]);
+  // a finding may name the criterion of a card, which is a criterion of the requirement that card brings the code to
+  const broken = b.cards.get(card.breaks?.ref)?.brings?.map((x) => x.ref) ?? [card.breaks?.ref];
+  const ids = [...broken, ...card.from_cards.filter((id) => !card.linked?.[id]?.home)].filter(Boolean);
+  return b.cardsOf([...new Set(ids)]).filter((c) => c.kind === 'requirement');
 }
 
-// Why a card has no agreed requirement behind it, or null when it has one or needs none: an agreed requirement it stands under backs it, and a defect is
-// backed by what it names. The owner's words back no card by themselves: only the requirement or change he files with it, which his one yes agrees with
-// the card. kind: argues (it says a text is wrong), unagreed (its change waits for his yes), none (nothing that can back work stands above it).
-// commission: the work the owner commissioned backs what is missing from it.
-export function unbacked(b, card, { words = false, light = false, commission = false } = {}) {
-  if (card.kind === 'requirement' || exempt(card)) return null;
-  if (card.kind === 'defect' && namesWhat(card)) return null;
+// why a requirement holds no work, or null. light reads no column or stage of it: those read the cards under it, so a card's own column cannot ask them
+function notInForce(b, r, { laid = false, light = false } = {}) {
+  if (changedSinceAgreed(r)) return 'changed since it was agreed';
+  if (!light) return unprovable(b, r, { laid });
+  if (r.mark === 'dropped') return 'is retired: it was dropped';
+  if (r.mark === 'deferred' || b.seriesParked(r)) return 'is put away';
+  if (!r.accepted) return 'is proposed, not agreed';
+  if (b.prunedBy(r).length) return 'is pruned';
+  if (b.staleQuotes(r).length || b.staleAbove(r).length) return 'is stale';
+  return !laid && !r.criteria.length ? 'has no criteria of its own' : null;
+}
+
+// Why the door holds a card, or null when it lets it pass or does not ask. A card that names criteria passes when every requirement it names is in force, one with
+// words of its own when one of those it names is. kind: argues (it says a text is wrong), unagreed (its change waits for his yes), none.
+export function unbacked(b, card, { words = false, light = false } = {}) {
+  if (card.kind === 'requirement' || exempt(card) || card.redFiled) return null;
   // a finding that argues with a text stands under the requirement it argues with: his words take it in from there, as any card under one
   if (card.argues && !words) return { kind: 'argues' };
   const open = unagreedChanges(b, card);
-  if (open.length) return words ? null : { kind: 'unagreed', changes: open, reqs: nearestRequirements(b, card) };
-  if (commission && commissionBacks(b, card)) return null;
-  const reqs = nearestRequirements(b, card);
-  const backs = reqs.filter((r) => {
-    const laid = bringsFirstCriteria(b, card, r);
-    return light ? standsLight(b, r, laid) : !unprovable(b, r, { laid });
-  });
-  return backs.length ? null : { kind: 'none', reqs };
+  if (open.length && !words) return { kind: 'unagreed', changes: open, reqs: nearestRequirements(b, card) };
+  // his words agree the changes on their way, and with them only the requirements those bring new: every other one the card names is asked as always
+  const brought = new Set(open.flatMap((ch) => changeParts(ch).filter((x) => x.what === 'new').map((x) => x.on)));
+  const reqs = namedRequirements(b, card);
+  // one named without a criterion beside a requirement the change brings only places the card: it is asked every thing but criteria of its own
+  const places = (r) => brought.size > 0 && !criteriaNamed(card.brings?.filter((x) => x.ref === r.id)).length;
+  const bad = reqs.filter((r) => !(brought.has(r.id) && !r.mark && !b.prunedBy(r).length) && notInForce(b, r, { laid: places(r) || bringsFirstCriteria(b, card, r, { words }), light }));
+  // a card with words of its own that names nothing stands on the change it travels with alone
+  const passes = reqs.length ? (card.brings ? !bad.length : bad.length < reqs.length) : !card.brings && open.length;
+  return passes ? null : { kind: 'none', reqs: bad, some: bad.length < reqs.length, light };
 }
 
 // who can take a card of Ideas in, and the step that does it: every place that says it asks here
@@ -185,23 +190,16 @@ export function ideaStep(b, card) {
   const take = { lead: true, args: `accept ${n} --note "…"` };
   if (card.finding) return card.remark ? take : owner;
   if (!b.aboutCommissioned(card)) return owner;
-  const why = changesProduct(b) ? unbacked(b, card, { commission: true }) : null;
+  const why = changesProduct(b) ? unbacked(b, card) : null;
   if (!why) return take;
   if (why.kind === 'unagreed') return owner;
-  return { lead: true, held: true, args: card.brings ? `edit ${n} --under <requirement>.<n>` : `home ${n} <requirement>` };
+  return { lead: true, held: true, args: `edit ${n} --under <requirement>.<n>` };
 }
 
-// what unprovable reads, without the requirement's column or stage: those read the cards under it, so a card's own column cannot ask them
-function standsLight(b, r, laid = false) {
-  if (r.mark || !r.accepted || (!laid && !r.criteria.length) || b.seriesParked(r)) return false;
-  if (b.prunedBy(r).length || b.staleQuotes(r).length || b.staleAbove(r).length) return false;
-  return treeIndex(b).at.has(r.id);
-}
-
-// a card filed for a check red on the target goes to work at once even when the record gives it nothing to stand under
-export function redFix(b, card) {
-  const src = card.from ? b.entity(card.from) : null;
-  return src?.kind_ === 'run' && redOnTarget(b, src);
+// no requirement in force behind a card in work's way: what dispatch and the engine hold a card for
+export function doorHold(b, card) {
+  if (!changesProduct(b) || card.mark === 'dropped') return null;
+  return unbacked(b, card, { light: true });
 }
 
 export const HELD = 'no agreed requirement behind it';
@@ -214,24 +212,28 @@ export function workedUnbacked(b) {
   return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && !exempt(c) && worked(c) && unbacked(b, c, { light: true })).sort(byRank);
 }
 
+// each requirement the door found not in force, with why
+export const reasons = (b, why) => (why.reqs ?? []).map((r) => `requirement ${r.no} ${notInForce(b, r, { light: why.light }) ?? ''}`.trim());
+
 export function unbackedText(b, card, why) {
   const what = card.kind === 'defect' ? `defect ${card.no}` : card.kind === 'idea' ? `idea ${card.no}` : `card ${card.no}`;
   if (why.kind === 'argues') return `${what} says a text is wrong: that is a proposed change to the text, not work`;
   if (why.kind === 'unagreed') return `${what} builds ${why.changes.map((ch) => `C${ch.no}`).join(' ')}, which ${why.changes.length > 1 ? 'wait' : 'waits'} for the owner's yes: only his words agree a change, and the same words take the card in`;
-  const near = why.reqs.map((r) => `requirement ${r.no} ${unprovable(b, r) ?? ''}`.trim());
-  return `${what} has no agreed requirement behind it${near.length ? ` (${near.join('; ')})` : ''}: work enters Ready only under a requirement it builds or keeps`;
+  const bad = reasons(b, why);
+  if (why.some) return `${what} names ${bad.join(' and ')}: it enters Ready only when every requirement it names is agreed and in force`;
+  return `${what} has no agreed requirement behind it${bad.length ? ` (${bad.join('; ')})` : ''}: work enters Ready only under a requirement it builds or keeps`;
 }
 
-// the first requirement of the tree a card can stand under, for a command to show with a real number
+// the first requirement a card can stand under, for a command to show with a real number
 function firstProvable(b) {
-  return [...treeIndex(b).at.keys()].map((id) => b.cards.get(id)).sort((x, y) => Number(x.no) - Number(y.no)).find((r) => !unprovable(b, r)) ?? null;
+  return [...b.cards.values()].filter((c) => c.kind === 'requirement').sort((x, y) => Number(x.no) - Number(y.no)).find((r) => !notInForce(b, r)) ?? null;
 }
 
 // the ways to mend: for a defect its three doors, for a task or an idea the three ways to put a requirement behind it
 export function mendLines(ctx, card, why) {
   const b = ctx.board();
   const n = card.no;
-  const near = why.reqs?.find((r) => !unprovable(b, r))?.no ?? firstProvable(b)?.no ?? '<requirement>';
+  const near = firstProvable(b)?.no ?? '<requirement>';
   const out = [];
   if (why.kind === 'unagreed') {
     const ch = why.changes[0];
@@ -247,13 +249,13 @@ export function mendLines(ctx, card, why) {
   }
   if (card.kind === 'defect' || why.kind === 'argues') {
     out.push('three doors for a defect:');
-    out.push(`  1. it breaks a criterion of a text in force: ${ctx.cmd(`accept ${n} --under ${near}.<criterion> ${ctx.isOwner ? '--words "<his exact words>"' : '--note "…" --line "…"'}`)}`);
+    out.push(`  1. it breaks a criterion of a text in force: ${ctx.cmd(`edit ${n} --under ${near}.<criterion>`)}`);
     out.push(`  2. nothing written covers it, and a person using the product would plausibly meet it: the lead brings the missing criterion with it, which the owner's yes agrees with the card (${ctx.cmd(`edit ${near} --add-c "<criterion>" --with ${n}`)}), or the missing requirement (${ctx.cmd(`add "<title>" --kind requirement --from <branch> --c "<criterion>" --plain "…" --with ${n}`)}); otherwise it stays a proposal: no work and no question`);
     out.push(`  3. it says the text is wrong: that is a proposed change to the text, which waits for the owner, and no work: ${ctx.cmd(`edit ${near} --replace-c "<each criterion as it should read>"`)}`);
     return out;
   }
   out.push('three ways to mend it:');
-  out.push(`  1. put it under a requirement that already promises it: ${ctx.cmd(`edit ${n} --from ${near}`)}`);
+  out.push(`  1. name the criteria it brings the code to: ${ctx.cmd(`edit ${n} --under ${near}.<criterion>`)}`);
   out.push(`  2. bring the change to a requirement with it, which the same yes of the owner agrees: ${ctx.cmd(`edit ${near} --add-c "<criterion>" --with ${n}`)}`);
   out.push(`  3. bring a new requirement with it, which the same yes agrees: ${ctx.cmd(`add "<what the product will promise>" --kind requirement --from <branch> --c "<criterion>" --plain "…" --with ${n}`)}`);
   return out;

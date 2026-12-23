@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, git, wtOf, inlineScript } from './helpers.mjs';
+import { eachCase } from './Cases kit.mjs';
 import { tick, of } from './engine-kit.mjs';
 import { prBoard } from './deliver-pr-kit.mjs';
 import { FAULTY, SAYS, writeFile, faultyProbe, otherLands, judge, standingAbout } from './probe-twin-kit.mjs';
@@ -61,19 +62,18 @@ test('a batch whose only change is a replaced probe of its own card is reported,
 }));
 
 test('work done in place is in the review and in the revert of a batch that replaces its own probe, whatever its commit subject says', async (t) => {
-  for (const subject of ['about page', '#1: about page', 'fix: about page', 'PROJ-7: about page']) {
-    await t.test(subject, withEnv({}, (e) => {
-      const { before, twin, report } = faultyProbe(e, { here: true });
-      const tip = commitFile(e.dir, 'about.txt', 'about us\n', subject);
-      assert.match(report([twin]).out, /^B1 reported: waits for a review/m);
-      const { brief, out } = judge(e, 'V1');
-      assert.ok(brief.includes(`git diff ${before}..${tip}`));
-      assert.doesNotMatch(brief, /no commit of its own/);
-      assert.match(out, /^B1 landed at /m);
-      assert.match(e.ok(['revert', 'B1', '--why', 'a mistake']), /^B1 reverted at /m);
-      assert.ok(!fs.existsSync(path.join(e.dir, 'about.txt')));
-    }));
-  }
+  const subjects = ['about page', '#1: about page', 'fix: about page', 'PROJ-7: about page'];
+  await eachCase(subjects.map((subject) => [subject, subject]), (subject) => withEnv({}, (e) => {
+    const { before, twin, report } = faultyProbe(e, { here: true });
+    const tip = commitFile(e.dir, 'about.txt', 'about us\n', subject);
+    assert.match(report([twin]).out, /^B1 reported: waits for a review/m);
+    const { brief, out } = judge(e, 'V1');
+    assert.ok(brief.includes(`git diff ${before}..${tip}`));
+    assert.doesNotMatch(brief, /no commit of its own/);
+    assert.match(out, /^B1 landed at /m);
+    assert.match(e.ok(['revert', 'B1', '--why', 'a mistake']), /^B1 reverted at /m);
+    assert.ok(!fs.existsSync(path.join(e.dir, 'about.txt')));
+  })(t));
 });
 
 test('in place, the landings of other batches and commits of the record alone are no work of a batch that only replaces its own probe', withEnv({}, (e) => {
