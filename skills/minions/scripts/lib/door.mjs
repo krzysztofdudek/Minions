@@ -264,7 +264,7 @@ export function traceLine(ctx) {
     const top = t.req ? b.cards.get(t.req) : null;
     const under = top ? ` under requirement ${top.no}` : '';
     const agree = top ? ctx.cmd('accept <requirement> --note "…"') : `his words accept it: ${ctx.cmd('accept <requirement> --words "<his exact words>"')}`;
-    return `this board traces its work since the owner started it on ${String(t.at).slice(0, 10)}, and its tree has no branch yet: write${under} what the product already does (${ctx.cmd(`add "<what it does>" --kind requirement${top ? ` --from ${top.no}` : ''} --c "<criterion>" --plain "…"`)}, then ${agree}), and put each card under one (${ctx.cmd('home <card> <requirement>')}); a board that builds no product is taken out of tracing with ${ctx.cmd('trace out --words "<his exact words>"')}`;
+    return `this board traces its work since the owner started it on ${String(t.at).slice(0, 10)}, and its tree has no branch yet: write${under} what the product already does (${ctx.cmd(`add "<what it does>" --kind requirement${top ? ` --from ${top.no}` : ''} --c "<criterion>" --plain "…"`)}, then ${agree}), and put each card under one (${ctx.cmd('edit <card> --from <requirement>')}); a board that builds no product is taken out of tracing with ${ctx.cmd('trace out --words "<his exact words>"')}`;
   }
   return null;
 }

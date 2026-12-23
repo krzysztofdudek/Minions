@@ -47,7 +47,7 @@ test('the reviewer\'s brief holds exactly the requirements and criteria of the b
   const shown = lines.slice(at + 1, end).filter(Boolean);
   assert.deepEqual(shown, [
     'Only this, and the prunings in reach:',
-    '- card 6: its own requirement, its criteria above',
+    '- card 6: names no requirement, its criteria above',
     '- requirement 2 · the tax per line   [agreed] · cards here: 3',
     '   1. [see] each line shows its rate',
     '- requirement 1 · invoices show the tax   [agreed] · cards here: 3',

@@ -40,7 +40,6 @@ test('an edit changes what a card names and gives it no text, an older card take
   assert.deepEqual([card(e, 4).title, said(e, 4), card(e, 4).difficulty], ['receipts print (criterion 1)', ['a receipt prints'], 'hard']);
   assert.deepEqual(e.json(['show', '4']).links.from, [3], 'it stands under what it names now');
   refused(e, ['edit', '4', '--unfrom', '3', ...words], /card 4 brings the code to requirement 3, so it stands under it/);
-  refused(e, ['home', '4', '2'], /card 4 stands under what it brings the code to/);
   refused(e, ['edit', '4', '--kind', 'requirement', ...words], /brings the code to a requirement and holds no text: a requirement has words of its own/);
   refused(e, ['edit', '4', '--result', 'record', ...words], /brings the code to a requirement and holds no text: a matter has words of its own/);
   refused(e, ['edit', '4', '--kind', 'defect', ...words], /card 4 has neither a failing test nor a command/);

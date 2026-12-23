@@ -1424,7 +1424,7 @@ function lastBacking(ctx, card, from, gone) {
   if (!card.accepted || card.kind === 'requirement' || b.isDone(card) || card.mark === 'dropped' || exempt(card) || !doorOn(b)) return;
   if (unbacked(b, card) || !unbacked(b, { ...card, from_cards: from })) return;
   const reqs = gone.filter((t) => t.kind === 'requirement');
-  throw new Refusal(`card ${card.no} would be left with ${HELD}: ${reqs.length ? `requirement ${reqs.map((r) => r.no).join(' ')} is` : `card ${gone.map((t) => t.no).join(' ')} leads to`} the last agreed requirement it stands under; nothing is recorded`, `do: put it under the requirement that replaces it first (${ctx.cmd(`home ${card.no} <requirement>`)}), then ${ctx.retry()}`);
+  throw new Refusal(`card ${card.no} would be left with ${HELD}: ${reqs.length ? `requirement ${reqs.map((r) => r.no).join(' ')} is` : `card ${gone.map((t) => t.no).join(' ')} leads to`} the last agreed requirement it stands under; nothing is recorded`, `do: put it under the requirement that replaces it first (${ctx.cmd(`edit ${card.no} --from <requirement>`)}), then ${ctx.retry()}`);
 }
 
 function takeBackLinks(ctx, card, set) {
