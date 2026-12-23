@@ -110,3 +110,37 @@ test('a change partly landed holds the release until the owner\'s words release 
   assert.match(reasonsOf(gate), /1 change partly landed/, 'a card that lands after his words holds it again');
   assert.match(gate, new RegExp(`in the product: ${a} \\(${reads(e, a)}\\), ${b} \\(${reads(e, b)}\\)`));
 }));
+
+test('the release names each requirement that gives a line since the last release with the cards that brought it, and the gate asks for no line', withEnv({}, (e) => {
+  e.board('g', ['--check', 'fast=node -e 0', ...words]);
+  const tax = delivered(e, 'invoices show the tax');
+  const dates = delivered(e, 'invoices show the date');
+  owner(e, ['release', '0.0.1', '--write']);
+  ruleOn(e);
+  const rate = task(e, tax);
+  owner(e, ['edit', String(tax), '--add-c', '[see] an invoice shows the rate', '--with', String(rate)]);
+  landHere(e, rate, 'rate.txt');
+  const day = task(e, dates);
+  owner(e, ['edit', String(dates), '--add-c', '[see] an invoice shows the weekday', '--with', String(day)]);
+  landHere(e, day, 'weekday.txt');
+  const one = task(e, tax);
+  const two = task(e, tax);
+  owner(e, ['edit', String(tax), '--add-c', '[see] an invoice shows the totals', '--with', String(one), '--with', String(two)]);
+  landHere(e, one, 'totals.txt');
+
+  const brought = (version) => new Map(e.json(['release', version]).leaves.map((x) => [x.no, x.cards]));
+  const note = brought('0.1.0');
+  assert.deepEqual([...note.keys()].sort((x, y) => x - y), [tax, dates]);
+  assert.ok(note.get(tax).includes(rate) && note.get(dates).includes(day), JSON.stringify([...note]));
+
+  assert.doesNotMatch(e.run(['gate']).all, /^release note: /m);
+
+  owner(e, ['release', '0.1.0', '--write']);
+  const later = task(e, tax);
+  owner(e, ['edit', String(tax), '--add-c', '[see] the rate in words', '--with', String(later), '--onto', 'C3']);
+  landHere(e, two, 'pounds.txt');
+  landHere(e, later, 'words.txt');
+  const next = brought('0.2.0');
+  assert.deepEqual([...next.keys()], [tax]);
+  assert.ok(next.get(tax).includes(two) && next.get(tax).includes(later) && !next.get(tax).includes(rate), JSON.stringify([...next]));
+}));
