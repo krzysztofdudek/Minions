@@ -79,35 +79,37 @@ export function compareNos(a, b) {
   return String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0;
 }
 
-export function numberingWriter(events) {
-  let init = null;
-  let shared = false;
-  let numberer = null;
-  let pending = null;
-  for (const e of events) {
-    if (e.do === 'init') {
-      init = e;
-      shared = e.mode === 'shared';
-      numberer = { writer: splitId(e.id)[0], machine: e.machine ?? null };
-      pending = null;
-    } else if (!numberer) continue;
-    else if (e.do === 'share') shared = true;
-    else if (e.do === 'engine' && e.machine) {
-      const writer = splitId(e.id)[0];
-      if (writer === numberer.writer) {
-        numberer = { writer, machine: e.machine };
-        pending = null;
-      } else pending = { writer, machine: e.machine, engine: e.id };
-    } else if (e.do === 'numbers.take' && ['owner', 'lead', 'console'].includes(e.by)) {
-      numberer = { writer: splitId(e.id)[0], machine: e.machine ?? null };
-      pending = null;
-    } else if (e.do === 'numbers.hand' && pending && e.engine === pending.engine && splitId(e.id)[0] === numberer.writer) {
-      numberer = { writer: pending.writer, machine: pending.machine };
-      pending = null;
-    }
+export const newNumbering = () => ({ init: null, shared: false, numberer: null, pending: null });
+
+export function keepNumbering(k, e) {
+  if (e.do === 'init') {
+    k.init = e;
+    k.shared = e.mode === 'shared';
+    k.numberer = { writer: splitId(e.id)[0], machine: e.machine ?? null };
+    k.pending = null;
+  } else if (!k.numberer) return;
+  else if (e.do === 'share') k.shared = true;
+  else if (e.do === 'engine' && e.machine) {
+    const writer = splitId(e.id)[0];
+    if (writer === k.numberer.writer) {
+      k.numberer = { writer, machine: e.machine };
+      k.pending = null;
+    } else k.pending = { writer, machine: e.machine, engine: e.id };
+  } else if (e.do === 'numbers.take' && ['owner', 'lead', 'console'].includes(e.by)) {
+    k.numberer = { writer: splitId(e.id)[0], machine: e.machine ?? null };
+    k.pending = null;
+  } else if (e.do === 'numbers.hand' && k.pending && e.engine === k.pending.engine && splitId(e.id)[0] === k.numberer.writer) {
+    k.numberer = { writer: k.pending.writer, machine: k.pending.machine };
+    k.pending = null;
   }
-  if (!init || !shared) return null;
-  return { ...numberer, pending };
+}
+
+export const numberingOf = (k) => (k.init && k.shared ? { ...k.numberer, pending: k.pending } : null);
+
+export function numberingWriter(events) {
+  const k = newNumbering();
+  for (const e of events) keepNumbering(k, e);
+  return numberingOf(k);
 }
 
 export function compareEvents(a, b) {

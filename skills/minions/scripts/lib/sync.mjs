@@ -3,10 +3,9 @@ import path from 'node:path';
 import { spawn, spawnSync } from './spawns.mjs';
 import { carriedFiles, spentFiles, sharedFile, holdsFile } from './carried.mjs';
 import { git as plainGit, remoteGit as plainRemoteGit, topLevel, currentBranch, revParse, isAncestor, commonDir } from './git.mjs';
-import { writerId, sharedEventsDir, sharedLoop, localDir, loopFile } from './store.mjs';
+import { writerId, sharedEventsDir, ownEventNames, joinEvents, takeShared, sharedLoop, localDir, loopFile } from './store.mjs';
 import { REC } from './root.mjs';
 import { SCRIPT } from './context.mjs';
-import { splitId } from './ids.mjs';
 import { renumber, giveNumbers, handNumbers, handedText, markClone } from './cmd-board.mjs';
 import { tidyLandedElsewhere } from './batches.mjs';
 import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir, dirLock, samePath, randomBase36 } from './util.mjs';
@@ -172,9 +171,9 @@ export function cmdShare(ctx) {
   fs.writeFileSync(loopFile(ctx.root), loop + '\n');
   const nb = ctx.board();
   const counts = Object.entries({ card: nb.cards.size, batch: nb.batches.size, decision: nb.decisions.size }).map(([k, v]) => plural(v, k, k === 'batch' ? 'batches' : undefined)).join(', ');
-  ctx.out(`record at ${ctx.rec} is shared now · loop ${loop} · it keeps all ${plural(nb.events.length, 'event')} and every number (${counts})`);
+  ctx.out(`record at ${ctx.rec} is shared now · loop ${loop} · it keeps all ${plural(nb.actCount, 'event')} and every number (${counts})`);
   ctx.out(`it travels through ${top} on the line ${recordLine(loop)} of ${remote}: commit ${ctx.rec} there once, allow the push (${ctx.cmd('set sync.push true --words "…"')}) and run ${ctx.cmd('sync')}`);
-  if (ctx.json) return { loop, remote, line: recordLine(loop), events: nb.events.length };
+  if (ctx.json) return { loop, remote, line: recordLine(loop), events: nb.actCount };
   ctx.next(ctx.cmd('sync'));
 }
 
@@ -295,10 +294,11 @@ function advance(ctx, top, ref, tips, writer, { prune = false } = {}) {
   const parents = heads.length === 2 ? (isAncestor(top, heads[0], heads[1]) ? [heads[1]] : isAncestor(top, heads[1], heads[0]) ? [heads[0]] : heads) : heads;
   const files = joined(top, parents);
   // Not only this clone's file: a folder git once tracked holds other writers' files too, and untracking them must lose none.
-  for (const name of eventFiles(ctx.rec)) {
+  for (const name of ownEventNames(ctx.rec)) {
     const p = `events/${name}`;
     const there = files.has(p) ? blob(top, files.get(p)) : '';
-    const text = withEvents(there, readText(path.join(ctx.rec, 'events', name)), p);
+    const text = joinEvents(there, ctx.rec, name);
+    if (text === null) throw new Stop(`two clones wrote ${p} differently`, p);
     if (text !== there) files.set(p, git(top, ['hash-object', '-w', '--stdin'], { input: text }).out);
   }
   const spent = spentFiles(ctx.board());
@@ -317,45 +317,6 @@ function advance(ctx, top, ref, tips, writer, { prune = false } = {}) {
   if (made) tip = git(top, ['commit-tree', tree, ...parents.flatMap((p) => ['-p', p]), '-F', '-'], { input: `${parents.length > 1 ? 'Join the record' : 'Record'} of ${writer}\n` }).out;
   if (tip !== old) git(top, ['update-ref', ref, tip, ...(old ? [old] : [])]);
   return made;
-}
-
-function eventFiles(rec) {
-  try {
-    return fs.readdirSync(path.join(rec, 'events')).filter((f) => f.endsWith('.jsonl')).sort();
-  } catch {
-    return [];
-  }
-}
-
-function withEvents(there, local, file) {
-  const known = new Map();
-  for (const line of there.split('\n')) {
-    const e = parsed(line);
-    if (e) known.set(e.id, JSON.stringify(e));
-  }
-  const added = [];
-  for (const line of local.split('\n')) {
-    const e = parsed(line);
-    if (!e) continue;
-    const had = known.get(e.id);
-    if (had == null) {
-      known.set(e.id, JSON.stringify(e));
-      added.push(e);
-    } else if (had !== JSON.stringify(e)) throw new Stop(`two clones wrote ${file} differently`, file);
-  }
-  if (!added.length) return there;
-  added.sort((a, b) => splitId(a.id)[1] - splitId(b.id)[1]);
-  return there + (there && !there.endsWith('\n') ? '\n' : '') + added.map((e) => JSON.stringify(e)).join('\n') + '\n';
-}
-
-function parsed(line) {
-  if (!line.trim()) return null;
-  try {
-    const e = JSON.parse(line);
-    return e && typeof e === 'object' && e.id && typeof e.n === 'number' && e.do ? e : null;
-  } catch {
-    return null;
-  }
 }
 
 function joined(top, tips) {
@@ -395,8 +356,7 @@ function mkTree(top, files) {
 function materialize(ctx, top, ref, writer) {
   const tip = revParse(top, ref);
   if (!tip) return;
-  const dir = sharedEventsDir(ctx.root);
-  ensureDir(dir);
+  ensureDir(sharedEventsDir(ctx.root));
   for (const [p, oid] of joined(top, [tip])) {
     const f = p.match(/^files\/([0-9a-f]{64})$/);
     if (f) {
@@ -405,13 +365,7 @@ function materialize(ctx, top, ref, writer) {
     }
     const m = p.match(/^events\/([^/]+\.jsonl)$/);
     if (!m) continue;
-    const file = path.join(dir, m[1]);
-    const text = blob(top, oid);
-    const was = readText(file);
-    if (was === text || was.length > text.length) continue;
-    const tmp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, text);
-    fs.renameSync(tmp, file);
+    takeShared(ctx.root, m[1], blob(top, oid));
   }
 }
 
@@ -427,14 +381,6 @@ function takeFile(top, oid, file) {
 
 function blob(top, oid) {
   return git(top, ['cat-file', 'blob', oid], { raw: true }).out;
-}
-
-function readText(file) {
-  try {
-    return fs.readFileSync(file, 'utf8');
-  } catch {
-    return '';
-  }
 }
 
 // why the repository that holds the record is one the board works on: a repository registered to the board

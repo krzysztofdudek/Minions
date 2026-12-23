@@ -1,6 +1,5 @@
 import fs from 'node:fs';
-import { NEXT, readEvents, writerId } from './store.mjs';
-import { numberingWriter } from './ids.mjs';
+import { NEXT, writerId } from './store.mjs';
 import { reachProblem } from './faultshown.mjs';
 import { KINDS, CLASSES, normDoc } from './cmd-board.mjs';
 import { DIFFICULTIES } from './agents.mjs';
@@ -153,8 +152,7 @@ export function cmdMove(ctx, dir, read, from) {
     const brings = refs.map((no) => ({ ref: idOf(written, no), criteria: f.brings.filter((x) => x.no === no && x.n != null).map((x) => x.n) }));
     return { brings, ...(f.test ? { red_test: { test: f.test, check: checkOfTest(b, f.brings.map((x) => criterionAt(x))) } } : {}) };
   };
-  const events = readEvents(ctx.root);
-  const numberer = numberingWriter(events);
+  const numberer = ctx.board().numbering;
   const mayKeep = !numberer || numberer.writer === writerId(ctx.root);
   const taken = new Set([...b.cards.values()].map((c) => c.no));
   const keeps = (f) => mayKeep && !taken.has(f.no);

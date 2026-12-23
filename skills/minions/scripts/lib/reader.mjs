@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import { Worker } from 'node:worker_threads';
-import { followRecord, localDir } from './store.mjs';
-import { fold, engineApplies } from './state.mjs';
+import { followBoard, localDir } from './store.mjs';
 import { recordSignature } from './server.mjs';
 import { drivenElsewhere } from './engine.mjs';
 import { keySpec } from './config.mjs';
@@ -20,40 +19,11 @@ function ownWriter(root) {
   }
 }
 
-const newFacts = (writer) => ({ writer, place: null, mode: 'local', on: false, machine: null, pushes: new Map(), logDays: null, open: new Set() });
-
-// what the hub has to know of a board to drive it and to clear its logs, without the whole board
-function note(f, e) {
-  const own = (id) => f.writer != null && String(id).startsWith(`${f.writer}.`);
-  if (e.do === 'init') f.mode = e.mode ?? f.mode;
-  else if (e.do === 'share') f.mode = 'shared';
-  else if (e.do === 'engine') {
-    if (!engineApplies(f, e)) return;
-    f.on = !!e.on;
-    f.machine = e.machine ?? null;
-  } else if (e.do === 'config') {
-    if (/^push\.branch(\.|$)/.test(e.key)) f.pushes.set(e.key, e.value);
-    if (e.key === 'log.days') f.logDays = e.value;
-  } else if ((e.do === 'agent.start' || (e.do === 'run' && e.state === 'running')) && own(e.id)) f.open.add(e.id);
-  else if (e.do === 'agent.end') f.open.delete(e.agent);
-  else if (e.do === 'run.end') f.open.delete(e.run);
-}
-
 // The one reader of the records in a hub: whatever asks about a board asks it, so an entry is read when it comes and never again. It adds what came to what it
 // holds, and starts a board again only when the record was rewritten or an entry came that belongs before the last. A record that did not change is not read.
 export function makeReader({ env = process.env } = {}) {
   const held = new Map();
-  const of = (root) => held.get(root) ?? held.set(root, { record: followRecord(root), sig: null, wanted: null, facts: null, board: null, place: null }).get(root);
-
-  const factsOf = (x, root) => {
-    const writer = ownWriter(root);
-    if (x.facts?.writer !== writer) x.facts = newFacts(writer);
-    const came = x.record.after(x.facts.place);
-    if (came.whole) x.facts = newFacts(writer);
-    for (const e of came.events) note(x.facts, e);
-    x.facts.place = came.place;
-    return x.facts;
-  };
+  const of = (root) => held.get(root) ?? held.set(root, { record: followBoard(root), sig: null, wanted: null, board: null, place: null }).get(root);
 
   // whether the hub runs an engine on the board, whether what lands is pushed, and how many of its own agents and runs are open
   const wanted = (root) => {
@@ -62,9 +32,9 @@ export function makeReader({ env = process.env } = {}) {
     if (x.wanted && x.sig === sig) return x.wanted;
     let f;
     try {
-      f = factsOf(x, root);
+      f = x.record.facts(ownWriter(root));
     } catch {
-      f = x.facts = null;
+      f = null;
     }
     x.sig = sig;
     x.wanted = f
@@ -84,10 +54,9 @@ export function makeReader({ env = process.env } = {}) {
     const { board: was, place } = x;
     // a board that failed halfway through what came is not the board of any record
     letGo(root);
-    const came = x.record.after(place);
-    const b = came.whole || !was ? fold(came.events) : came.events.length ? was.more(came.events) : was.reused();
+    const { board: b, place: at } = x.record.board(was, place);
     x.board = b;
-    x.place = came.place;
+    x.place = at;
     return b;
   };
 

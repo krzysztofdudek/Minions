@@ -3,8 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isRecord, locateRoot } from './root.mjs';
-import { readEvents } from './store.mjs';
-import { fold } from './state.mjs';
+import { readBoard as boardOfRecord } from './store.mjs';
 import { parseLabel } from './ids.mjs';
 import { readSettings } from './machine.mjs';
 import { realpath } from './util.mjs';
@@ -129,7 +128,7 @@ export function farParts(token) {
 
 export function readBoard(root) {
   try {
-    const b = fold(readEvents(root));
+    const b = boardOfRecord(root);
     return b.init ? b : null;
   } catch {
     return null;

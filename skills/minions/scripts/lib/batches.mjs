@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { NEXT, markLanding, readEvents, writerId, localDir } from './store.mjs';
+import { NEXT, markLanding, readBoard, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, keepRef, dropKeptRef, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents, depthOf } from './git.mjs';
 import { containersHolding, removeDevContainers, removeDevImages } from './containers.mjs';
@@ -28,7 +28,7 @@ import { tagsOf } from './tags.mjs';
 import { windowsText } from './windows.mjs';
 import { sortRedTests, redTests, fileTestCards, checkCardNeeded, backingCards, unnamedLine, sameTest } from './backing.mjs';
 import { notIntegratedLine } from './health.mjs';
-import { fold, isProposal, carriedText, twoCarriersText, takenSince, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, FIX_PRIORITY , changeParts } from './state.mjs';
+import { isProposal, carriedText, twoCarriersText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, FIX_PRIORITY, changeParts } from './state.mjs';
 import { forceText, lackText, rewriteLines, tellReadAgain, readingAgainKeys, changesOfCard } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { engineDriver, drivenElsewhere, engineStartsText } from './engine.mjs';
@@ -271,6 +271,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   if (outside.length) lines.push(`this overrides the engine's tags (${b.engineTagsText() ?? 'none'}): card${outside.length > 1 ? 's' : ''} ${cardsNos(outside)} ${outside.length > 1 ? 'are' : 'is'} outside them, and the engine would not take ${outside.length > 1 ? 'them' : 'it'}`);
   const t = here ? null : freshTarget(ctx, repoDir, { repo });
   if (t && !t.tip) throw noTarget(ctx, t, repoDir);
+  const seen = b.n;
   const [ev] = ctx.append([(prev, nextNo) => {
     const no = nextNo('batch');
     const w = worker ?? `w${no}`;
@@ -292,7 +293,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
     const rules = b.decisionsFor('worker', cards);
     const built = { decisions: [...rules.boundaries, ...rules.rules].map((d) => d.id), defaults: b.defaultsFor(cards).map((q) => q.id) };
     return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), prior: priorOf(cards), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, machine: b.mode === 'shared' && worktree ? machineName(ctx.env) : undefined, here: !!here, own: own || undefined, snapshot: own ? folderSnapshot(matter ? worktree : ctx.root) : undefined, bring: bring || undefined, on: on?.id, on_tip: on?.tip ?? undefined, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined, carrier: carrier ?? undefined };
-  }], undefined, { check: (events) => refuseTakenSince(ctx, b, events, cards) });
+  }], undefined, { check: (now) => refuseTakenSince(ctx, seen, now, cards) });
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
   const shut = b.shut(cards);
@@ -308,8 +309,8 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
 }
 
 // the checks above read the board before the fetch of the target; a carry or a batch another process recorded meanwhile refuses the batch here, under the record's lock
-function refuseTakenSince(ctx, b, events, cards) {
-  const [x] = takenSince(events, b.n, cards.map((c) => c.id));
+function refuseTakenSince(ctx, seen, b, cards) {
+  const [x] = b.takenSince(seen, cards.map((c) => c.id));
   if (!x) return;
   const no = b.cards.get(x.card)?.no ?? '?';
   if (x.carrier) throw new Refusal(`card ${no} was carried outside a batch by ${x.carrier} while this batch was being made: no batch takes it while it is carried; nothing is recorded`, ctx.cmd(`carry ${no} --off --why "…"`));
@@ -381,7 +382,7 @@ export function adopt(ctx, batch) {
   const sign = firstSign(ctx, batch);
   let name = branch;
   const written = ctx.append([() => {
-    const now = fold(readEvents(ctx.root)).batches.get(batch.id);
+    const now = readBoard(ctx.root).batches.get(batch.id);
     if (!now || now.worktree) return null;
     name = boardNamed(ctx, batch, top, branch);
     return { do: 'batch.adopt', batch: batch.id, worktree: top, branch: name, machine: b.mode === 'shared' ? machineName(ctx.env) : undefined, carrier: sign ?? undefined };
@@ -1541,8 +1542,8 @@ export function tidyLandedElsewhere(ctx) {
   const lines = [];
   for (const x of b.batches.values()) {
     if (x.state !== 'landed' || x.here || !x.worktree || x.machine !== machine || !fs.existsSync(x.worktree)) continue;
-    const landing = b.events.find((e) => e.do === 'batch.land' && e.batch === x.id);
-    if (!landing || splitId(landing.id)[0] === me) continue;
+    const landedBy = b.landedBy.get(x.id);
+    if (!landedBy || landedBy === me) continue;
     const repoDir = ctx.repoDir(x.repo ?? null, { quiet: true });
     const own = repoDir && commonDir(x.worktree);
     if (!own || !samePath(own, commonDir(repoDir))) continue;
@@ -3902,8 +3903,7 @@ function stopAgentsOn(ctx, batch, why) {
 }
 
 function machineOfWriter(root, writer) {
-  const names = readEvents(root).filter((e) => e.do === 'clone' && e.machine && splitId(e.id)[0] === writer);
-  return names.at(-1)?.machine ?? 'another machine';
+  return readBoard(root).machineOf(writer) ?? 'another machine';
 }
 
 export function cancel(ctx, batch, why) {

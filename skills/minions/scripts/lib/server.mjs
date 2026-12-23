@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { Ctx } from './context.mjs';
 import { parseArgs } from './args.mjs';
 import { pidAlive, readJson, Refusal, sleepSync } from './util.mjs';
+import { eventStamps } from './store.mjs';
 
 export function send(res, status, body, type = 'text/plain; charset=utf-8') {
   res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
@@ -44,18 +45,7 @@ export function recordSignature(root) {
     const st = fs.statSync(path.join(root, '.minions', 'local', 'runs'));
     parts.push(`runs:${st.mtimeMs}`);
   } catch {}
-  for (const d of [['events'], ['local', 'shared', 'events']]) {
-    const dir = path.join(root, '.minions', ...d);
-    let names = [];
-    try { names = fs.readdirSync(dir); } catch { continue; }
-    for (const n of names.sort()) {
-      if (!/\.(jsonl|log)$/.test(n)) continue;
-      try {
-        const st = fs.statSync(path.join(dir, n));
-        parts.push(`${n}:${st.size}:${st.mtimeMs}`);
-      } catch {}
-    }
-  }
+  parts.push(...eventStamps(root));
   try {
     const st = fs.statSync(path.join(root, '.minions', 'local', 'repos.json'));
     parts.push(`repos:${st.size}:${st.mtimeMs}`);
