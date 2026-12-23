@@ -171,14 +171,14 @@ test('GitHub pull request: the ready script reads the gates, the review threads 
   assert.deepEqual([bad.code, bad.err], [1, 'the address of the pull request is not one this reads: none']);
 }));
 
-test('a board made in a repository whose remote is on GitHub gets the ready scripts as its settings', withEnv({}, (e) => {
+test('a board made in a repository whose remote is on GitHub gets the ready scripts as its settings', withEnv({ traces: true }, (e) => {
   git(e.dir, 'remote', 'add', 'origin', 'git@github.com:o/r.git');
   const out = e.ok(['init', 'the goal', '--words', 'go']);
   assert.match(out, /ready scripts of this repository's host set: push\.ci, pr\.status/);
   assert.deepEqual(of(e, 'config').map((x) => [x.key, x.value]), [['product', 'repo'], ['push.ci', 'node "{templates}/GitHub CI.mjs"'], ['pr.status', 'node "{templates}/GitHub pull request.mjs"']]);
 }));
 
-test('a board made in a repository whose remote is on another host gets no ready script', withEnv({}, (e) => {
+test('a board made in a repository whose remote is on another host gets no ready script', withEnv({ traces: true }, (e) => {
   git(e.dir, 'remote', 'add', 'origin', 'https://git.example.org/o/r.git');
   const out = e.ok(['init', 'the goal', '--words', 'go']);
   assert.doesNotMatch(out, /ready scripts/);

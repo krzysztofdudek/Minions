@@ -13,7 +13,7 @@ const TEXT = /\.(mjs|cjs|js|sh|cmd|yml|yaml|json|html|md|csv)$|(^|\/)(Dockerfile
 const SKIPPED = new Set(['.git', 'node_modules', '.minions', 'test-results']);
 
 // until the board of this repository turns to the new record, nothing it holds stops being read, though nothing writes these kinds any more
-const HELD_KINDS = new Set(['card.consider', 'card.demote', 'series', 'probe.attach', 'lead.open', 'lead.close', 'outside.taken']);
+const HELD_KINDS = new Set(['card.consider', 'card.demote', 'series', 'probe.attach', 'lead.open', 'lead.close', 'outside.taken', 'trace']);
 
 const RESULTS = {
   declaration: 'every top-level declaration is used',

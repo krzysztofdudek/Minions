@@ -36,7 +36,7 @@ const amount = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 const OUTSIDE_PART = 'A session that is not the console';
 
-const BRIEF_ONLY = 'If you were raised with a worker or reviewer brief, follow only that brief.';
+const BRIEF_ONLY = 'If you were raised with a worker or reviewer brief, that brief is your task, and the general rules of the person you run for hold beside it.';
 
 function callerName(ctx) {
   const named = String(ctx.env.MINIONS_BY ?? '').replace(/\s+/g, ' ').trim();
@@ -52,7 +52,7 @@ function callerLine(ctx, b) {
   if (isConsole(ctx)) return `You are this board's console: you shape it with the owner and, when the engine is off, you may drive it. ${BRIEF_ONLY}`;
   const name = callerName(ctx);
   const crew = [...b.batches.values()].some((x) => !x.here && x.workers.includes(name)) || [...b.reviews.values()].some((r) => r.reviewer === name);
-  if (crew) return `You are not this board's console: you work on it as ${name}. Follow only your brief.`;
+  if (crew) return `You are not this board's console: you work on it as ${name}. Your brief is your task, and the general rules of the person you run for hold beside it.`;
   return `You are not this board's console: this session is ${name}. Before you touch the board, read the part "${OUTSIDE_PART}" of the minions skill (docs/guide.md has it too). The moves below are the console's: make none of them. ${BRIEF_ONLY}`;
 }
 

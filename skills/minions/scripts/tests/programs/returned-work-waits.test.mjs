@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script } from '../board.mjs';
+import { withEnv, script, commitFile, wtOf } from '../board.mjs';
 import { HEAD, WORKER, runner, tick, settle, coming } from '../engine-kit.mjs';
 import { NEWS_WAIT } from '../../lib/news.mjs';
 
@@ -197,4 +197,32 @@ test('a rule that holds until a card is done starts returned work once when it c
   await quiet(e, 'the end of the rule', 'B2');
   e.ok(['decide', 'Until what is done.', '--scope', 'tag:feature:work', '--until', landed, '--words', 'w']);
   await quiet(e, 'a rule until a card that is done', 'B2');
+}));
+
+test('an answer, an edit of its card and a landed commit it waits on each start returned work again', withEnv({}, async (e) => {
+  e.board('the goal', ['--local', '--check', `fast=${script(e, 'red.mjs', RED)}`]);
+  e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', WORKER), '--words', 'use the script']);
+  e.ok(['set', 'attempts', '20', '--words', 'w']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  const leaf = e.leaf('pages', ['[see] it loads', '[see] it prints']);
+  const no = e.ok(['add', '--under', `${leaf}.1`, '--tag', 'feature:work', '--words', 'do it']).match(/^(\d+) /m)[1];
+  await comesBack(e);
+
+  const asked = e.ok(['ask', 'which page loads first, the list or the form?', '--to', 'lead', '--default', 'the list', '--blocks', String(no)]).match(/\bQ\d+\b/)[0];
+  stays(e, 'a question nobody answered');
+  e.ok(['answer', asked, 'the list', '--pick', '1']);
+  await startsAgain(e, 'an answer');
+
+  e.ok(['edit', no, '--under', `${leaf}.2`, '--words', 'the printing too']);
+  await startsAgain(e, 'an edit of the criteria of its card');
+
+  const other = e.card('the note', '[see] ok', ['--area', 'z']);
+  e.ok(['edit', no, '--after', String(other), '--words', 'after the note']);
+  const wt = wtOf(e.ok(['dispatch', String(other)]));
+  commitFile(wt, 'note.txt', 'x\n', 'the note');
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: wt });
+  assert.equal(e.thing('B2').state, 'landed');
+  await startsAgain(e, 'a commit on the target it waits on');
 }));

@@ -40,7 +40,7 @@ Then, in order:
    Where no engine process holds the board, the hub makes a pass that does only this (10.1.1, Driving).
    On a shared board the machine that recorded the newest landing or push of that repository does it, since with the engine off the record names no machine, and another clone may hold an older tip.
    With the engine on it first tries the remotes that are due and the landings they stopped (11.4).
-   With the engine on and running, on a board that traces its work and holds no `door.start` yet, it records one with the target's tip (6.2.1); `engine on` does the same.
+   With the engine on and running, on a board that changes a product and holds no `door.start` yet, it records one with the target's tip (6.2.1); `engine on` does the same.
    A reached budget asks the owner nothing: it is a named wait (11.4), which `next` shows as `the daily budget of agents is used (<used> of <limit> today): the engine starts no agent until tomorrow, or until budget.agents.day is raised`, and the watch reports once a day as `stuck`.
    Only the helpers started count toward it: `budget.tokens.day` and `budget.usd.day` are no longer settings, since T3 runners report no usage (04).
    The wait ends by itself when a new day begins or the limit is raised or removed.
@@ -336,7 +336,7 @@ No agent is raised to decide one thing (the owner's word of 2026-12-15: every bo
 | `drift` | a drift entry of a review's verdict (7.6) | `drift V<n> <entry> --criterion <requirement>.<n>`, `--card <n>`, `--asked <Q>` or `--words "…"`, with `--note` |
 | `doubt` | a reviewer's doubt about a change to what protects (7.6) | `doubt V<n> <entry> --keep` or `--card <n>`, with `--note`; never handed to the owner |
 
-Each matter has a key that stays the same for as long as it does: a batch taken over again, a stalled review started again and given up again, a tick answered again, a group with other cards and a wait that began again are new matters. A matter that is settled leaves the list; one the lead leaves as it is stays in `next` and is not sent again. A stop whose question went to the lead, and a batch that is an `escalated` matter, are not sent as `stuck` besides. The lead decides each by the reading that keeps what exists, with one line why; only what is his goes to the owner, as one question (`ask`).
+Each matter has a key that stays the same for as long as it does: a batch taken over again, a stalled review started again and given up again, a tick answered again, a group with other cards and a wait that began again are new matters. A matter that is settled leaves the list; one the lead leaves as it is stays in `next` and is not sent again. A stop whose question went to the lead, and a batch that is an `escalated` matter, are not sent as `stuck` besides. The lead settles each within the owner's rules; what they do not settle goes to the owner, as one question (`ask`).
 
 `next` lists the same matters among its moves, a wait among them only when it is a card's; a board with no lead thread set (`watch thread`, 7.3) shows setting one as its first move.
 

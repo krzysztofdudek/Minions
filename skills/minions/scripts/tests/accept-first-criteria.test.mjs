@@ -7,7 +7,8 @@ import { unbacked } from '../lib/door.mjs';
 // the goal's top requirement, and requirement 2 under it agreed with no criteria of its own yet
 function tree(e) {
   e.ok(['init', 'the goal', '--words', 'tak']);
-  e.ok(['trace', 'start', '--words', 'tak']);
+  e.ok(['set', 'product', 'repo']);
+  e.ok(['add', 'the goal', '--kind', 'requirement', '--plain', 'The goal.', '--words', 'tak']);
   e.ok(['add', 'the requirement', '--kind', 'requirement', '--from', '1', '--plain', 'The product does it.']);
   e.ok(['accept', '2', '--words', 'tak']);
 }

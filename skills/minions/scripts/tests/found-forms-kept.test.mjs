@@ -16,6 +16,7 @@ fs.mkdirSync('out', { recursive: true });
 fs.writeFileSync('out/junit.xml', '<testsuite name="s">' + all.map((c) => '<testcase classname="s" name="' + c.n + '">' + (c.o === 'failed' ? '<failure/>' : '') + '</testcase>').join('') + '</testsuite>');
 `);
   e.ok(['init', 'a shop that sells', ...words, '--check', `fast=${cmd}`]);
+  e.ok(['set', 'product', 'repo']);
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', ...words]);
   commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
   commitFile(e.dir, 'results.txt', 'totals failed\nrounding passed\n', 'results');

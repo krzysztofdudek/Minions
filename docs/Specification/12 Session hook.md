@@ -20,7 +20,7 @@ When the context is too long, the moves are left out first, from the last up, th
 
 ```
 The tool: <the tool's own name, as in section 5>. (where it is not `minions`: `minions` in the lines below stands for it.) Minions board at <root>. This is the state from the record, not a summary: act on it.
-You are this board's console: you shape it with the owner and, when the engine is off, you may drive it. If you were raised with a worker or reviewer brief, follow only that brief.
+You are this board's console: you shape it with the owner and, when the engine is off, you may drive it. If you were raised with a worker or reviewer brief, that brief is your task, and the general rules of the person you run for hold beside it.
 Goal: <goal, whole>
 Tags: <tag> <done>/<total> · …
 <the digest of `next` on how the loop runs: its mode and engine line, the engine's tags, its stop and record lines, the line on the engine's moves, since when and why the engine is off, the model table's rows that are not the default>
@@ -57,13 +57,13 @@ With no name, or `lead`, `console` or `owner`, the line is the one above.
 The name of a worker or a reviewer of the board gives:
 
 ```
-You are not this board's console: you work on it as <name>. Follow only your brief.
+You are not this board's console: you work on it as <name>. Your brief is your task, and the general rules of the person you run for hold beside it.
 ```
 
 Any other name is a session of the owner's beside the board (a pass over a tracker or his meetings, an analysis), and the line names the part of the skill and of `docs/guide.md` that is written for it:
 
 ```
-You are not this board's console: this session is <name>. Before you touch the board, read the part "A session that is not the console" of the minions skill (docs/guide.md has it too). The moves below are the console's: make none of them. If you were raised with a worker or reviewer brief, follow only that brief.
+You are not this board's console: this session is <name>. Before you touch the board, read the part "A session that is not the console" of the minions skill (docs/guide.md has it too). The moves below are the console's: make none of them. If you were raised with a worker or reviewer brief, that brief is your task, and the general rules of the person you run for hold beside it.
 ```
 
 A session that names itself only with `--by` is not seen by the hook and gets the console's line.

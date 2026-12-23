@@ -162,6 +162,33 @@ test('a run that says again what the one before it said changes the file of its 
   assert.deepEqual(changed.filter((name) => PROVEN.test(name) || name.startsWith('cards/')), ['checks/no name/slow.json']);
 }));
 
+test('an act on a card asks nothing of the defects that wait beside it, and an act on a requirement only those that name a criterion', withEnv({}, (e) => {
+  e.board('a shop');
+  const req = e.leaf('the list opens', 'it opens');
+  e.card('a wish', 'works');
+  const acts = actsIn(e);
+  // a defect as older records hold them: it names no criterion
+  const { brings, ...text } = acts.findLast((act) => act.do === 'card.add');
+  const filed = { ...text, kind: 'defect', from_cards: [], criteria: [{ text: 'it is quick', by: 'see' }] };
+  // how many cards the board looks up for an edit of a card of each kind, beside this many more defects
+  const asked = (more) => {
+    const others = Array.from({ length: 1 + more }, (_, i) => ({ ...filed, id: `attic.${i + 1}`, n: acts.at(-1).n + i + 1, no: filed.no + i + 1 }));
+    return ['task', 'defect', 'requirement'].map((kind) => {
+      const board = boardOf([...acts, ...others]);
+      const { id } = [...board.cards.values()].find((card) => (kind === 'requirement' ? card.no === req : card.kind === kind));
+      const get = board.cards.get.bind(board.cards);
+      let times = 0;
+      board.cards.get = (key) => {
+        times++;
+        return get(key);
+      };
+      board.more([{ id: 'garret.1', n: board.n + 1, at: board.at, do: 'card.edit', card: id, by: 'owner', words: 'yes', set: { why: 'seen twice' } }]);
+      return times;
+    });
+  };
+  assert.deepEqual(asked(200), asked(0));
+}));
+
 // a requirement met by one result of a check, with an open defect that another result of it shows; the check ran on this machine only
 function mendedOnce(e) {
   const lists = script(e, 'lists.mjs', "import fs from 'node:fs';\nconsole.log(`passed the list opens\\n${fs.readFileSync('app.txt', 'utf8').trim() === 'mended' ? 'passed' : 'failed'} the list closes`);\n");

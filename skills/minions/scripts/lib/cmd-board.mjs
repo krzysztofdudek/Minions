@@ -43,7 +43,7 @@ import { earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, forceRule, lackText, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
 import { accountLines } from './account.mjs';
-import { bareMatter, doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, resultAfter, matterNames, matterRule, ideaStep, requirementsNamed, HELD, markDoorStart, filesMatters, keepsMatter, namesRequirements, repoNameOf, nameProduct, NO_PRODUCT, criteriaNamed, criterionNo } from './door.mjs';
+import { bareMatter, changesProduct, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, resultAfter, matterNames, matterRule, ideaStep, requirementsNamed, HELD, markDoorStart, filesMatters, keepsMatter, repoNameOf, nameProduct, NO_PRODUCT, criteriaNamed, criterionNo, productLine } from './door.mjs';
 import { checkWithin, needsReading, withinText, withinMend, withinReqsText } from './within.mjs';
 import { leaves, sameText, textOf } from './rebase.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, samePath, plural, sha256File, localDay, short } from './util.mjs';
@@ -117,7 +117,6 @@ export function cmdInit(ctx) {
   if (mode) evs.push({ do: 'config', key: 'mode', value: mode });
   for (const [name, cmd] of checks) evs.push({ do: 'config', key: `checks.${name}.cmd`, value: cmd });
   for (const [key, value] of Object.entries(ready ?? {})) evs.push({ do: 'config', key, value });
-  evs.push({ do: 'trace', state: 'start' });
   ctx.append(evs);
   if (shared) fs.writeFileSync(loopFile(root), loop + '\n');
   const thread = ctx.env.T3CODE_THREAD_ID || null;
@@ -127,8 +126,7 @@ export function cmdInit(ctx) {
   ctx.out(`record at ${rec} (${shared ? 'shared' : 'local'}) · loop ${loop}`);
   ctx.out(`goal: ${cut(goal, 120)}`);
   if (!product) ctx.out(`${NO_PRODUCT}: a card is filed with words of its own and finished by its report; to change a product, name its repository: ${ctx.cmd('repo add <name> <its folder>')}, then ${nameProduct(ctx)}`);
-  else ctx.out(`product ${product}: the repository this board lies in, ${top}`);
-  if (product) ctx.out(`this board traces its work from now: no task or idea enters Ready without an agreed requirement behind it, and it has no requirement tree yet; a board that builds no product is taken out of tracing with ${ctx.cmd('trace out --words "<his exact words>"')}`);
+  else ctx.out(productLine(ctx, `, the repository it lies in, ${top}`));
   ctx.out(thread ? `lead thread: ${thread}, the T3 thread of this session, which leads the board: the hub sends it each event of the watch, what waits for the lead among them` : `no lead thread: this session runs in no T3 thread, so the watch's events reach no session until the one that leads the board sets its own (${ctx.cmd('watch thread here')})`);
   ctx.out(`target ${target ?? 'none'}${top ? '' : ' (for named repositories: this folder is in none)'} · intake ${cfg.get('intake')} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
   const checkList = cfg.checks().map((c) => `${c.name} (${whenText(cfg.gateWhen(c.name))})`).join(', ') || 'none';
@@ -820,10 +818,10 @@ function breaksBacking(b, breaks) {
   return c ? [String(c.no)] : [];
 }
 
-// A card filed on a board that traces its work is taken in at filing only when something backs it: an agreed requirement it stands under, or for a defect what it breaks or the card that caused it; any other waits in Ideas,
+// A card filed on a board that changes a product is taken in at filing only when something backs it: an agreed requirement it stands under, or for a defect what it breaks or the card that caused it; any other waits in Ideas,
 // whatever words it came with. His own task, work that is shown or recorded, a requirement, and a fix for a check red on the target pass as before.
 function heldAtFiling(b, ev, { probed }) {
-  if (!doorOn(b) || ev.kind === 'requirement') return null;
+  if (!changesProduct(b) || ev.kind === 'requirement') return null;
   const card = { kind: ev.kind, for: ev.for ?? null, result: ev.result ?? null, from: ev.from ?? null, from_cards: ev.from_cards ?? [], caused_by: ev.caused_by ?? [], breaks: ev.breaks ?? null, argues: ev.argues ?? null, redTest: ev.red_test ?? null, probes: probed ? [true] : [] };
   if (exempt(card) || redFix(b, card)) return null;
   return unbacked(b, card);
@@ -1190,14 +1188,14 @@ export function addCards(ctx, shape = () => {}) {
       linkFix: listLinkFix(ctx, `card ${i + 1} of the list`),
     }));
   } else {
-    if (!a.pos[0] && !a.has('under')) throw new UsageError(namesRequirements(ctx.board()) ? 'add needs what the card brings the code to: the criteria of a requirement' : 'add needs a title', namesRequirements(ctx.board()) ? `${ctx.m} add --under <requirement>.<n>` : `${ctx.m} add "<title>" --c "<criterion>"`);
+    if (!a.pos[0] && !a.has('under')) throw new UsageError(changesProduct(ctx.board()) ? 'add needs what the card brings the code to: the criteria of a requirement' : 'add needs a title', changesProduct(ctx.board()) ? `${ctx.m} add --under <requirement>.<n>` : `${ctx.m} add "<title>" --c "<criterion>"`);
     inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), doc: a.has('doc') ? docFromFlag(ctx) : null, repo: a.get('repo'), done: a.bool('done'),
       note: a.get('note'), top: a.bool('top'), priority: a.get('priority'), window: a.get('window'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'), under: a.all('under'), test: a.get('test'), seen: a.get('seen'), about: a.all('about'),
     }, {}), linkFix: linkFix(ctx) }];
   }
-  const filer = inputs.some((inp) => inp.kind === 'requirement' && !(inp.remark && doorOn(ctx.board()))) ? ctx.agentHere() : null;
+  const filer = inputs.some((inp) => inp.kind === 'requirement' && !(inp.remark && changesProduct(ctx.board()))) ? ctx.agentHere() : null;
   if (filer) {
     const listed = a.has('file') || a.pos[0] === '-';
     throw new Refusal(`a requirement is filed by the session that leads the board or by the owner: this call comes from ${filer}, an agent of this board, which files what the product should promise as a finding; nothing is recorded`, listed ? `do: leave "kind": "requirement" out of the list, then ${ctx.retry()}` : ctx.retry('', { drop: ['kind'] }));
@@ -1402,7 +1400,7 @@ function takeBackFarLinks(ctx, card, set, field, flag) {
 // an accepted card not done keeps a requirement behind it: taking back the last link that backs it is refused, and names the way to put another first
 function lastBacking(ctx, card, from, gone) {
   const b = ctx.board();
-  if (!card.accepted || card.kind === 'requirement' || b.isDone(card) || card.mark === 'dropped' || exempt(card) || !doorOn(b)) return;
+  if (!card.accepted || card.kind === 'requirement' || b.isDone(card) || card.mark === 'dropped' || exempt(card) || !changesProduct(b)) return;
   if (unbacked(b, card) || !unbacked(b, { ...card, from_cards: from })) return;
   const reqs = gone.filter((t) => t.kind === 'requirement');
   throw new Refusal(`card ${card.no} would be left with ${HELD}: ${reqs.length ? `requirement ${reqs.map((r) => r.no).join(' ')} is` : `card ${gone.map((t) => t.no).join(' ')} leads to`} the last agreed requirement it stands under; nothing is recorded`, `do: put it under the requirement that replaces it first (${ctx.cmd(`edit ${card.no} --from <requirement>`)}), then ${ctx.retry()}`);
@@ -1865,11 +1863,11 @@ function asUnder(card, under) {
   return { ...card, from_cards: [...new Set([...card.from_cards, under.req.id])], breaks: { ref: under.req.id, criterion: under.n, quote: under.quote } };
 }
 
-// the cards the door lets in, and those it holds with why: a board that does not trace its work holds none. A card with a requirement behind it is
+// the cards the door lets in, and those it holds with why: a board that changes no product holds none. A card with a requirement behind it is
 // read by the decision model, when it is on, against that requirement: one it reads as promising beyond or against it is held too
 function sortAtDoor(ctx, cards, { under = null, words = false } = {}) {
   const b = ctx.board();
-  if (!doorOn(b)) return { ok: cards, held: [] };
+  if (!changesProduct(b)) return { ok: cards, held: [] };
   const ok = [];
   const held = [];
   for (const c of cards) {
@@ -2573,7 +2571,7 @@ export function heldUnder(ctx, ids, why) {
   const lines = [];
   const cards = (x) => b.cardsOf(x.active.length ? x.active : x.cards).map((c) => c.no).join(' ');
   for (const x of batches) {
-    if (x.state === 'landed') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and has landed: file what must be undone (${ctx.cmd(`${namesRequirements(b) ? 'add --under <requirement>.<n>' : 'add … --kind defect'} --from B${x.no}`)})`);
+    if (x.state === 'landed') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and has landed: file what must be undone (${ctx.cmd(`${changesProduct(b) ? 'add --under <requirement>.<n>' : 'add … --kind defect'} --from B${x.no}`)})`);
     else if (x.state === 'open' || x.state === 'reported') {
       const at = standsAt(x);
       events.push({ do: 'batch.fail', batch: x.id, kind: 'ruling', detail: why, commit: at ?? undefined });
@@ -3029,7 +3027,7 @@ function settlePick(ctx, q, raw) {
 
 function againstLines(ctx, q, against, held) {
   const b = ctx.board();
-  const file = namesRequirements(b) ? 'add --under <requirement>.<n>' : 'add … --kind defect';
+  const file = changesProduct(b) ? 'add --under <requirement>.<n>' : 'add … --kind defect';
   const [since] = against.map((w) => b.originOf(w.question).at).sort();
   ctx.out(`the default was in force since ${since}: file what must be undone (${ctx.cmd(`${file} --from Q${q.no}`)})`);
   held.lines.forEach((l) => ctx.out(l));
