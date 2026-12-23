@@ -12,8 +12,8 @@ import { windowOpen, opensAt } from './windows.mjs';
 import { outcomesFor, speaksFor, namedVerdict, couldNotStart, ownOutcome } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './rebase.mjs';
-import { productText, keepWorked } from './shipping.mjs';
-import { newProofs, keepProofs, turnedProofs, settleProofs, takeProofBack, returnProof, carryProof, proofOf, metOf, provenAhead } from './proofs.mjs';
+import { productText } from './shipping.mjs';
+import { newProofs, keepProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, returnProof, carryProof, proofOf, metOf, provenAhead } from './proofs.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
@@ -160,6 +160,11 @@ function linkIn(links, c) {
   for (const id of new Set(c.related)) if (id !== c.id) add(links.back, id, c.id);
 }
 
+function linkOut(links, c) {
+  for (const id of new Set(c.from_cards)) links.to.set(id, (links.to.get(id) ?? []).filter((x) => x !== c.id));
+  for (const id of new Set(c.related)) links.back.set(id, (links.back.get(id) ?? []).filter((x) => x !== c.id));
+}
+
 export class Board {
   constructor() {
     this.folding = true;
@@ -270,15 +275,16 @@ export class Board {
     this.at = e.at;
     if (e.by === 'owner') this.ownerActs.push(e);
     const h = HANDLERS[e.do];
+    const before = { from: this.cards.get(e.card)?.from_cards, travelling: [...this.travelling] };
     if (h) h(this, e);
     keepLasts(this, e);
     keepTally(this, e, FREE_BACKS);
-    keepProofs(this, e);
+    keepProofs(this, e, before);
     const follows = this.bringing.size > 0 && MOVES_LEAVES.has(e.do);
     if (follows) followAll(this, e);
     const turned = (TURNS.has(e.do) || PROVES.has(e.do)) && this.travelling.size > 0 && turnChanges(this, e);
     if (turned && this.bringing.size) followAll(this, e);
-    if (turned || e.do === 'batch.revert') turnedProofs(this);
+    if (turned || e.do === 'batch.revert') turnedProofs(this, e, before);
     settleProofs(this, e);
   }
 
@@ -409,11 +415,13 @@ export class Board {
     return { lines: new Map(), above: new Map() };
   }
 
-  // a card just filed only adds its own links
-  treeMoved(filed = null) {
+  // a card named here changed only its own links; was: those it had before, none for one just filed
+  treeMoved(card = null, was = null) {
     this.tree = null;
-    if (filed && this.linked) linkIn(this.linked, filed);
-    else this.linked = null;
+    if (!card) this.linked = null;
+    if (!this.linked) return;
+    if (was) linkOut(this.linked, was);
+    linkIn(this.linked, card);
   }
 
   contains(repo, ancestor, commit) {
@@ -3036,6 +3044,7 @@ function relink(card, e) {
 }
 
 function setCard(b, card, set) {
+  const was = { id: card.id, from_cards: card.from_cards, related: card.related };
   for (const k of CARD_FIELDS) {
     if (!(k in set)) continue;
     let v = set[k];
@@ -3050,7 +3059,7 @@ function setCard(b, card, set) {
   card.difficulty ??= 'ordinary';
   card.kind ??= 'task';
   if ('repo' in set) card.repoGiven = set.repo ?? null;
-  if (card.id && ('from_cards' in set || 'related' in set)) b.treeMoved();
+  if (card.id && ('from_cards' in set || 'related' in set)) b.treeMoved(card, was);
 }
 
 // the text of a requirement a card brings the code to: what the change it builds leaves, else the text as it stands; brought: the criteria that change brings
@@ -3364,6 +3373,7 @@ function agreeParts(b, ch, agreed) {
     req.shelved = null;
     req.thing = thingOf(b, req);
     pinAgreed(req, { by: agreed.by, n: agreed.n, at: agreed.at, tests: OWN_TESTS });
+    asksAgain(b, req.id);
   }
 }
 
@@ -3744,7 +3754,6 @@ const HANDLERS = {
       const c = b.cards.get(id);
       if (c) c.released = { version: r.version, date: r.date, n: e.n, at: e.at };
     }
-    keepWorked(b, r);
   },
   'card.finding'(b, e) {
     const c = b.cards.get(e.card);

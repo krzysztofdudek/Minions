@@ -442,7 +442,7 @@ export function keepHeld(b, reqs, e, apart) {
 }
 
 // the version a release is the first of for the requirements the product does in its repository; a version may be written again
-export function keepWorked(b, { version, repo }) {
+export function keepWorked(b, { version, repo = null }) {
   for (const r of b.proofs.requirements) {
     const now = r.held?.at(-1);
     if (r.worked?.version === version && b.sameRepo(r.worked.repo, repo)) r.worked = null;
