@@ -30,7 +30,7 @@ function refused(e, args, what, opts) {
 function list(e, cards) {
   const file = path.join(e.base, 'list.json');
   fs.writeFileSync(file, JSON.stringify(cards));
-  return ['add', '--file', file];
+  return ['add', '--file', file, '--again'];
 }
 
 // a suite that reads results.txt, one test and its outcome on each line, and writes a JUnit report

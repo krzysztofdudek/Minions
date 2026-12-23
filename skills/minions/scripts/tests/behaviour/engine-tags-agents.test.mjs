@@ -80,7 +80,7 @@ test("a card an agent adds from a card takes no engine tag of that card, and the
   e.ok(['set', 'engine.tags', 'epic:studio', '--words', 'the studio epic is on']);
   const inEpic = e.card('in the epic', '[see] ok', ['--tag', 'epic:studio', '--words', 'w']);
   const leaf = e.leaf('the other promise');
-  const defect = (by, test) => Number(e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', test, '--caused-by', String(inEpic), '--by', by]).match(/^(\d+) /m)[1]);
+  const defect = (by, test) => Number(e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', test, '--caused-by', String(inEpic), '--by', by, '--again']).match(/^(\d+) /m)[1]);
   const byReviewer = defect('V26', 'the reviewer saw it');
   const byLead = defect('lead', 'the lead saw it');
   const cards = e.json(['list', 'cards']).cards;

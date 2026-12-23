@@ -35,10 +35,10 @@ test('a rule\'s by: selector matches only an agent the tool raised: a card filed
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const code = e.ok(['review', 'B1']).match(/--code ([a-z0-9]+)/)[1];
 
-  const named = numberOf(e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'a total drops its last line', '--by', 'r9']));
+  const named = numberOf(e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'a total drops its last line', '--by', 'r9', '--again']));
   assert.equal(e.json(['show', String(named)]).column, 'ideas', 'r9 is a name the caller gave itself: no rule matches it');
   assert.ok(findings(e).includes(named));
-  const posing = numberOf(e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'a total rounds the wrong way', '--by', 'r1']));
+  const posing = numberOf(e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'a total rounds the wrong way', '--by', 'r1', '--again']));
   assert.equal(e.json(['show', String(posing)]).column, 'ideas', 'a caller outside the reviewer\'s checkout that names itself r1 is not r1');
 
   const v = e.run(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ covered: 'all', findings: [{ title: 'a total skips a discount', plain: PLAIN, kind: 'defect', difficulty: 'ordinary', blocks: false, breaks: { requirement: leaf, quote: 'adds up every line' }, test: 'a total skips a discount' }] }) });
