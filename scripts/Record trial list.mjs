@@ -113,6 +113,9 @@ export const LIST = {
     'give-back.test.mjs': {
       'the agent that filed an owner\'s task hands it back while nobody has taken it: it waits for the owner as a matter, and his daily line says so': 'past',
     },
+    'matter-kept.test.mjs': {
+      'product work that went in without the owner\'s words becomes a matter only with them': 'setting',
+    },
     'once-rulings.test.mjs': {
       'a ruling that answers a question stands under the card the question holds, and stays there once overturned': 'ended',
       'an answer with no scope reaches the card the question holds: it sits under the card\'s decisions, and Overturn keeps it there': 'ended',
