@@ -144,6 +144,9 @@ function noteHold(ctx, repo, tip, said) {
   ctx.append([{ do: 'push.held', repo: repo ?? undefined, commit: tip, said: said ?? undefined }]);
 }
 
+// only a run the answer shows for the commit itself counts: a run of the branch that keeps the tip waiting may be another commit's
+const showsRun = (ans) => ans.state === 'passed' || ans.state === 'red' || [ans.runs, ans.asked, ans.refused, ans.notRun, ans.stopped].some((x) => !!x?.length);
+
 function lastPushed(b, repo, branch) {
   return delivery(b, repo, branch).pushes[0] ?? null;
 }
@@ -194,7 +197,7 @@ function parseCi(text) {
     const failed = (Array.isArray(o.failed) ? o.failed : []).filter((f) => f && typeof f === 'object').map((f) => ({ name: String(f.name ?? ''), url: f.url ? String(f.url) : null, jobs: strings(f.jobs), tests: strings(f.tests), files: strings(f.files) }));
     return failed.length ? { state: 'red', failed, runs } : null;
   }
-  if (o.state === 'not answering') return { state: 'not answering', ended: o.ended === true, said: o.said ? cut(String(o.said), 200) : null, runs, notRun: strings(o.notRun), asked: strings(o.asked), refused: strings(o.refused) };
+  if (o.state === 'not answering') return { state: 'not answering', ended: o.ended === true, said: o.said ? cut(String(o.said), 200) : null, runs, notRun: strings(o.notRun), stopped: strings(o.stopped), asked: strings(o.asked), refused: strings(o.refused) };
   return null;
 }
 
@@ -485,6 +488,13 @@ function readCi(ctx, repo, branch, dir) {
     const [e] = ctx.append([{ do: 'ci', repo: repo ?? undefined, commit: push.commit, branch: push.branch, ...ev }]);
     return e;
   };
+  // kept as a fact of its own: that a run was seen changes nothing a reader is told until a later answer asks about it
+  const sighted = (push, ans) => {
+    const was = delivery(b, repo, branch).seen.has(push.commit);
+    const saw = showsRun(ans);
+    if (saw && !was) ctx.append([{ do: 'ci.seen', repo: repo ?? undefined, commit: push.commit, branch: push.branch }]);
+    return { was, saw, seen: was || saw };
+  };
   const blind = (push, said, absent) => {
     const seen = ciOf(b, repo, branch, push.commit);
     if (seen?.state === 'blind' && seen.said === said && !seen.absent === !absent) return null;
@@ -498,7 +508,7 @@ function readCi(ctx, repo, branch, dir) {
     if ((!polledAt.has(key) || realMs() - polledAt.get(key) >= POLL_MS) && askedWithin(ctx.root, repo) < MOST_FOLLOWED) {
       polledAt.set(key, realMs());
       const ans = askCi(ctx, b, dir, newest);
-      if (ans.state === 'not answering' && !ans.ended) {
+      if (ans.state === 'not answering' && !ans.ended && sighted(newest, ans).saw) {
         record(newest, { state: 'going', said: ans.said ?? undefined });
         return `CI of ${short(newest.commit)} on ${newest.remote}/${newest.branch} runs again${ans.said ? `: ${ans.said}` : ''}`;
       }
@@ -529,6 +539,7 @@ function readCi(ctx, repo, branch, dir) {
     const ans = askCi(ctx, b, dir, push, asks < MOST_ASKS);
     if (ans.state === 'blind' || ans.state === 'absent') return blind(push, ans.said, ans.state === 'absent');
     if (ans.state === 'not answering') {
+      const { was, saw, seen } = sighted(push, ans);
       if (ans.asked.length) {
         const n = asks + 1;
         const said = `${cut(ans.asked.join(', '), 160)} did not run: GitHub asked to run again (${n} of ${MOST_ASKS})`;
@@ -542,25 +553,28 @@ function readCi(ctx, repo, branch, dir) {
         return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result: ${said}`;
       }
       const last = ciOf(b, repo, branch, push.commit);
+      const where = `CI of ${short(push.commit)} on ${push.remote}/${push.branch}`;
+      const unblinds = last?.state === 'blind' && !last.absent;
       if (!ans.ended) {
-        if (last?.state === 'blind' && !last.absent) {
-          record(push, { state: 'going', said: ans.said ?? undefined, first: true });
-          return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} runs${ans.said ? `: ${ans.said}` : ''}`;
-        }
-        if (last?.state !== 'ended') continue;
-        record(push, { state: 'going', said: ans.said ?? undefined, ...(last.none ? { first: true } : {}) });
-        return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ${last.none ? 'runs' : 'runs again'}${ans.said ? `: ${ans.said}` : ''}`;
+        if (!unblinds && !(saw && last?.state === 'ended')) continue;
+        const first = unblinds || !was;
+        record(push, { state: 'going', said: ans.said ?? undefined, ...(first ? { first: true } : {}), ...(seen ? {} : { unseen: true }) });
+        return `${where} ${!seen ? 'not concluded yet' : first ? 'runs' : 'runs again'}${ans.said ? `: ${ans.said}` : ''}`;
       }
-      if (!ans.said && !ans.runs?.length && (!last || last.state === 'blind' || last.none)) {
-        if (last?.none || (!last && clockMs() - Date.parse(push.at) < NONE_AFTER_MS)) continue;
-        record(push, { state: 'ended', none: true });
-        return `CI of ${short(push.commit)} on ${push.remote}/${push.branch}: no CI run came`;
+      if (!seen) {
+        if (last?.none && (!ans.said || last.said === ans.said)) continue;
+        if (!ans.said && !last && clockMs() - Date.parse(push.at) < NONE_AFTER_MS) continue;
+        record(push, { state: 'ended', none: true, said: ans.said ?? undefined });
+        return `${where}: no CI run came${ans.said ? `: ${ans.said}` : ''}`;
       }
-      if (!ans.said && last?.state !== 'blind' && last?.state !== 'going' && !last?.none) continue;
-      const said = ans.notRun.length && asks >= MOST_ASKS ? `waiting for a runner: ${cut(ans.notRun.join(', '), 160)} (asked ${MOST_ASKS} times)` : ans.said;
+      // a run listed with no reason on a commit with no record yet has no result to show: it comes on a later answer
+      if (!ans.said && (last ? last.state === 'ended' && !last.none : !!ans.runs?.length)) continue;
+      const waits = ans.notRun.length && asks >= MOST_ASKS;
+      const stopped = ans.stopped.length ? `; not run in a cancelled run: ${cut(ans.stopped.join(', '), 160)}` : '';
+      const said = waits ? `waiting for a runner: ${cut(ans.notRun.join(', '), 160)} (asked ${MOST_ASKS} times)${stopped}` : ans.said;
       if (last?.state === 'ended' && !last.none && last.said === said) continue;
       record(push, { state: 'ended', runs: ans.runs, said });
-      return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result${said ? `: ${said}` : ''}`;
+      return `${where} ended without a result${said ? `: ${said}` : ''}`;
     }
     if (ans.state === 'passed') {
       record(push, { state: 'green', runs: ans.runs });
@@ -621,7 +635,7 @@ export function pushHealth(b, m, dir) {
       } else if (!ci) text += ' · CI not concluded yet';
       else if (ci.state === 'green') text += ' · CI green';
       else if (ci.state === 'going') text += ci.first ? ' · CI not concluded yet' : ' · CI running again';
-      else if (ci.state === 'ended' && ci.none) text += ' · no CI run came for that commit';
+      else if (ci.state === 'ended' && ci.none) text += ` · no CI run came for that commit${ci.said ? `: ${ci.said}` : ''}`;
       else if (ci.state === 'ended') {
         level = 'warn';
         text += ` · CI ended without a result${ci.said ? `: ${ci.said}` : ''}`;
