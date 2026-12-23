@@ -31,9 +31,6 @@ export const LIST = {
     'behaviour/Settings by the owner\'s words.test.mjs': {
       'a pace setting or the product repository is set by any caller without words, and every other key is refused without the owner\'s words with nothing recorded': 'setting',
     },
-    'behaviour/ended-with-nothing.test.mjs': {
-      'a rule ended as a part of a change shows the owner\'s words that agreed the change in its own history': 'ended',
-    },
     'behaviour/owed.test.mjs': {
       'a reference holds one open duty: a newer state replaces it, a revert or a return owes the line for going back, and a state reached again owes again': 'ended',
       'the first card of a reference that enters a column owes one duty for the reference, not repeated while it is open; it lists oldest first and only a caller closes it': 'ended',
