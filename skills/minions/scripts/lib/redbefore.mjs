@@ -8,6 +8,7 @@ import { notRunOf, notRunReason } from './runs.mjs';
 import { checkOfTest } from './bring.mjs';
 import { isTestFile, servedCriteria } from './served.mjs';
 import { cut, hasWords, short } from './util.mjs';
+import { breaksAt } from './proofs.mjs';
 
 // A fix of a defect shown by a command brings a result of a check that fails before the fix and passes on it, or says why there can be none.
 
@@ -27,7 +28,7 @@ const rawOf = (b, data, card) => Object.entries(data.cards ?? {}).find(([k]) => 
 // the [run] criteria of agreed requirements the card says it breaks; a defect filed under two has both
 function broken(b, card) {
   const said = [
-    ...(card.breaks?.ref ? [{ ref: card.breaks.ref, criteria: [card.breaks.criterion] }] : []),
+    ...breaksAt(b, card).map(({ req, index }) => ({ ref: req.id, criteria: [index + 1] })),
     ...(card.brings ?? []),
   ];
   const out = [];
