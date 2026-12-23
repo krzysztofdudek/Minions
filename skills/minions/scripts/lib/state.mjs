@@ -4343,7 +4343,7 @@ const HANDLERS = {
     }
   },
   exhibit(b, e) {
-    b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, writer: splitId(e.id)[0] });
+    b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, bytes: e.bytes ?? null, writer: splitId(e.id)[0] });
   },
   'probe.add'(b, e) {
     const p = b.create('probe', e, { card: e.card, cmd: e.cmd, run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, criterion: Number.isInteger(e.criterion) ? e.criterion : null, batch: e.batch ?? null, attached: [] });
@@ -5011,7 +5011,7 @@ const HANDLERS = {
     if (!d?.card || d.state !== 'open') return;
     const was = ITEM_PARTS.map((k) => d[k]);
     for (const k of ITEM_PARTS) if (typeof e[k] === 'string') d[k] = e[k];
-    if (ITEM_PARTS.some((k, i) => d[k] !== was[i])) d.agreed = null;
+    if (ITEM_PARTS.some((k, i) => d[k] !== was[i])) Object.assign(d, { agreed: null, edited: e.at });
   },
   'duty.agree'(b, e) {
     const d = b.duties.get(e.duty);

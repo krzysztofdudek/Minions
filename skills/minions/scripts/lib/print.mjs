@@ -8,3 +8,6 @@ export function canonical(x) {
 }
 
 export const printOf = (key, item, kind, since, shown) => `1:${createHash('sha256').update(canonical([key, item, kind, since, shown])).digest('hex')}`;
+
+// which wording of a text is meant: the first eight digits of its hash
+export const markOf = (text) => createHash('sha256').update(canonical(text)).digest('hex').slice(0, 8);

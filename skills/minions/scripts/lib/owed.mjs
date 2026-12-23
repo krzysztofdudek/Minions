@@ -249,7 +249,7 @@ export function itemStageText(d) {
 }
 
 // names the text, the place and whom it goes to as they stand, so that his yes names what he read
-function itemMark(d) {
+export function itemMark(d) {
   return createHash('sha256').update(JSON.stringify(ITEM_PARTS.map((k) => d[k]))).digest('hex').slice(0, 8);
 }
 
