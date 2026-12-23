@@ -9,8 +9,8 @@ export const PLAIN_C = { LC_ALL: 'C', LANG: 'C', LANGUAGE: undefined };
 const git = (cwd, args) => plainGit(cwd, args, { allowFail: true, env: PLAIN_C });
 
 // why the repository that holds the record is one the board works on: a repository registered to the board
-function workedOn(root, top) {
-  const own = commonDir(top);
+function workedOn(root) {
+  const own = commonDir(root);
   if (!own) return null;
   const repos = readJson(path.join(root, REC, 'local', 'repos.json'), {});
   for (const [name, dir] of Object.entries(repos)) {
@@ -24,7 +24,7 @@ function ownTop(root, top) {
   return samePath(root, top) ? 'the repository the board\'s cards land in when they name none' : null;
 }
 
-export const codeRepository = (root, top) => workedOn(root, top) ?? ownTop(root, top);
+export const codeRepository = (root, top) => workedOn(root) ?? ownTop(root, top);
 
 // deliver.remote names a remote of the code repository, which the workspace holding the record may lack, so the record never reads it
 export function pickRemote(top) {
@@ -48,7 +48,7 @@ export function carrierAround(root) {
   if (!remote) return { missing: `${top} has no remote to carry the record through`, move: `git -C ${quoted(top)} remote add origin <address>` };
   const address = git(top, ['config', '--get', `remote.${remote}.url`]).out;
   const byPath = /^\.{1,2}(\/|\\|$)/.test(address) || (address && !address.includes(':') && !path.isAbsolute(address));
-  return { top, remote, place: byPath ? path.resolve(top, address) : remote, settings: path.join(commonDir(top), 'config') };
+  return { top, remote, place: byPath ? path.resolve(top, address) : remote, settings: path.join(commonDir(root), 'config') };
 }
 
 // the one line of git that says what went wrong
