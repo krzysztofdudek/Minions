@@ -1,6 +1,5 @@
 import { findLog } from './logs.mjs';
 import fs from 'node:fs';
-import path from 'node:path';
 import { localDir, writerId } from './store.mjs';
 import { splitId } from './ids.mjs';
 import { sha256File } from './util.mjs';

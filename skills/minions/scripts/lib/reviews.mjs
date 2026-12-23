@@ -23,7 +23,7 @@ import { breaksOf, criterionOf, LEAF_HOW } from './breaks.mjs';
 import { engineStartsText } from './engine.mjs';
 import { heldAt } from './served.mjs';
 import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
-import { isProposal, guardCards, readsReleaseNotes, agreedRequirement } from './state.mjs';
+import { isProposal, readsReleaseNotes, agreedRequirement } from './state.mjs';
 import { CHANGELOG, noCardLine } from './changelog.mjs';
 import { isMatter, matterNames, requirementsNamed, holdsMatters, namesRequirements } from './door.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
