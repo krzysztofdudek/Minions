@@ -256,3 +256,28 @@ test("the board's state shows since when the lead is silent and how many things 
   e.ok(['next'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
   assert.equal(e.json(['board']).board.silence, null, 'a command of the lead ends the silence');
 }));
+
+test('while a sent message waits for the lead to run a command, the hub looks at the board once a minute, and as soon as before once the lead has run one', withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+  let at = 0;
+  let looks = 0;
+  const sends = [];
+  const sender = makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push(message), { ok: true, said: '' }), now: () => at, gather: (ctx) => (looks++, watchEvents(ctx)) });
+  const after = async (ms) => {
+    at += ms;
+    looks = 0;
+    await sender.pass([e.dir]);
+    return looks > 0;
+  };
+  ask(e, 'Which colour should the invoice use?');
+  assert.equal(await after(0), true);
+  assert.equal(sends.length, 1);
+  ask(e, 'Which font should the invoice use?');
+  assert.equal(await after(LEAD_SEND.lookMs + 1000), false, 'nothing may be sent, so nothing is looked at yet');
+  assert.equal(await after(LEAD_SEND.idleLookMs - LEAD_SEND.lookMs), true, 'a minute after the last look it looks');
+  assert.equal(sends.length, 1);
+  e.ok(['next'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+  assert.equal(await after(LEAD_SEND.lookMs + 1000), true, 'the lead has run a command');
+  assert.equal(sends.length, 2);
+  assert.match(sends[1], /Which font should the invoice use\?/);
+}));
