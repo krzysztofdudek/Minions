@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, parts, inlineScript, wtOf } from '../board.mjs';
+import { withEnv, script, commitFile, codeOf, parts, inlineScript, skillPart, wtOf } from '../board.mjs';
 import { plainProblem, readsEnglish } from '../../lib/plain.mjs';
 
 const PLAIN = 'Twoje zdjęcia znikają po powrocie do listy, więc ich szukasz od nowa.';
@@ -132,6 +132,20 @@ test("the worker and reviewer briefs say how to write the plain line and quote t
   assert.match(rb, /Every finding carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool\. His words: "Chcę, żeby zdjęcia zostawały na miejscu po powrocie"\./);
   assert.doesNotMatch(rb, stranger);
   assert.match(rb, /\{"findings": \[\{"title": "…", "plain": "…"/);
+}));
+
+test('how a question to the owner is written, for a person who has read nothing, stands in the skill of the session that leads and in the brief of a debt reviewer', withEnv({}, (e) => {
+  const ask = skillPart('The commands').split('\n#### `ask`\n')[1].split('\n#### ')[0];
+  assert.match(ask, /Write it for a person who knows only the product: say what each thing is and what each option gives or costs him, and name no card, batch, file or command\./);
+  setup(e);
+  const x = e.card('x', '[see] y', ['--area', 'a', '--words', HIS]);
+  const wt = wtOf(e.ok(['dispatch', String(x)]));
+  commitFile(wt, 'x.txt', 'x\n', '1: x');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['review', '--debt']);
+  const brief = e.ok(['brief', 'V1']);
+  assert.match(brief, /^# Reviewer brief · review V1 of everything landed since /m);
+  assert.match(brief, /A drift entry may reach the owner as a question: write each of its parts the same way\. Write to him as to a stranger who knows only the product: what the thing is, why now, what each choice costs him; no card number, label, file, command or setting name\./);
 }));
 
 test("an idea waiting for the owner carries its plain line to the owner's list and the board", withEnv({ git: false }, (e) => {
