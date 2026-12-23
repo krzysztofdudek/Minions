@@ -736,7 +736,9 @@ function readerFor(ctx, o) {
   if (o.probe || o.check === 'probe') return undefined;
   const chk = ctx.board().config.check(o.check);
   if (!chk || (o.cmd !== chk.cmd && o.cmd !== chk.only)) return { note: `no test outcomes: ${o.check} is not run as a configured check, so nothing names how to read them` };
-  return readerOf(chk.outcomes) ?? { note: `no test outcomes: check ${o.check} names no way to read them (checks.${o.check}.outcomes)` };
+  const reader = readerOf(chk.outcomes);
+  if (!reader) return { note: `no test outcomes: check ${o.check} names no way to read them (checks.${o.check}.outcomes)` };
+  return !o.only && chk.only && reader.file ? { ...reader, beside: { whole: chk.cmd, chosen: chk.only } } : reader;
 }
 
 function commandOf(ctx, o, dir) {
