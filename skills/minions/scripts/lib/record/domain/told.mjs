@@ -16,9 +16,10 @@ export function teller({ kind, fields, forms = {}, here = {}, implied = () => fa
   const known = new Set(['id', 'kind_', 'no', 'first', ...MADE, ...Object.keys(here), ...Object.keys(fields)]);
   const usual = JSON.stringify(fields);
   const isUsual = (value, key) => value === undefined || value === null || same(value, fields[key]);
+  const odd = (thing) => Object.keys(thing).filter((key) => !known.has(key));
   return {
     // the names of the fields that no list has
-    odd: (thing) => Object.keys(thing).filter((key) => !known.has(key)),
+    odd,
     tell(thing, board) {
       const said = { no: thing.no, id: thing.id };
       for (const key of MADE) if (thing[key] != null && thing[key] !== false) said[key] = thing[key];
@@ -28,6 +29,7 @@ export function teller({ kind, fields, forms = {}, here = {}, implied = () => fa
         const value = write(thing, board);
         if (value !== undefined) said[name] = value;
       }
+      for (const key of odd(thing)) said[key] = thing[key];
       return said;
     },
     read(said, board) {

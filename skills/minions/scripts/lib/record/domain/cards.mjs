@@ -2,12 +2,16 @@
 //
 //   cards/28/2816.json          a card that has not ended, a matter too
 //   requirements/15/1549.json   a requirement
+//   finished/28.jsonl           one line for each card, matter or requirement of these hundred numbers that ended: how, when, what it served and where that is
+//
+// When a card ends its file goes, and the board has of it only what its line tells: over says how it ended. The write that ends it leaves the whole of it in the
+// history first (wholes), and an act on such a card has the whole of it brought back from there before (Board.bringBack in state.mjs).
 //
 // A file tells a field only where it is not as every new card has it, so what is written is what somebody did. FIELDS has them all, each with what it is
 // for a new card; one that is not there is written all the same and told to whoever writes the board, which in the tests is an error.
 //
 // What only one machine knows of a card, the texts of its reports and the verdicts on it, lies in a file of that machine (HERE).
-import { before, fileNames, inOrder, plain } from './shapes.mjs';
+import { before, fileNames, inOneLine, inOrder, plain } from './shapes.mjs';
 import { STANDING } from './criteria.mjs';
 import { same, teller } from './told.mjs';
 import { readWords, wordsText } from './words.mjs';
@@ -24,7 +28,7 @@ const FIELDS = {
   breaks: null, redTest: null, passed: null, redFiled: false, seen: null, beyond: false, argues: null, stops: null, finding: false, selfNamed: false, cut: false, findings: [],
   thing: null, accepted: null, shelved: null, unshownWork: null, demoted: null, handedBack: null, mark: null, markWhy: null, markBy: null, markWords: null, markAt: null, markN: null, twinOf: null, prunedUnder: null,
   brings: null, whence: null, said: null, named: null, aside: null, probes: [], agreed: null, textN: null, untouched: null, reread: null, retired: null, form: null, did: null, didN: null, held: null, standing: null,
-  batch: null, carried: null, holder: null, landed: null, done: null, released: null, sees: [], ticks: [], tickN: {}, tickWhen: {}, exhibits: [], items: [], returns: [], resetN: 0, backN: 0, editN: null,
+  batch: null, carried: null, holder: null, over: null, commits: null, landed: null, done: null, released: null, sees: [], ticks: [], tickN: {}, tickWhen: {}, exhibits: [], items: [], returns: [], resetN: 0, backN: 0, editN: null,
 };
 const AGREED = ['title', 'plain', 'criteria', 'doc'];
 const textNow = (card) => Object.fromEntries(AGREED.map((key) => [key, card[key] ?? null]));
@@ -99,6 +103,7 @@ const FORMS = {
   earlier: { of: ['held'], write: ({ held }) => held ?? NONE, read: (x) => ({ held: x }) },
 };
 
+const filled = (fields) => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null && value !== undefined));
 const ruled = ({ rule, ...x }) => wordsText({ ...x, ...(rule === x.by ? {} : { rule }) });
 const readRuled = (x) => ({ rule: x.person ?? x.by, ...readWords(x) });
 const filedWith = ({ by, n, at }) => ({ by, n, at });
@@ -139,31 +144,137 @@ const TELLER = teller({
 // a field of the card that is null though the others would give it a value
 const NOT_SO = { repoGiven: (card) => card.repo != null && card.repoGiven == null, docN: (card) => !!card.doc && card.docN == null };
 
-const FILE = /^(?:cards|requirements)\/(?:\d+|unnumbered)\/[^/]+\.json$/;
+// a card that has not ended reads as the requirements it brings the code to, and is judged by their criteria, also by those of one that was dropped meanwhile
+const readBy = (req, board) => board.cardsOf([...board.bringing]).some((card) => card.brings.some(({ ref }) => ref === req.id) && !endOf(card, board));
+
+// How a card ended, or null while somebody still has something to do with it: a result shown to a person waits for a look also when its criteria are met.
+export function endOf(card, board) {
+  if (card.over) return card.over;
+  const column = board.column(card);
+  if (column === 'dropped' && card.kind === 'requirement' && readBy(card, board)) return null;
+  if (column === 'dropped') return { how: 'dropped', n: card.markN ?? card.n, at: card.markAt ?? card.at };
+  if (column !== 'done' || (card.landed?.result === 'show' && !board.ownerLooked(card))) return null;
+  const { n, at } = card.landed ?? card.done;
+  return { how: card.landed ? 'landed' : 'done', n, at };
+}
+
+const brought = (whence, criteria, ref) => whence.flatMap((from, i) => (from.ref === ref ? [criteria[i]] : []));
+
+// what a line tells of a card that ended, each field in the form of the board; any other is gone with its file
+const LINE = {
+  kind: 'task', title: '', tags: [], repo: null, repoGiven: null, accepted: null, for: null, landed: null, done: null, released: null, retired: null, batch: null, over: null, prunedUnder: null, twinOf: null,
+};
+// a person who did something to it stands on its line, an agent does not
+const person = (by) => (by === 'owner' ? by : null);
+// each time it went in or out, without those between that told only of its text
+const told = (list) => list.filter((x, i) => !i || !same({ ...x, from: 0, at: 0 }, { ...list[i - 1], from: 0, at: 0 }));
+const LINE_FORMS = {
+  // how it landed or was finished; the batch is known to the machine that landed it, and to the others by its facts
+  landed: { of: ['landed'], write: ({ landed }) => (landed ? filled({ ...landed, checked: null, tip: null }) : NONE), read: (x) => ({ landed: { batch: null, commit: null, checked: null, depth: null, result: null, tip: null, ...x } }) },
+  done: { of: ['done'], write: ({ done }) => (done ? wordsText(filled({ ...done, by: person(done.by), note: null })) : NONE), read: (x) => ({ done: { by: null, note: null, ...readWords(x) } }) },
+  // its own commits, where the landing says which they are
+  commits: { of: ['commits'], write: ({ commits }) => commits ?? NONE, read: (commits) => ({ commits }) },
+  ended: {
+    of: ['over', 'mark', 'markWhy', 'markBy', 'markWords', 'markAt', 'markN'],
+    write: (card) => ({ ...card.over, ...(card.mark === 'dropped' ? { ...(card.markWhy == null ? {} : { why: card.markWhy }), ...wordsText({ by: person(card.markBy), words: card.markWords }) } : {}) }),
+    read: ({ how, n, at, why = null, ...x }) => ({ over: { how, n, at }, ...(how === 'dropped' ? { mark: 'dropped', markWhy: why, markBy: readWords(x).by ?? null, markWords: x.words ?? null, markAt: at, markN: n } : {}) }),
+  },
+  // of a dropped requirement that the product once did: from which act on it did, and since when no more, as a version asks for what it took out
+  worked: {
+    of: ['held'],
+    write: ({ held }) => (held?.some((x) => x.did != null) ? told(held.map(({ from, at, did, repos }) => ({ from, at, ...(did == null ? { gone: true } : same(repos, [null]) ? {} : { repos }) }))) : NONE),
+    read: (list) => ({ held: list.map(({ from, at, gone = false, repos = [null] }) => ({ from, at, did: gone ? null : '', agreed: null, repos: gone ? [] : repos })) }),
+  },
+  // whether it was let in to work, which one that was dropped may never have been
+  accepted: { of: ['accepted'], write: ({ accepted }) => (accepted ? NONE : false), read: () => ({ accepted: null }) },
+  // the cards and requirements it came from, each requirement with the criteria this card brought the code to
+  serves: {
+    of: ['from_cards', 'brings', 'whence', 'criteria'],
+    write({ from_cards, brings, whence, criteria }) {
+      if (!brings) return from_cards.length ? from_cards.map((id) => ({ of: id })) : NONE;
+      return [...new Set([...from_cards, ...brings.map(({ ref }) => ref)])].map((id) => {
+        const its = brought(whence ?? [], criteria, id);
+        return { of: id, ...(its.length ? { criteria: its } : {}), ...(from_cards.includes(id) ? {} : { only: true }) };
+      });
+    },
+    read(list) {
+      const named = list.filter((x) => x.criteria);
+      const brings = named.map(({ of: ref, criteria }) => ({ ref, whole: false, points: criteria.map((c) => ({ n: null, c, named: null })), seen: null, known: [], read: null }));
+      return {
+        from_cards: list.filter((x) => !x.only).map((x) => x.of),
+        ...(named.length ? { brings, whence: brings.flatMap(({ ref, points }) => points.map((point) => ({ ref, point }))), criteria: named.flatMap((x) => x.criteria) } : {}),
+      };
+    },
+  },
+};
+const LINES = teller({
+  kind: 'card',
+  fields: { ...FIELDS, ...LINE },
+  forms: LINE_FORMS,
+  here: KNOWN_HERE,
+  implied: (key, card) => !Object.hasOwn(LINE, key) || (key === 'batch' && !!card.landed && card.batch === card.landed.batch) || (key === 'repoGiven' && card.repo === card.repoGiven),
+  settle(card, said, read) {
+    if (read === 'fields') {
+      if (!Object.hasOwn(said, 'repoGiven')) card.repoGiven = card.repo;
+      card.by ??= null;
+      if (!Object.hasOwn(said, 'accepted')) card.accepted = { rule: 'ended', by: null, n: card.n };
+      return;
+    }
+    card.batch ??= card.landed?.batch ?? null;
+    card.ticks = new Set();
+    card.linked = Object.fromEntries(card.from_cards.map((from) => [from, filedWith(card)]));
+  },
+});
+function lineOf(card, over, board) {
+  const commits = card.commits ?? board.batches.get(card.landed?.batch)?.landed?.commits?.[card.id];
+  return LINES.tell({ ...card, over, by: person(card.by), words: null, via: null, commits: commits ? Object.freeze([...commits]) : null }, board);
+}
+// what the board keeps of a card: all of it, or the line of one that ended
+export const keptOf = (card, board) => {
+  const over = endOf(card, board);
+  return over ? lineOf(card, over, board) : card;
+};
+// what a line does not say though the card holds it: somebody changed a card that ended without having it brought back
+const lostBy = (card) => Object.keys(FIELDS).filter((key) => !Object.hasOwn(LINE, key) && !Object.values(LINE_FORMS).some(({ of }) => of.includes(key)) && !['linked', 'ticks'].includes(key)
+  && card[key] != null && !same(card[key], FIELDS[key]));
+
+const HOLDS = /^(?:cards|requirements)\/(?:\d+|unnumbered)\/[^/]+\.json$/;
+const ENDED = /^finished\/[^/]+\.jsonl$/;
+
+const readWhole = (content, { value, after }, board) => {
+  const { standing = null, ...view } = value(content);
+  const card = TELLER.read(view, board);
+  if (standing) after((whole, find) => { card.standing = STANDING.read(standing, card, whole, find); }, true);
+  return card;
+};
 
 export const CARDS = {
   folder: true,
-  takes: (name) => FILE.test(name),
-  write({ part, place }, map, { fields, spell, stands }, { board, unknown }) {
+  takes: (name) => HOLDS.test(name) || ENDED.test(name),
+  write({ part, place }, map, { fields, spell, stands }, { board, unknown, wholes }) {
     const named = fileNames();
     return inOrder({ part }, map).flatMap(([id, card]) => {
-      const odd = TELLER.odd(card);
-      if (odd.length) unknown(`${part} > ${id} has ${odd.join(', ')}, which the list of its fields does not name`);
-      const name = `${card.kind === 'requirement' ? 'requirements' : 'cards'}/${named(card)}.json`;
+      const odd = [...TELLER.odd(card), ...(card.over ? lostBy(card) : [])];
+      if (odd.length) unknown(`${part} > ${id} has ${odd.join(', ')}, which the list of its fields does not name${card.over ? ' for a card that ended' : ''}`);
+      const at = named(card);
+      const name = `${card.kind === 'requirement' ? 'requirements' : 'cards'}/${at}.json`;
       stands(card, [...place, id]);
-      const view = plain({ ...TELLER.tell(card, board), ...Object.fromEntries(Object.entries(NOT_SO).filter(([, isSo]) => isSo(card)).map(([key]) => [key, null])) });
-      const pieces = fields(view, [...place, id, 'told']).map(([key, text]) => [name, key, text]);
-      if (card.standing) pieces.push([name, 'standing', STANDING.write(card.standing, card, { spell, place: [...place, id, 'standing'] }, board)]);
-      return pieces;
+      const over = endOf(card, board);
+      const whole = () => {
+        const view = plain({ ...TELLER.tell(card, board), ...Object.fromEntries(Object.entries(NOT_SO).filter(([, isSo]) => isSo(card)).map(([key]) => [key, null])) });
+        const pieces = fields(view, [...place, id, 'told']).map(([key, text]) => [name, key, text]);
+        if (card.standing) pieces.push([name, 'standing', STANDING.write(card.standing, card, { spell, place: [...place, id, 'standing'] }, board)]);
+        return pieces;
+      };
+      if (!over) return whole();
+      if (wholes && !card.over) wholes.push(...whole());
+      const line = fields(plain(lineOf(card, over, board)), [...place, id, 'line']);
+      return [[`finished/${at.slice(0, at.indexOf('/'))}.jsonl`, null, inOneLine(line)]];
     });
   },
-  read(kind, files, { value, after }, put, board) {
-    const cards = [...files.values()].map((content) => {
-      const { standing = null, ...view } = value(content);
-      const card = TELLER.read(view, board);
-      if (standing) after((whole, find) => { card.standing = STANDING.read(standing, card, whole, find); }, true);
-      return card;
-    });
+  read(kind, files, reader, put, board) {
+    const cards = [...files].flatMap(([name, content]) => (ENDED.test(name) ? content.map((line) => LINES.read(reader.value(line), board)) : [readWhole(content, reader, board)]));
     return new Map(cards.sort(before).map((card) => [card.id, card]));
   },
+  readWhole,
 };

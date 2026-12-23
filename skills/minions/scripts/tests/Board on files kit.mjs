@@ -4,12 +4,12 @@ import { actsOf } from './record.mjs';
 import { lengthenRecord } from './Long record kit.mjs';
 import { act } from '../lib/record/use-cases/act.mjs';
 import { ACTS } from '../lib/record/domain/gate.mjs';
+import { keptOf } from '../lib/record/domain/cards.mjs';
 import { NOT_WRITTEN } from '../lib/record/domain/kinds.mjs';
-import { changesBetween, readBoard, writeBoard as writeAsItStands } from '../lib/record/domain/board.mjs';
+import { changesBetween, readBoard, readThing, writeBoard as writeAsItStands } from '../lib/record/domain/board.mjs';
 
 const byKey = (map) => new Map([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
 const inOrder = (set) => new Set([...set].sort());
-const byId = (list) => [...list].sort((a, b) => (a.id < b.id ? -1 : 1));
 
 // Worked out again from what is written, so it has to come out the same too. Each is only ever asked for one key, so the order of their keys is no part of them.
 const WORKED_OUT = { endedRuns: inOrder, travelling: inOrder, bringing: inOrder, runIdx: ({ probe, check, batch }) => ({ probe: byKey(probe), check: byKey(check), batch: byKey(batch) }), siftIdx: byKey };
@@ -19,14 +19,17 @@ const nested = (x) => (x instanceof Map ? byKey(new Map([...x].map(([key, inner]
 // Kept in a file for each name, or worked out: asked for by their key too, and one that holds nothing is one that is missing. A requirement that had others
 // under it once is asked about like one that has.
 const filled = (map) => byKey(new Map([...map].filter(([, value]) => value.size ?? value.length)));
+// the criteria of a dropped requirement wait for nothing until it is brought back
+const standing = (slots, board) => slots.filter((slot) => board.cards.get(slot.req).mark !== 'dropped').sort((a, b) => (`${a.req} ${a.c.text}` < `${b.req} ${b.c.text}` ? -1 : 1));
 const BY_NAME = {
   releases: byKey,
   sources: byKey,
   cis: byKey,
   lasts: (lasts) => ({ ...lasts, redCi: byKey(lasts.redCi), known: byKey(lasts.known) }),
-  proofs: (p) => ({ ...p, last: byKey(p.last), whole: byKey(p.whole), tests: nested(p.tests), waiting: new Map([...filled(p.waiting)].map(([id, slots]) => [id, [...slots].sort((a, b) => (`${a.req} ${a.c.text}` < `${b.req} ${b.c.text}` ? -1 : 1))])), hears: new Map([...filled(p.hears)].map(([check, ids]) => [check, inOrder(ids)])), defects: byKey(p.defects), parents: inOrder([...p.parents].filter((id) => p.requirements.some((req) => req.from_cards.includes(id)))), requirements: byId(p.requirements) }),
+  proofs: (p, board) => ({ ...p, last: byKey(p.last), whole: byKey(p.whole), tests: nested(p.tests), waiting: filled(new Map([...p.waiting].map(([id, slots]) => [id, standing(slots, board)]))), hears: new Map([...filled(p.hears)].map(([check, ids]) => [check, inOrder(ids)])), defects: byKey(p.defects), parents: inOrder([...p.parents].filter((id) => p.requirements.some((req) => req.from_cards.includes(id)))), requirements: p.requirements.map((req) => req.id).sort() }),
 };
-const asKept = { ...WORKED_OUT, ...BY_NAME };
+const ended = (keptOf) => (map, board) => new Map([...map].map(([id, thing]) => [id, keptOf(thing, board)]));
+const asKept = { ...WORKED_OUT, ...BY_NAME, cards: ended(keptOf) };
 
 const shown = (value) => (typeof value === 'object' && value !== null ? value.constructor?.name ?? 'object' : JSON.stringify(value) ?? String(value));
 
@@ -69,8 +72,8 @@ export function differences(got, want, most = 5) {
   const parts = [...new Set([...partsOf(got), ...partsOf(want)])];
   const found = parts.flatMap((part) => {
     const here = [];
-    const [a, b] = [got, want].map((board) => (asKept[part] ?? ((value) => value))(board[part]));
-    compare(a, b, part, { pairs, found: here, most });
+    const [a, b] = [got, want].map((board) => (asKept[part] ?? ((value) => value))(board[part], board));
+    compare(a, b, part, { pairs, found: here, most, told: part === 'cards' });
     return here;
   });
   if (got.config.raw !== got.cfgRaw || got.config.history !== got.cfgHistory) found.push('config: its settings are not those of the board');
@@ -78,18 +81,32 @@ export function differences(got, want, most = 5) {
 }
 
 // a test does not go on with a board that holds something the gate does not know, though a command would
-export const writeBoard = (board) => writeAsItStands(board, (what) => { throw new Error(`the board cannot be written: ${what}`); });
+export const writeBoard = (board, wholes = null) => writeAsItStands(board, (what) => { throw new Error(`the board cannot be written: ${what}`); }, wholes);
+
+// what a board asks of its history where no store holds one: the things that ended, each as it stood in the last file it had
+const historyOf = (wholes) => ({
+  lastBy: () => 0,
+  whole(thing, board) {
+    const name = [...wholes.keys()].findLast((file) => JSON.parse(wholes.get(file)).id === thing.id);
+    return readThing(name, wholes.get(name), board);
+  },
+});
 
 // a store hands the files over in the order of their names, not in that of the board
 const byName = (files) => new Map([...files].sort(([a], [b]) => (a < b ? -1 : 1)));
 export const readFiles = ({ shared, own }) => readBoard({ shared: byName(shared), own: byName(own) }, new Board());
-export const writtenAndRead = (board) => readFiles(writeBoard(board));
+export function writtenAndRead(board, wholes = new Map()) {
+  const read = readFiles(writeBoard(board, wholes));
+  read.past = historyOf(wholes);
+  return read;
+}
 
 // The acts of a record on two boards: one takes them in as they come, the other is written down after each of the cuts, read back and gone on from. cuts are
 // counts of acts, in order; what comes back is where the two differ, at the first cut or end that shows it.
 export function goneOnFrom(events, cuts) {
   const plain = fold([]);
   let read = fold([]);
+  const wholes = new Map();
   let from = 0;
   for (const to of [...cuts, events.length]) {
     const more = events.slice(from, to);
@@ -98,7 +115,7 @@ export function goneOnFrom(events, cuts) {
     read.more(structuredClone(more));
     const before = differences(read, plain).found;
     if (before.length) return before.map((one) => `after ${to} acts, gone on from ${from}: ${one}`);
-    read = writtenAndRead(read);
+    read = writtenAndRead(read, wholes);
     const { found } = differences(read, plain);
     if (found.length) return found.map((one) => `read back after ${to} acts: ${one}`);
     from = to;

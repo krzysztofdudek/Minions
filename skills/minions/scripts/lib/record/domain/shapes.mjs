@@ -27,6 +27,9 @@ export const plain = (value) => JSON.parse(JSON.stringify(value), (key, inner) =
 const HERE_ONLY = { write: () => 'null', read: () => null };
 const formsOf = (forms, hereOnly) => ({ ...forms, ...Object.fromEntries(hereOnly.map((field) => [field, HERE_ONLY])) });
 
+// the pieces of a thing as one line
+export const inOneLine = (pieces) => `{${pieces.map(([key, text]) => `${JSON.stringify(key)}:${text}`).join()}}`;
+
 function readForms(thing, forms, { after }) {
   for (const [field, { read, last }] of Object.entries(forms)) if (thing[field] != null) after((board, find) => { thing[field] = read(thing[field], thing, board, find); }, last);
   return thing;

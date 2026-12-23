@@ -9,7 +9,7 @@
 // The log may go at any time, a day of it or all: what lies in work/ names nothing there that it cannot do without. So the file of an open batch holds the whole
 // last report, of an earlier one what a landing or a review still reads, and of a verdict all but the findings nobody confirmed and what it did not look at.
 // A thing whose number another has too, or that waits for its number, is named with its id.
-import { before, inOrder } from './shapes.mjs';
+import { before, inOneLine, inOrder } from './shapes.mjs';
 
 // Every field a thing may have. One that is not here is written all the same and told to whoever writes the board, which in the tests is an error, so nothing
 // lies in these files for long that nobody described.
@@ -134,8 +134,6 @@ const LOGGED = {
 const BATCH_FILE = /^work\/(?:\d+|B [^/]+)\.json$/;
 const TEXTS = /^log\/[^/]+\/(?:B.* report \d+|V.* verdict)\.json$/;
 const fileOf = (part) => new RegExp(`^(?:work|log/[^/]+)/${LETTER[part]}(?:\\d+| [^/]+)\\.json$`);
-
-const inOneLine = (pieces) => `{${pieces.map(([key, text]) => `${JSON.stringify(key)}:${text}`).join()}}`;
 
 // the texts that lie in the log, by their names, from the files of this machine
 export const isTexts = (name) => TEXTS.test(name);

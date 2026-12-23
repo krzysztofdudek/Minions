@@ -18,7 +18,7 @@ import { uncutText } from './shipping.mjs';
 import { keepCuts } from './cuts.mjs';
 import { keepWords, takeWords } from './gaps.mjs';
 import { landedDebt, landedFlags } from './flags.mjs';
-import { newProofs, keepProofs, movedProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead, resultsKept, resultsNamed, workOutProofs } from './proofs.mjs';
+import { newProofs, waitAgain, keepProofs, movedProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead, resultsKept, resultsNamed, workOutProofs } from './proofs.mjs';
 import { reword, sameNamed, setAsideByCard, saidWhenAgreed, followSaid } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
@@ -131,6 +131,30 @@ function keepWritten(b, e) {
   } else if (e.do === 'run.end') b.endedRuns.add(e.run);
   else if (e.do === 'batch.land' && !b.landedBy.has(e.batch)) b.landedBy.set(e.batch, writer);
   if (e.duty !== undefined) b.dutyAt.set(e.duty, e.n);
+}
+
+// The acts that change a card or a change of the plan which may have ended, and the fields that name it. Of such a thing the board has only a line, so the whole
+// of it comes back from the history before the act.
+const REACHES = /^(?:card\.(?!add$)|tick$|exhibit$|criterion\.tests$|quote$|probe\.(?:add|attach|detach)$|batch\.(?:open|join|land|report|adopt)$|change|prune\.knock$|duty|number$|renumber$|finding)/;
+const NAMES = ['card', 'cards', 'change', 'on', 'target'];
+function bringBack(b, e) {
+  const over = (id) => (typeof id === 'string' ? [b.cards.get(id) ?? b.changes.get(id)].filter((x) => x?.over) : []);
+  const back = (things) => things.forEach((thing) => {
+    // the versions that took it with them, and the tags it got, came after its last whole form
+    const whole = { ...b.past.whole(thing, b), released: thing.released, tags: thing.tags };
+    for (const key of Object.keys(thing)) delete thing[key];
+    Object.assign(thing, whole);
+    if (thing.kind_ !== 'card') return;
+    b.treeMoved(thing);
+    waitAgain(b, thing);
+  });
+  const ids = REACHES.test(e.do) ? NAMES.flatMap((key) => [e[key]].flat()) : [];
+  if (e.do === 'batch.land' || e.do === 'batch.revert') ids.push(...(b.batches.get(e.batch)?.cards ?? []));
+  back(ids.flatMap(over));
+  // What such a card brings, or takes back, counts for the criteria it names, also those of a requirement that was dropped. A revert ends looks at finished
+  // work of other cards too.
+  const reach = [...b.cardsOf(ids.filter((id) => typeof id === 'string')), ...(e.do === 'batch.revert' ? [...b.cards.values()].filter(workIn) : [])];
+  back([...new Set(reach.flatMap((card) => [...(card.brings ?? []).map((x) => x.ref), card.breaks?.ref]))].flatMap(over));
 }
 
 // an event is read from a line of JSON, so it holds nothing but plain values, lists and objects
@@ -308,6 +332,7 @@ export class Board {
     else if (Object.isFrozen(e) && !SHARED.has(e.do)) e = ownCopy(e);
     this.events.push(e);
     this.byId.set(e.id, e);
+    if (this.past) bringBack(this, e);
     this.n = Math.max(this.n, e.n);
     this.at = e.at;
     if (e.by === 'owner') this.ownerActs.push(MACHINE_ACTS.has(e.do) ? actAlone(e) : e);
@@ -1193,6 +1218,7 @@ export class Board {
   }
 
   cardStatus(card) {
+    if (card.over) return { items: [], reviewOk: true, finished: true, satisfied: true };
     return this.m(`status:${card.id}`, () => {
       const items = [];
       const landCheck = this.landCheckName();
@@ -1283,6 +1309,7 @@ export class Board {
   }
 
   column(card) {
+    if (card.over) return card.over.how === 'dropped' ? 'dropped' : 'done';
     return this.m(`col:${card.id}`, () => {
       if (card.mark === 'dropped') return 'dropped';
       if (card.kind === 'requirement') {
@@ -1291,7 +1318,7 @@ export class Board {
         return this.requirementState(card).delivered ? 'delivered' : 'agreed';
       }
       if (card.done?.out && this.cardStatus(card).satisfied) return 'done';
-      if (this.inOpenBatch(card)) return 'doing';
+      if (this.inOpenBatch(card) || card.holder) return 'doing';
       if (card.landed || card.done) {
         if (this.cardStatus(card).satisfied) return 'done';
         if (card.mark === 'deferred' || this.seriesParked(card)) return 'parked';
@@ -2893,16 +2920,19 @@ export class Board {
     return this.cardsOf([...new Set([...card.related, ...(this.links().back.get(card.id) ?? [])])].filter((id) => id !== card.id)).sort(byNo);
   }
 
+  // a card stands before or after those that have not ended: one that ended has no place among them any more
+  ranks() {
+    return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && !workIn(c)).map((c) => c.rank);
+  }
+
   minRank() {
-    let m = Infinity;
-    for (const c of this.cards.values()) m = Math.min(m, c.rank);
-    return m === Infinity ? 0 : m;
+    const ranks = this.ranks();
+    return ranks.length ? ranks.reduce((m, rank) => Math.min(m, rank)) : 0;
   }
 
   maxRank() {
-    let m = -Infinity;
-    for (const c of this.cards.values()) m = Math.max(m, c.rank);
-    return m === -Infinity ? 0 : m;
+    const ranks = this.ranks();
+    return ranks.length ? ranks.reduce((m, rank) => Math.max(m, rank)) : 0;
   }
 }
 

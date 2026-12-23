@@ -87,7 +87,7 @@ test('every act the tool knows can be said by the owner, and whatever field of i
       const his = board.ownerActs.at(-1);
       assert.equal(his.do, kind);
       assert.deepEqual(differences(readFiles(files), board).found, [], kind);
-      if (!ofWork && line === small) told.push(his);
+      if (!ofWork && line === small) told.push(structuredClone(his));
     }
   }
   const board = boardOf(numberedApart(small));
@@ -130,45 +130,52 @@ test('an id in a sentence or the name of an agent in a field that is not listed 
   assert.equal(after('mended in m.5 at last'), 'after act 90, tag: tags.json holds m.5, the id of something only one machine has');
   assert.equal(after('w1'), 'after act 90, tag: tags.json holds w1, the name of an agent of one machine, in a field that names.mjs does not list');
   const board = boardOf(acts);
-  board.cards.get('m.4').why = 'mended in m.5 at last';
-  assert.equal(onAnotherMachine(writeBoard(board)).cards.get('m.4').why, 'mended in m.5 at last');
+  board.cards.get('m.3').why = 'mended in m.5 at last';
+  assert.equal(onAnotherMachine(writeBoard(board)).cards.get('m.3').why, 'mended in m.5 at last');
 });
+
+// a thing of a kind whose file tells whatever it holds, for a field that nobody has written yet
+function anyThing(board) {
+  const thing = { ref: 'the brief', copies: [] };
+  board.sources.set(thing.ref, thing);
+  return thing;
+}
 
 test('no test goes on with a board that holds what the gate to every machine does not know: an act, a copy of a review with its number, and a process or a thread wherever it stands', () => {
   const written = (change) => () => {
     const board = boardOf(lookedAtInReview());
-    change(board, board.cards.get('m.3'));
+    change(board, anyThing(board));
     writeBoard(board);
   };
   const refused = (change, what) => assert.throws(written(change), { message: `the board cannot be written: ${what}` });
   assert.doesNotThrow(written(() => {}));
   refused((b) => b.ownerActs.push({ id: 'm.90', n: 90, at: b.at, do: 'agent.moved', by: 'owner' }), 'ownerActs > 8 holds an act agent.moved, and the list of acts does not say whether it is about the work of one machine');
   refused((b) => b.ownerActs.push({ id: 'm.90', n: 90, at: b.at, do: 'agent.resume', by: 'owner', agent: 'm.8' }), 'ownerActs > 8 holds agent of an act agent.resume, which is about the work of one machine');
-  refused((b, page) => { page.seenIn = { kind_: 'review', id: 'm.16', no: 1 }; }, 'cards > m.3 > seenIn holds a copy of a review with no, which only its machine knows');
-  refused((b, page) => { page.seenOn = { kind_: 'agent', id: 'm.8' }; }, 'cards > m.3 > seenOn holds a copy of the agent that only one machine has');
-  refused((b, page) => { page.asked = [{ thread: 'first' }]; }, 'cards > m.3 > asked > 0 holds a thread, which only one machine has');
-  refused((b, page) => { page.asked = { batch: 1 }; }, 'cards > m.3 > asked holds the number of a batch, which only its machine knows');
+  refused((b, thing) => { thing.seenIn = { kind_: 'review', id: 'm.16', no: 1 }; }, 'sources > the brief > seenIn holds a copy of a review with no, which only its machine knows');
+  refused((b, thing) => { thing.seenOn = { kind_: 'agent', id: 'm.8' }; }, 'sources > the brief > seenOn holds a copy of the agent that only one machine has');
+  refused((b, thing) => { thing.asked = [{ thread: 'first' }]; }, 'sources > the brief > asked > 0 holds a thread, which only one machine has');
+  refused((b, thing) => { thing.asked = { batch: 1 }; }, 'sources > the brief > asked holds the number of a batch, which only its machine knows');
 });
 
 test('a name is an agent of this machine only where the tool writes who did something, and a word that looks like one is told to every machine as it was typed', () => {
   const board = boardOf(numberedApart(lookedAtInReview()));
-  const page = board.cards.get('m.3');
+  const thing = anyThing(board);
   const [worker, reviewer] = ['w7000001', 'r7000001'];
   const [w, r] = ['worker of 2026-12-20T10:00:00Z, act 5', 'reviewer of 2026-12-20T10:00:00Z, act 16'];
   const last = [...board.decisions.values()].at(-1);
-  Object.assign(page, { seen: [{ by: reviewer }, { by: 'Iga' }], carried: { carrier: worker, worker, reviewer }, markBy: reviewer, parkedBy: worker });
+  Object.assign(thing, { seen: [{ by: reviewer }, { by: 'Iga' }], carried: { carrier: worker, worker, reviewer }, markBy: reviewer, parkedBy: worker });
   Object.assign(last, { accepts: `tag:${worker} by:${worker} bug` });
   const files = writeBoard(board);
   assert.deepEqual(differences(readFiles(files), board).found, []);
   const there = onAnotherMachine(files);
   assert.deepEqual(writeBoard(there).shared, files.shared);
-  const away = there.cards.get('m.3');
+  const away = there.sources.get(thing.ref);
   assert.deepEqual([away.seen, away.carried, away.markBy, away.parkedBy], [[{ by: r }, { by: 'Iga' }], { carrier: w, worker: w, reviewer: r }, r, w]);
   assert.equal([...there.decisions.values()].at(-1).accepts, `tag:${worker} by:${w} bug`);
 
   const typed = { tags: [reviewer], why: `${worker} built it`, file: `films/${worker}/page.mp4`, title: worker, version: reviewer, scope: [`tag:${worker}`, worker], marksOf: new Map([[worker, 1]]), told: { [reviewer]: worker }, look: `look:${reviewer}:2`, choices: [{ text: worker, short: reviewer }] };
-  Object.assign(page, typed);
-  const chosen = onAnotherMachine(writeBoard(board)).cards.get('m.3');
+  Object.assign(thing, typed);
+  const chosen = onAnotherMachine(writeBoard(board)).sources.get(thing.ref);
   for (const [field, value] of Object.entries(typed)) assert.deepEqual(chosen[field], value, field);
 });
 
@@ -206,11 +213,12 @@ test('a landing that brought a change into force and was taken back is told to e
 test('what the gate does not know is told to whoever writes the board, and the board is written with it and read back', () => {
   const board = boardOf(lookedAtInReview());
   board.ownerActs.push({ id: 'm.90', n: 90, at: board.at, do: 'agent.moved', by: 'owner', to: 'attic' });
-  board.cards.get('m.3').asked = [{ thread: 'first' }];
+  anyThing(board).asked = [{ thread: 'first' }];
+  board.cards.get('m.3').mood = 'good';
   board.batches.get('m.5').mood = 'good';
   const told = [];
   const files = writeAsItStands(board, (what) => told.push(what));
-  assert.deepEqual(told.map((what) => what.split(' holds ')[0].split(',')[0]).sort(), ['batches > m.5 has mood', 'cards > m.3 > asked > 0', 'cards/0/2.json', 'ownerActs > 8']);
+  assert.deepEqual(told.map((what) => what.split(' holds ')[0].split(',')[0]).sort(), ['batches > m.5 has mood', 'cards > m.3 has mood', 'ownerActs > 8', 'sources > the brief > asked > 0', 'sources/the%20brief.json']);
   assert.deepEqual(differences(readFiles(files), board).found, []);
   assert.deepEqual(writeAsItStands(board), files);
 });

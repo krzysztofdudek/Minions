@@ -12,7 +12,7 @@ const PROVEN = /^(checks|ci|debt|flags|known|probes|releases|sources|target\.jso
 const OF_A_CRITERION = /^"(standing|named)": /;
 
 // what the shared files say of what is proven, each line with its file: whole files, and of a card what it holds of its criteria
-const provenLines = ({ shared }) => [...shared].flatMap(([name, text]) => text.split('\n').filter((line) => PROVEN.test(name) || (name.startsWith('cards/') && OF_A_CRITERION.test(line))).map((line) => ({ name, line })));
+const provenLines = ({ shared }) => [...shared].flatMap(([name, text]) => text.split('\n').filter((line) => PROVEN.test(name) || (/^(cards|requirements)\//.test(name) && OF_A_CRITERION.test(line))).map((line) => ({ name, line })));
 
 // the lines that name a run, a review or a batch of the board, by its id or by its number, or an agent by the name made of such a number
 function namingOwn(board) {
@@ -26,7 +26,7 @@ function namingOwn(board) {
 // the board of a machine that got the shared files and has none of its own yet
 const elsewhere = (board) => readFiles({ shared: writeBoard(board).shared, own: writeBoard(boardOf([])).own });
 
-const readings = (board) => board.proofs.requirements.filter((req) => req.standing)
+const readings = (board) => board.proofs.requirements.filter((req) => req.standing && req.mark !== 'dropped')
   .map((req) => [req.no, metOf(board, req).map((x) => ({ met: x.met, at: x.metAt, lost: x.lostAt, since: x.since && [x.since.at, x.since.commit], items: x.items }))])
   .sort(([a], [b]) => a - b);
 

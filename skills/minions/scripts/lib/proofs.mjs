@@ -20,6 +20,8 @@ export function newProofs() {
 }
 
 const workIn = (c) => !!(c.landed || c.done);
+// a requirement somebody still works to: what a dropped one holds rests until it is brought back, and an ended card is asked nothing more
+const stands = (req) => req.kind === 'requirement' && req.mark !== 'dropped';
 
 const sameRepo = (b, req, x) => b.sameRepo(req.repoGiven, x.repo);
 
@@ -178,7 +180,7 @@ export const resultsKept = (b, req, named) => b.proofs.tests.get(named.check)?.g
 
 // the results of the tests that a criterion names now, or that a change on its way names
 export function resultsNamed(b) {
-  const named = b.proofs.requirements.flatMap((req) => Object.values(req.named ?? {}).map((x) => [req, x]));
+  const named = b.proofs.requirements.filter(stands).flatMap((req) => Object.values(req.named ?? {}).map((x) => [req, x]));
   const ahead = [...b.travelling].flatMap((id) => b.changes.get(id).ahead.map((x) => [b.cards.get(x.on), x.named]));
   return new Set([...named, ...ahead].map(([req, x]) => resultsKept(b, req, x)).filter(Boolean));
 }
@@ -341,9 +343,10 @@ const inWork = (card) => unfinished(card) && !!card.accepted && !card.mark;
 const openOn = (b, req, index) => [...b.proofs.defects.keys()].map((id) => b.cards.get(id))
   .filter((card) => inWork(card) && brokenBy(b, card).some((x) => x.req === req && x.index === index) && !shownMended(b, card, req)).sort((x, y) => x.n - y.n);
 
-const heldBy = (b, card) => (inWork(card) ? [...new Set(brokenBy(b, card).map((x) => x.req.id))] : []);
+const heldBy = (b, card) => (inWork(card) ? [...new Set(brokenBy(b, card).filter(({ req }) => stands(req)).map((x) => x.req.id))] : []);
 
-// Every defect that is not finished, with the requirements whose criteria it holds now: none while it waits or is put away, or while no text says its criterion.
+// Every defect that is not finished, with the requirements whose criteria it holds now: none while it waits or is put away, while no text says its criterion, or
+// once the requirement was dropped.
 function keepDefect(b, card) {
   const { defects, touched } = b.proofs;
   const was = defects.get(card.id) ?? [];
@@ -653,7 +656,7 @@ function checksAwaited(b, req) {
 function hear(b, req) {
   const { hears } = b.proofs;
   for (const known of hears.values()) known.delete(req.id);
-  if (req.kind !== 'requirement') return;
+  if (!stands(req)) return;
   for (const check of checksAwaited(b, req)) (hears.get(check) ?? hears.set(check, new Set()).get(check)).add(req.id);
 }
 
@@ -666,13 +669,22 @@ export function workOutProofs(b) {
   for (const card of b.cards.values()) if (unfinished(card)) keepDefect(b, card);
   p.touched.clear();
   for (const req of p.requirements) {
-    const { now = [], aside = [], proven } = req.standing ?? {};
-    for (const slot of [...now, ...aside]) for (const id of slot.returned) waitOn(b, slot, id);
-    if (proven !== undefined) hear(b, req);
+    waitAgain(b, req);
+    if (req.standing?.proven !== undefined) hear(b, req);
   }
 }
 
+// what the criteria of a requirement that was read wait for
+export function waitAgain(b, req) {
+  const { now = [], aside = [] } = req.standing ?? {};
+  for (const slot of [...now, ...aside]) for (const id of slot.returned) waitOn(b, slot, id);
+}
+
 function turnMarks(b, req, e) {
+  if (!stands(req)) {
+    hear(b, req);
+    return;
+  }
   const slots = slotsOf(b, req);
   // words the requirement no longer says are met by nothing, until it says them again
   for (const slot of req.standing.aside) if (slot.met) Object.assign(slot, { met: false, ok: false, lostAt: Object.freeze(actOf(b, e)) });
@@ -734,7 +746,8 @@ function goneUnder(b, e) {
   if (!batch?.landed || b.broughtNothing(batch)) return;
   const bare = (card) => !card.landed || b.broughtNothing(b.batches.get(card.landed.batch));
   for (const req of b.proofs.requirements) {
-    if (!sameRepo(b, req, batch)) continue;
+    // no finished card names a criterion of one that is still told by its line alone
+    if (req.over || !sameRepo(b, req, batch)) continue;
     slotsOf(b, req).forEach((slot, i) => {
       if (!slot.met || slot.c.by === 'run') return;
       const naming = b.ledTo(req).filter((card) => workIn(card) && card.mark !== 'dropped' && card.brings && namesCriterion(card, req, slot.c));
@@ -953,7 +966,7 @@ export function settleProofs(b, e) {
   if (p.changed !== null && !p.changed.size) return;
   // what the product does under a requirement is kept at the write that changes it, so a version known only from its git tag finds it as it was then
   const apart = [...p.repos].some((x) => b.otherRepo(x));
-  const reqs = p.changed === null ? p.requirements : [...p.changed].map((id) => b.cards.get(id)).filter((r) => apart || !doesTheSame(b, r, kindOf(e.do)));
+  const reqs = p.changed === null ? p.requirements.filter((req) => !req.over) : [...p.changed].map((id) => b.cards.get(id)).filter((r) => apart || !doesTheSame(b, r, kindOf(e.do)));
   p.changed = new Set();
   p.far.clear();
   // under what nobody agreed the product does nothing, and there is nothing to ask for that
