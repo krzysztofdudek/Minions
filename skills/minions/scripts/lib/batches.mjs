@@ -273,7 +273,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   const t = here ? null : freshTarget(ctx, repoDir, { repo });
   if (t && !t.tip) throw noTarget(ctx, t, repoDir);
   const seen = b.n;
-  const [ev] = ctx.append([(prev, nextNo) => {
+  const [ev] = ctx.append([(prev, nextNo, takeBack) => {
     const no = nextNo('batch');
     const w = worker ?? `w${no}`;
     if (bring) {
@@ -288,6 +288,11 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
       fs.mkdirSync(path.dirname(worktree), { recursive: true });
       git(repoDir, ['worktree', 'add', '-q', '-b', branch, worktree, tip]);
       worktree = realpath(worktree);
+      const made = { worktree, branch };
+      takeBack?.(() => {
+        git(repoDir, ['worktree', 'remove', '--force', made.worktree], { allowFail: true });
+        git(repoDir, ['branch', '-q', '-D', made.branch], { allowFail: true });
+      });
       writeRootPointer(worktree, ctx.root);
       base = tip;
     }

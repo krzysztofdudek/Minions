@@ -442,6 +442,17 @@ export class Board {
     return this.machinesOf.get(writer)?.last ?? null;
   }
 
+  // every act of the board, the oldest first: of those before a board that was read only what the history says of them (lib/record/domain/lines.mjs)
+  acts() {
+    return this.past ? [...this.past.acts(), ...this.events] : this.events;
+  }
+
+  // an edit of a card by a worker of the batch that has it, as its report makes one: the document it hands in is no change of the plan
+  isItsWork(e) {
+    const card = e.do === 'card.edit' ? this.cards.get(e.card) : null;
+    return !!card && this.inOpenBatch(card) && this.batchOf(card).workers.includes(e.by);
+  }
+
   // the questions below are about the whole past of the board, which it alone walks
   takenSince(n, ids) {
     if (this.past) return ids.flatMap((id) => this.takenNow(n, id));
@@ -455,7 +466,7 @@ export class Board {
   }
 
   tagActs(tag) {
-    return this.events.filter((e) => (actName(e.do) === 'tag' && e.tag === tag) || (e.do === 'tick' && !e.card && tickedTag(e) === tag)).map((e) => ({
+    return this.acts().filter((e) => (actName(e.do) === 'tag' && e.tag === tag) || (e.do === 'tick' && !e.card && tickedTag(e) === tag)).map((e) => ({
       at: e.at, by: e.by, words: e.words ?? null,
       what: e.do === 'tick' ? (e.index == null ? 'ticked' : `ticked criterion ${e.index + 1}`) : tagEventText(e, this.loopedParents.has(e.id)),
     }));
@@ -465,7 +476,7 @@ export class Board {
   leadIntake(since) {
     const last = new Map();
     const lines = [];
-    for (const e of this.events) {
+    for (const e of this.acts()) {
       if (e.do === 'card.edit') {
         const c = this.cards.get(e.card);
         if (c?.handedBack?.n === e.n && Date.parse(e.at) >= since) last.set(c.id, { card: c, did: 'handed' });
@@ -480,36 +491,30 @@ export class Board {
     return { last, lines };
   }
 
-  // what shaped the plan after the act numbered `upTo`: the last such act on each card, and the parts a card's own worker wrote since
-  shapedSince(upTo, textParts) {
+  // what shaped the plan after the act numbered `upTo`: the last such act on each card
+  shapedSince(upTo) {
     const last = new Map();
     const agreed = new Set();
     let lastTag = null;
     const working = new Map();
-    const edits = new Map();
-    const workers = new Map();
-    for (const e of this.events) {
-      let work = false;
+    for (const e of this.acts()) {
+      let work = e.work ?? false;
       if (e.do === 'batch.open') for (const id of e.cards ?? []) working.set(id, new Set(this.batches.get(e.id)?.workers ?? [e.worker]));
       else if (ENDS.includes(e.do)) for (const id of this.batches.get(e.batch)?.cards ?? []) working.delete(id);
       else if (e.do === 'card.return') working.delete(e.card);
-      else if (e.do === 'card.edit') work = !!working.get(e.card)?.has(e.by);
-      if (e.n > upTo && e.do === 'card.edit' && e.set) {
-        const parts = workers.get(e.card) ?? workers.set(e.card, new Set()).get(e.card);
-        for (const k of textParts) if (k in e.set) work ? parts.add(k) : parts.delete(k);
-      }
+      else if (e.do === 'card.edit') work ||= !!working.get(e.card)?.has(e.by);
       if (e.n <= upTo || !SHAPING.includes(e.do) || work) continue;
       const ids = touched(e);
       if (!ids) lastTag = e;
       else for (const id of ids) last.set(id, e);
       if (e.do === 'card.agree') for (const id of e.cards ?? []) agreed.add(id);
-      if (e.do === 'card.edit' && e.set) (edits.get(e.card) ?? edits.set(e.card, []).get(e.card)).push(e.set);
     }
-    return { last, agreed, lastTag, edits, workers };
+    return { last, agreed, lastTag };
   }
 
   // the board as it stood after the act numbered `upTo`: the key stays while the acts up to it do, and `then` folds them
   pastUpTo(upTo) {
+    if (this.past) return this.past.upTo(upTo);
     const events = this.events.filter((e) => e.n <= upTo);
     let h = 0x811c9dc5;
     for (const e of events) for (let i = 0; i < e.id.length; i++) h = Math.imul(h ^ e.id.charCodeAt(i), 0x01000193);
@@ -3965,6 +3970,18 @@ function olderOutside(b) {
   return n;
 }
 
+// The parts of a card's words that its own worker wrote since the plan last did, each as the plan has it.
+export const PLANNED = ['title', 'plain', 'criteria', 'doc'];
+function keepPlanned(card, set, work) {
+  const parts = PLANNED.filter((key) => key in set);
+  const planned = { ...card.planned };
+  for (const key of parts) {
+    if (!work) delete planned[key];
+    else if (!Object.hasOwn(planned, key)) planned[key] = card[key] ?? null;
+  }
+  if (card.planned || Object.keys(planned).length) card.planned = Object.keys(planned).length ? planned : null;
+}
+
 const HANDLERS = {
   init(b, e) {
     b.init = { goal: e.goal, target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, standing: e.standing === true, at: e.at, n: e.n };
@@ -4048,6 +4065,7 @@ const HANDLERS = {
     const c = b.cards.get(e.card);
     if (!c || !e.set) return;
     if (countsAsEdit(e)) c.editN = e.n;
+    keepPlanned(c, e.set, b.isItsWork(e));
     if (e.follows) return followTitle(b, c, e);
     const names = Array.isArray(e.set.brings);
     const set = names || c.brings ? withoutText(e.set) : e.set;

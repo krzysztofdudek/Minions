@@ -152,3 +152,17 @@ export function changesBetween(before, after) {
   for (const name of before.keys()) if (!after.has(name)) changes.set(name, null);
   return changes;
 }
+
+// what an act writes that leads from the files before to these, as the use case of an act takes it (use-cases/act.mjs): where things ended, the first of two
+// writes holds the whole of each and the second takes it away
+export function writesOf(before, { shared }, wholes = new Map()) {
+  if (!wholes.size) return { changes: changesBetween(before, shared) };
+  const first = withWholes(shared, wholes);
+  return { changes: changesBetween(before, first), after: changesBetween(first, shared) };
+}
+
+// the shared files of a state with the whole of some things that ended beside their lines
+export const withWholes = (files, wholes = new Map()) => (wholes.size ? new Map([...files, ...wholes]) : files);
+
+// the files of which the history may have a version with this thing, which has ended, whole
+export const filesOfWhole = (thing) => KINDS.find(({ shape }) => shape.of === thing.kind_).shape.wholeIn(thing);

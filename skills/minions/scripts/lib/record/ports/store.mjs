@@ -19,18 +19,17 @@
 //                           it was given and with the tip of its write. The order is that of the writes, whatever at says.
 //                           After a tip outside the line: from where the two part. With to, a tip held or null for none, the same
 //                           of the writes that to stands on and its own, in place of the line.
-// versions(path, most, to) -> the writes of the line that changed that path, the newest first and no more than most, all of them
-//                           without it: { tip, text, lines }, with text null where the file went, and { tip, damaged: true, lines }
-//                           where the file stands and its text cannot be read. With to, a tip held or null for none, the same of
-//                           that write and those it stands on, in place of the line: so how a file stood at a commit is the first
-//                           of its versions there.
+// versions(path, most, to) -> the writes of the line that changed that path, the newest first and no more than most:
+//                           { tip, text, lines }, with text null where the file went, and { tip, damaged: true, lines } where the
+//                           file stands and its text cannot be read. With to, the same of the writes that to stands on and its own;
+//                           null for a to that is not held.
 // changedBetween(a, b)   -> the paths whose text differs between two tips, those that came and those that went among them.
 // sweep()                -> takes away what belongs to nobody alive: a lock older than the age it is given for locks, and a write
 //                           outside the line that was made, and left the line, longer ago than the age it is given for writes. A
 //                           lock dated ahead by more than that age was left before the clock was set back, and is as old.
 //
-// A write outside the line, made and not moved to or taken off by a move, is held until a sweep takes it: read, lines,
-// versions and changedBetween answer for its tip as for any other. For a tip that is not held they answer null.
+// A write outside the line, made and not moved to or taken off by a move, is held until a sweep takes it: read, lines, versions
+// and changedBetween answer for its tip as for any other. For a tip that is not held they answer null.
 // A record whose tip or newest write is damaged is not an empty one: read, lines, versions and sweep throw then, and change nothing.
 // lines and versions also throw, with its tip and the person who made it, for a write that somebody made without the store.
 export const STORE = Object.freeze(['make', 'move', 'read', 'tip', 'lines', 'versions', 'changedBetween', 'sweep']);

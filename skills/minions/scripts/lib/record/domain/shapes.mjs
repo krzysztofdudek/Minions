@@ -5,6 +5,11 @@
 //   read(kind, files, reader, put, board) -> the value; files is a Map from the kind's own files to what JSON gave for each, the list of its lines for .jsonl.
 //                                   put(value) takes a value that is found only when the whole board stands. A shape that only adds to a part that another
 //                                   line of the list reads gives undefined
+//   at(kind, files, [key, …])    -> what JSON gives for the thing of this key, from the texts of the files of the board, and the keys that are left; for a field
+//                                   the field itself. A shape whose kinds are never shared has none
+//   seen(content, name)          -> of a kind that tells its things in a form of its own, the thing as the board names its fields, for what JSON gave for its file
+//                                   or for its line in the file of this name; every other kind tells them so already
+//   takes(name)                  -> whether a file is of this kind, where a folder does not say it
 //   folder                       -> whether the kind has a folder of files, and not one file that it may share with others
 //
 // Every shape here is generic: it writes whatever the board holds. What a machine keeps for its own work has shapes of its own (machine.mjs), which also
@@ -43,6 +48,7 @@ export const FIELD = {
     if (!fields || !Object.hasOwn(fields, part)) throw new Error(`the board cannot be read: ${file} holds no ${part}`);
     return value(fields[part], put);
   },
+  at: ({ part, file }, files, keys) => [JSON.parse(files.get(file))[part], keys],
   folder: false,
 };
 
@@ -66,20 +72,34 @@ export function inOrder({ part }, map) {
 }
 
 const folderOf = (no) => String(Math.floor(no / HUNDRED));
+export const byNumber = ({ no }) => `${folderOf(no)}/${no}`;
+export const byId = ({ id }) => `unnumbered/${encodeURIComponent(id)}`;
 
 // Where the file of each thing of a map lies, asked in their order: in folders of a hundred numbers. One whose number another has too, or that waits for its
 // number, is named with its id.
 export function fileNames() {
   const taken = new Set();
-  return ({ id, no }) => {
-    const own = Number.isInteger(no) && !taken.has(no);
-    taken.add(no);
-    return own ? `${folderOf(no)}/${no}` : `unnumbered/${encodeURIComponent(id)}`;
+  return (thing) => {
+    const own = Number.isInteger(thing.no) && !taken.has(thing.no);
+    taken.add(thing.no);
+    return own ? byNumber(thing) : byId(thing);
   };
 }
 
 // of a kind that has few things the files lie in no folders of hundreds
 export const flat = (at) => at.replace(/^\d+\//, '');
+
+// the thing of this id among the files of its kind, and the keys that are left
+const isOf = ({ file, shape }, name) => (shape.takes ? shape.takes(name) : name.startsWith(`${file}/`));
+export function atItsId(kind, files, [id, ...keys]) {
+  const spelled = JSON.stringify(id);
+  for (const [name, text] of files) {
+    if (!isOf(kind, name) || !text.includes(spelled)) continue;
+    const thing = name.endsWith('.jsonl') ? text.split('\n').filter((line) => line.includes(spelled)).map((line) => JSON.parse(line)).find((one) => one.id === id) : JSON.parse(text);
+    if (thing?.id === id) return [thing, keys];
+  }
+  return [undefined, keys];
+}
 
 // a file of its own for each thing of a map
 export const numbered = (forms = {}, hereOnly = []) => ({
@@ -91,9 +111,15 @@ export const numbered = (forms = {}, hereOnly = []) => ({
     });
   },
   read: (kind, files, reader) => new Map([...files.values()].map((thing) => readForms(reader.value(thing), forms, reader)).sort(before).map((thing) => [thing.id, thing])),
+  at: atItsId,
   folder: true,
 });
 export const NUMBERED = numbered();
+
+// the fields of a thing told in a form of its own stand in its file with nothing between
+export const told = ([thing, keys]) => [thing, ['told', 'line'].includes(keys[0]) ? keys.slice(1) : keys];
+// for a form that asks the board, where nothing is asked but what the file says
+export const NOBODY = Object.freeze({ batches: new Map(), textAgreed: () => null });
 
 // the same for a kind of few things that tells them field by field (told.mjs)
 export const toldBy = (teller) => ({
@@ -108,6 +134,8 @@ export const toldBy = (teller) => ({
     });
   },
   read: (kind, files, { value }, put, board) => new Map([...files.values()].map((said) => teller.read(value(said), board)).sort(before).map((thing) => [thing.id, thing])),
+  at: (kind, files, keys) => told(atItsId(kind, files, keys)),
+  seen: (content) => teller.read(content, NOBODY),
   folder: true,
 });
 
@@ -171,5 +199,6 @@ export const LIST = {
     byHundred(files).forEach((item, i) => { list[i] = value(item, (found) => { list[i] = found; }); });
     return list;
   },
+  at: (kind, files, [i, ...keys]) => [JSON.parse(files.get(hundredOf(kind, i)).split('\n')[i % HUNDRED]), keys],
   folder: true,
 };

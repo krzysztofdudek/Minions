@@ -2,7 +2,7 @@
 //
 // The board has of an ended thing what its line tells, and over: how it ended, by which act and when. The write that ends it leaves the whole of it in the
 // history first (wholes). An act on such a thing has the whole of it brought back from there before (bringBack in state.mjs), and it ends anew with that write.
-import { before, fileNames, inOneLine, inOrder, plain } from './shapes.mjs';
+import { NOBODY, atItsId, before, byId, byNumber, fileNames, inOneLine, inOrder, plain, told } from './shapes.mjs';
 import { same, teller as tellerOf } from './told.mjs';
 
 // kind, fields, here  as teller() in told.mjs has them; teller: how the file tells it
@@ -14,6 +14,7 @@ import { same, teller as tellerOf } from './told.mjs';
 // takes, ended        which files are of this kind, and which of those hold lines
 // linesIn(folder)     the file of its line
 // more                { write(thing, board) -> what else its file tells, read(content, reader) -> the content without it and what is still to be done with the thing }
+const NOTHING_AFTER = { after() {} };
 export function leavingLines({ kind, fields: all, here = {}, teller, line, endOf, lineOf = (thing) => thing, files, takes, ended, linesIn, more = null }) {
   const lines = tellerOf({ kind, fields: { ...all, ...line.fields }, forms: line.forms, here, implied: (key, thing) => !Object.hasOwn(line.fields, key) || !!line.implied?.(key, thing), settle: line.settle });
   const onLine = new Set([...Object.keys(line.fields), ...Object.values(line.forms).flatMap(({ of }) => of), ...line.quiet ?? []]);
@@ -21,8 +22,8 @@ export function leavingLines({ kind, fields: all, here = {}, teller, line, endOf
   // what a line does not say though the thing holds it: somebody changed one that ended and did not have it brought back
   const lostBy = (thing) => Object.keys(all).filter((key) => !onLine.has(key) && thing[key] != null && !same(thing[key], all[key]));
   const readWhole = (content, reader, board) => {
-    const told = reader.value(content);
-    const { said, then } = more ? more.read(told, reader) : { said: told, then: () => {} };
+    const spelled = reader.value(content);
+    const { said, then } = more ? more.read(spelled, reader) : { said: spelled, then: () => {} };
     const thing = teller.read(said, board);
     then(thing, board);
     return thing;
@@ -60,7 +61,12 @@ export function leavingLines({ kind, fields: all, here = {}, teller, line, endOf
         const things = [...held].flatMap(([name, content]) => (ended.test(name) ? content.map((line) => lines.read(reader.value(line), board)) : [readWhole(content, reader, board)]));
         return new Map(things.sort(before).map((thing) => [thing.id, thing]));
       },
+      at: (one, texts, keys) => told(atItsId(one, texts, keys)),
+      seen: (content, name) => (ended.test(name) ? lines.read(content, NOBODY) : teller.read(more ? more.read(content, NOTHING_AFTER).said : content, NOBODY)),
       readWhole,
+      // where the history may have the whole of a thing: by its number, or by its id when the number was another's too
+      of: kind,
+      wholeIn: (thing) => [byNumber(thing), byId(thing)].map((at) => files(thing, at)),
     },
   };
 }

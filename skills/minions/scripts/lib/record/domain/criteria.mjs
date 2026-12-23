@@ -23,7 +23,8 @@ const frozen = (value) => (value ? Object.freeze(value) : null);
 function ofMark(board, req, index, key) {
   const named = req.named?.[index];
   const x = named ? board.resultsOf(req, named) : null;
-  if (x?.key === key) return { of: {}, start: x };
+  // the results of a requirement that was dropped are kept by the machine that has them
+  if (x?.key === key && req.mark !== 'dropped') return { of: {}, start: x };
   if (board.probes.has(key)) return { of: { [PROBE]: key }, start: board.probes.get(key).greens };
   if (!key.includes('\0')) return { of: { [CHECK]: key }, start: board.proofs.whole.get(`${board.repoKey(req.repoGiven)}\0${key}`) };
   return { of: { tests: key }, start: null };

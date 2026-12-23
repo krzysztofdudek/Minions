@@ -28,7 +28,7 @@ const FIELDS = {
   breaks: null, redTest: null, passed: null, redFiled: false, seen: null, beyond: false, argues: null, stops: null, finding: false, selfNamed: false, cut: false, findings: [],
   thing: null, accepted: null, shelved: null, unshownWork: null, demoted: null, handedBack: null, mark: null, markWhy: null, markBy: null, markWords: null, markAt: null, markN: null, twinOf: null, prunedUnder: null,
   brings: null, whence: null, said: null, named: null, aside: null, probes: [], agreed: null, textN: null, untouched: null, reread: null, retired: null, form: null, did: null, didN: null, held: null, standing: null,
-  batch: null, carried: null, holder: null, over: null, commits: null, landed: null, done: null, released: null, sees: [], ticks: [], tickN: {}, tickWhen: {}, exhibits: [], items: [], returns: [], resetN: 0, backN: 0, editN: null,
+  batch: null, carried: null, holder: null, over: null, commits: null, landed: null, done: null, released: null, sees: [], ticks: [], tickN: {}, tickWhen: {}, exhibits: [], items: [], returns: [], resetN: 0, backN: 0, editN: null, planned: null,
 };
 const AGREED = ['title', 'plain', 'criteria', 'doc'];
 const textNow = (card) => Object.fromEntries(AGREED.map((key) => [key, card[key] ?? null]));
@@ -162,7 +162,7 @@ const brought = (whence, criteria, ref) => whence.flatMap((from, i) => (from.ref
 
 // what a line tells of a card that ended, each field in the form of the board; any other is gone with its file
 const LINE = {
-  kind: 'task', title: '', tags: [], repo: null, repoGiven: null, accepted: null, for: null, landed: null, done: null, released: null, retired: null, batch: null, over: null, twinOf: null,
+  kind: 'task', title: '', tags: [], refs: [], repo: null, repoGiven: null, accepted: null, for: null, landed: null, done: null, released: null, retired: null, batch: null, over: null, twinOf: null,
 };
 // a person who did something to it stands on its line, an agent does not
 const person = (by) => (by === 'owner' ? by : null);

@@ -9,7 +9,7 @@ import { engineCtx, Tick } from '../../lib/engine.mjs';
 import { pidAlive } from '../../lib/util.mjs';
 import { HEAD, GO, SLOW, go, DIES, APPROVE, PROMPT_SEEN, runner, tick, settle, coming } from '../engine-kit.mjs';
 import { setup, card, agents, roles, leadCalls } from '../engine-tree-kit.mjs';
-import { world, onMachine } from '../sync-kit.mjs';
+import { world, onMachine, letPush } from '../sync-kit.mjs';
 import { logPath } from '../../lib/logs.mjs';
 
 const ends = (e) => agents(e).filter((a) => a.state !== 'running');
@@ -248,7 +248,7 @@ test('engine: cancelling a batch leaves a worker that another machine started ru
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
   const gaia = onMachine(e, w.two.m, 'Gaia');
-  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(mac);
   mac.ok(['set', 'runner.worker.cmd', runner(e, 'sleeper.mjs', SLEEPER), '--words', 'use the script']);
   mac.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
   mac.ok(['add', 'the card', '--result', 'record', '--tag', 'feature:work', '--c', 'it shows', '--area', 'a', '--words', 'w']);

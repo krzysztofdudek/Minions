@@ -9,13 +9,28 @@ import { Refusal } from './util.mjs';
 export const TRIAL = 'MINIONS_TEST_PRESENT';
 
 let handed = null;
-export const handKeeper = (keeper) => (handed = keeper);
+// make(record) gives the module; record is what the door of the record's area hands over, which a tool that nobody hands a module never loads
+export async function handKeeper(make) {
+  const { sharedRecord, pinnedAt, waitingCount, asideOf, refusalOf } = await import('./record/door.mjs');
+  handed = make({ sharedRecord, pinnedAt, waitingCount, asideOf, refusalOf });
+}
 
 // how a thread of this process is started, so that it is handed the same module: a thread takes no --import that came into the environment after
 // the start, and refuses some of the options its process was started with
 export const threadKeeper = () => (handed ? { execArgv: [`--import=${handed.url}`] } : {});
 
-export const isPresent = (root) => fs.statSync(path.join(root, REC, 'record'), { throwIfNoEntry: false })?.isDirectory() ?? false;
+const isFolder = (dir) => fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() ?? false;
+
+// a clone of a shared board of the new form brings no store with it, and the list of what git leaves out names one
+function awaitsStore(root) {
+  try {
+    return fs.readFileSync(path.join(root, REC, '.gitignore'), 'utf8').split(/\r?\n/).includes('/record/');
+  } catch {
+    return false;
+  }
+}
+
+export const isPresent = (root) => isFolder(path.join(root, REC, 'record')) || awaitsStore(root);
 
 function keeper(what) {
   if (!handed) throw new Refusal(`${what}, which only the tests of Minions can read and write; nothing is read and nothing is written`, `do: unset ${TRIAL}, or run the command on another board`);

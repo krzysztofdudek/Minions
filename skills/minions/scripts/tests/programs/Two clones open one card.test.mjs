@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, makeRepo, commitFile } from '../board.mjs';
-import { world, sameBoard, onMachine } from '../sync-kit.mjs';
+import { world, sameBoard, onMachine, letPush } from '../sync-kit.mjs';
 
 test('two clones whose engines open a card for the same criteria before either has heard of the other hold one card after their sync', withEnv({ git: false }, (e) => {
   const w = world(e);
   const one = onMachine(e, w.one.m, 'Mac');
   const two = onMachine(e, w.two.m, 'Mac');
-  one.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one);
   const shop = makeRepo(path.join(e.base, 'shop'));
   commitFile(shop, 'code.txt', 'code\n', 'code');
   one.ok(['repo', 'add', 'shop', shop]);
@@ -38,7 +38,7 @@ test('a batch opened on the card that the sync then drops as the later one does 
   const w = world(e);
   const one = onMachine(e, w.one.m, 'Mac');
   const two = onMachine(e, w.two.m, 'Mac');
-  one.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one);
   const shop = makeRepo(path.join(e.base, 'shop'));
   commitFile(shop, 'code.txt', 'code\n', 'code');
   one.ok(['repo', 'add', 'shop', shop]);

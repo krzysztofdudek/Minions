@@ -84,11 +84,11 @@ function recordFiles(base) {
       throw err;
     }
   };
-  const read = (at, skip) => {
+  const read = (at, ...skip) => {
     for (const entry of entries(at)) {
       const file = path.join(at, entry.name);
-      if (file === skip) continue;
-      if (entry.isDirectory()) read(file, skip);
+      if (skip.includes(file)) continue;
+      if (entry.isDirectory()) read(file, ...skip);
       else files.set(file, crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex'));
     }
   };
@@ -98,6 +98,13 @@ function recordFiles(base) {
       const dir = path.join(at, entry.name);
       if (entry.name !== '.minions') find(dir);
       else {
+        // of the new form the record is what its branch stands on: a write that was made and not taken is no part of it
+        const store = path.join(dir, 'record');
+        if (fs.existsSync(store)) {
+          read(path.join(store, 'refs', 'heads'));
+          read(dir, path.join(dir, 'local'), store);
+          continue;
+        }
         read(dir, path.join(dir, 'local'));
         read(path.join(dir, 'local', 'shared', 'events'));
       }
