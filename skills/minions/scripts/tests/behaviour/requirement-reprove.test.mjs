@@ -96,7 +96,7 @@ test("the release gate proves every delivered requirement's [run] criteria again
   const both = leaves.join(' ');
   e.run(['gate']);
   assert.deepEqual(leaves.map((no) => e.thing(no).column), ['delivered', 'delivered']);
-  const runs = () => e.json(['list', 'runs', '--all']).runs;
+  const runs = () => e.json(['list', 'runs']).runs;
   const fastRuns = () => runs().filter((x) => x.check === 'fast').length;
 
   let before = fastRuns();

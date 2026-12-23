@@ -108,7 +108,7 @@ export const COMMANDS = {
   keep: { purpose: 'Keeps the branch of a finished batch that the tool would otherwise remove, such as the branch of a card filed with the show result.', usage: 'keep <B>', run: lazy(W, 'cmdKeep') },
   pr: { purpose: 'Records a batch\'s pull request and what a look at it found. A batch with a recorded pull request waits for its merge.', usage: 'pr <B> <address> [--base <branch>]   or   pr <B> --closed --why "…"   or   pr <B> --seen --gates green|red|pending [--remark <address>]… --mergeable yes|no [--note "…"]   or   pr <B> --look   or   pr <B> --wake [--why "…"]', booleans: ['closed', 'seen', 'look', 'wake'], run: lazy(W, 'cmdPr') },
   visit: { purpose: 'Prints the brief of a short visit that looks after a batch\'s pull request.', usage: 'visit <B> [--key <key>]', read: true, run: lazy(W, 'cmdVisit') },
-  scrub: { purpose: 'Rewrites the target\'s commits that no remote holds, so that they carry no sign of the board. The dry run shows what it would change.', usage: 'scrub [--repo <name>] [--dry] --words "…"   (rewrites the target\'s commits no remote holds yet so they carry no mark of the board; --dry shows what it would change)', booleans: ['dry'], read: (args) => args.bool('dry'), run: lazy('./traces.mjs', 'cmdScrub') },
+  scrub: { purpose: 'Rewrites the target\'s commits that no remote holds, so that they carry no sign of the board. The dry run shows what it would change.', usage: 'scrub [--repo <name>] --words "…"   or   scrub [--repo <name>] --dry   (rewrites the target\'s commits no remote holds yet so they carry no mark of the board; --dry shows what it would change)', booleans: ['dry'], read: (args) => args.bool('dry'), run: lazy('./traces.mjs', 'cmdScrub') },
   revert: { purpose: 'Takes a landed batch back out of the target: makes the revert commit, runs the landing checks on it and moves the target. Its cards go back to Ready.', usage: 'revert <B> --why "…" [--message "<the revert commit\'s message, by the repository\'s rules>"] [--commit <commit>]   or   revert <B> --closed --why "…"', booleans: ['closed'], run: lazy(W, 'cmdRevert') },
   review: { purpose: 'Opens a review of a batch, or of the board\'s debt, and prints the reviewer\'s prompt with its one-time code.', usage: 'review <B> [--reviewer <name>] [--model "<text>"]   or   review <B> --finding <V>.<n> [--why "<what may be wrong with it>"] [--reviewer <name>] [--model "<text>"]   or   review --debt [--area <a>] [--repo <name>]', booleans: ['debt'], run: lazy(W, 'cmdReview') },
   verdict: { purpose: 'Hands in a review\'s findings. The tool computes the verdict itself, and a blocking finding must carry a result or a command that fails now.', usage: 'verdict <V> --code <code> [-|--file <path>]', run: lazy(W, 'cmdVerdict') },
@@ -126,6 +126,8 @@ export const COMMANDS = {
 };
 
 export const ALWAYS_FLAGS = new Set(['root', 'record', 'by', 'words', 'file', 'json', 'help', 'version']);
+// commands that act on the machine, not on a board, so no option that picks a board or names a caller acts in them
+const NO_BOARD = new Set(['help', 'hub']);
 // doubt names --asked only to refuse it with the ways a doubt is settled
 const EXTRA_FLAGS = { _engine: ['carry', 'parent', 'parent-pipe', 'started', 'via', 'url'], doubt: ['asked'] };
 const FLAGS_OF = { edit: ['add'] };
@@ -156,6 +158,97 @@ export function unknownFlag(command, given) {
   const means = Object.fromEntries(bad.map((f) => [f, meantBy(known, f)]));
   return { flag: bad[0], mean: means[bad[0]], all: bad, means };
 }
+
+// An option a command does not use is refused, never dropped. flagsOf() says what a command takes at all; this table says which of those only one form of it
+// reads, each row: the options, whether this call is of that form, and what the option is for. A form the record decides is refused by its command.
+const listed = (a) => a.has('file') || a.pos[0] === '-';
+const first = (...at) => (a) => at.includes(a.pos[0]);
+const flag = (name) => (a) => a.has(name);
+const not = (when) => (a) => !when(a);
+const all = (...when) => (a) => when.every((w) => w(a));
+const none = (a) => a.pos.length === 0;
+const TAG_CHANGES = ['close', 'reopen', 'park', 'unpark'];
+const LISTS = ['undelivered', 'unreasoned'];
+const noChange = (before) => (a) => !before.some((f) => a.bool(f));
+const CARD_FIELDS = 'under about kind test probe plain why c class difficulty area tag after caused-by from related remark doc repo ref out for needs result on once top priority window done note';
+const HUB_STARTS = (a) => none(a) && !a.bool('status') && !a.bool('stop');
+export const FORMS = {
+  engine: [['why', first('off'), 'engine off']],
+  add: [[CARD_FIELDS, not(listed), 'a card given on the command line: a list carries each card\'s own'], ['note', (a) => listed(a) || a.has('done'), '--done']],
+  tag: [
+    ['title c parent unparent close reopen park unpark why window', not(none), 'one tag, named first'],
+    ['why', not(flag('window')), 'a call that sets no window'],
+    ['words', (a) => ['title', 'c', 'parent', 'unparent', 'window', ...TAG_CHANGES].some((f) => a.has(f)), 'a change of a tag'],
+    ['title c', noChange(TAG_CHANGES), 'declaring a tag, not closing, reopening or parking it'],
+    ['why', (a) => a.bool('park') && noChange(['close', 'reopen'])(a), '--park'],
+    ...TAG_CHANGES.map((f, i) => [f, noChange(TAG_CHANGES.slice(0, i)), 'one change of a tag at a time']),
+  ],
+  edit: [['onto', (a) => a.has('with') || a.has('in'), 'a change filed with --with or --in'], ['unfrom unrelated about test', (a) => !a.has('with') && !a.has('in'), 'an edit that files no change']],
+  mark: [['narrow revert replace-c plain title doc', (a) => ['dropped', 'drop'].includes(a.pos.at(-1)), 'dropping a card'], ['replace-c plain title doc', flag('narrow'), '--narrow']],
+  drop: [['replace-c plain title doc', flag('narrow'), '--narrow']],
+  move: [['top', not(flag('priority')), 'a place'], ['bottom', not(flag('top')), 'one place at a time'], ['before', (a) => !a.has('top') && !a.has('bottom'), 'one place at a time'],
+    ['after', (a) => !a.has('top') && !a.has('bottom') && !a.has('before'), 'one place at a time']],
+  probe: [
+    ['why', (a) => a.pos[0] === 'retire' || ['test', 'check', 'every'].some((f) => a.has(f)), 'retiring a probe or naming tests'],
+    ['test check every in criterion', not(first('retire')), 'a criterion of a card'],
+    ['at', not(first('retire')), 'a probe that is a command'],
+  ],
+  prune: [
+    ['why', (a) => ['drop', 'lift'].includes(a.pos[0]) || (a.pos.length > 1 && !/^x\d+$/i.test(a.pos[0])), 'filing, dropping or lifting a pruning'],
+    ['branch until in', (a) => a.pos.length > 1 && !['drop', 'lift'].includes(a.pos[0]) && !/^x\d+$/i.test(a.pos[0]), 'filing a pruning'],
+    ['group', (a) => none(a) || (a.pos.length > 1 && !['drop', 'lift'].includes(a.pos[0]) && !/^x\d+$/i.test(a.pos[0])), 'filing a pruning, or putting a group in force'],
+  ],
+  change: [['all', (a) => none(a) || a.pos[0] === 'list', 'change list'], ['as', first('account'), 'change account'], ['why', first('account', 'drop'), 'change account and change drop'],
+    ['words', not((a) => none(a) || ['list', 'show'].includes(a.pos[0])), 'a call that changes a change']],
+  requirements: [['dry', (a) => a.pos[0] !== 'export', 'requirements import'],
+    ...LISTS.map((f, i) => [f, (a) => !['export', 'import'].includes(a.pos[0]) && noChange(LISTS.slice(0, i))(a), 'one list of requirements at a time'])],
+  source: [['day', flag('file'), 'a copy of a source, given with --file'], ['under overrides', not(first('words')), 'a source named by its reference']],
+  outside: [['why on', first('cut'), 'outside cut']],
+  carry: [['carrier progress', not(flag('off')), 'showing a card carried'], ['why', flag('off'), '--off']],
+  scrub: [['words', not(flag('dry')), 'a scrub that rewrites']],
+  list: [
+    ['column area from', (a) => (a.pos[0] ?? 'cards') === 'cards', 'the list of cards'],
+    ['tag', (a) => (a.pos[0] ?? 'cards') === 'cards', 'the list of cards'],
+    ['family', first('tags'), 'the list of tags'],
+    ['all', first('decisions', 'prunings', 'changes'), 'the lists of decisions, prunings and changes'],
+  ],
+  trace: [['words', not(none), 'starting or stopping the tracing']],
+  renumber: [['words', flag('take'), '--take']],
+  duty: [['place to', first('add', 'edit'), 'duty add and duty edit'], ['note where at', first('done'), 'duty done'], ['why', first('skip'), 'duty skip'], ['read', first('skip', 'agree'), 'duty skip and duty agree']],
+  owed: [['off words', (a) => a.pos.length > 1, 'a line of one moment']],
+  watch: [['for', none, 'the watch itself'], ['off', first('thread'), 'watch thread']],
+  owner: [['period', not(flag('wait')), 'the digest, not the wait']],
+  filed: [['all', (a) => !a.has('ref') && !a.has('words'), 'the list of sentences'], ['words', not(flag('ref')), 'one sentence']],
+  report: [['note', flag('done'), '--done all'], ['file', not(flag('done')), 'a report given as JSON']],
+  land: [['since', flag('here'), '--here'], ['commit', not(flag('here')), 'a batch']],
+  pr: [['look', not((a) => a.has('seen')), 'one mode of pr at a time'], ['wake', not((a) => a.has('seen') || a.has('look')), 'one mode of pr at a time'],
+    ['closed', not((a) => a.has('seen') || a.has('look') || a.has('wake')), 'one mode of pr at a time'], ['gates remark mergeable note', flag('seen'), '--seen'], ['base', not((a) => a.has('seen') || a.has('look') || a.has('wake') || a.has('closed')), 'recording a pull request'],
+    ['why', (a) => a.has('wake') || a.has('closed'), '--wake and --closed']],
+  revert: [['commit message', not(flag('closed')), 'a revert the tool makes']],
+  review: [['area repo', flag('debt'), '--debt'], ['why', (a) => a.has('finding') && !a.has('debt'), '--finding'], ['finding', not(flag('debt')), 'the review of a batch']],
+  stop: [['soft hard', none, 'stopping the whole board'], ['hard', not(flag('soft')), 'one way to stop']],
+  hub: [['port host allow-host sync-every door door-port', HUB_STARTS, 'starting the hub'], ['status stop', none, 'the hub itself'], ['stop', not(flag('status')), 'one of --status and --stop'],
+    ['what keeper unreachable', first('resource'), 'hub resource'], ['drop', first('resource', 'key'), 'hub resource and hub key'], ['new', first('key'), 'hub key']],
+  runner: [['role words', first('preset'), 'runner preset']],
+  _engine: [['parent-pipe via url', not(flag('once')), 'the engine the hub starts']],
+};
+
+// what a call gives that its form of the command would drop, with what each is for; the first row that drops an option speaks for it
+export function droppedFlags(command, args, reads) {
+  const out = new Map();
+  const drop = (name, what) => args.has(name) && !out.has(name) && out.set(name, what);
+  drop('version', 'a call with no command');
+  if (NO_BOARD.has(command)) for (const f of ['root', 'record', 'by']) drop(f, 'a command that works on a board');
+  if (command === 'init') drop('record', 'a board that exists');
+  if (!flagsOfForm(command).has('file')) drop('file', 'a command that reads a file');
+  if (reads && command !== 'filed') drop('words', 'an act that is recorded');
+  if (NO_BOARD.has(command) && command !== 'runner') drop('words', 'an act that is recorded');
+  if (['hook', 'reach', '_engine', 'repo', 'tidy'].includes(command)) drop('words', 'an act that is recorded');
+  for (const [names, ok, what] of FORMS[command] ?? []) if (!ok(args)) for (const f of names.split(' ')) drop(f, what);
+  return [...out].map(([name, what]) => ({ name, what }));
+}
+
+const flagsOfForm = (command) => new Set([...COMMANDS[command].usage.matchAll(/--([a-z][a-z-]*)/g)].map((m) => m[1]));
 
 function helpCmd(ctx) {
   const name = ctx.args.pos[0];

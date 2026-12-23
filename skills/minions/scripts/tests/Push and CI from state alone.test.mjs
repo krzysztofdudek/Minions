@@ -35,7 +35,7 @@ test('With nothing but the present state, the tool tells what is pushed and what
   const ci = fakeCi(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
-  const defects = () => e.json(['list', 'cards', '--all']).cards.filter((c) => /^(CI fails|Test )/.test(c.title)).length;
+  const defects = () => e.json(['list', 'cards']).cards.filter((c) => /^(CI fails|Test )/.test(c.title)).length;
 
   await landCard(e, 'make it', ci.env);
   const one = git(e.dir, 'rev-parse', 'HEAD');

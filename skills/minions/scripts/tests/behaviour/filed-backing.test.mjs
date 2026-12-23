@@ -39,7 +39,7 @@ function landCard(e, title) {
   return e.run(['report', batch, '--done', 'all'], { cwd: wt }).all;
 }
 
-const cards = (e) => e.json(['list', 'cards', '--all']).cards;
+const cards = (e) => e.json(['list', 'cards']).cards;
 const cardTitled = (e, re) => cards(e).filter((x) => re.test(x.title));
 // a defect the tool files for a red test reads as the criteria and the test it names
 const testCards = (e, name) => cards(e).filter((x) => (name ? x.title.includes(`: the test "${name}" `) : /: the test "/.test(x.title)));

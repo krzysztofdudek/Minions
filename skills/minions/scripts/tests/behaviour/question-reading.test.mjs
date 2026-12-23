@@ -40,7 +40,7 @@ function asked(e) {
 
 const sifts = (e) => e.json(['stats']).sift?.calls ?? 0;
 const shownSift = (e, q) => e.thing(q).sifted ?? [];
-const questions = (e) => e.json(['list', 'questions', '--all']).questions.length;
+const questions = (e) => e.json(['list', 'questions']).questions.length;
 // what a reading and a question hold that no command shows, from the board the tool reads
 const fold = (e) => engineCtx(e.dir, e.env()).board();
 const readings = (e) => [...fold(e).siftIdx.values()].flat().sort((a, b) => a.n - b.n);
@@ -93,7 +93,7 @@ test('with a decision model on, a question to the owner is read once and filed e
   assert.match(settled, /read for the owner: an agent could decide this · product: asked before as Q1 \(/);
 
   assert.equal(sifts(e), 7, 'one call per question');
-  assert.deepEqual(e.json(['list', 'questions', '--all']).questions.map((q) => q.label), ['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7'], 'every question is filed whatever the reading');
+  assert.deepEqual(e.json(['list', 'questions']).questions.map((q) => q.label), ['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7'], 'every question is filed whatever the reading');
 }));
 
 test('owner and show Q print the reading under each waiting question, the ones that are his and hard to undo first, and stats counts them per reading', withEnv({}, (e) => {
@@ -208,7 +208,7 @@ test('with a decision model on, a question to the owner a stranger could not fol
   assert.deepEqual(Object.keys(req.questions.clear_reason.criteria), ['yes', 'no']);
 
   assert.match(e.run(['ask', 'show the total on the receipt?', ...murky({ context: 'It works as planned.', blocks: card })]).err, new RegExp(`read the reason of this question .* say in it what each thing is.* This is refusal 2 of 2 for card ${card}`, 's'));
-  assert.equal(e.json(['list', 'questions', '--all']).questions.length, 0);
+  assert.equal(e.json(['list', 'questions']).questions.length, 0);
   const third = e.ok(['ask', 'show the total on the receipt?', ...murky({ blocks: card })]);
   assert.match(third, /^Q1 asked to the owner: /m);
   assert.match(third, new RegExp(`^filed marked as hard to follow: the decision model read the context, the reason as not understandable to a person who has read nothing, for the third time on card ${card}; the owner sees the mark$`, 'm'));

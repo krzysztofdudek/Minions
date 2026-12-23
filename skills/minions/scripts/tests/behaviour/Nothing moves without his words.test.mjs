@@ -126,7 +126,7 @@ function board(e) {
 
 function places(e) {
   const of = {};
-  for (const c of e.json(['list', 'cards', '--all']).cards) of[c.no] = ['parked', 'dropped'].includes(c.column) ? c.column : 'in';
+  for (const c of e.json(['list', 'cards']).cards) of[c.no] = ['parked', 'dropped'].includes(c.column) ? c.column : 'in';
   for (const t of e.json(['tag']).tags) of[t.tag] = t.state === 'parked' ? 'parked' : 'in';
   for (const c of e.json(['list', 'changes', '--all']).changes) of[c.label] = c.dropped ? 'dropped' : 'in';
   for (const p of e.json(['list', 'prunings', '--all']).prunings) of[p.label] = p.dropped ? 'dropped' : 'in';

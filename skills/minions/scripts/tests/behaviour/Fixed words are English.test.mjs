@@ -54,7 +54,7 @@ function everythingTheOwnerIsTold(e, say, name) {
   run(['decide', say.newRule, '--scope', 'worker', '--scope', 'tag:feature:x', '--replaces', 'D1']);
   run(['prune', '--branch', '2', say.cut, '--why', say.cutWhy]);
   run(['add', 'matter', '--result', 'show', '--plain', say.matter, '--c', say.done, ...own]);
-  const matter = e.json(['list', 'cards', '--all'], at).cards.find((c) => c.title === 'matter').no;
+  const matter = e.json(['list', 'cards'], at).cards.find((c) => c.title === 'matter').no;
   const wt = wtOf(run(['dispatch', String(matter)]));
   fs.writeFileSync(path.join(wt, 'list.html'), 'x\n');
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [matter]: 'done' }, links: ['http://example.test/list'] }) });

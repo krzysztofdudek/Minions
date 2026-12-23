@@ -71,7 +71,7 @@ function board(e, dir) {
   const ok = (args) => e.ok(args, opts);
   const init = () => e.board('the goal', ['--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`], opts);
   const product = () => {
-    ok(['repo', 'add', 'app', e.dir, '--words', 'the product lies there']);
+    ok(['repo', 'add', 'app', e.dir]);
     ok(['set', 'product', 'app', '--words', 'this board changes app']);
   };
   const card = (title, criteria, flags) => e.card(title, criteria, flags, opts);

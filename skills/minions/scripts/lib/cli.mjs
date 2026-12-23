@@ -1,5 +1,5 @@
 import { findCommand, parseArgs } from './args.mjs';
-import { COMMANDS, commandHelp, records, loadModule, loadedModule, unknownFlag } from './commands.mjs';
+import { COMMANDS, commandHelp, droppedFlags, isRead, records, loadModule, loadedModule, unknownFlag } from './commands.mjs';
 import { Ctx, ownName } from './context.mjs';
 import { inOwnRun, refuseInRun } from './ofrun.mjs';
 import { Refusal, UsageError, VERSION } from './util.mjs';
@@ -39,6 +39,9 @@ export async function prepareAll() {
   for (const spec of Object.values(COMMANDS)) if (spec.run.mod) await loadModule(spec.run.mod);
   for (const m of ALONGSIDE) await loadModule(m);
 }
+
+// the arguments of the last command that ran, with what it asked of them
+export const reading = { last: null };
 
 // Returns the exit code, or a promise of it for a command that keeps running (hub, hook, the engine loop).
 export function cli(argv, { cwd, env, stdin }) {
@@ -97,6 +100,11 @@ export function cli(argv, { cwd, env, stdin }) {
       const unmeant = unknown.all.filter((f) => !rename[f]);
       throw new UsageError(`${command} has no option ${names}${unknown.mean ? `: did you mean --${unknown.mean}?` : ''}; nothing is recorded`, ctx.retry('', { unmeant, rename }));
     }
+    const dropped = args.bool('help') ? [] : droppedFlags(command, args, isRead(spec, args));
+    if (dropped.length) {
+      const said = dropped.map((d) => `--${d.name} only for ${d.what}`).join(', ');
+      throw new UsageError(`${command} takes ${said}: it would be dropped here; nothing is recorded`, ctx.retry('', { drop: dropped.map((d) => d.name) }));
+    }
     if (args.bool('help') && command !== 'help') {
       process.stdout.write(commandHelp(command, ctx.m).join('\n') + '\n');
       return 0;
@@ -119,6 +127,8 @@ export function cli(argv, { cwd, env, stdin }) {
       // --json is read by a program, which the page would break
       if (!ctx.json && !OWN_WRITERS.has(command) && !command.startsWith('_')) loadedModule('./hook.mjs').pageAfterSummary(ctx);
     }
+    args.asked.clear();
+    reading.last = args;
     const result = spec.run(ctx);
     if (typeof result?.then === 'function') return result.then(finish, fail);
     return finish(result);
