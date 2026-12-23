@@ -30,6 +30,7 @@ test('a twin of a probe repair under a release tag takes its red-before from a r
   const twins = e.json(['list', 'runs']).runs.map((r) => e.thing(r.label)).filter((r) => r.cmd.includes('about-us.mjs'));
   assert.deepEqual(twins.map((r) => r.exit), [1, 0], 'one run red before the fix, then one green after it');
   assert.equal(twins[0].commit, before);
+  assert.ok(accepted.out.includes(`: red at ${before.slice(0, 7)} (${twins[0].label}), green on the tip; `), accepted.out);
   assert.match(e.ok(['show', twins[0].label]), / · expect fail · /);
 }));
 
