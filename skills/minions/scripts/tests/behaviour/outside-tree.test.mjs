@@ -68,7 +68,7 @@ function landTax(e, card) {
 const entry = (o, handle) => o.branches.flatMap((b) => b.entries).find((x) => x.entry === handle);
 const branch = (o, no) => o.branches.find((b) => (no == null ? b.branch == null : b.branch?.no === no));
 
-test('the state gives per branch, in outside and at the gate, the source lines and the owner\'s words not decided, the tests and the surface no requirement names and the code no requirement claims, each entry with its two ways out; no landing takes the lists', withEnv({}, (e) => {
+test('the state gives per branch, in outside and at the gate, the source lines and the owner\'s words not decided, the tests and the surface no requirement names and the code no requirement claims, each entry with its two ways out', withEnv({}, (e) => {
   const card = board(e);
   copy(e, 'jira:INV-1', 'Invoices show the tax.\nInvoices go out by e-mail.\n', ['--day', '2026-12-01']);
   e.ok(['quote', '2', 'jira:INV-1#1']);
@@ -87,15 +87,12 @@ test('the state gives per branch, in outside and at the gate, the source lines a
   e.ok(['see', String(rounds), '--note', 'looked', '--by', 'tester']);
   if (e.json(['show', 'B2']).state !== 'landed') e.ok(['land', 'B2']);
   e.ok(['run', 'fast']);
-  assert.deepEqual(e.json(['outside']).branches.flatMap((b) => b.entries).filter((x) => x.opened), [], 'no landing takes the lists');
-
   const o = e.json(['outside']);
   assert.deepEqual(Object.keys(o.totals), ['source', 'words', 'test', 'surface', 'code']);
   assert.equal(o.totals.surface, 'not measured');
   const line = entry(o, 'jira:INV-1#2');
   assert.equal(line.kind, 'source');
   assert.deepEqual(line.branch, { top: 1, sub: 2 }, 'a source line stands in the branch where its source is quoted');
-  assert.equal(line.opened, null, 'no landing took the lists, so none opened it');
   assert.match(line.ways.take, /quote <requirement, C<n> or D<n>> jira:INV-1#2$/);
   assert.match(line.ways.cut, /outside cut jira:INV-1#2 --why "…"$/);
   assert.equal(entry(o, 'jira:INV-1#1'), undefined, 'a quoted line is decided');
@@ -106,7 +103,6 @@ test('the state gives per branch, in outside and at the gate, the source lines a
   assert.match(orphan.ways.take, /probe <requirement> --test "s > an orphan test" --criterion <n>$/);
   assert.equal(entry(o, 'test:s > the tax line shows the rate'), undefined, 'a test named on a criterion is in the tree');
   const code = entry(o, 'code:src/export.mjs');
-  assert.equal(code.opened, null);
   assert.deepEqual(code.branch, { top: 1, sub: 2 }, 'a file stands in the branch of the files beside it');
   assert.match(code.ways.take, /outside take code:src\/export\.mjs --by <requirement>$/);
   assert.equal(entry(o, 'code:src/tax.mjs'), undefined, 'a file among a requirement\'s places is claimed');

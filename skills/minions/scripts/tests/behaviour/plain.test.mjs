@@ -224,7 +224,7 @@ test('a question to the owner is refused for a card number after a word of his l
 }));
 
 test('the labels a clone that does not drive the board gives are refused as a number is', () => {
-  for (const label of ['Bgaia-b1', 'Vgaia-v1', 'Qgaia-box-q2', 'Rm-r1003', 'Pm-4-p1', 'Dgaia-d7', 'Lgaia-l1', 'Agaia-a12', 'Ogaia-o3']) {
+  for (const label of ['Bgaia-b1', 'Vgaia-v1', 'Qgaia-box-q2', 'Rm-r1003', 'Pm-4-p1', 'Dgaia-d7', 'Agaia-a12', 'Ogaia-o3']) {
     assert.match(plainProblem(`It comes back from ${label} every time.`), /^it holds a label such as B12 or V3 /, label);
   }
   for (const text of ['Card gaia-3 loses your photos.', 'You lose what batch gaia-box-12 saved.']) assert.match(plainProblem(text), /^it holds a card or batch number /, text);

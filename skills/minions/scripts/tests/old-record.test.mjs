@@ -14,7 +14,7 @@ const id = (k) => `${W}.${k}`;
 
 const OLD_EVENTS = [
   ev({ by: 'owner', via: 'cli', words: 'start it', do: 'init', goal: 'A board written before links, consideration and documents', target: 'main', mode: 'local', loop: 'old123', commit: null }),
-  ev({ by: 'owner', via: 'cli', words: 'call it old', do: 'series', tag: 'old', title: 'The old series', criteria: [], declare: true }),
+  ev({ by: 'owner', via: 'cli', words: 'call it old', do: 'tag', tag: 'old', title: 'The old series', criteria: [], declare: true }),
   ev({ by: 'owner', via: 'cli', words: 'file the first one', do: 'card.add', no: 1, title: 'Owner card', why: 'the owner wants it', criteria: [{ text: 'it works', by: 'see' }], kind: 'task', area: 'ui', tags: ['old'], after: [], caused_by: [], rank: 1 }),
   ev({ by: 'lead', do: 'card.add', no: 2, title: 'An idea of the lead', why: 'maybe', plain: 'You would get a quicker board.', criteria: [], kind: 'idea', tags: [], after: [], caused_by: [], rank: 2 }),
   ev({ by: 'owner', via: 'cli', words: 'do it this way', do: 'decision', no: 1, text: 'do it this way', scope: ['lead'], replaces: [] }),

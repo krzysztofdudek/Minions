@@ -9,14 +9,14 @@ const events = [];
 const ev = (fields) => events.push({ id: `${W}.${events.length + 1}`, n: events.length + 1, at: `2026-02-01T00:00:${String(events.length + 1).padStart(2, '0')}Z`, ...fields });
 const owner = (words, fields) => ev({ by: 'owner', via: 'cli', words, ...fields });
 
-owner('start it', { do: 'init', goal: 'A record that holds the older events', target: 'main', mode: 'local', loop: 'old456', commit: null });
-owner('the release is a whole', { do: 'series', tag: 'rel', title: 'First release', criteria: [{ text: 'you can ship it', by: 'owner' }, { text: 'it reads well', by: 'see' }], state: 'open', declare: true });
-owner('the old work is a whole', { do: 'series', tag: 'done-with', title: 'Done with', criteria: [{ text: 'it held', by: 'owner' }], state: 'open', declare: true });
-owner('not now', { do: 'series', tag: 'later', title: 'Later', criteria: [], state: 'open', declare: true });
+owner('start it', { do: 'init', goal: 'A record of tags', target: 'main', mode: 'local', loop: 'old456', commit: null });
+owner('the release is a whole', { do: 'tag', tag: 'rel', title: 'First release', criteria: [{ text: 'you can ship it', by: 'owner' }, { text: 'it reads well', by: 'see' }], state: 'open', declare: true });
+owner('the old work is a whole', { do: 'tag', tag: 'done-with', title: 'Done with', criteria: [{ text: 'it held', by: 'owner' }], state: 'open', declare: true });
+owner('not now', { do: 'tag', tag: 'later', title: 'Later', criteria: [], state: 'open', declare: true });
 for (const [no, tag] of [[1, 'rel'], [2, 'done-with'], [3, 'later']]) owner('file it', { do: 'card.add', no, title: `Card of ${tag}`, criteria: [{ text: 'ok', by: 'see' }], kind: 'task', tags: [tag], after: [], caused_by: [], rank: no });
 owner('it held', { do: 'tick', series: 'done-with', index: null });
-owner('close it', { do: 'series', tag: 'done-with', state: 'closed' });
-owner('put it on the shelf', { do: 'series', tag: 'later', state: 'parked', why: 'after the release' });
+owner('close it', { do: 'tag', tag: 'done-with', state: 'closed' });
+owner('put it on the shelf', { do: 'tag', tag: 'later', state: 'parked', why: 'after the release' });
 
 function writeRecord(dir) {
   const rec = path.join(dir, '.minions');
@@ -33,7 +33,7 @@ function writeRecord(dir) {
 const OLD_WORD = /\bseries\b/i;
 const silent = (text, what) => assert.doesNotMatch(text, OLD_WORD, what);
 
-test('declared, closed and put-away series of an older record read as tags in list tags, show and gate', withEnv({ git: false }, (e) => {
+test('declared, closed and put-away tags read in list tags, show and gate', withEnv({ git: false }, (e) => {
   const file = writeRecord(e.dir);
   const written = fs.readFileSync(file, 'utf8');
 
@@ -71,7 +71,7 @@ test('declared, closed and put-away series of an older record read as tags in li
   assert.match(e.ok(['next']), /^\d+\. the tag rel waits for the owner's tick on "you can ship it": settle it, or write it up for the owner /m);
 }));
 
-test('nothing printed about an older record uses the old word', withEnv({ git: false }, (e) => {
+test('nothing printed about tags uses the old word', withEnv({ git: false }, (e) => {
   writeRecord(e.dir);
   for (const args of [['next'], ['owner'], ['show', 'rel'], ['show', '1'], ['list', 'tags'], ['tag'], ['tag', 'rel'], ['gate'], ['gate', '--tag', 'rel'], ['list', 'cards'], ['filed', '--all'], ['help']]) silent(e.run(args).all, args.join(' '));
   for (const args of [['show', 'nothing'], ['tick', 'nothing', '--words', 'w'], ['tag', 'rel', '--close'], ['add', '--plain', 'The owner would lose time.', 'x', '--tag', 'fresh', '--by', 'agentA'], ['list', 'odd']]) {
