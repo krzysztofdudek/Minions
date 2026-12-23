@@ -27,7 +27,7 @@ function state(ctx, name, gather, file) {
 
 // The lock keeps two commands on this machine from working on the file at once.
 function underLock(ctx, name, fn) {
-  const release = dirLock(ctx.local(`${name}.lock`), { waitMs: 10000, staleMs: 60000, pidCheck: true });
+  const release = dirLock(ctx.local(`${name}.lock`));
   try {
     return fn();
   } finally {
