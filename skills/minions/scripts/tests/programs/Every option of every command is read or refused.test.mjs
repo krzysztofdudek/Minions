@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { cli, reading } from '../../lib/cli.mjs';
-import { COMMANDS, flagsOf } from '../../lib/commands.mjs';
+import { parseArgs } from '../../lib/args.mjs';
+import { COMMANDS, droppedFlags, flagsOf } from '../../lib/commands.mjs';
 import { codeOf, commitFile, git, script, withEnv, wtOf } from '../board.mjs';
 
 // options every command hands to the tool itself, which reads them for all of them
@@ -54,7 +55,33 @@ function seed(e) {
 
 // Each row: a call that is taken, and what has to be done on the seeded board first. {name} stands for what the seed made.
 const W = '--words w';
-const ok = (...lines) => (e, n, m) => { for (const l of lines) e.ok(words(l.replace(/\{(\w+)\}/g, (_, k) => m[k] ?? n[k]))); };
+// one setup for one list of lines, so that rows that ask for the same one share its board
+const said = new Map();
+const ok = (...lines) => {
+  const key = lines.join('\n');
+  if (!said.has(key)) said.set(key, (e, n, m) => { for (const l of lines) e.ok(words(l.replace(/\{(\w+)\}/g, (_, k) => m[k] ?? n[k]))); });
+  return said.get(key);
+};
+const copy = (from, to) => {
+  fs.rmSync(to, { recursive: true, force: true });
+  fs.cpSync(from, to, { recursive: true, preserveTimestamps: true });
+};
+// a setup that others begin with is made once, and each of them starts from a copy of its board; it must be the first thing they do
+const stages = new Map();
+function from(stage, e, n, m) {
+  // a setup that has changed the board already cannot start from the kept one
+  if (m.own) return stage(e, n, m);
+  let kept = stages.get(stage);
+  if (!kept) {
+    const cwd = stage(e, n, m);
+    const at = `${e.base} stage ${stages.size}`;
+    copy(e.base, at);
+    stages.set(stage, kept = { at, more: { ...m }, cwd });
+  }
+  copy(kept.at, e.base);
+  Object.assign(m, kept.more);
+  return kept.cwd;
+}
 // the card in an open batch with its work committed; {batch} and its checkout
 function open(e, n, m) {
   const out = e.ok(['dispatch', String(m.use ?? n.card)]);
@@ -64,11 +91,11 @@ function open(e, n, m) {
   return m.wt;
 }
 function reported(e, n, m) {
-  open(e, n, m);
+  from(open, e, n, m);
   e.ok(['report', m.batch, '--done', 'all'], { cwd: m.wt });
 }
 function reviewed(e, n, m) {
-  reported(e, n, m);
+  from(reported, e, n, m);
   m.code = codeOf(e.ok(['review', m.batch]));
 }
 const report = (data) => (e, n, m) => {
@@ -134,6 +161,7 @@ const partly = (e, n) => {
   commitFile(e.dir, 'bell.txt', 'bell\n', 'the bell');
   e.ok(['land', '--here', String(n.card), '--since', start]);
 };
+const runner = (e) => { e.ok(['set', 'runner.worker.cmd', 'x {prompt}', '--words', 'w']); };
 const sifting = (e) => { e.ok(['set', 'sift.cmd', script(e, 'model.mjs', 'process.exit(0);\n'), '--words', 'w']); };
 const change = ok('edit {leaf} --add-c "[see] has a bell" --with {other}');
 const dropped = ok('drop {other} --why w');
@@ -144,6 +172,11 @@ const agreed = (e, n, m) => {
   const mark = e.run(['duty', 'done', '1', '--where', 'w']).all.match(/--read (\S+)/)[1];
   e.ok(['duty', 'agree', '1', '--read', mark, '--words', 'w']);
 };
+const unagreed = (e, n, m) => {
+  item(e, n, m);
+  m.mark = e.run(['duty', 'done', '1', '--where', 'w']).all.match(/--read (\S+)/)[1];
+};
+const inForce = (e, n, m) => { pruned(e, n, m); ok('prune X1 --words w')(e, n, m); };
 const unclaimed = (e) => { commitFile(e.dir, 'lib/x.mjs', 'export const x = 1;\n', 'x'); };
 const pruned = ok('prune {leaf} "the dark mode" --why w');
 
@@ -158,18 +191,26 @@ const judging = (e, n, m) => { m.fee = e.leaf('fee', ['[owner] I like it']); m.t
 const retiring = (e, n, m) => { change(e, n, m); m.fee = e.leaf('fee', ['[see] is paid']); };
 const here = (e) => { commitFile(e.dir, 'door.txt', 'shut\n', 'the door'); };
 function landed(e, n, m) {
-  reviewed(e, n, m);
-  e.ok(['verdict', 'V1', '--code', m.code, '-'], { input: '{"findings":[]}' });
+  from(reviewed, e, n, m);
+  approve(e, m);
 }
+const approve = (e, m) => e.ok(['verdict', 'V1', '--code', m.code, '-'], { input: '{"findings":[]}' });
 const pred = (e, n, m) => {
+  from(reviewed, e, n, m);
+  m.own = true;
   git(e.base, 'clone', '-q', '--bare', e.dir, path.join(e.base, 'origin.git'));
   git(e.dir, 'remote', 'add', 'origin', path.join(e.base, 'origin.git'));
   e.ok(['set', 'deliver', 'pr', '--words', 'w']);
-  landed(e, n, m);
+  approve(e, m);
 };
-const opened = (e, n, m) => { pred(e, n, m); e.ok(['pr', m.batch, 'https://forge.example/pull/1']); };
-const waiting = (e, n, m) => { e.ok(['set', 'land.auto', 'false', '--words', 'w']); landed(e, n, m); };
-const unreviewed = (e, n, m) => { e.ok(['mode', 'fast', '--words', 'w']); reported(e, n, m); };
+const opened = (e, n, m) => { from(pred, e, n, m); e.ok(['pr', m.batch, 'https://forge.example/pull/1']); };
+const waiting = (e, n, m) => { from(reviewed, e, n, m); m.own = true; e.ok(['set', 'land.auto', 'false', '--words', 'w']); approve(e, m); };
+const unreviewed = (e, n, m) => {
+  from(open, e, n, m);
+  m.own = true;
+  e.ok(['mode', 'fast', '--words', 'w']);
+  e.ok(['report', m.batch, '--done', 'all'], { cwd: m.wt });
+};
 // a batch that took lines out of a test, which its reviewer may doubt
 function trimmed(e, n, m) {
   commitFile(e.dir, 'tests/a.test.mjs', 'one\ntwo\nthree\nfour\n', 'tests');
@@ -179,7 +220,7 @@ function trimmed(e, n, m) {
   e.ok(['report', m.batch, '--done', 'all'], { cwd: m.wt });
 }
 const verdict = (data) => (e, n, m) => {
-  reviewed(e, n, m);
+  from(reviewed, e, n, m);
   m.file = path.join(e.base, 'verdict.json');
   fs.writeFileSync(m.file, JSON.stringify(data));
 };
@@ -189,6 +230,7 @@ const gives = (data) => (e, n, m) => {
 };
 const judged = verdict({ findings: [] });
 const found = (e, n, m) => {
+  m.own = true;
   m.use = e.card('gate', '[see] shut tight', ['--class', 'critical', '--area', 'gate']);
   gives({ findings: [{ title: 'the hinge', plain: 'It creaks.', why: 'anyone hears it', blocks: true, about: m.use, breaks: { card: m.use, quote: 'shut tight' }, done: ['[see] quiet'] }] })(e, n, m);
 };
@@ -207,7 +249,7 @@ const CALLS = {
   "tag": [["", null], ["work", null], ["work --title Work", null], ["work --window 07:00-09:00 --words w", null], ["idle --close", ok('tag idle --title Idle')], ["work --park --words w", null]],
   "repo": [["list", null], ["add other {dir}", dir]],
   "reach": [["staging", null]],
-  "engine": [["off --words w", null]],
+  "engine": [["off --words w", null], ["on --words w", runner]],
   "add": [["\"a note\" --result record --words w", null], ["--under {leaf}.1 --words w --again", null], ["--file {list} --words w", null], ["\"done thing\" --done seen --result record --words w", null], ["\"a page\" --kind requirement --plain \"A page.\" --c \"[see] ok\" --from 1", null]],
   "edit": [["{matter} --title x", null], ["{card} --priority 2", null], ["{leaf} --add-c \"[see] has a bell\" --with {other}", null]],
   "pick": [["{card} --worker \"m effort=low, because w\" --data 2026-12-01", null], ["{card} --clear", null]],
@@ -220,15 +262,15 @@ const CALLS = {
   "probe": [["{card} \"node {probes}/fault.mjs\"", probed], ["{leaf} --test t --criterion 1", null], ["retire P1 --why w", registered]],
   "exhibit": [["{card} {note}", null]],
   "decide": [["\"no red\" --scope all --words w", null]],
-  "prune": [["{leaf} \"the dark mode\" --why w", null], ["X1 --words w", pruned], ["drop X1 --why w --words w", pruned]],
-  "change": [["list", null], ["show C1", change], ["drop C1 --why w", change], ["account C1 {card} --as untouched --why w", change, true]],
+  "prune": [["{leaf} \"the dark mode\" --why w", null], ["X1 --words w", pruned], ["drop X1 --why w --words w", pruned], ["lift X1 --words w", inForce]],
+  "change": [["apply C1 --words w", change, true], ["list", null], ["show C1", change], ["drop C1 --why w", change], ["account C1 {card} --as untouched --why w", change, true]],
   "requirements": [["", null], ["export {base}/out", base], ["import {base}/out --dry", exported], ["import {base}/out --words w", exported, true]],
   "source": [["jira:A-1 --file {note}", null], ["jira:A-1 --under jira:A-2", source], ["words --file {note}", null]],
   "trace": [["", null], ["start --words w", untraced], ["out --words w", null]],
-  "outside": [["", null], ["cut code:lib/x.mjs --why w --on {leaf} --words w", unclaimed]],
+  "outside": [["take code:lib/x.mjs --by {leaf}", unclaimed], ["", null], ["cut code:lib/x.mjs --why w --on {leaf} --words w", unclaimed]],
   "impact": [["{leaf}", null]],
   "sift": [["{leaf}", sifting, true]],
-  "quote": [["{leaf} jira:A-1#1", source]],
+  "quote": [["{leaf} jira:A-1#1", source], ["context jira:A-1#1", source]],
   "overturn": [["D1 --words w", ok('decide "no red" --scope all --words w')]],
   "ask": [["\"Which colour?\" --context \"The page has none yet.\" --option \"red => warm\" --option \"blue => cold\" --recommend 1 --because warm --blocks {card}", null], ["\"Which colour?\" --to lead --default red", null]],
   "answer": [["Q1 red --words w", question], ["Q1 red --pick 1", asked]],
@@ -246,15 +288,15 @@ const CALLS = {
   "share": [["--words w", shareable]],
   "owed": [["", null], ["jira done \"close {ref}\" --words w", null], ["jira done --off --words w", ok('owed jira done "close {ref}" --words w')]],
   "duties": [["", null]],
-  "duty": [["add {matter} \"Dear client\" --place mail --to them", null], ["edit 1 \"Dear Sir\"", item], ["done 1 --where w --at \"2026-01-01 10:00\"", agreed], ["done 1 --note w", item, true], ["skip 1 --why w", item]],
+  "duty": [["add {matter} \"Dear client\" --place mail --to them", null], ["edit 1 \"Dear Sir\"", item], ["done 1 --where w --at \"2026-01-01 10:00\"", agreed], ["done 1 --note w", item, true], ["agree 1 --read {mark} --words w", unagreed], ["skip 1 --why w", item]],
   "fine": [["B1", doubted]],
   "stop": [["", null]],
   "pause": [["", null]],
   "start": [["", ok('stop')]],
   "resume": [["", ok('stop')]],
   "next": [["", null]],
-  "show": [["{card}", null], ["tag:work", null], ["ref jira:A-1", null]],
-  "rules": [["{card}", null]],
+  "show": [["{card}", null], ["tag:work", null], ["ref jira:A-1", null], ["source jira:A-1", source]],
+  "rules": [["{card}", null], ["lead", null], ["worker", null], ["reviewer", null]],
   "list": [["", null], ["decisions", null], ["tags", null]],
   "today": [["", null]],
   "watch": [["events", null], ["thread t1", null], ["--for 1", question]],
@@ -289,10 +331,10 @@ const CALLS = {
   "close": [["--words w", null], ["--summary w --words w", shared]],
   "doctor": [["", null]],
   "hub": [["--door 127.0.0.1 --door-port x", null, true], ["--status", null], ["find list", null], ["agents", null], ["suites", null], ["resource", null], ["key --new", null], ["--stop", null]],
-  "runner": [["", null], ["preset t3-workflow --role worker --words w", null]],
+  "runner": [["test worker", runner, true], ["", null], ["preset t3-workflow --role worker --words w", null]],
   "_engine": [["--once", null]],
   "use": [],
-  "hook": [["session-start --platform claude", null]],
+  "hook": [["session-start --platform claude", null], ["summary --platform claude", null]],
   "help": [["", null]],
 };
 
@@ -300,27 +342,34 @@ test('every option of every command is read by the call that takes it, or the ca
   const names = seed(e);
   const seeded = `${e.base} seeded`;
   const prepared = `${e.base} prepared`;
-  const copy = (from, to) => {
-    fs.rmSync(to, { recursive: true, force: true });
-    fs.cpSync(from, to, { recursive: true, preserveTimestamps: true });
-  };
+  stages.clear();
   copy(e.base, seeded);
   const fill = (line, more) => line.replace(/\{(\w+)\}/g, (_, k) => more[k] ?? names[k] ?? assert.fail(`no {${k}}`));
   const read = new Map();
   const wrong = [];
+  // one board for the calls that change nothing, made once: each setup runs once, and its board is kept beside the seed to be put back
+  const made = new Map();
   const set = (prepare) => {
-    copy(seeded, e.base);
-    const more = { probes: '{probes}' };
-    const made = prepare?.(e, names, more);
-    copy(e.base, prepared);
-    return { more, cwd: made ?? e.dir, dirty: false };
+    let row = made.get(prepare ?? null);
+    if (!row) {
+      copy(seeded, e.base);
+      const more = { probes: '{probes}' };
+      const cwd = prepare?.(e, names, more) ?? e.dir;
+      const kept = prepare ? `${prepared} ${made.size}` : seeded;
+      if (prepare) copy(e.base, kept);
+      made.set(prepare ?? null, row = { more, cwd: prepare ? cwd : e.dir, kept });
+    }
+    copy(row.kept, e.base);
+    return { ...row, dirty: false };
   };
+  // the board is named to each call, as the engine names it to its agents: found from the folder, it would cost a start of git every time
+  const board = (row) => e.env({ MINIONS_ROOT: fs.existsSync(path.join(row.cwd, '.minions')) ? row.cwd : e.dir });
   const call = async (row, args) => {
-    if (row.dirty) copy(prepared, e.base);
+    if (row.dirty) copy(row.kept, e.base);
     const given = args.map((x) => fill(x, row.more));
     reading.last = null;
     let r;
-    const wrote = await e.wrote(async () => { r = await inside(given, row.cwd, e.env({}), row.more.input); });
+    const wrote = await e.wrote(async () => { r = await inside(given, row.cwd, board(row), row.more.input); });
     row.dirty = r.code === 0 || wrote;
     return { r, wrote, asked: new Set(reading.last?.asked), given };
   };
@@ -354,6 +403,8 @@ test('every option of every command is read by the call that takes it, or the ca
       for (const option of options) {
         const has = base.includes(`--${option}`);
         const value = (spec.booleans ?? []).includes(option) ? [] : ['w'];
+        // the command refuses these before it runs anything, so there is nothing to see in a call
+        if (!has && droppedFlags(command, parseArgs([...base, `--${option}`, ...value], new Set(spec.booleans ?? []))).some((x) => x.name === option)) continue;
         const { r, wrote, asked, given } = has ? first : await call(row, [command, ...base, `--${option}`, ...value]);
         if (asked.has(option) || (option === 'words' && wrote)) got.add(option);
         if (r.code !== 0) continue;
@@ -361,10 +412,16 @@ test('every option of every command is read by the call that takes it, or the ca
         else if (option !== 'words' && !asked.has(option)) wrong.push(`${given.join(' ')}: --${option} is never read`);
       }
     }
+    const taken = new Set(rows.map(([line]) => words(line)[0]));
+    for (const form of spec.usage.split('   or   ')) {
+      const [name, sub] = form.trim().split(' ');
+      if (name !== command || !/^[a-z][a-z|-]*$/.test(sub ?? '')) continue;
+      for (const s of sub.split('|')) if (!taken.has(s)) wrong.push(`${command} ${s}: no call of this form here`);
+    }
     const named = [...spec.usage.matchAll(/--([a-z][a-z-]*)/g)].map((m) => m[1]).filter((f) => !OF_THE_TOOL.has(f));
     for (const f of new Set(named)) if (!got.has(f)) read.set(command, [...(read.get(command) ?? []), f]);
   }
   for (const [command, left] of read) wrong.push(`${command}: no call here reads --${left.join(' --')}`);
-  for (const dir of [seeded, prepared]) fs.rmSync(dir, { recursive: true, force: true });
+  for (const dir of [seeded, ...[...made.values()].map((x) => x.kept), ...[...stages.values()].map((x) => x.at)]) fs.rmSync(dir, { recursive: true, force: true });
   assert.equal(wrong.length, 0, wrong.join('\n'));
 }));

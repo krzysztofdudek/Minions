@@ -117,3 +117,15 @@ test('the call a refusal offers keeps every argument of the call but the refused
     }
   }
 }));
+
+test('engine on takes no line of why: it is refused and named with nothing recorded, and engine off takes it', withEnv({}, (e) => {
+  e.board('g');
+  e.ok(['set', 'runner.worker.cmd', 'x {prompt}', ...WORDS]);
+  assert.equal(e.wrote(() => {
+    const r = e.run(['engine', 'on', '--why', 'the night run', ...WORDS]);
+    assert.equal(r.code, 2, r.all);
+    assert.match(r.err, /engine takes --why only for engine off/);
+  }), false);
+  e.ok(['engine', 'on', ...WORDS]);
+  e.ok(['engine', 'off', '--why', 'the night is over', ...WORDS]);
+}));

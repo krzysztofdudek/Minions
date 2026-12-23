@@ -170,6 +170,7 @@ const noChange = (before) => (a) => !before.some((f) => a.bool(f));
 const CARD_FIELDS = 'under about kind test probe plain why c class difficulty area tag after caused-by from related remark doc repo ref out for needs result on once top priority window done note';
 const HUB_STARTS = (a) => none(a) && !a.bool('status') && !a.bool('stop');
 export const FORMS = {
+  engine: [['why', first('off'), 'engine off']],
   add: [[CARD_FIELDS, not(listed), 'a card given on the command line: a list carries each card\'s own'], ['note', (a) => listed(a) || a.has('done'), '--done']],
   tag: [
     ['title c parent unparent close reopen park unpark why window', not(none), 'one tag, named first'],
