@@ -146,6 +146,9 @@ export const LIST = {
     },
   },
   machine: {
+    'behaviour/Keys of the people of a board.test.mjs': {
+      'a shared board kept as entries sends its list only where pushing is allowed, and a key ends there with the newest entry': 'gone',
+    },
     'day-memory.test.mjs': {
       'the engine and the hub, run through a day\'s worth of work on a test board, stay under a set memory ceiling': 'memory',
     },
