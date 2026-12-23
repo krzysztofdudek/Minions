@@ -120,7 +120,6 @@ test('a new requirement on its way is not delivered by its tests while its chang
   results(e, ['receipts passed']);
   e.ok(['add', '--under', '1']);
   owner(e, ['add', 'receipts print', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt prints.', '--c', '[run] a receipt prints', '--with', '3']);
-  owner(e, ['accept', '4']);
   e.ok(['probe', '4', '--test', 'receipts', '--criterion', '1']);
   e.ok(['run', 'fast']);
   assert.equal(column(e, 4), 'agreed');

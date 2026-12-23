@@ -101,7 +101,7 @@ test('hook session-start: nothing without a record, a valid envelope per platfor
     const text = keys.reduce((o, k) => o[k], j);
     assert.match(text, /^The tool: minions\. Minions board at .*\. This is the state from the record, not a summary: act on it\.\nYou are this board's console/);
     assert.match(text, /\nGoal: the goal of the board\nTags: rel 0\/0\n(?:.+\n)*Boundaries:\n- D1 \(owner: "nie"\): never push\n(?:.+\n)*cards: /);
-    assert.match(text, /Use the minions skill for how to work the board\. Never work a card that is not in Ready\. Never change the goal, the intake or a protection without the owner's words\.$/);
+    assert.match(text, /Use the minions skill for how to work the board\. Never work a card that is not in Ready\. Never change the goal or a protection without the owner's words\.$/);
     assert.ok(text.length <= 6000);
   }
 }));

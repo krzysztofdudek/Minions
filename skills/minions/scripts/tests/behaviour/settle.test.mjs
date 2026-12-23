@@ -193,7 +193,6 @@ test('without a lead runner, words that do not tick a card or a tag offer the co
   const other = e.leaf('the list again', 'the list shows its rows');
   const third = fileFrom(e, missing, other, screen);
   assert.deepEqual(ticks(), [], 'the tag waits for the card, whether or not it carries the tag');
-  e.ok(['accept', String(third), '--note', 'it finishes the release he has not ticked']);
   e.ok(['done', String(third), '--words', 'w']);
   assert.equal(ticks().length, 1);
 }));
