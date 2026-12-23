@@ -20,7 +20,7 @@ function setup(e) {
 }
 
 const HIS = 'Chcę, żeby zdjęcia zostawały na miejscu po powrocie';
-const cards = (e) => e.json(['list', '--all']).cards;
+const cards = (e) => e.json(['list']).cards;
 const filedAs = (out) => String(out.match(/^(\d+) /m)[1]);
 
 test('an agent\'s card without a plain line is refused with the corrected command, and nothing is recorded', withEnv({ git: false }, (e) => {

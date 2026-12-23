@@ -15,7 +15,9 @@ Every command of the tool, each with whose act it is, what it does, its usage an
 - **lead**: the console. No agent is raised to decide one thing: what the forms below give "the lead" is yours.
 - **anyone but the card's author**: neither the worker of its batch nor whoever declared it done. **whoever has access**: whoever can make the change in the outside system. **the platform**: the agent platform itself, never you.
 
-**Flags every command takes.** `--root <dir>`: the board's folder, when you run from elsewhere. `--record <id>`: the board by its id, which the engine writes into an agent's prompt in place of `--root` when the board's path holds a character a prompt cannot carry; pass it on as the prompt gives it, never write one yourself. `--by <name>`: the name what you record carries (a session beside the board). `--json`: what it prints, as JSON. `--words "…"`: the owner's exact words, for an act of his. His words sign what he answered, whenever he said them.
+An option a command does not use is refused and named, never dropped, also one that only another form of the command takes; `--words` is refused where nothing is recorded.
+
+**Flags of every command that works on a board** (`help` and `hub` take none of `--root`, `--record` and `--by`, and only an act that records takes `--words`). `--root <dir>`: the board's folder, when you run from elsewhere. `--record <id>`: the board by its id, which the engine writes into an agent's prompt in place of `--root` when the board's path holds a character a prompt cannot carry; pass it on as the prompt gives it, never write one yourself. `--by <name>`: the name what you record carries (a session beside the board). `--json`: what it prints, as JSON. `--words "…"`: the owner's exact words, for an act of his. His words sign what he answered, whenever he said them.
 
 **Labels.** A card is its number (`12`); a list is `12,14` or `12-15`. Other things are a letter and a number: batch `B3`, review `V2`, question `Q7`, decision `D5`, probe `P9`, agent `A6`, run `R12`, change `C1`, pruning `X2`, duty `O3`. A tag is its name (`release:0.5.0`), or `tag:<name>` where it could be read as a label.
 
@@ -221,7 +223,7 @@ minions add -
 - `--kind defect --under <requirement>.<n>`: the criterion the defect breaks. It needs `--test "<test name>"`, a test that fails because of it, or `--probe`; one that passes is refused. Filed by the session that leads the board under a requirement the owner agreed, the defect goes into Ready with no words of his: his agreement of the requirement is the authority. Filed by any agent of the board, or under a requirement that is not agreed, it waits in Ideas, and the answer says why.
 - `--with <cards>`: with `--kind requirement`, files the new requirement as a change that travels with those cards, each card standing under it; when it comes into force: Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>).
 - `--in C<n>`: with `--kind requirement`, brings the new requirement into the change `C<n>` on its way, as one of its parts. It is agreed by the yes on that change, never by the words it was filed with. A change he agreed takes a part only with his words.
-- `--c "<criterion>"`: one done-when line; give the flag once for each. A criterion may start with a marker such as `[run]`, `[see]` or `[owner]`.
+- `--c "<criterion>"`: one done-when line; give the flag once for each. A criterion may start with a marker such as `[run]`, `[see]` or `[owner]`; one that is empty, or whose whole text is `undefined` or `null`, is refused.
 - `--probe "<command>"`: registers a probe with the card: a command that exits 1 while the defect exists.
 - `--class <c>`: the risk, which chooses the review: `routine`, `standard` (the default) or `critical`.
 - `--difficulty <d>`: how hard the work is, which chooses the agent: `mechanical`, `ordinary` (the default), `hard` or `hardest`.
@@ -962,7 +964,7 @@ Console. Records what a helper's platform printed when it ended without the tool
 
 His words. Rewrites the target's commits that no remote holds yet, made since the board started, so that they carry no sign of the board: a landing gets the message its worker gave in the report (else git's own for a merge of its branch), a revert git's own, and any other commit loses the card numbers its subject starts with and the board's lines in its body. Files, authors and dates stay; the target moves to the rewritten tip and the record names the new commits. Use it once on a repository whose landings were made before the tool kept its marks out of repositories. Refused while an open batch started from a commit it would rewrite: let that batch land or cancel it first. It prints the branches that still hold the old commits.
 
-`minions scrub [--repo <name>] [--dry] --words "…"`
+`minions scrub [--repo <name>] --words "…"`, or `minions scrub [--repo <name>] --dry`
 
 - `--repo <name>`: the repository registered with `repo add`; without it, the board's own.
 - `--dry`: shows how many commits it would rewrite and the first ten subjects before and after, and changes nothing. It needs no words.
@@ -1381,4 +1383,4 @@ His words. Ends the board, when he says its line of work is over: what he wanted
 
 `minions close [--summary "…"] --words "…"`
 
-- `--summary "…"`: a closing summary.
+- `--summary "…"`: a closing summary, kept in the record of a shared board. A local board removes its record, so it refuses the option.

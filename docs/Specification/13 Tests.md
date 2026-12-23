@@ -229,6 +229,7 @@ They carry no numbers, and git merges this file by keeping the lines both sides 
 - The repository's law: a planted fault trips each rule, a clean file of each kind of test passes, a file under `tests/` that no kind takes is refused, and a simulated side that uses the tool or a test helper is refused.
 - Eight processes that file ten things each at once on one record leave eighty, each with a number of its own.
 - An act on the record that changes three things, cut off at each step by a kill, leaves all of them changed or none, and the next act goes through, also when a lock of git was left behind.
+- An act of two writes on the record stands as two, each with a line of its own that says it belongs to the act: cut off at each step by a kill it leaves both or neither, and on a shared board both go out in one push, are worked out again together when another machine was first, and stand once after a lost push or a host that died after it took them.
 - An act on the record gives up after two minutes when other writes always come first or always hold the tip, says so, and has written nothing.
 - A write that lost its lock to another while it was at work is told that it went in only when it did, and each write is in the record once.
 - A lock on the record from before the clock was set back holds no act up.

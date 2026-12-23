@@ -205,7 +205,7 @@ test('once a card nobody holds went to the lead, the owner is not asked and no a
     tick(e);
     await settle(e);
   }
-  assert.equal(e.json(['list', 'questions', '--all']).questions.length, 0);
+  assert.equal(e.json(['list', 'questions']).questions.length, 0);
   assert.equal(e.run(['show', 'L1']).code, 1);
   assert.equal(waitMatters(e).length, 1);
   assert.equal(holder(e, no).held, false);

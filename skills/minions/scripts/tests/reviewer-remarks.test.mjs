@@ -8,7 +8,7 @@ const PLAIN = 'A customer would pay the wrong amount.';
 const words = ['--words', 'tak'];
 const column = (e, no) => e.json(['show', String(no)]).column;
 const titled = (e, title) => {
-  const c = e.json(['list', 'cards', '--all']).cards.find((x) => x.title === title);
+  const c = e.json(['list', 'cards']).cards.find((x) => x.title === title);
   return c && e.json(['show', String(c.no)]);
 };
 
