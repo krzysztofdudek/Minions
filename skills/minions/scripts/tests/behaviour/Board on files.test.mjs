@@ -1,0 +1,117 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { withEnv, wtOf } from '../board.mjs';
+import { dice } from '../Random orders kit.mjs';
+import { play, doubled } from '../Random orders of the board kit.mjs';
+import { memoryRecord } from '../sim/record/store.mjs';
+import { begunAgain, board as shop, mend, opened, sentBack, verdict, finding } from '../Mended findings kit.mjs';
+import { actsIn, afterEach, boardOf, differences, goneOnFrom, longer, metAnotherClone, readFiles, throughStore, writeBoard, writtenAndRead } from '../Board on files kit.mjs';
+
+// orders in which a landing, a return, a revert, a change and a version follow one another
+const SEEDS = [3, 139, 365];
+const MOVES = 30;
+const hands = (record) => ({ store: record.open(), now: () => 0, pause: () => {}, chance: () => 1 });
+
+const small = (fn) => withEnv({}, (e) => {
+  e.board();
+  e.matter('sweep the yard', ['--tag', 'spring']);
+  e.matter('paint the fence');
+  fn(e);
+});
+
+for (const seed of SEEDS) {
+  test(`a board written down and read back after any act of a random order, and gone on from, is in every part the board that went on without it (seed ${seed})`, withEnv({}, (e) => {
+    const roll = dice(seed);
+    const { order, events } = play(e, roll, MOVES);
+    assert.deepEqual(goneOnFrom(events, afterEach(events)), [], order.join(', '));
+    const twice = doubled(events, roll);
+    assert.deepEqual(goneOnFrom(twice, afterEach(twice)), [], `an entry written twice, ${order.join(', ')}`);
+  }));
+}
+
+for (const by of ['result', 'command', 'text']) {
+  test(`a batch that a review sent back, that began again and that was mended and landed can be gone on from after any of its acts (a finding shown by a ${by})`, withEnv({}, (e) => {
+    shop(e, { auto: true });
+    const x = sentBack(e, by);
+    // the batch of a finding that is only described ends as the review left it, so that two batches stand sent back at one time
+    if (by !== 'text') mend(x, 'open', 'still open\n');
+    begunAgain(x);
+    const out = e.ok(['dispatch', String(x.card)]);
+    Object.assign(x, { label: 'B2', wt: wtOf(out) });
+    // what shows a finding by itself keeps the work out until it passes; one only described needs the review to give it again
+    if (by === 'text') {
+      mend(x, 'open');
+      verdict(x, [finding(x, by)]);
+    }
+    mend(x, 'closed');
+    if (e.thing('B2').state === 'reported') opened(x)([]);
+    if (e.thing('B2').state === 'reported') e.ok(['land', 'B2', '--words', 'yes']);
+    assert.equal(e.thing('B2').state, 'landed');
+    const acts = actsIn(e);
+    assert.deepEqual(goneOnFrom(acts, afterEach(acts)), []);
+    // what a review leaves on every batch it sends back is no part that two batches share
+    const probed = acts.flatMap((_, i) => [...writeBoard(boardOf(acts.slice(0, i + 1))).own].filter(([name]) => name.startsWith('work/batches/')).map(([, text]) => JSON.parse(text).tally.probed));
+    assert.deepEqual(probed.filter((one) => one?.['~']), []);
+  }));
+}
+
+test('a long record cut anywhere, written down and gone on from gives the board that was never written down', withEnv({}, (e) => {
+  e.board();
+  longer(e, 9000);
+  const acts = actsIn(e);
+  const roll = dice(11);
+  const cuts = Array.from({ length: 12 }, () => 1 + roll(acts.length - 1)).sort((a, b) => a - b);
+  assert.deepEqual(goneOnFrom(acts, cuts), [], `cut at ${cuts.join(', ')}`);
+}));
+
+test('two cards with one number, one that waits for its number and what the decision model read come back as they were, before and after the numbers are put right', small((e) => {
+  const acts = metAnotherClone(actsIn(e));
+  assert.deepEqual(goneOnFrom(acts, afterEach(acts)), []);
+  const files = [...writeBoard(boardOf(acts.slice(0, -3))).shared.keys()].filter((name) => name.startsWith('cards/'));
+  assert.deepEqual(files, ['cards/0/1.json', 'cards/0/2.json', 'cards/unnumbered/attic.1.json', 'cards/unnumbered/garret.1.json']);
+}));
+
+test('a board goes through the store and back; with nothing new it changes no file, and an act on one card changes the file of no other card', small((e) => {
+  const before = boardOf(actsIn(e));
+  const record = memoryRecord({ lock: 10_000, write: 600_000 });
+  const { own, back } = throughStore(hands(record), before);
+  assert.deepEqual(differences(back(), before).found, []);
+  const { tip } = record.open().read();
+  const here = new Map(own);
+  throughStore(hands(record), back(), own);
+  const changed = () => record.open().changedBetween(tip, record.open().read().tip);
+  assert.deepEqual(changed(), []);
+  assert.deepEqual(own, here);
+  e.ok(['edit', '2', '--why', 'the wood is old']);
+  const after = boardOf(actsIn(e));
+  const again = throughStore(hands(record), after, own);
+  assert.deepEqual(changed().filter((name) => name.startsWith('cards/')), ['cards/0/2.json']);
+  assert.deepEqual(differences(again.back(), after).found, []);
+}));
+
+test('a part of the board that the list of kinds does not name is an error at the first write, and so is a file no kind of the list has', small((e) => {
+  const board = boardOf(actsIn(e));
+  board.somethingNew = new Map();
+  assert.throws(() => writeBoard(board), /the list of kinds has no line for somethingNew$/);
+  delete board.somethingNew;
+  board.proofs.newer = 1;
+  assert.throws(() => writeBoard(board), /the list of kinds has no line for proofs\.newer$/);
+  delete board.proofs.newer;
+  const files = writeBoard(board);
+  files.shared.set('something/1.json', '{}');
+  assert.throws(() => readFiles(files), /no kind of the list has the file something\/1\.json$/);
+}));
+
+test('a value that JSON would lose is refused with its place, and one that only looks like a sign of the spelling comes back as it was', small((e) => {
+  const board = boardOf(actsIn(e));
+  const [card] = board.cards.values();
+  card.odd = { '~': ['same', 'cards'], none: undefined, minus: -0, '': [undefined, null], list: new Map([[1, 'number'], ['1', 'text'], [null, new Set([1, '1'])]]) };
+  assert.deepEqual(differences(writtenAndRead(board), board).found, []);
+  for (const [lost, name] of [[NaN, 'NaN'], [() => {}, 'a function'], [new Date(0), 'a Date that is no plain value'], [new Set([{}]), 'a set of something else than texts and numbers'], [new Map([[{}, 1]]), 'a map with a key that is no text and no number']]) {
+    card.odd = { deep: [lost] };
+    assert.throws(() => writeBoard(board), { message: `the board cannot be written: cards > ${card.id} > odd > deep > 0 holds ${name}` });
+  }
+  delete card.odd;
+  card['~'] = ['set'];
+  assert.throws(() => writeBoard(board), { message: `the board cannot be written: cards > ${card.id} holds a field named ~, which is the sign of the spelling` });
+}));
