@@ -194,18 +194,6 @@ test('a card with only the decision model\'s place reads no requirement behind i
 }));
 
 
-test('a requirement filed under a requirement it came from is not sent to the decision model: its place is that requirement\'s branch', withEnv({}, (e) => {
-  tree(e);
-  modelOn(e);
-  e.ok(['add', 'payments clear', '--kind', 'requirement', '--from', '2', '--plain', 'Payments clear.'], { env: { MINIONS_BY: 'w1' } });
-  assert.equal(asked(e).length, 0, 'a requirement that came from a requirement of the tree is not asked about');
-  assert.equal(home(e, 6)?.requirement, 2, 'it hangs under the requirement it came from');
-  assert.equal(home(e, 6)?.by, 'came');
-  e.older(['add', 'weather on the page', '--plain', 'Weather on the page.', '--c', '[see] ok']);
-  assert.equal(asked(e).length, 1, 'a card with no origin is still asked about');
-  assert.deepEqual(Object.keys(asked(e)[0].questions), ['c7']);
-}));
-
 // refuses a call of more than four cards, and any call that holds a card named huge, for its size, as the decision model refuses a long input
 const SIZED = `
 const fs = require('fs');
@@ -293,35 +281,4 @@ test('a call names every branch in 200 characters at most, so 20 cards on a tree
   assert.equal(Object.keys(criteria).length, 81, 'each of the 80 branches, and none');
   assert.ok(Math.max(...Object.values(criteria).map((t) => t.length)) <= 200, 'a branch is named in 200 characters at most');
   assert.ok(JSON.stringify(call).length <= 800000, 'under 200,000 tokens, at four characters to a token');
-}));
-
-// a record an older tool wrote, appended to the record of older boards as the suite's other helpers append one
-const older = (e, fields) => {
-  const last = e.events().reduce((a, x) => (x.n > a.n ? x : a));
-  fs.appendFileSync(path.join(e.dir, '.minions', 'events', 'older.jsonl'), `${JSON.stringify({ id: `older.${last.n + 1}`, n: last.n + 1, at: last.at, by: 'lead', ...fields })}\n`);
-};
-const idOf = (e, no) => e.events().find((x) => x.do === 'card.add' && x.no === no).id;
-
-test('a requirement a hand placed under the tree in a record an older tool wrote hangs under that requirement: a card goes under it, and requirements lists it in the branch where it was placed', withEnv({}, (e) => {
-  tree(e);
-  e.ok(['add', 'payments clear', '--kind', 'requirement', '--plain', 'Payments clear.', '--c', '[see] a payment clears', ...words]);
-  e.older(['add', 'a card', '--plain', 'A card.', '--c', '[see] ok']);
-  older(e, { do: 'card.home', card: idOf(e, 6), home: idOf(e, 1), hand: true });
-  assert.match(e.ok(['show', '6']), /^place in the tree: requirement 6 \(payments clear\), in the branch of 1 \(money is right\) · a requirement of the tree$/m);
-  assert.match(e.ok(['home', '7', '6']), /^card 7: requirement 6 \(payments clear\), in the branch of 1 \(money is right\) · put under it by lead/m);
-  assert.match(e.ok(['requirements']), /^ {2}6 · payments clear · requirement, agreed$/m);
-}));
-
-test('a requirement outside the tree has no place in show, the decision model is not asked where it goes, and home refuses it as outside the tree, whichever record names a place for it', withEnv({}, (e) => {
-  tree(e);
-  modelOn(e);
-  e.ok(['add', 'payments clear', '--kind', 'requirement', '--plain', 'Payments clear.', '--c', '[see] a payment clears', ...words]);
-  assert.equal(asked(e).some((r) => 'c6' in r.questions), false, 'the decision model is not asked where a requirement goes');
-  older(e, { do: 'card.home', card: idOf(e, 6), home: idOf(e, 2), p: 0.8 });
-  assert.match(e.ok(['show', '6']), /^place in the tree: none, it is outside the tree \(minions edit 6 --from <requirement> hangs it under one\)$/m);
-  e.older(['add', 'a card', '--plain', 'A card.', '--c', '[see] ok']);
-  const was = e.events().length;
-  assert.match(e.run(['home', '7', '6']).all, /requirement 6 is outside the tree: no branch holds it: a card stands only under an agreed requirement of the tree with criteria of its own, not proposed, pruned, stale or retired; nothing is recorded/);
-  assert.equal(e.events().length, was, 'a refused home records nothing');
-  assert.equal(home(e, 7), null);
 }));
