@@ -139,7 +139,9 @@ test('remote: a remote that hangs counts as unreachable after remote.timeout, an
       if (!fs.existsSync(pids) && secs * 1000 < PATIENCE) return;
       struck = true;
       assert.match(said, new RegExp(`no answer within ${secs} s`));
-      assert.equal(e.json(['board']).board.holds.filter((h) => h.kind === 'remote').length, 1);
+      const down = e.json(['board']).board.holds.filter((h) => h.kind === 'remote');
+      assert.equal(down.length, 1);
+      assert.equal(down[0].said, `no answer within ${secs} s`);
       assert.match(e.ok(['next']), new RegExp(`^origin cannot be reached since .* \\("no answer within ${secs} s"\\); the next try is due at `, 'm'));
       const started = await pidsWhenWhole(pids);
       assert.ok(started.length >= 1);
