@@ -17,6 +17,7 @@ export function memoryRecord(old, name = 'tip') {
   const isOld = (held) => Math.abs(now - held.since) > old.lock;
   const wentIn = (from, to) => newest === to || (writes.has(to) && lineOf(newest).includes(to) && !lineOf(from).includes(to));
   let damaged = false;
+  const spoiled = new Set();
   const readable = () => {
     if (damaged) throw new Error('the record cannot be read: its newest write is damaged');
   };
@@ -82,16 +83,17 @@ export function memoryRecord(old, name = 'tip') {
         readable();
         return holds(tip) ? { tip, files: new Map(filesAt(tip)) } : null;
       },
-      lines(after = null) {
+      lines(after = null, to = newest) {
         readable();
-        if (!holds(after)) return null;
+        if (!holds(after) || !holds(to)) return null;
         const before = new Set(lineOf(after));
-        return lineOf(newest).filter((tip) => !before.has(tip)).flatMap((tip) => writes.get(tip).lines.map((line) => ({ ...structuredClone(line), tip })));
+        return lineOf(to).filter((tip) => !before.has(tip)).flatMap((tip) => writes.get(tip).lines.map((line) => ({ ...structuredClone(line), tip })));
       },
       versions(path, most = Infinity) {
         readable();
         const changed = lineOf(newest).reverse().filter((tip) => filesAt(tip).get(path) !== filesAt(writes.get(tip).from).get(path));
-        return changed.slice(0, most).map((tip) => ({ tip, text: filesAt(tip).get(path) ?? null, lines: structuredClone(writes.get(tip).lines) }));
+        const textAt = (tip) => (spoiled.has(`${tip} ${path}`) ? { damaged: true } : { text: filesAt(tip).get(path) ?? null });
+        return changed.slice(0, most).map((tip) => ({ tip, ...textAt(tip), lines: structuredClone(writes.get(tip).lines) }));
       },
       changedBetween(a, b) {
         if (!holds(a) || !holds(b)) return null;
@@ -128,6 +130,11 @@ export function memoryRecord(old, name = 'tip') {
     spoil(way) {
       damaged = way === 1;
       return damaged;
+    },
+    spoilText(way, tip, path) {
+      if (way !== 1) return false;
+      spoiled.add(`${tip} ${path}`);
+      return true;
     },
     back(ms) {
       now -= ms;

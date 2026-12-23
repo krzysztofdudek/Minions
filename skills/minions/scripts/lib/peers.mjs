@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import { userDir, readSettings, settingsFile, machineName } from './machine.mjs';
 import { RESOURCE_RE, SUITES, resourcesOf, keeperOf } from './resources.mjs';
-import { locked, makeWatch, standIn, placesOf, beatMs, useView, resourcesFile, suitesFile, entryText } from './use.mjs';
+import { locked, makeWatch, standIn, placesOf, beatMs, useView, resourcesFile, suitesFile, entryText, look } from './use.mjs';
 import { realMs } from './clock.mjs';
 import { writeJson, VERSION, cut, UsageError } from './util.mjs';
 
@@ -157,9 +157,9 @@ function peerEntry(body) {
 }
 
 // a take puts the entry in the line or finds it there by its id, and is also its beat; one that says it holds, for an entry gone from the
-// table, is lost and takes no place
+// table, is lost and takes no place. When the table's lock is busy the door saw nothing: the other machine goes on as it was and asks again
 function take(env, name, entry, holds, watch) {
-  return locked(env, (t) => {
+  return look(env, (t) => {
     watch(t);
     const held = t[name]?.using.some((e) => e.id === entry.id);
     if (holds && !held) {
@@ -168,7 +168,7 @@ function take(env, name, entry, holds, watch) {
     }
     const r = standIn(t, name, entry.id, entry, placesOf(env, name));
     return r.took ? { state: 'granted' } : { state: 'waiting', ahead: r.ahead, using: r.using.map(shown) };
-  });
+  }) ?? (holds ? { state: 'granted' } : { state: 'waiting', ahead: 0, using: (useView(env)[name]?.using ?? []).map(shown) });
 }
 
 function free(env, name, id) {

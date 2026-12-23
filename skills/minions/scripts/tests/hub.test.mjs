@@ -170,7 +170,7 @@ test("hub: the state carries the five parts of a question, the owner's tasks and
   e.ok(['add', 'a colour logo', '--kind', 'idea', '--plain', 'the logo in colour'], { cwd: alpha });
   e.ok(['add', 'sign the contract', '--for', 'owner', '--plain', 'only you can sign', '--words', 'mine'], { cwd: alpha });
   e.ok(['add', 'a requirement', '--kind', 'requirement', '--plain', 'what you get', '--words', 'need it'], { cwd: alpha });
-  e.ok(['ask', '--scope', 'once', 'Colour logo?', '--context', 'Offices print in grey.', '--option', 'yes => as the brand book', '--option', 'no => it prints cleanly', '--recommend', '1', '--because', 'the brand', '--blocks', 'jira:INV-1', '--act', '1 accept 1', '--words', 'ask'], { cwd: alpha });
+  e.ok(['ask', '--scope', 'once', 'Colour logo?', '--context', 'Offices print in grey.', '--option', 'yes => as the brand book', '--option', 'no => it prints cleanly', '--recommend', '1', '--because', 'the brand', '--act', '1 accept 1', '--words', 'ask'], { cwd: alpha });
   const beta = board(e, 'beta', 'beta goal');
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on'], { cwd: beta });
   e.ok(['add', '--tag', 'feature:work', 'some work', '--c', 'works', '--area', 'a', '--words', 'w'], { cwd: beta });

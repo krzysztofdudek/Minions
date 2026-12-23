@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, wtOf, until, track, waitForGo, SCRIPT } from './helpers.mjs';
+import { withEnv, script, commitFile, wtOf, until, track, waitForGo, SCRIPT } from '../board.mjs';
 
 // the check writes which checkout it runs for as it starts and ends; while the hold file is there, it waits for the test's go before it ends
 function board(e) {
@@ -17,14 +17,15 @@ fs.appendFileSync(${JSON.stringify(log)}, 'start ' + who + '\\n');
 if (fs.existsSync(${JSON.stringify(hold)})) { ${waitForGo(go).trim()} }
 fs.appendFileSync(${JSON.stringify(log)}, 'end ' + who + '\\n');
 `);
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.board('the goal', e.passing(check));
   return { log, hold, go, order: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []) };
 }
 
+// the batches take their numbers in the order they are dispatched, which the cards do not
 function open(e, no) {
-  e.ok(['add', `card ${no}`, '--c', '[run] green', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', String(no)]));
-  commitFile(wt, 'who.txt', `B${no}\n`, `${no}: who`);
+  const card = e.card(`card ${no}`, '[run] green', ['--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', String(card)]));
+  commitFile(wt, 'who.txt', `B${no}\n`, `${card}: who`);
   return wt;
 }
 

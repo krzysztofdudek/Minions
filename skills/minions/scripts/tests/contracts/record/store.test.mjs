@@ -8,6 +8,7 @@
 //   begin(write)      that write made by another command, whose move stops while it holds the lock on the tip; what it returns lets the
 //                     move go on and gives its answer.
 //   spoil(way)        the tip or the newest write is damaged in the way of that number, from 1, or false when there is no such way.
+//   spoilText(way, tip, path)   the text that write gave that path is damaged in the way of that number, or false when there is no such way.
 //   back(ms)          the clock of the record is set back by so much.
 //   pass(ms)          the clock of the record goes on by so much; it stands still otherwise, or goes on as the real one does.
 //   left()            how many locks and how many writes outside the line lie in the record, with anything else of theirs.
@@ -408,6 +409,48 @@ const LINES = [
       }
     },
     fault: (make) => wrong(make, (store) => ({ read: (tip) => { try { return store.read(tip); } catch { return { tip: null, files: new Map() }; } } })),
+  },
+  {
+    name: 'the past of a file tells a version whose text cannot be read from one where the file was taken away, and gives the others',
+    holds(make) {
+      for (let way = 1; ; way++) {
+        const record = make(OLD);
+        const store = record.open();
+        const path = 'questions/0/7.json';
+        const lines = ['asks', 'asks better', 'takes it back', 'asks again'].map((did) => line(did));
+        const texts = ['which?', 'which one of them?', null, 'which one, then?'];
+        const tips = texts.map((text, i) => put(store, { [path]: text, 'board.json': `${i}` }, lines[i]));
+        if (!record.spoilText(way, tips[1], path)) {
+          assert.ok(way > 1, 'a text that cannot be damaged shows nothing');
+          return;
+        }
+        const version = (i) => ({ tip: tips[i], ...(i === 1 ? { damaged: true } : { text: texts[i] }), lines: [lines[i]] });
+        assert.deepEqual(record.open().versions(path), [3, 2, 1, 0].map(version), `damaged in way ${way}`);
+        assert.deepEqual(record.open().versions(path, 2), [3, 2].map(version));
+      }
+    },
+    fault: (make) => wrong(make, (store) => ({ versions: (path, most) => store.versions(path, most).map(({ tip, text = null, lines }) => ({ tip, text, lines })) })),
+  },
+  {
+    name: 'gives the lines of the writes up to a tip outside the line, from where it parts from another',
+    holds(make) {
+      const store = make(OLD).open();
+      const [both, own, aside, further] = [line('files 1'), line('files 2'), line('files 2', { person: 'Olek' }), line('files 3', { person: 'Olek' })];
+      const first = put(store, { a: '1' }, both);
+      const newest = put(store, { b: '2' }, own);
+      const other = made(store, first, { c: '2' }, aside);
+      const last = made(store, other, { c: '3' }, further);
+      assert.deepEqual(store.lines(newest, last), [{ ...aside, tip: other }, { ...further, tip: last }]);
+      assert.deepEqual(store.lines(last, newest), [{ ...own, tip: newest }]);
+      assert.deepEqual(store.lines(null, last), [{ ...both, tip: first }, { ...aside, tip: other }, { ...further, tip: last }]);
+      assert.deepEqual(store.lines(last, other), []);
+      assert.deepEqual(store.lines(first, null), []);
+      assert.deepEqual(store.lines(null, null), []);
+      assert.equal(store.read().tip, newest);
+      const unknown = made(make(OLD).open(), null, { z: 'z' }, line('writes elsewhere'), line('and more'));
+      if (store.read(unknown) === null) for (const [after, to] of [[unknown, last], [last, unknown], [unknown, null]]) assert.equal(store.lines(after, to), null);
+    },
+    fault: (make) => wrong(make, (store) => ({ lines: (after) => store.lines(after) })),
   },
   {
     name: 'a move back or aside takes writes off the line, and their tips are read as any other until a sweep takes them, when they are old',
