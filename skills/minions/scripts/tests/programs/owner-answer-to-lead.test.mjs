@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { script, withEnv } from '../board.mjs';
+import { git, script, withEnv } from '../board.mjs';
 import { world } from '../sync-kit.mjs';
 import { AT, PERSON, asked as askedIn, say, shared } from '../Say kit.mjs';
 import { makeLeadSender, findLeadThread, LEAD_SEND, CLOSED_ASK_MS } from '../../lib/leadthread.mjs';
