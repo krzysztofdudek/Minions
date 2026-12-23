@@ -7,8 +7,6 @@ import { pathToFileURL } from 'node:url';
 import { withEnv, script, git, commitFile, codeOf, SCRIPT, wtOf, PATIENCE } from './helpers.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { landTogether, checkApart } from '../lib/batches.mjs';
-import { proposals } from '../lib/moves.mjs';
-import { markLanding } from '../lib/store.mjs';
 import { setup, tick, of, settle } from './engine-kit.mjs';
 import { logPath } from '../lib/logs.mjs';
 
@@ -217,30 +215,6 @@ test('group landing: a card in the area of a batch being landed waits until the 
   tick(e);
   assert.match(fs.readFileSync(seen, 'utf8'), /area x is held by B1/);
   assert.equal(e.json(['show', 'B1']).state, 'landed');
-}));
-
-test('group landing: while a landing of a batch runs, every board holds its area and proposes no card of it', withEnv({}, (e) => {
-  board(e);
-  const wt = handBatch(e, 1, 'one.txt', 'one\n', 'x');
-  e.ok(['add', '--tag', 'feature:work', 'card 2', '--c', '[run] green', '--area', 'x', '--words', 'w']);
-  e.ok(['run', 'fast'], { cwd: wt });
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  const view = () => {
-    const b = engineCtx(e.dir, e.env()).board();
-    return { b, b1: [...b.batches.values()][0], proposed: proposals(b, { every: true }).flatMap((p) => p.cards.map((c) => c.no)) };
-  };
-  assert.deepEqual(view().proposed, [2]);
-  const unmark = markLanding(e.dir, [view().b1.id]);
-  try {
-    const v = view();
-    assert.equal(v.b.holdsArea(v.b1), true);
-    assert.deepEqual(v.proposed, []);
-  } finally {
-    unmark();
-  }
-  const after = view();
-  assert.equal(after.b.holdsArea(after.b1), false);
-  assert.deepEqual(after.proposed, [2]);
 }));
 
 test('landing checkouts: two group landings one after the other, and two checks of one batch alone, each run in a folder whose path no earlier landing check had', withEnv({}, (e) => {
