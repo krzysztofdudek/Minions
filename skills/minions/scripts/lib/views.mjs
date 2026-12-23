@@ -37,7 +37,7 @@ import { lastLine, readMessages, printMessage } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 import { leftCodeLines } from './lines.mjs';
 import { showRef, refRows } from './refs.mjs';
-import { tagArg, byFamily, familiesOf, familyOf, canonTag, actName, tagEventText, tickedTag, sortTags } from './tags.mjs';
+import { tagArg, byFamily, familiesOf, familyOf, canonTag, actName, tagEventText, tickedTag, sortTags, tagProgressText } from './tags.mjs';
 import { owedLines, openDuties, dutyJson, momentText, itemLine, itemLines, itemJson, onOneLine } from './owed.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { driftOf } from './drift.mjs';
@@ -308,7 +308,7 @@ function prTitle(url) {
 
 export function merges(b) {
   const list = b.prBatches().filter((x) => b.ownerMerges(x) && !b.laterOf(`merge:${x.id}`));
-  const areas = [...new Set(list.map((x) => `${x.repo ? `${x.repo}:` : ''}${x.area ?? ''}`).filter((a) => !a.endsWith(':') && a))];
+  const areas = [...new Set(list.map((x) => `${b.otherRepo(x.repo) ? `${x.repo}:` : ''}${x.area ?? ''}`).filter((a) => !a.endsWith(':') && a))];
   return {
     count: list.length, areas,
     batches: list.map((x) => {
@@ -363,8 +363,8 @@ function first(list, n) {
   return list.length > n ? `${list.slice(0, n).join(' ')} and ${list.length - n} more` : list.join(' ');
 }
 
-export function openReviewText(r) {
-  const what = r.kind === 'batch' ? `of ${r.batches[0]}` : `of the debt${r.repo ? ` in ${r.repo}` : ''}${r.batches.length ? ` · covers ${first(r.batches, 8)}` : ''}`;
+export function openReviewText(b, r) {
+  const what = r.kind === 'batch' ? `of ${r.batches[0]}` : `of the debt${b.otherRepo(r.repo) ? ` in ${r.repo}` : ''}${r.batches.length ? ` · covers ${first(r.batches, 8)}` : ''}`;
   return `${r.label} ${what} · cards ${first(r.cards, 12)} · reviewer ${r.reviewer}${r.stalled ? ` · stalled: ${r.stalled}` : ''}`;
 }
 
@@ -419,10 +419,10 @@ export function digest(ctx, { withRules = true } = {}) {
   }
   const tagsLine = [];
   const series = [...b.series.values()].filter((s) => s.declared && !b.tagInClosedBranch(s.tag));
-  if (series.length) tagsLine.push(`tags: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}${s.state === 'parked' ? ' (parked)' : ''}`; }).join(' · ')}`);
+  if (series.length) tagsLine.push(`tags: ${series.map((s) => tagProgressText(b, s)).join(' · ')}`);
   const workLines = [];
   const reviews = openReviewList(b);
-  for (const r of reviews) workLines.push(`review open: ${openReviewText(r)}`);
+  for (const r of reviews) workLines.push(`review open: ${openReviewText(b, r)}`);
   const known = b.allKnownRed();
   if (known.length) workLines.push(`known red, being fixed, holding no landing: ${known.map((k) => `${b.knownText(k)} on ${b.branchOf(k.repo)}`).join(' · ')}     → ${ctx.m} show ${known[0].card.no}`);
   const handed = handedList(ctx);
@@ -580,6 +580,10 @@ function evidence(ctx, card) {
     if (it.type === 'look') {
       const where = card.landed?.batch ? ctx.board().batches.get(card.landed.batch)?.landed?.kept : null;
       ev.push(it.ok ? { level: 'said', text: `looked at by ${it.detail.how === 'review' ? `${ctx.board().label(it.detail.review)} (${it.detail.by})` : it.detail.by}` } : { level: 'pending', text: `someone who is not its author looks at what it shows${where ? ` (branch ${where})` : ''}` });
+      continue;
+    }
+    if (it.type === 'close') {
+      ev.push(it.ok ? { level: 'said', text: `closed by ${it.detail.by}${it.detail.note ? `: ${cut(it.detail.note, 80)}` : ''}` } : { level: 'pending', text: `it names no criterion, so the lead reads its report and closes it: ${ctx.cmd(`done ${card.no} --note "…"`)}` });
       continue;
     }
     if (it.type === 'probe') {
@@ -789,7 +793,7 @@ export function cmdShow(ctx) {
         return;
       }
       out.push(`${c.no} · ${c.title}`);
-      out.push(`${b.column(c)}${c.priority != null ? ` · priority ${c.priority}` : ''} · ${c.class}${c.difficulty !== 'ordinary' ? ` · difficulty ${c.difficulty}` : ''} · ${c.kind}${c.area ? ` · area ${c.area}` : ''}${c.tags.length ? ` · tags ${c.tags.join(' ')}` : ''}${c.repo ? ` · repo ${c.repo}` : ''} · by ${c.by}`);
+      out.push(`${b.column(c)}${c.priority != null ? ` · priority ${c.priority}` : ''} · ${c.class}${c.difficulty !== 'ordinary' ? ` · difficulty ${c.difficulty}` : ''} · ${c.kind}${c.area ? ` · area ${c.area}` : ''}${c.tags.length ? ` · tags ${c.tags.join(' ')}` : ''}${c.repo && (b.otherRepo(c.repo) || !ctx.repoAround()) ? ` · repo ${c.repo}` : ''} · by ${c.by}`);
       if (c.refs.length) out.push(`refs: ${c.refs.join(' ')}`);
       for (const w of b.windowsOf(c)) out.push(`window ${w.window} (${w.tag ? `tag ${w.tag}` : 'its own'})`);
       if (b.outRef(c)) out.push(`goes out under: ${b.outRef(c)}`);
@@ -889,10 +893,11 @@ export function cmdShow(ctx) {
       const lower = x.on ? b.batches.get(x.on) : null;
       if (lower && b.isOpenBatch(x)) out.push(`stands on B${lower.no}${x.onTip ? ` at ${short(x.onTip)}` : ''}${b.belowMoved(x) ? `, an older state: B${lower.no} was reported again at ${short(lower.tip)}` : lower.state === 'landed' ? `, which landed at ${short(lower.landed.commit)}` : ''}`);
       if (b.prWaits(x)) {
-        out.push(`merge: ${mergeByText(b, x.repo)} (${mergeByKey(x.repo)})${x.pr ? ` · last look: ${lookText(b, b.lastLook(x))}` : ''}`);
+        out.push(`merge: ${mergeByText(b, x.repo)} (${mergeByKey(b, x.repo)})${x.pr ? ` · last look: ${lookText(b, b.lastLook(x))}` : ''}`);
         if (blindSince(b, x)) out.push(blindText(blindSince(b, x)));
         const waits = waitsOnPerson(b, x);
-        if (clockSilent(b, x)) out.push(`no visit comes on the clock: only a card joining it or \`${ctx.cmd(`pr B${x.no} --wake`)}\` brings the next one`);
+        if (x.pr && b.config.get('pr.status') && !blindSince(b, x)) out.push('visits come from what pr.status answers: one starts when it answers with something to do, and a card joining it or a wake brings one too');
+        else if (clockSilent(b, x)) out.push(`no visit comes on the clock: only a card joining it or \`${ctx.cmd(`pr B${x.no} --wake`)}\` brings the next one`);
         else if (waits?.same) out.push(`visits every ${plural(visitPeriod(b, x), 'minute')}: it waits on someone and ${plural(waits.same + 1, 'look')} in a row found it unchanged; the period doubles from pr.visit with each such look up to pr.visit.max, and a wake brings a visit at once`);
         const open = b.unfiledRemarks(x);
         if (open.length) out.push(`remarks not filed yet: ${open.join(' ')}`);
@@ -1154,15 +1159,15 @@ function areaRows(b) {
   const areas = new Map();
   for (const c of b.cards.values()) {
     if (!c.area) continue;
-    const key = `${c.repo ?? ''}\0${c.area}`;
-    if (!areas.has(key)) areas.set(key, { area: c.area, repo: c.repo ?? null, cards: [] });
+    const key = `${b.repoKey(c.repo)}\0${c.area}`;
+    if (!areas.has(key)) areas.set(key, { area: c.area, repo: b.otherRepo(c.repo), cards: [] });
     areas.get(key).cards.push(c);
   }
   const open = b.openBatches();
   return [...areas.keys()].sort().map((key) => {
     const { area, repo, cards } = areas.get(key);
     const columns = perColumn(b, cards);
-    const batches = open.filter((x) => (x.repo ?? null) === repo && x.area === area).map((x) => b.label(x));
+    const batches = open.filter((x) => b.sameRepo(x.repo, repo) && x.area === area).map((x) => b.label(x));
     return {
       line: `${area}${repo ? ` in ${repo}` : ''} · ${columnsText(columns)} · ${batches.length ? `batch ${batches.join(' ')} open` : 'no batch open'}`,
       json: { area, repo, columns, batches },
@@ -1609,7 +1614,7 @@ export function cmdOwner(ctx) {
   owed.forEach((l) => ctx.out(l));
   if (reviews.length) {
     ctx.out('reviews open:');
-    for (const r of reviews) ctx.out(`- ${openReviewText(r)}`);
+    for (const r of reviews) ctx.out(`- ${openReviewText(b, r)}`);
   }
 }
 
@@ -1719,7 +1724,7 @@ export function gate(ctx, tag) {
     lines.push(`held in ideas: ${held.map((c) => `${c.no} (blocker of ${b.label(c.from)})`).join(' · ')} (${acceptCmd(ctx, held)})`);
   }
   if (hasTree(b)) {
-    const o = outsideTree(ctx, { repo: null });
+    const o = outsideTree(ctx, { repo: b.product });
     lines.push(`not in the tree${o.rev ? ` at ${short(o.rev)}` : ''}: ${outsideCounts(outsideTotals(o))} (${ctx.m} outside)`);
     for (const r of o.branches.filter((x) => x.branch?.level !== 'sub').slice(0, 12)) lines.push(`  ${r.branch ? `${r.branch.no} · ${cut(r.branch.title, 50)}` : 'outside the tree'} · ${outsideCounts(r.counts)}`);
     if (codeUnreadLine(o)) lines.push(codeUnreadLine(o));
@@ -1764,7 +1769,7 @@ export function gate(ctx, tag) {
   const checkout = () => {
     if (tc === undefined) {
       tc = null;
-      try { tc = ctx.targetCheckout(null); } catch {}
+      try { tc = ctx.targetCheckout(b.product); } catch {}
     }
     return tc;
   };
@@ -1891,7 +1896,7 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope }) {
   const missing = [];
   const testAtTip = (p) => b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip, b.runsOfProbe(p.id));
   for (const x of requirementRows(b)) {
-    if (!inScope(x.card) || (x.card.repo ?? null) !== null) continue;
+    if (!inScope(x.card) || !b.sameRepo(x.card.repo, null)) continue;
     const items = x.state.own.items.filter((y) => y.c.by === 'run');
     if (!items.length) continue;
     const bare = items.filter((y) => !ownTested(y));
@@ -1953,9 +1958,9 @@ function heldByWork(ctx, b, inScope) {
 
 function behindRemote(ctx, tip) {
   const b = ctx.board();
-  const dir = ctx.repoDir(null, { quiet: true });
+  const dir = ctx.repoDir(b.product, { quiet: true });
   if (!dir || !tip) return null;
-  const t = freshTarget(ctx, dir);
+  const t = freshTarget(ctx, dir, { repo: b.product });
   const note = t.unfetched ? `git could not fetch ${b.target} from ${t.remote} (${t.unfetched}): ${t.tip ? `judged against ${t.name} as fetched before, at ${short(t.tip)}` : `there is no ${t.name} fetched before`}` : null;
   const then = b.config.checks().length ? `, then ${ctx.m} gate there` : '';
   const text = t.tip && !isAncestor(dir, t.tip, tip) ? `${b.target} at ${short(tip)} does not hold ${t.name} at ${short(t.tip)}, where the work lands: pull it in the checkout of ${b.target}${then}` : null;
@@ -2014,6 +2019,7 @@ function checkingWaits(b, c) {
   if (!item) return !st.reviewOk ? [{ text: 'a review' }] : [];
   if (item.type === 'probe') return [{ text: `probe P${item.probe.no} to pass` }];
   if (item.type === 'look') return [{ text: 'a look by someone else' }];
+  if (item.type === 'close') return [{ text: 'the lead to close it' }];
   if (item.c.by === 'owner') return [{ text: 'your tick' }];
   if (item.c.by === 'see') return [{ text: 'a look by someone else' }];
   return [{ text: `a green run of ${item.detail?.check ?? 'the check'}` }];
@@ -2133,7 +2139,7 @@ function boardJson(ctx) {
   const parked = b.cardsIn('parked');
   const h = health(ctx);
   const words = wordsJson(b);
-  const outside = hasTree(b) ? outsideTree(ctx, { repo: null }) : null;
+  const outside = hasTree(b) ? outsideTree(ctx, { repo: b.product }) : null;
   return {
     n: b.n, at: nowIso(),
     board: {
@@ -2299,8 +2305,8 @@ function feedLine(b, e) {
     case 'agent.gone': text = `${L(e.agent)}: T3 no longer has its thread, so a fresh worker takes its batch once something new comes`; level = 'warn'; break;
     case 'lead.open': text = `L${e.no} ${e.situation}${e.ref ? ` on ${L(e.ref)}` : ''}`; level = 'warn'; break;
     case 'lead.close': text = `${L(e.lead)} closed: ${cut(e.note ?? '', 60)}`; break;
-    case 'remote.down': text = `${e.remote} cannot be reached${e.repo ? ` in ${e.repo}` : ''}: ${cut(e.said ?? '', 60)}`; level = 'warn'; break;
-    case 'remote.up': text = `the remote answers again${e.repo ? ` in ${e.repo}` : ''}`; level = 'ok'; break;
+    case 'remote.down': text = `${e.remote} cannot be reached${b.otherRepo(e.repo) ? ` in ${e.repo}` : ''}: ${cut(e.said ?? '', 60)}`; level = 'warn'; break;
+    case 'remote.up': text = `the remote answers again${b.otherRepo(e.repo) ? ` in ${e.repo}` : ''}`; level = 'ok'; break;
     case 'push': text = e.state === 'pushed' ? `${short(e.commit)} pushed to ${e.remote}/${e.branch}` : e.state === 'refused' ? `${short(e.commit)} not pushed: ${e.remote}/${e.branch} holds commits ${e.target ?? 'the target'} lacks` : `${short(e.commit)} not pushed to ${e.remote}/${e.branch}: ${cut(e.said ?? '', 60)}`; level = e.state === 'pushed' ? 'ok' : e.state === 'refused' ? 'bad' : 'warn'; break;
     case 'batch.stand': text = `${L(e.agent)} stood down on ${L(e.batch)}: ${e.carrier ?? 'its carrier'} carries it`; break;
     case 'push.held': text = e.said ? `${short(e.commit)} held back from the branch: ${cut(e.said, 60)}` : `${short(e.commit)} no longer held back`; level = e.said ? 'warn' : 'plain'; break;

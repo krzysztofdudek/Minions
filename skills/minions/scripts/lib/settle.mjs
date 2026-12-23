@@ -3,7 +3,7 @@ import { markersHeld, noOneRefText } from './moves.mjs';
 import { awayCards } from './views.mjs';
 import { cut, plural } from './util.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
-import { doorOn } from './door.mjs';
+import { namesRequirements } from './door.mjs';
 
 // what waits for whoever leads the board and has moves of its own in next (7.3)
 export const THINGS = ['tick', 'markers', 'refs', 'away'];
@@ -128,7 +128,7 @@ export function thingAsk(ctx, t) {
 function fileMissing(ctx, t, extra = '') {
   const cause = t.cards[0]?.no ?? t.about[0]?.no ?? '<a card of the tag>';
   const at = `${t.tag ? ` --tag ${t.tag}` : ''} --caused-by ${cause}`;
-  if (doorOn(ctx.board())) return ctx.cmd(`add --under <requirement>.<n>${at}${extra}`);
+  if (namesRequirements(ctx.board())) return ctx.cmd(`add --under <requirement>.<n>${at}${extra}`);
   return ctx.cmd(`add "<what is missing>" --c "<what he can check>"${at} --plain "<what goes wrong for him, and what he loses>"${extra}`);
 }
 

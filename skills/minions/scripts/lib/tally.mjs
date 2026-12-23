@@ -185,7 +185,7 @@ export function keepTally(b, e, freeKinds) {
 export function knownByChecks(b, repo, fixing) {
   const out = new Map();
   for (const k of b.lasts.known.values()) {
-    if (k.repo !== repo) continue;
+    if (!b.sameRepo(k.repo, repo)) continue;
     const card = fixing(k.card);
     if (card && !(out.get(k.key)?.n >= k.n)) out.set(k.key, { key: k.key, check: k.check, probe: k.probe, card, run: k.run, commit: k.commit, n: k.n, batch: k.batch });
   }
