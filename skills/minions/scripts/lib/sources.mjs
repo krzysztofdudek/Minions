@@ -206,7 +206,7 @@ export function showSource(ctx, raw) {
   const bare = uncarriedLines(b, ref);
   if (ctx.json) {
     return {
-      ref, day: s.copy.day, copies: s.copies.map((c) => ({ day: c.day, lines: c.lines.length, by: c.by })), counts: countsOf(s), under, sources_under: subs,
+      ref, day: s.copy.day, copies: s.copies.map((c) => ({ day: c.day, lines: c.held ?? c.lines.length, by: c.by })), counts: countsOf(s), under, sources_under: subs,
       lines: s.lines.map((l) => ({ no: l.no, text: l.text, state: l.state, by: l.by.map((x) => (LETTER[x.kind_] ? `${LETTER[x.kind_]}${x.no}` : x.no)), ...(mount(l) ? { sifted: { level: 'sifted', requirement: mount(l).requirement, p: mount(l).p } } : {}), ...(overridden.has(l.no) ? { overridden_by: overridden.get(l.no) } : {}), ...(overriding.has(l.no) ? { overrides: overriding.get(l.no) } : {}), ...(bare.has(l.no) ? { carried: false } : {}) })),
       overrides: overrides.map((o) => ({ ref: o.over, lines: o.lines, by_lines: o.byLines, gone: o.gone })),
       stale: stale.map((c) => c.no),

@@ -17,7 +17,8 @@ import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './re
 import { uncutText } from './shipping.mjs';
 import { keepCuts } from './cuts.mjs';
 import { keepWords, takeWords } from './gaps.mjs';
-import { newProofs, keepProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead } from './proofs.mjs';
+import { landedDebt, landedFlags } from './flags.mjs';
+import { newProofs, keepProofs, movedProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead, resultsKept, resultsNamed, workOutProofs } from './proofs.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, isMatter, resultAfter, thingOf } from './door.mjs';
@@ -99,6 +100,14 @@ export function engineApplies(state, e) {
 }
 
 const SHARED = new Set(['run', 'run.end']);
+// The owner's acts are read on every machine of the board. Of one that is about the work of one machine they say that he did it, when and in which words.
+// The record refuses such an act with more than that (lib/record/domain/gate.mjs), and one that is on neither list.
+const MACHINE_ACTS = new Set([
+  'agent.end', 'agent.gone', 'agent.resume', 'agent.start', 'answer.taken', 'batch.adopt', 'batch.cancel', 'batch.fail', 'batch.green', 'batch.join', 'batch.keep', 'batch.land', 'batch.landing', 'batch.mark', 'batch.open',
+  'batch.pr', 'batch.report', 'batch.retry', 'batch.revert', 'batch.reverting', 'batch.stand', 'batch.sweep', 'batch.takeover', 'batch.unreverting', 'batch.unshown', 'finding.end', 'gate', 'lead.close', 'lead.open',
+  'pr.blind', 'pr.seen', 'pr.wake', 'push', 'push.held', 'remote.down', 'remote.up', 'review.code', 'review.open', 'review.settle', 'review.verdict', 'run', 'run.end', 'runner.fail', 'sift', 'visit.checkout',
+]);
+const actAlone = ({ id, n, at, do: act, by, words, via, batch }) => Object.fromEntries(Object.entries({ id, n, at, do: act, by, words, via, batch }).filter(([, value]) => value !== undefined));
 export const SHAPING = ['card.add', 'card.edit', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.priority', 'card.return', 'card.agree', 'tag'];
 const ENDS = ['batch.land', 'batch.cancel', 'batch.revert'];
 
@@ -246,6 +255,8 @@ export class Board {
     // the gaps his words let out, by the change or the requirement they are of, and the commits, each as he was shown it (gaps.mjs)
     this.letOut = new Map();
     this.commitsLetOut = new Map();
+    // what other machines landed and somebody still has to judge, as their record says it
+    this.elsewhere = { flags: new Map(), debt: new Map() };
   }
 
   // A page asks of each card and probe for its runs; scanning every recorded run for each of them took seconds on a long board.
@@ -293,7 +304,7 @@ export class Board {
     this.byId.set(e.id, e);
     this.n = Math.max(this.n, e.n);
     this.at = e.at;
-    if (e.by === 'owner') this.ownerActs.push(e);
+    if (e.by === 'owner') this.ownerActs.push(MACHINE_ACTS.has(e.do) ? actAlone(e) : e);
     keepWritten(this, e);
     const h = HANDLERS[e.do];
     const from = e.card === undefined ? undefined : this.cards.get(e.card)?.from_cards;
@@ -308,6 +319,7 @@ export class Board {
     const turned = (TURNS.has(e.do) || PROVES.has(e.do)) && this.travelling.size > 0 && turnChanges(this, e);
     if (turned && this.bringing.size) followAll(this, e);
     if (turned || e.do === 'batch.revert') turnedProofs(this, e, was);
+    if (MOVES_LEAVES.has(e.do)) movedProofs(this, e, turned);
     settleProofs(this, e);
     keepCuts(this, e);
     if (this.letOut.size || this.commitsLetOut.size) keepWords(this, e, TURNS.has(e.do) || PROVES.has(e.do));
@@ -856,8 +868,13 @@ export class Board {
 
   // The run that says how a check stands on the target now, or null: whatever asks whether a check is red there asks this.
   // The newest code speaks, not the newest run: a halving runs older commits after the tip, and a long run can end after the target moved on.
+  // Where another machine ran the check on newer code since and it went the other way, no run of this one says how it stands.
   verdictOnTarget(check, repo) {
-    return this.m(`verdict:${check}:${repo ?? ''}`, () => this.verdictsOf(check, repo).reduce((was, r) => (!was || deeper(r, was) ? r : was), null));
+    return this.m(`verdict:${check}:${repo ?? ''}`, () => {
+      const now = this.verdictsOf(check, repo).reduce((was, r) => (!was || deeper(r, was) ? r : was), null);
+      const last = this.proofs.last.get(`${this.repoKey(repo)}\0${check}`);
+      return now && last?.no === null && (last.exit === 0) !== (now.exit === 0) ? null : now;
+    });
   }
 
   allKnownRed() {
@@ -1079,6 +1096,8 @@ export class Board {
     if (r.where === 'target') return true;
     if (r.where !== 'landing' || !r.commit) return false;
     const ids = r.batch ? [r.batch] : r.group ?? [];
+    // of a landing that is only history the board may hold no more than what it brought to the target
+    if (ids.some((id) => !this.batches.has(id)) && this.targetMoves.has(r.commit)) return true;
     return ids.map((id) => this.batches.get(id)).some((x) => !!x && (x.landed?.commit === r.commit || (!!x.landed?.checked && x.landed.checked === r.commit) || x.reverted?.commit === r.commit || (!!x.reverted?.checked && x.reverted.checked === r.commit)));
   }
 
@@ -1494,6 +1513,30 @@ export class Board {
   // a look or a tick recorded with no commit was given at the last landing before it
   momentOf(m) {
     return { n: m.n, at: m.at, commit: m.commit ?? m.tip ?? null };
+  }
+
+  // what the record of what stands does not hold, since the board has it from what the record does hold; asked once, when the board was read from there
+  workOut() {
+    workOutProofs(this);
+  }
+
+  // how a run on the target speaks of the tests a criterion names
+  outcomesIn(run, named) {
+    return outcomesFor(run, named);
+  }
+
+  // the results of the tests named on a criterion now, of a requirement or of a change on its way, or null when nothing was kept of them yet
+  resultsOf(req, named) {
+    return resultsKept(this, req, named);
+  }
+
+  resultsNamed() {
+    return resultsNamed(this);
+  }
+
+  // what this machine landed and somebody still has to judge
+  landedToJudge() {
+    return { flags: landedFlags(this), debt: landedDebt(this) };
   }
 
   // the proof of a requirement's own criteria on the target
@@ -3924,6 +3967,7 @@ const HANDLERS = {
     card.classGiven = e.class != null;
     card.breaks = e.breaks ?? null;
     card.redTest = e.red_test ?? null;
+    card.passed = null;
     card.redFiled = e.red_filed === true;
     card.seen = e.seen ?? null;
     card.beyond = !!e.beyond;
@@ -3972,7 +4016,10 @@ const HANDLERS = {
       c.brings = namedLeaves(set.brings, c.brings ?? []);
       b.bringing.add(c.id);
     }
-    if ('red_test' in set) c.redTest = set.red_test ?? null;
+    if ('red_test' in set) {
+      c.redTest = set.red_test ?? null;
+      c.passed = null;
+    }
     if ('breaks' in set) c.breaks = set.breaks;
     if (old && !sameText(old, textOf(c))) {
       c.reread = null;
@@ -4018,7 +4065,7 @@ const HANDLERS = {
     }
   },
   release(b, e) {
-    const r = { version: e.version, date: e.date, cards: [...(e.cards ?? [])], batch: e.batch ?? null, repo: e.repo ?? null, by: e.by, words: e.words ?? null, n: e.n, at: e.at, outsideOld: b.sameRepo(e.repo, null) && b.outsideTaken ? olderOutside(b) : null };
+    const r = { version: e.version, date: e.date, cards: [...(e.cards ?? [])], batch: e.batch ?? null, repo: e.repo ?? null, words: e.words ?? null, n: e.n, at: e.at, outsideOld: b.sameRepo(e.repo, null) && b.outsideTaken ? olderOutside(b) : null };
     b.releases.set(`${b.repoKey(r.repo)}@${r.version}`, r);
     for (const id of r.cards) {
       const c = b.cards.get(id);
@@ -4346,6 +4393,8 @@ const HANDLERS = {
   'source.copy'(b, e) {
     let s = b.sources.get(e.ref);
     if (!s) b.sources.set(e.ref, (s = { ref: e.ref, copies: [] }));
+    // of an earlier copy only its day, its length and who brought it are asked for
+    s.copies = s.copies.map((c) => (c.lines ? { day: c.day, held: c.lines.length, by: c.by } : c));
     s.copies.push({ day: e.day, lines: Array.isArray(e.lines) ? e.lines.map(String) : [], by: e.by, n: e.n, at: e.at });
   },
   quote(b, e) {
@@ -4421,7 +4470,10 @@ const HANDLERS = {
     const at = b.leafAt(c, e.criterion);
     const from = at ? null : c.whence?.[e.criterion];
     if (from?.point) from.point.named = tests;
-    else if (from && tests) c.redTest = { ...c.redTest, check: tests.check, tests: tests.tests };
+    else if (from && tests) {
+      if (c.redTest?.check !== tests.check) c.passed = null;
+      c.redTest = { ...c.redTest, check: tests.check, tests: tests.tests };
+    }
     const on = at ? at.req : c;
     const index = at ? at.index : e.criterion;
     on.named ??= {};
@@ -4451,7 +4503,7 @@ const HANDLERS = {
     }
     for (const card of e.cards ?? []) {
       if (!b.cards.has(card) || guardCards(p).includes(card)) continue;
-      p.attached.push({ card, n: e.n, batch: e.batch ?? null, replaces: e.replaces ?? null });
+      p.attached.push({ card, n: e.n, replaces: e.replaces ?? null });
       b.cards.get(card).probes.push(p.id);
     }
   },
@@ -4461,7 +4513,7 @@ const HANDLERS = {
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, landing: null, machine: e.machine ?? null, here: !!e.here, own: !!e.own, snapshot: e.snapshot ?? null, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null, onTip: e.on_tip ?? (e.on ? e.base ?? null : null),
-      state: 'open', reports: [], marks: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
+      state: 'open', reports: [], marks: [], fails: [], backs: 0, lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], left: [], blind: null,
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
       carrier: e.carrier ? { name: e.carrier, n: e.n, at: e.at } : null, stands: [], tally: newTally(), verdicts: [],
@@ -4552,7 +4604,6 @@ const HANDLERS = {
     if (e.kind === 'closed') batch.pr = null;
     batch.state = 'back';
     if (e.kind !== 'question' && e.kind !== 'criteria' && e.kind !== 'wording' && e.kind !== 'readagain') batch.backs++;
-    batch.backList.push(f);
     batch.lastBack = f;
     buildsUnder(b, batch, e.at);
   },
@@ -4580,7 +4631,7 @@ const HANDLERS = {
     for (const id of batch.active) {
       const c = b.cards.get(id);
       if (!c) continue;
-      c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, n: e.n, at: e.at, result: e.result ?? null, tip: e.tip ?? null };
+      c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, depth: e.depth ?? null, n: e.n, at: e.at, result: e.result ?? null, tip: e.tip ?? null };
       if (c.batch !== batch.id && batch.prior) c.batch = batch.id;
     }
   },
@@ -4647,7 +4698,7 @@ const HANDLERS = {
     batch.reverting = null;
     batch.state = 'reverted';
     targetMoved(b, e);
-    const move = { n: e.n, commit: e.commit ?? null, checked: e.checked ?? null, depth: e.depth ?? null, repo: batch.repo ?? null };
+    const move = Object.freeze({ n: e.n, commit: e.commit ?? null, checked: e.checked ?? null, depth: e.depth ?? null, repo: batch.repo ?? null });
     // a card left out of the landing may have commits in it all the same
     for (const c of b.cardsOf(batch.cards)) {
       const { list, reqs } = broughtIn(b, batch, c);
@@ -4783,7 +4834,6 @@ const HANDLERS = {
         batch.state = 'back';
         batch.backs++;
         batch.lastBack = { kind: 'changes', review: r.id, n: e.n, at: e.at };
-        batch.backList.push(batch.lastBack);
         buildsUnder(b, batch, e.at);
       }
       if (batch) touch(batch, e);
@@ -4829,7 +4879,7 @@ const HANDLERS = {
   },
   'answer.taken'(b, e) {
     const a = b.questions.get(e.question)?.answer;
-    if (a?.id === e.answer) a.taken ??= { thread: e.thread, at: e.at };
+    if (a?.id === e.answer) a.taken ??= { at: e.at };
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
@@ -4995,10 +5045,14 @@ const HANDLERS = {
     b.pushHolds.set(key, { commit: e.commit, said: e.said ?? null, since: open && e.said ? prev.since : e.at, at: e.at, n: e.n });
   },
   gate(b, e) {
-    b.gateRuns.push({ gate: e.gate, repo: e.repo ?? null, commit: e.commit ?? null, state: e.state, red: e.red ?? [], known: e.known ?? [], runs: e.runs ?? [], broke: e.broke ?? [], filed: e.filed ?? [], landings: e.landings ?? 0, n: e.n, at: e.at });
+    const before = b.lastGate(e.repo ?? null, e.gate);
+    const since = e.state === 'red' && before?.state === 'red' ? before.since : e.n;
+    // the last result of each gate, and the earlier ones that filed what mends them
+    b.gateRuns = b.gateRuns.filter((g) => g !== before || g.filed.length);
+    b.gateRuns.push({ gate: e.gate, repo: e.repo ?? null, commit: e.commit ?? null, state: e.state, red: e.red ?? [], broke: e.broke ?? [], filed: e.filed ?? [], since, n: e.n, at: e.at });
   },
   ci(b, e) {
-    b.cis.set(b.repoKey(e.repo), { commit: e.commit, branch: e.branch, state: e.state, said: e.said ?? null, runs: e.runs ?? [], jobs: e.jobs ?? [], tests: e.tests ?? [], card: e.card ?? null, at: e.at, n: e.n });
+    b.cis.set(b.repoKey(e.repo), { commit: e.commit, branch: e.branch, state: e.state, said: e.said ?? null, tests: e.tests ?? [], card: e.card ?? null, at: e.at, n: e.n });
   },
   'batch.retry'(b, e) {
     const batch = b.batches.get(e.batch);
@@ -5075,6 +5129,9 @@ const HANDLERS = {
 };
 
 HANDLERS.series = HANDLERS.tag;
+
+// the names of the acts that change a board; the record asks of each whether another machine may get it (lib/record/domain/gate.mjs)
+export const HANDLED = Object.keys(HANDLERS);
 
 function closeDuty(b, e, state, note) {
   const d = b.duties.get(e.duty);

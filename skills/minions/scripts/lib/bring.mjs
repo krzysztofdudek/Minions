@@ -2,7 +2,7 @@ import { changesProduct, isMatter, matterNames, resultAfter } from './door.mjs';
 import { unprovable } from './tree.mjs';
 import { leafText } from './state.mjs';
 import { namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
-import { cut, hasWords, Refusal, UsageError } from './util.mjs';
+import { cut, hasWords, Refusal, UsageError, runName } from './util.mjs';
 import { checkMissing } from './input.mjs';
 import { SHOWS_HOW } from './breaks.mjs';
 
@@ -84,7 +84,7 @@ function failingTest(ctx, name, brings, { repo = null, where = '' } = {}) {
   const measure = measured(b, brings).map((x) => x.req.named[x.n - 1].check).find(lists);
   const check = measure ?? checkOfTest(b, brings.flatMap((x) => x.criteria.map((n) => b.cards.get(x.ref).criteria[n - 1])));
   const run = check ? b.runsOfCheck(check).filter((r) => b.outcomeRun(r, check) && coversNames(r, [test]) && b.onTarget(r) && b.sameRepo(r.repo, repo)).pop() : null;
-  if (run && namedVerdict(namedOutcomes(run, [test])) === 'green') throw new Refusal(`${where}the test "${cut(test, 100)}" passes on ${b.branchOf(repo)} (R${run.no}): it shows nothing broken; ${NONE}`, ctx.cmd(`show R${run.no}`));
+  if (run && namedVerdict(namedOutcomes(run, [test])) === 'green') throw new Refusal(`${where}the test "${cut(test, 100)}" passes on ${b.branchOf(repo)} (${runName(run)}): it shows nothing broken; ${NONE}`, ctx.cmd(run.no == null ? 'runs' : `show R${run.no}`));
   sayUnshown(ctx, test, check, { repo, where });
   return { test, check };
 }
@@ -109,7 +109,7 @@ function sayUnshown(ctx, test, check, { repo, where }) {
   const names = [...new Set((last?.tests ?? []).map((t) => t.name))];
   const score = new Map(names.map((n) => [n, Math.max(likeness(test, n), likeness(test, n.split(' > ').at(-1)))]));
   const near = names.sort((x, y) => score.get(y) - score.get(x)).slice(0, NAMES_OFFERED);
-  const found = last ? `R${last.no}, the last run of ${last.check} on ${b.branchOf(repo)}, does not list it` : `no run on ${b.branchOf(repo)} lists a result yet`;
+  const found = last ? `${runName(last)}, the last run of ${last.check} on ${b.branchOf(repo)}, does not list it` : `no run on ${b.branchOf(repo)} lists a result yet`;
   ctx.after.push(`${where}no run has shown the test "${cut(test, 100)}" yet: ${found}${near.length ? `; the likeliest of its results: ${near.map((n) => `"${cut(n, 100)}"`).join(', ')}` : ''}`);
 }
 

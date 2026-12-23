@@ -19,6 +19,7 @@ import { stopsFile } from '../lib/runners.mjs';
 import { TRIAL } from '../lib/trial.mjs';
 import { testClock } from '../lib/clock.mjs';
 import { simulatedDocker, withoutSimulatedDocker } from './sim/docker/docker.mjs';
+import { everyActWritten } from './Every act written kit.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
@@ -675,6 +676,7 @@ export function withEnv(opts, fn) {
     const e = new Env(opts);
     try {
       await fn(e, t);
+      everyActWritten(e.base);
     } catch (err) {
       throw err?.explained ? err : failing(err, stopsText(started));
     } finally {

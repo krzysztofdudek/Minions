@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from './spawns.mjs';
-import { shq } from './util.mjs';
+import { shq, runLabel, runName } from './util.mjs';
 
 const READERS = ['junit', 'tap'];
 export const TESTS_MARK = '{tests}';
@@ -341,7 +341,7 @@ export function namedVerdict(outcomes) {
 // the criteria of a requirement in force that are not met: each with the tests a run on the target listed as failed or did not list, and that run
 export function notMetJson(list) {
   if (!list?.length) return null;
-  return list.map((x) => ({ criterion: x.index + 1, check: x.check, run: `R${x.run.no}`, commit: x.run.commit ?? null, tests: x.outcomes.map((o) => ({ name: o.name, outcome: o.outcome })) }));
+  return list.map((x) => ({ criterion: x.index + 1, check: x.check, run: runLabel(x.run), commit: x.run.commit ?? null, tests: x.outcomes.map((o) => ({ name: o.name, outcome: o.outcome })) }));
 }
 
 export function notMetText(list) {
@@ -355,7 +355,7 @@ function everyText(x) {
   if (!x.run) return `measured by ${x.check} over every item of its scope: no whole run of ${x.check} has listed them yet`;
   const n = itemsMet(x);
   const open = x.outcomes.filter((y) => y.outcome !== 'passed').map((y) => `"${y.name}" ${y.outcome}`);
-  return `measured by ${x.check} over every item of its scope: ${itemsText(n)} in R${x.run.no}${open.length ? `; not yet ${some(open)}` : ''}`;
+  return `measured by ${x.check} over every item of its scope: ${itemsText(n)} in ${runName(x.run)}${open.length ? `; not yet ${some(open)}` : ''}`;
 }
 
 // how the named tests of one criterion stand in the run that settles them: which passed, which failed, which that run does not list or skipped
@@ -363,16 +363,16 @@ export function namedText(x) {
   if (x.every) return everyText(x);
   if (x.tests.length === 1 && namesCheck(x.check, x.tests)) {
     const own = x.run ? x.outcomes[0].outcome : null;
-    return own && own !== 'missing' ? `the result of check ${x.check} itself: ${own} in R${x.run.no}` : `the result of check ${x.check} itself: no whole run of it has given one yet`;
+    return own && own !== 'missing' ? `the result of check ${x.check} itself: ${own} in ${runName(x.run)}` : `the result of check ${x.check} itself: no whole run of it has given one yet`;
   }
   const names = x.tests.map((t) => `"${t}"`).join(', ');
   if (!x.run) return `its tests ${names} of ${x.check}: no run of ${x.check} has listed them yet`;
   const by = (o) => x.outcomes.filter((y) => y.outcome === o).map((y) => `"${y.name}"`);
   const v = namedVerdict(x.outcomes);
-  if (v === 'green') return `its tests ${names} of ${x.check} passed in R${x.run.no}`;
+  if (v === 'green') return `its tests ${names} of ${x.check} passed in ${runName(x.run)}`;
   const parts = [];
   if (by('failed').length) parts.push(`${by('failed').join(', ')} failed`);
   if (by('missing').length) parts.push(`${by('missing').join(', ')} not listed`);
   if (by('skipped').length) parts.push(`${by('skipped').join(', ')} skipped`);
-  return `its tests ${names} of ${x.check}: ${parts.join(', ')} in R${x.run.no}`;
+  return `its tests ${names} of ${x.check}: ${parts.join(', ')} in ${runName(x.run)}`;
 }
