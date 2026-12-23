@@ -37,7 +37,7 @@ const said = (board) => {
 };
 
 // the acts of a board whose check went red with a test no criterion names, was cut off, was mended by a landing, and lost a named test
-function redAndMended(e) {
+function played(e) {
   shop(e);
   ends(e.dir, 0, 'passed menu', 'passed till', 'passed bell');
   const pages = e.leaf('the pages open', ['[run] the menu opens', '[run] the till opens']);
@@ -56,6 +56,9 @@ function redAndMended(e) {
   e.run(['run', CHECK]);
   return actsIn(e);
 }
+// every test here only reads them, so the board is played once
+let acts = null;
+const redAndMended = (e) => (acts ??= Object.freeze(played(e)));
 
 test('how a check stands on the target, what it is known red for and what no defect holds yet read the same after any act once the log of the machine is gone, and go on the same', withEnv({}, (e) => {
   const acts = redAndMended(e);
