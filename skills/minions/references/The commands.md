@@ -11,6 +11,7 @@ Every command of the tool, each with whose act it is, what it does, its usage an
 - **anyone**: it only reads, or any session may run it (the console, a session beside the board, an agent where its brief sends it).
 - **console**: the session that leads the board, or a session beside it where [A session that is not the console](<A session that is not the console.md>) allows it.
 - **his words**: an act of the owner; this holds for every entry and form so marked. Run it only with `--words "<his exact words about this very act>"`; never write them yourself. Without them, ask him (`ask … --blocks <cards>`, or an option with `--act`) and go on with the rest. An agent of the board is refused even with words: it asks him instead (`ask … --act`).
+- An option a command does not use is refused and named, never dropped, also one that only another form of the command takes; `--words` is refused where nothing is recorded.
 - **worker**, **reviewer**, **visit**: the agent raised for that job, as its brief says; **raised agent**: any of them.
 - **lead**: the console. No agent is raised to decide one thing: what the forms below give "the lead" is yours.
 - **anyone but the card's author**: neither the worker of its batch nor whoever declared it done. **whoever has access**: whoever can make the change in the outside system. **the platform**: the agent platform itself, never you.
@@ -219,7 +220,7 @@ minions add -
 - `--kind defect --under <requirement>.<n>`: the criterion the defect breaks. It needs `--test "<test name>"`, a test that fails because of it, or `--probe`; one that passes is refused. Filed by the session that leads the board under a requirement the owner agreed, the defect goes into Ready with no words of his: his agreement of the requirement is the authority. Filed by any agent of the board, or under a requirement that is not agreed, it waits in Ideas, and the answer says why.
 - `--with <cards>`: with `--kind requirement`, files the new requirement as a change that travels with those cards, each card standing under it; when it comes into force: Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>).
 - `--in C<n>`: with `--kind requirement`, brings the new requirement into the change `C<n>` on its way, as one of its parts. It is agreed by the yes on that change, never by the words it was filed with. A change he agreed takes a part only with his words.
-- `--c "<criterion>"`: one done-when line; give the flag once for each. A criterion may start with a marker such as `[run]`, `[see]` or `[owner]`.
+- `--c "<criterion>"`: one done-when line; give the flag once for each. A criterion may start with a marker such as `[run]`, `[see]` or `[owner]`; one that is empty, or whose whole text is `undefined` or `null`, is refused.
 - `--probe "<command>"`: registers a probe with the card: a command that exits 1 while the defect exists.
 - `--class <c>`: the risk, which chooses the review: `routine`, `standard` (the default) or `critical`.
 - `--difficulty <d>`: how hard the work is, which chooses the agent: `mechanical`, `ordinary` (the default), `hard` or `hardest`.

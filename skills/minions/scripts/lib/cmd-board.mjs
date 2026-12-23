@@ -11,7 +11,7 @@ import { keyAct } from './owneracts.mjs';
 import { clearsGround, ruleOfWords } from './flags.mjs';
 import { readySettings } from './ready.mjs';
 import { localText } from './sync.mjs';
-import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
+import { parseCards, parseCriteria, parseCriterion, emptyCriterion, criterionText, readJsonInput, splitTokens, selectCards, refuseDropped } from './input.mjs';
 import { registerProbe, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, namesBoardFolder, boardFolderText, boardFolderRefusal, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { listStranded } from './reviews.mjs';
@@ -1233,6 +1233,13 @@ export function addCards(ctx, shape = () => {}) {
     const listed = a.has('file') || a.pos[0] === '-';
     throw new Refusal(`a requirement is filed by the session that leads the board or by the owner: this call comes from ${filer}, an agent of this board, which files what the product should promise as a finding; nothing is recorded`, listed ? `do: leave "kind": "requirement" out of the list, then ${ctx.retry()}` : ctx.retry('', { drop: ['kind'] }));
   }
+  // a list is refused before its first card is filed
+  inputs.forEach((inp, i) => {
+    const empty = emptyCriterion(inp.criteria);
+    if (!empty) return;
+    if (list) throw new Refusal(`card ${i + 1} of the list: ${empty}; nothing is recorded`, `do: give that card its criterion as a sentence, then ${ctx.retry()}`);
+    parseCriteria(ctx, inp.criteria, false);
+  });
   shape(ctx, inputs, { list });
   // a requirement brought with a change on its way is agreed by the yes on the change, so its words only file it
   if (a.has('words') && !a.has('file') && a.pos[0] !== '-' && !a.has('with') && !a.has('in')) inputs[0].acceptNow = true;
@@ -1989,6 +1996,7 @@ export function cmdAccept(ctx) {
   const intake = ctx.isSession && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
   if (intake) leadNote(ctx);
   else {
+    refuseDropped(ctx, ['note'], "the lead's intake of an idea about work the owner commissioned");
     const ideas = cards.filter((c) => !c.accepted && c.kind === 'idea');
     if (ideas.length) ctx.requireOwner('idea', `taking in the idea${ideas.length > 1 ? 's' : ''} ${ideas.map((c) => c.no).join(' ')}`);
     else ctx.requireConsole('accepting cards');
@@ -3110,7 +3118,10 @@ export function cmdAnswer(ctx) {
   if (!qText) throw new UsageError('answer needs the question and the answer', `${ctx.m} answer <Q> "<answer>"`);
   const q = ctx.resolve(qText, ['question']);
   const pickRaw = a.has('pick') ? String(a.get('pick')).trim() : null;
-  if (q.answer && pickRaw != null && !rest.length) return settlePick(ctx, q, pickRaw);
+  if (q.answer && pickRaw != null && !rest.length) {
+    refuseDropped(ctx, ['who', 'scope', 'same-as', 'about', 'decided', 'means'], 'the answer of a question still open');
+    return settlePick(ctx, q, pickRaw);
+  }
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope … --words "<the owner's exact words>"`));
   const withdrawn = ctx.board().withdrawnOf(q);
   if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so there is nothing to answer${!withdrawn.final ? '; it comes back when a card it holds is reopened' : ''}`, ctx.cmd(`show Q${q.no}`));

@@ -28,7 +28,7 @@ import { CHANGELOG, noCardLine } from './changelog.mjs';
 import { isMatter, matterNames, requirementsNamed, holdsMatters, namesRequirements } from './door.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { siftFindings } from './sift.mjs';
-import { checkMissing } from './input.mjs';
+import { checkMissing, emptyCriterion } from './input.mjs';
 import { verdictProblem } from './verdictform.mjs';
 
 function refuseWorker(ctx, batches) {
@@ -590,6 +590,8 @@ function verdictIn(ctx, review, data, code, text, dir) {
       if (raw.blocks) refuse(`a finding that adds to card ${card.no} does not block this batch: give it "blocks": false, or leave adds_to out`);
       addsTo.set(raw, card);
     }
+    const empty = emptyCriterion([raw.done ?? []].flat());
+    if (empty) throw new Refusal(`${at}: ${empty}; nothing is recorded`, fix);
     if (raw.adds_to == null && !under.pruning && !leaves.has(raw)) {
       const missing = checkMissing([raw.done ?? []].flat(), b.config.landCheck(), { probe: raw.probe ?? (raw.blocks ? resultGiven(raw, named) : undefined), probeCounts: !proposes(named), field: 'done' });
       if (missing) throw new Refusal(`${at} ${missing}; nothing is recorded`, fix);

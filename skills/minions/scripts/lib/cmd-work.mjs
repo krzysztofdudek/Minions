@@ -8,7 +8,7 @@ import { brief, visitBrief } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
 import { testLines, testsJson } from './outcomes.mjs';
-import { parseCards, readJsonInput, removeInbox } from './input.mjs';
+import { parseCards, readJsonInput, removeInbox, refuseDropped } from './input.mjs';
 import { notAgreed } from './bring.mjs';
 import { askedTo } from './cmd-board.mjs';
 import { liveAgent } from './moves.mjs';
@@ -233,6 +233,8 @@ export function cmdLog(ctx) {
     }
     return a.has('tail') ? out.slice(-Number(a.get('tail'))) : out;
   };
+  if (ent.kind_ !== 'agent') refuseDropped(ctx, ['raw', 'all'], 'the log of an agent');
+  if (a.bool('raw')) refuseDropped(ctx, ['all'], 'the log of an agent read as messages');
   if (ent.kind_ === 'agent' && !a.bool('raw')) {
     const reader = ctx.board().config.get(`runner.${ent.role}.output`) ?? 'text';
     const later = continuedRun(ctx, ent);

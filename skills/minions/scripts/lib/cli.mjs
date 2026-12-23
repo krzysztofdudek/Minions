@@ -1,5 +1,5 @@
 import { findCommand, parseArgs } from './args.mjs';
-import { COMMANDS, commandHelp, isRead, loadModule, loadedModule, unknownFlag } from './commands.mjs';
+import { COMMANDS, commandHelp, droppedFlags, isRead, loadModule, loadedModule, unknownFlag } from './commands.mjs';
 import { Ctx, ownName } from './context.mjs';
 import { Refusal, UsageError, VERSION } from './util.mjs';
 import { thisCopy, sameCopy, engineCopy, lastWriter, toolCommand, shown } from './copies.mjs';
@@ -97,6 +97,11 @@ export function cli(argv, { cwd, env, stdin }) {
       const rename = Object.fromEntries(Object.entries(unknown.means).filter(([, mean]) => mean));
       const unmeant = unknown.all.filter((f) => !rename[f]);
       throw new UsageError(`${command} has no option ${names}${unknown.mean ? `: did you mean --${unknown.mean}?` : ''}; nothing is recorded`, ctx.retry('', { unmeant, rename }));
+    }
+    const dropped = args.bool('help') ? [] : droppedFlags(command, args, isRead(spec, args));
+    if (dropped.length) {
+      const said = dropped.map((d) => `--${d.name} only for ${d.what}`).join(', ');
+      throw new UsageError(`${command} takes ${said}: it would be dropped here; nothing is recorded`, ctx.retry('', { drop: dropped.map((d) => d.name) }));
     }
     if (args.bool('help') && command !== 'help') {
       process.stdout.write(commandHelp(command, ctx.m).join('\n') + '\n');
