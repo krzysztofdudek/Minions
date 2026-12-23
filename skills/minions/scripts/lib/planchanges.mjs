@@ -1,8 +1,7 @@
-import { fold, byRank, agreedText } from './state.mjs';
+import { byRank, agreedText, SHAPING } from './state.mjs';
 import { lineDiff, plural } from './util.mjs';
 
 const DIFF_LINES = 40;
-const SHAPING = ['card.add', 'card.edit', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.priority', 'card.return', 'card.agree', 'tag'];
 const AWAY = ['parked', 'dropped'];
 const WORD = { ideas: 'idea', agreed: 'agreed', ready: 'ready', owner: 'ready', doing: 'in work', checking: 'checking', done: 'done', delivered: 'delivered', parked: 'put away', dropped: 'dropped' };
 export function planWord(b, c) {
@@ -50,20 +49,16 @@ function snapshot(was) {
 
 function baseline(b) {
   const upTo = b.since.n;
-  const events = b.events.filter((e) => e.n <= upTo);
-  let h = 0x811c9dc5;
-  for (const e of events) for (let i = 0; i < e.id.length; i++) h = Math.imul(h ^ e.id.charCodeAt(i), 0x01000193);
-  const key = `${upTo}:${events.length}:${h >>> 0}`;
+  const { key, then } = b.pastUpTo(upTo);
   let hit = baselines.find((x) => x.key === key);
   if (!hit) {
-    hit = { key, was: snapshot(fold(events)) };
+    hit = { key, was: snapshot(then()) };
     baselines.unshift(hit);
     baselines.length = Math.min(baselines.length, KEEP);
   }
   return { upTo, was: hit.was };
 }
 
-const ENDS = ['batch.land', 'batch.cancel', 'batch.revert'];
 const TEXT = ['title', 'plain', 'criteria', 'doc'];
 
 // The card's words as the plan has them now, whatever act turned them. A part last written by the worker of its open batch,
@@ -75,12 +70,6 @@ function planned(c0, c1, sets = [], byWorker = new Set()) {
     if (!set) return [k, c0[k] ?? null];
     return [k, k === 'criteria' && !Array.isArray(set[k]) ? [] : set[k]];
   }));
-}
-
-function touched(e) {
-  if (e.do === 'card.add') return [e.id];
-  if (e.do === 'tag') return null;
-  return [e.card, ...(e.cards ?? [])].filter(Boolean);
 }
 
 const crit = (c) => c.criteria.map((x) => `[${x.by}${x.by === 'run' && x.check ? `:${x.check}` : ''}] ${x.text}`);
@@ -123,29 +112,7 @@ function stateWords(now, c0, c1, agreedAgain) {
 export function planChanges(b) {
   return b.m('planChanges', () => {
     const { upTo, was } = baseline(b);
-    const last = new Map();
-    const agreed = new Set();
-    let lastTag = null;
-    const working = new Map();
-    const edits = new Map();
-    const workers = new Map();
-    for (const e of b.events) {
-      let work = false;
-      if (e.do === 'batch.open') for (const id of e.cards ?? []) working.set(id, new Set(b.batches.get(e.id)?.workers ?? [e.worker]));
-      else if (ENDS.includes(e.do)) for (const id of b.batches.get(e.batch)?.cards ?? []) working.delete(id);
-      else if (e.do === 'card.return') working.delete(e.card);
-      else if (e.do === 'card.edit') work = !!working.get(e.card)?.has(e.by);
-      if (e.n > upTo && e.do === 'card.edit' && e.set) {
-        const parts = workers.get(e.card) ?? workers.set(e.card, new Set()).get(e.card);
-        for (const k of TEXT) if (k in e.set) work ? parts.add(k) : parts.delete(k);
-      }
-      if (e.n <= upTo || !SHAPING.includes(e.do) || work) continue;
-      const ids = touched(e);
-      if (!ids) lastTag = e;
-      else for (const id of ids) last.set(id, e);
-      if (e.do === 'card.agree') for (const id of e.cards ?? []) agreed.add(id);
-      if (e.do === 'card.edit' && e.set) (edits.get(e.card) ?? edits.set(e.card, []).get(e.card)).push(e.set);
-    }
+    const { last, agreed, lastTag, edits, workers } = b.shapedSince(upTo, TEXT);
     const common = [...b.cards.keys()].filter((id) => was.cards.has(id));
     const moved = orderMoves(was, b, common);
     const cards = [];
@@ -188,7 +155,7 @@ export function planChanges(b) {
       if (col1 === 'parked' && !c0) kinds.push('state'), (ch.states = ['put away']);
       if (!kinds.length) continue;
       ch.kinds = kinds;
-      const e = last.get(c1.id) ?? lastTag ?? b.events.at(-1);
+      const e = last.get(c1.id) ?? lastTag ?? b;
       ch.n = e.n;
       ch.at = e.at;
       cards.push(ch);

@@ -1,7 +1,7 @@
-import { KINDS, label, compareNos, parseLabel, splitId } from './ids.mjs';
+import { KINDS, label, compareNos, parseLabel, splitId, newNumbering, keepNumbering, numberingOf } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 import { localDay, startOfDay } from './util.mjs';
-import { tickedTag, tagAncestors, sortTags, familyOf } from './tags.mjs';
+import { tickedTag, tagAncestors, sortTags, familyOf, actName, tagEventText } from './tags.mjs';
 import { splitOption } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
@@ -99,6 +99,29 @@ export function engineApplies(state, e) {
 }
 
 const SHARED = new Set(['run', 'run.end']);
+export const SHAPING = ['card.add', 'card.edit', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.priority', 'card.return', 'card.agree', 'tag'];
+const ENDS = ['batch.land', 'batch.cancel', 'batch.revert'];
+
+function touched(e) {
+  if (e.do === 'card.add') return [e.id];
+  if (e.do === 'tag') return null;
+  return [e.card, ...(e.cards ?? [])].filter(Boolean);
+}
+
+// what is asked about the writing of the record itself: who wrote, from which machine, and when a thing was last written about
+function keepWritten(b, e) {
+  keepNumbering(b.numbers, e);
+  const writer = splitId(e.id)[0];
+  b.writers.add(writer);
+  b.actsBy.set(e.by, (b.actsBy.get(e.by) ?? 0) + 1);
+  if (e.do === 'clone' && e.machine) {
+    const known = b.machinesOf.get(writer) ?? b.machinesOf.set(writer, { all: new Set(), last: null }).get(writer);
+    known.all.add(e.machine);
+    known.last = e.machine;
+  } else if (e.do === 'run.end') b.endedRuns.add(e.run);
+  else if (e.do === 'batch.land' && !b.landedBy.has(e.batch)) b.landedBy.set(e.batch, writer);
+  if (e.duty !== undefined) b.dutyAt.set(e.duty, e.n);
+}
 
 // an event is read from a line of JSON, so it holds nothing but plain values, lists and objects
 function ownCopy(v) {
@@ -155,6 +178,13 @@ export class Board {
   constructor() {
     this.folding = true;
     this.events = [];
+    this.numbers = newNumbering();
+    this.writers = new Set();
+    this.machinesOf = new Map();
+    this.endedRuns = new Set();
+    this.landedBy = new Map();
+    this.dutyAt = new Map();
+    this.actsBy = new Map();
     this.byId = new Map();
     this.n = 0;
     this.at = null;
@@ -260,6 +290,7 @@ export class Board {
     this.n = Math.max(this.n, e.n);
     this.at = e.at;
     if (e.by === 'owner') this.ownerActs.push(e);
+    keepWritten(this, e);
     const h = HANDLERS[e.do];
     const from = e.card === undefined ? undefined : this.cards.get(e.card)?.from_cards;
     const was = TURNS.has(e.do) || PROVES.has(e.do) ? [...this.travelling] : [];
@@ -340,6 +371,85 @@ export class Board {
   get since() {
     if (!this._since) this._since = this.sinceAt(startOfDay(clockMs()));
     return this._since;
+  }
+
+  get numbering() {
+    return numberingOf(this.numbers);
+  }
+
+  get actCount() {
+    return this.events.length;
+  }
+
+  machineOf(writer) {
+    return this.machinesOf.get(writer)?.last ?? null;
+  }
+
+  // the questions below are about the whole past of the board, which it alone walks
+  takenSince(n, ids) {
+    return takenSince(this.events, n, ids);
+  }
+
+  tagActs(tag) {
+    return this.events.filter((e) => (actName(e.do) === 'tag' && e.tag === tag) || (e.do === 'tick' && !e.card && tickedTag(e) === tag)).map((e) => ({
+      at: e.at, by: e.by, words: e.words ?? null,
+      what: e.do === 'tick' ? (e.index == null ? 'ticked' : `ticked criterion ${e.index + 1}`) : tagEventText(e, this.loopedParents.has(e.id)),
+    }));
+  }
+
+  // what the lead took in, put away or gave back since a moment, the last act on each card
+  leadIntake(since) {
+    const last = new Map();
+    const lines = [];
+    for (const e of this.events) {
+      if (e.do === 'card.edit') {
+        const c = this.cards.get(e.card);
+        if (c?.handedBack?.n === e.n && Date.parse(e.at) >= since) last.set(c.id, { card: c, did: 'handed' });
+        continue;
+      }
+      const did = e.do === 'card.accept' ? 'taken' : e.do === 'card.mark' ? { deferred: 'put', dropped: 'dropped' }[e.state] : null;
+      if (!did || e.by !== 'lead' || !(Date.parse(e.at) >= since) || !Array.isArray(e.cards)) continue;
+      const cards = e.cards.map((id) => this.cards.get(id)).filter(Boolean);
+      for (const c of cards) last.set(c.id, { card: c, did, n: e.n });
+      if (e.line) lines.push({ text: e.line, cards: cards.map((c) => c.no) });
+    }
+    return { last, lines };
+  }
+
+  // what shaped the plan after the act numbered `upTo`: the last such act on each card, and the parts a card's own worker wrote since
+  shapedSince(upTo, textParts) {
+    const last = new Map();
+    const agreed = new Set();
+    let lastTag = null;
+    const working = new Map();
+    const edits = new Map();
+    const workers = new Map();
+    for (const e of this.events) {
+      let work = false;
+      if (e.do === 'batch.open') for (const id of e.cards ?? []) working.set(id, new Set(this.batches.get(e.id)?.workers ?? [e.worker]));
+      else if (ENDS.includes(e.do)) for (const id of this.batches.get(e.batch)?.cards ?? []) working.delete(id);
+      else if (e.do === 'card.return') working.delete(e.card);
+      else if (e.do === 'card.edit') work = !!working.get(e.card)?.has(e.by);
+      if (e.n > upTo && e.do === 'card.edit' && e.set) {
+        const parts = workers.get(e.card) ?? workers.set(e.card, new Set()).get(e.card);
+        for (const k of textParts) if (k in e.set) work ? parts.add(k) : parts.delete(k);
+      }
+      if (e.n <= upTo || !SHAPING.includes(e.do) || work) continue;
+      const ids = touched(e);
+      if (!ids) lastTag = e;
+      else for (const id of ids) last.set(id, e);
+      if (e.do === 'card.agree') for (const id of e.cards ?? []) agreed.add(id);
+      if (e.do === 'card.edit' && e.set) (edits.get(e.card) ?? edits.set(e.card, []).get(e.card)).push(e.set);
+    }
+    return { last, agreed, lastTag, edits, workers };
+  }
+
+  // the board as it stood after the act numbered `upTo`: the key stays while the acts up to it do, and `then` folds them
+  pastUpTo(upTo) {
+    const events = this.events.filter((e) => e.n <= upTo);
+    let h = 0x811c9dc5;
+    for (const e of events) for (let i = 0; i < e.id.length; i++) h = Math.imul(h ^ e.id.charCodeAt(i), 0x01000193);
+    return { key: `${upTo}:${events.length}:${h >>> 0}`, then: () => fold(events) };
   }
 
   // The events that came after those this board was folded from: it is then the board a fold of all of them gives. What a fold leaves for its end, and what

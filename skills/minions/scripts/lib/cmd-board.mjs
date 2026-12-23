@@ -2,7 +2,7 @@ import { offText } from './live.mjs';
 import fs from 'node:fs';
 import { unprovable } from './tree.mjs';
 import path from 'node:path';
-import { NEXT, writerId, loopFile } from './store.mjs';
+import { NEXT, writerId, loopFile, makeEventsDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { notMetJson, notMetText, outcomesFor, namedVerdict, speaksFor, itemsMet, itemsText, namesCheck } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
@@ -20,7 +20,7 @@ import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batch
 import { listStranded } from './reviews.mjs';
 import { workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { CONTAINER_WAITS, probeContainer } from './runs.mjs';
-import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
+import { parseLabel, compareNos, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
 import { PARTS_HOW, partsProblem, partsEvent, splitOption, askCommand } from './asked.mjs';
@@ -35,7 +35,7 @@ import { decisionLine, laterTarget, showTag, untaggedNote, endedRuleLines } from
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
-import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, blockerText, byRank, agreedText, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText, newCriteria, partOn, partBase } from './state.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, blockerText, byRank, agreedText, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText, newCriteria, partOn, partBase } from './state.mjs';
 import { earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, forceRule, lackText, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
@@ -98,7 +98,7 @@ export function cmdInit(ctx) {
   const target = a.get('target') ?? (top ? currentBranch(top) : 'main');
   const commit = top ? head(top) : null;
   const rec = path.join(root, REC);
-  ensureDir(path.join(rec, 'events'));
+  makeEventsDir(rec);
   ensureDir(path.join(rec, 'local', 'inbox'));
   fs.writeFileSync(path.join(rec, '.gitignore'), shared ? 'local/\n/events/\n' : '*\n');
   fs.writeFileSync(path.join(rec, '.gitattributes'), '* -text\n');
@@ -3168,9 +3168,10 @@ export function cmdCarry(ctx) {
   const raw = a.get('progress');
   if (raw == null || raw === true || !String(raw).trim()) throw new UsageError(`carry ${c.no} needs the file its progress is written to: --progress <path>`, ctx.retry('--progress <path>'));
   const progress = path.resolve(ctx.cwd, String(raw).trim());
+  const seen = b.n;
   ctx.append([{ do: 'card.carry', card: c.id, carrier, progress }], undefined, {
-    check: (events) => {
-      const late = takenSince(events, b.n, [c.id]).find((x) => x.batch);
+    check: (now) => {
+      const late = now.takenSince(seen, [c.id]).find((x) => x.batch);
       if (late) throw new Refusal(`card ${c.no} was given to B${late.batch} while this carry was being recorded, and its worker carries it; nothing is recorded`, ctx.cmd(`show B${late.batch}`));
     },
   });
@@ -3299,12 +3300,12 @@ export function cmdRenumber(ctx) {
   if (lines.length) ctx.out(`renumbered: ${lines.join(', ')}`);
   if (handed) ctx.out(handedText(handed));
   if (given.length) ctx.out(`numbered: ${given.join(', ')}`);
-  if (!lines.length && !given.length) ctx.out(numbersHere(ctx) || !unnumbered(ctx.board()).length ? 'no duplicate numbers' : `no duplicate numbers; ${waitingText(ctx.board())} get their numbers ${waitText(numberingWriter(ctx.board().events))}`);
+  if (!lines.length && !given.length) ctx.out(numbersHere(ctx) || !unnumbered(ctx.board()).length ? 'no duplicate numbers' : `no duplicate numbers; ${waitingText(ctx.board())} get their numbers ${waitText(ctx.board().numbering)}`);
 }
 
 function takeNumbers(ctx) {
   ctx.requireConsole('taking the numbering');
-  const who = numberingWriter(ctx.board().events);
+  const who = ctx.board().numbering;
   if (!who) throw new Refusal('the record is local: its numbers come from this clone already', ctx.cmd('renumber'));
   const here = machineName(ctx.env);
   if (who.writer === writerId(ctx.root)) throw new Refusal(`this clone gives the numbers already (${who.machine ?? here})`, ctx.cmd('renumber'));
@@ -3352,23 +3353,23 @@ export function renumber(ctx, { cards = true } = {}) {
 }
 
 export function numbersHere(ctx) {
-  const who = numberingWriter(ctx.board().events);
+  const who = ctx.board().numbering;
   return !who || who.writer === writerId(ctx.root);
 }
 
 export function handNumbers(ctx) {
-  const who = numberingWriter(ctx.board().events);
+  const who = ctx.board().numbering;
   if (!who?.pending || who.writer !== writerId(ctx.root)) return null;
   ctx.append([{ do: 'numbers.hand', engine: who.pending.engine, to: who.pending.machine }]);
   return who.pending.machine;
 }
 
 export function markClone(ctx) {
-  const events = ctx.board().events;
+  const b = ctx.board();
   const writer = writerId(ctx.root);
   const machine = machineName(ctx.env);
-  if (numberingWriter(events)?.writer === writer || events.some((e) => e.do === 'close')) return;
-  if (events.some((e) => e.do === 'clone' && e.machine === machine && splitId(e.id)[0] === writer)) return;
+  if (b.numbering?.writer === writer || b.closed) return;
+  if (b.machinesOf.get(writer)?.all.has(machine)) return;
   ctx.append([{ do: 'clone', machine }]);
 }
 

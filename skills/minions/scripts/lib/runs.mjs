@@ -927,9 +927,9 @@ export function reconcileRuns(ctx) {
   }
   if (!ends.length) return;
   // two commands that reconcile at once both see the run open: only the one that records its end starts it again
-  const written = new Set(ctx.appendBuilt((events) => {
-    const ended = new Set(events.filter((e) => e.do === 'run.end').map((e) => e.run));
-    return ends.filter((x) => !ended.has(x.r.id)).map((x) => x.ev);
+  const written = new Set(ctx.appendBuilt((latest) => {
+    const { endedRuns } = latest();
+    return ends.filter((x) => !endedRuns.has(x.r.id)).map((x) => x.ev);
   }).map((e) => e.run));
   ctx.wrote ||= written.size > 0;
   const again = [];

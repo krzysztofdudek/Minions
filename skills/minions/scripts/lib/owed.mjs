@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { fold, ITEM_PARTS } from './state.mjs';
+import { ITEM_PARTS } from './state.mjs';
 import { parseRef, refSystem, cardsWithRef, refStand } from './refs.mjs';
 import { Refusal, UsageError, cut, plural, nowIso } from './util.mjs';
 import { parseLabel } from './ids.mjs';
@@ -129,8 +129,8 @@ export function sweepOwed(ctx) {
   if (!b.owedLines.size || b.closed) return [];
   const oracle = b.oracle;
   try {
-    return ctx.appendBuilt((events) => {
-      const fresh = fold(events);
+    return ctx.appendBuilt(() => {
+      const fresh = readBoard(ctx.root);
       fresh.oracle = oracle;
       return owedItems(fresh);
     }, BY);
@@ -369,8 +369,8 @@ function addItem(ctx, [raw, ...rest]) {
 function write(ctx, d, item) {
   const { n } = ctx.board();
   ctx.append([item], undefined, {
-    check: (events) => {
-      if (events.some((e) => e.n > n && e.duty === d.id)) throw new Refusal(`O${d.no} changed while this was being recorded; nothing is recorded`, ctx.cmd(`show O${d.no}`));
+    check: (now) => {
+      if (now.dutyAt.get(d.id) > n) throw new Refusal(`O${d.no} changed while this was being recorded; nothing is recorded`, ctx.cmd(`show O${d.no}`));
     },
   });
 }

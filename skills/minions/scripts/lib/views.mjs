@@ -38,7 +38,7 @@ import { readMessages, printMessage } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 import { leftCodeLines } from './lines.mjs';
 import { showRef, refRows } from './refs.mjs';
-import { tagArg, byFamily, familyOf, canonTag, actName, tagEventText, tickedTag, sortTags, tagProgressText } from './tags.mjs';
+import { tagArg, byFamily, familyOf, canonTag, actName, sortTags, tagProgressText } from './tags.mjs';
 import { owedLines, openDuties, openItems, itemMove, dutyJson, itemLine, itemLines, itemJson } from './owed.mjs';
 import { creditOut, creditLine } from './credit.mjs';
 import { driftOf } from './drift.mjs';
@@ -1170,10 +1170,7 @@ export function showTag(ctx, tag) {
   const facts = tagFacts(b, tag, inForce);
   const p = b.seriesProgress(tag);
   const cards = b.tagCards(tag).sort(compareNos);
-  const history = b.events.filter((e) => (actName(e.do) === 'tag' && e.tag === tag) || (e.do === 'tick' && !e.card && tickedTag(e) === tag)).map((e) => ({
-    at: e.at, by: e.by, words: e.words ?? null,
-    what: e.do === 'tick' ? (e.index == null ? 'ticked' : `ticked criterion ${e.index + 1}`) : tagEventText(e, b.loopedParents.has(e.id)),
-  }));
+  const history = b.tagActs(tag);
   const ancestors = b.tagAncestors(tag);
   const children = tagTree(b, tag);
   const listed = (b.engineTags() ?? []).includes(tag);
@@ -1353,20 +1350,7 @@ const DAY_WORDS = { taken: 'taken into Ready', put: 'put away', dropped: 'droppe
 
 export function intakeOf(ctx, b, now = clockMs()) {
   const since = now - 24 * 60 * 60 * 1000;
-  const last = new Map();
-  const lines = [];
-  for (const e of b.events) {
-    if (e.do === 'card.edit') {
-      const c = b.cards.get(e.card);
-      if (c?.handedBack?.n === e.n && Date.parse(e.at) >= since) last.set(c.id, { card: c, did: 'handed' });
-      continue;
-    }
-    const did = e.do === 'card.accept' ? 'taken' : e.do === 'card.mark' ? { deferred: 'put', dropped: 'dropped' }[e.state] : null;
-    if (!did || e.by !== 'lead' || !(Date.parse(e.at) >= since) || !Array.isArray(e.cards)) continue;
-    const cards = e.cards.map((id) => b.cards.get(id)).filter(Boolean);
-    for (const c of cards) last.set(c.id, { card: c, did, n: e.n });
-    if (e.line) lines.push({ text: e.line, cards: cards.map((c) => c.no) });
-  }
+  const { last, lines } = b.leadIntake(since);
   if (!last.size) return null;
   const cards = [...last.values()].map(({ card, did, n }) => ({ no: card.no, title: card.title, did, undo: undoOfDay(b, card, did, n) }));
   return { label: DAY_LABEL, cards, lines };
