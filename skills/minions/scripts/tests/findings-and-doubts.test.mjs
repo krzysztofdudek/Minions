@@ -3,11 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, codeOf, wtOf, ruledByLead, inlineScript } from './helpers.mjs';
-import { Ctx } from '../lib/context.mjs';
-import { parseArgs } from '../lib/args.mjs';
 import { DOUBT_HOW, NO_USER } from '../lib/briefs.mjs';
-import { leadMatters } from '../lib/matters.mjs';
-import { setup, tick, of, settle } from './engine-kit.mjs';
+import { of, settle } from './engine-kit.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const RELEASE = 'release:1.0';
@@ -16,12 +13,6 @@ function inbox(e, label, data) {
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${label}.json`), JSON.stringify(data));
-}
-
-function libCtx(e) {
-  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
-  ctx.root = e.dir;
-  return ctx;
 }
 
 const titled = (e, title) => e.json(['list', 'cards']).cards.find((c) => c.title === title);

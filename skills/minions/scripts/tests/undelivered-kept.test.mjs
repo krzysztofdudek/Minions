@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, commitFile, probeScript, codeOf } from './helpers.mjs';
 
-const PLAIN = 'Invoices would show the tax, so a customer sees what he pays.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 // each board here is taken out of tracing, so a card with no agreed requirement behind it is accepted as before
 

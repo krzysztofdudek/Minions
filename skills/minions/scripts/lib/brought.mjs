@@ -2,7 +2,7 @@ import { sameCriterion, sameWords, standing } from './rebase.mjs';
 
 // A card that changes the product holds no text: it names requirements and which of their criteria it brings the code to, and reads as they do.
 
-export const OWN_TEXT = ['title', 'why', 'plain', 'criteria', 'doc'];
+const OWN_TEXT = ['title', 'why', 'plain', 'criteria', 'doc'];
 
 export function withoutText(set) {
   return Object.fromEntries(Object.entries(set).filter(([k]) => !OWN_TEXT.includes(k)));

@@ -10,7 +10,7 @@ import { uncarriedLines } from './description.mjs';
 
 const NONE = 'nothing is recorded';
 export const WORDS = 'words';
-export const LINE_STATES = ['quoted', 'pruned', 'proposed', 'context', 'not decomposed yet'];
+const LINE_STATES = ['quoted', 'pruned', 'proposed', 'context', 'not decomposed yet'];
 
 function copyText(ctx) {
   const a = ctx.args;
@@ -306,10 +306,7 @@ export function cmdQuote(ctx) {
       said.push(`${who} no longer quotes ${ref}`);
       continue;
     }
-    const got = parseLines(spec.slice(i + 1), copy.lines.length);
-    if (got.problem) throw new Refusal(`${got.problem}; ${NONE}`, ctx.cmd(`show source ${ref}`));
-    const lines = got.lines.filter((n) => sameLine(copy.lines[n - 1]));
-    if (!lines.length) throw new Refusal(`lines ${spec.slice(i + 1)} of ${ref} hold no words; ${NONE}`, ctx.cmd(`show source ${ref}`));
+    const lines = linesOf(ctx, ref, copy, spec.slice(i + 1), null);
     events.push({ do: 'quote', on: on.id, ref, day: copy.day, copy: copy.n, lines, text: lines.map((n) => copy.lines[n - 1]), ...(point ? { point: point.n, pointText: point.text } : {}) });
     said.push(`${who} quotes ${ref}, ${linesText(lines)} of the copy of ${copy.day}`);
   }
@@ -337,10 +334,7 @@ function markContext(ctx, specs) {
       refs.push(ref);
       continue;
     }
-    const got = parseLines(spec.slice(i + 1), copy.lines.length);
-    if (got.problem) throw new Refusal(`${got.problem}; ${NONE}`, ctx.cmd(`show source ${ref}`));
-    const lines = got.lines.filter((n) => sameLine(copy.lines[n - 1]));
-    if (!lines.length) throw new Refusal(`lines ${spec.slice(i + 1)} of ${ref} hold no words; ${NONE}`, ctx.cmd(`show source ${ref}`));
+    const lines = linesOf(ctx, ref, copy, spec.slice(i + 1), null);
     const states = new Map(b.sourceLines(ref).lines.map((l) => [l.no, l.state]));
     const quoted = lines.filter((n) => !['not decomposed yet', 'context'].includes(states.get(n)));
     if (quoted.length) throw new Refusal(`${linesText(quoted)} of ${ref} ${quoted.length === 1 ? 'is' : 'are'} quoted, and a quoted line asks for something: it is no context; ${NONE}`, ctx.cmd(`show source ${ref}`));
@@ -375,7 +369,7 @@ export const copyOf = (q) => (q.day ? `of the copy of ${q.day}` : 'as quoted on 
 const quotedText = (q) => `${q.ref}, ${linesText(q.lines)} ${copyOf(q)}: ${q.text.map((t) => `"${cut(t.trim(), 100)}"`).join(' ')}`;
 
 // the lines quoted to each numbered point of a card, the points no line backs and the quotes whose point is gone; null when no quote names a point
-export function pointsOf(c) {
+function pointsOf(c) {
   const quotes = (c.quotes ?? []).filter((q) => q.point);
   if (!quotes.length) return null;
   const points = c.criteria.map((cr, i) => ({ point: i + 1, text: cr.text, quotes: quotes.filter((q) => quotePoint(c, q) === i) }));
@@ -443,7 +437,7 @@ function pointsJson(c) {
 // lawcheck-waive english-only -- Polish words of assent, read on purpose
 const ASSENT = /^(?:y|yes|yep|yeah|ok|okay|k|sure|fine|go|go on|go ahead|carry on|continue|proceed|do it|right|agreed|tak|ok tak|dobrze|dobra|jasne|kontynuuj|dalej|r[oó]b|r[oó]b to|działaj|dzialaj|zgoda|no|nie|\d+)$/i;
 
-export function bareAssent(text) {
+function bareAssent(text) {
   const t = String(text ?? '').toLowerCase().replace(/[.,!?;:…"'„”()\s]+/g, ' ').trim();
   return !t || ASSENT.test(t);
 }
