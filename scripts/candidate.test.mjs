@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { LOOKS, run as ask } from './candidate.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./candidate.mjs', import.meta.url));
 const onPosix = process.platform === 'win32' ? { skip: 'the fake gh is a shell script, which Windows cannot run' } : {};
@@ -55,8 +56,21 @@ if (args[0] === 'run' && args[1] === 'list') {
 }
 `;
 
+// refuses a tree that holds both
+const FAKE_LAWCHECK = `#!/bin/sh
+[ "$*" = "check --full" ] || exit 2
+if [ -f law-one.txt ] && [ -f law-two.txt ]; then echo "law-two.txt:1 known-place"; exit 1; fi
+`;
+
+// the list of parts of the test's board is red in a tree that holds both
+const PARTS = [
+  ['skills/minions/scripts/lib/record/domain/kinds.mjs', '\n'],
+  ['skills/minions/scripts/lib/state.mjs', 'export class Board {}\n'],
+  ['skills/minions/scripts/lib/record/domain/board.mjs', "import fs from 'node:fs';\nexport function writeBoard() {\n  if (fs.existsSync('part-one.txt') && fs.existsSync('part-two.txt')) throw new Error('no line for twoParts');\n}\n"],
+];
+
 // this repository's layout: landings move the local main, origin has main and the branch next that main is pushed to; and a gh of the test first on PATH
-function world(fn) {
+function world(fn, names) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'candidate-test-'));
   try {
     const bin = path.join(base, 'bin');
@@ -65,8 +79,11 @@ function world(fn) {
     fs.mkdirSync(dir);
     fs.writeFileSync(path.join(bin, 'gh.mjs'), FAKE_GH);
     fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nexec node "${path.join(bin, 'gh.mjs')}" "$@"\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'lawcheck'), FAKE_LAWCHECK, { mode: 0o755 });
+    fs.mkdirSync(path.join(base, '.config'));
+    if (names) fs.writeFileSync(path.join(base, '.config', 'private-names'), names);
     const env = {
-      ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, CANDIDATE_POLL_MS: '10', CANDIDATE_WAIT_MS: '3000',
+      ...process.env, HOME: base, PATH: `${bin}${path.delimiter}${process.env.PATH}`, CANDIDATE_POLL_MS: '10', CANDIDATE_WAIT_MS: '3000',
       GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com',
       GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'commit.gpgsign', GIT_CONFIG_VALUE_0: 'false',
     };
@@ -76,6 +93,7 @@ function world(fn) {
       return r.stdout.trim();
     };
     const commit = (file, text) => {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
       fs.writeFileSync(path.join(dir, file), text);
       git('add', file);
       git('commit', '-qm', `${file}: ${text}`);
@@ -214,5 +232,115 @@ test('tidy takes away the candidates of batches that landed or were closed, and 
     git('merge', '-q', '--no-ff', '-m', 'landed', waiting);
     run('tidy');
     assert.deepEqual(onOrigin(), []);
+  });
+});
+
+test('batches green each alone are looked at together on the merge that lands, and a red look holds the landing and names what it said', onPosix, () => {
+  world(({ git, commit, branch, run, merge, onOrigin }) => {
+    for (const [file, text] of PARTS) commit(file, text);
+    commit('.lawcheck/law.yaml', 'law');
+    for (const [one, two, look, said] of [
+      ['part-one.txt', 'part-two.txt', 'every part of a board has its line in the list of kinds', /no line for twoParts/],
+      ['law-one.txt', 'law-two.txt', 'lawcheck check --full', /law-two\.txt:1 known-place/],
+    ]) {
+      const first = branch(one, one);
+      const second = branch(two, two);
+      run('start', one.slice(0, -4), first);
+      run('start', two.slice(0, -4), second);
+      merge(first, second);
+      const r = run('gate');
+      assert.equal(r.code, 1, r.out);
+      assert.ok(r.out.includes(`gate: red, the merge itself fails the look "${look}"`), r.out);
+      assert.match(r.out, said);
+      assert.equal(onOrigin().filter((b) => b.includes(one.slice(0, -4)) || b.includes(two.slice(0, -4))).length, 2);
+      git('checkout', '-q', 'main');
+    }
+  });
+});
+
+test('the looks run on a merge onto a target that moved, and not on the very tree a green run judged', onPosix, () => {
+  world(({ git, commit, branch, run, merge }) => {
+    for (const [file, text] of PARTS) commit(file, text);
+    commit('part-two.txt', 'two');
+    const tip = branch('work', 'part-one.txt');
+    run('start', 'B1', tip);
+    merge(tip);
+    const judged = run('gate');
+    assert.equal(judged.code, 0, judged.out);
+    git('checkout', '-q', 'main');
+    run('start', 'B1', tip);
+    commit('d.txt', 'the target moved');
+    merge(tip);
+    const r = run('gate');
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /no line for twoParts/);
+  });
+});
+
+test('every look finds what it needs in this repository, and the list of parts is green here', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  for (const { name, needs } of LOOKS) assert.ok(fs.existsSync(path.join(root, needs)), name);
+  const parts = ask(LOOKS[0].program, LOOKS[0].args, undefined, root);
+  assert.equal(parts.status, 0, parts.err);
+});
+
+// put together here, so that no line of this file is one the look refuses
+const NAMED = ['Zorblat', 'Quux Holdings'];
+const HOMED = `/${'home'}/marigold/notes`;
+const KEYED = `${'ghp'}_${'a1B2'.repeat(9)}`;
+
+test('no push brings a new line with a listed name, a home folder of a person or a key, and the refusal names the commit, the file and the line but never the word', onPosix, () => {
+  world(({ git, commit, branch, run, onOrigin }) => {
+    for (const [name, text, what, word] of [
+      ['listed', 'first\nasked by zORBLAT today', 'a name of the list of private names', /zorblat/i],
+      ['two-words', 'first\n(quux holdings)', 'a name of the list of private names', /quux/i],
+      ['home', `first\ncd ${HOMED}`, 'a home folder of a person', /marigold/],
+      ['windows', `first\nC:\\${'Users'}\\marigold\\notes`, 'a home folder of a person', /marigold/],
+      ['key', `first\ntoken: ${KEYED}`, 'what looks like a key or a token', /a1B2/],
+    ]) {
+      const tip = branch(name, `${name}.txt`, text);
+      const r = run('start', 'B1', tip);
+      assert.equal(r.code, 2, r.out);
+      assert.ok(r.out.includes(`${tip.slice(0, 7)} adds ${what} in ${name}.txt, line 2:`), r.out);
+      assert.doesNotMatch(r.out, word);
+    }
+    git('checkout', '-q', '-b', 'taken-back', 'main');
+    const held = commit('t.txt', 'Zorblat');
+    const gone = commit('t.txt', 'nothing');
+    git('checkout', '-q', 'main');
+    assert.match(run('start', 'B1', gone).out, new RegExp(`${held.slice(0, 7)} adds a name`));
+    assert.doesNotMatch(run('start', 'B1', branch('path', 'Zorblat.txt', 'by Zorblat')).out, /zorblat/i);
+    assert.deepEqual(onOrigin(), []);
+    const clean = branch('clean', 'clean.txt', `Zorblats, /${'home'}/runner/work and /${'Users'}/<name>/x`);
+    const made = run('start', 'B1', clean);
+    assert.equal(made.code, 0, made.out);
+  }, `# names\n${NAMED.join('\n')}\n`);
+});
+
+test('a line that origin holds already is pushed again when it is moved to another file', onPosix, () => {
+  world(({ git, commit, run }) => {
+    commit('old.txt', `for example ${HOMED}`);
+    git('push', '-q', 'origin', 'main');
+    git('fetch', '-q', 'origin');
+    git('checkout', '-q', '-b', 'moved');
+    git('mv', 'old.txt', 'new.txt');
+    git('commit', '-qm', 'moved');
+    const moved = git('rev-parse', 'HEAD');
+    git('checkout', '-q', 'main');
+    const made = run('start', 'B1', moved);
+    assert.equal(made.code, 0, made.out);
+  });
+});
+
+test('a line that only a merge commit brings is looked at too', onPosix, () => {
+  world(({ git, commit, branch, run }) => {
+    const side = branch('side', 'b.txt');
+    git('checkout', '-q', '-b', 'joined', 'main');
+    git('merge', '-q', '--no-ff', '--no-commit', side);
+    const tip = commit('b.txt', `side\n${HOMED}`);
+    git('checkout', '-q', 'main');
+    const r = run('start', 'B1', tip);
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, /a home folder of a person in b\.txt, line 2/);
   });
 });
