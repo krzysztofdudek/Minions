@@ -148,7 +148,7 @@ const NOT_SO = { repoGiven: (card) => card.repo != null && card.repoGiven == nul
 const readBy = (req, board) => board.cardsOf([...board.bringing]).some((card) => card.brings.some(({ ref }) => ref === req.id) && !endOf(card, board));
 
 // How a card ended, or null while somebody still has something to do with it: a result shown to a person waits for a look also when its criteria are met.
-export function endOf(card, board) {
+function endOf(card, board) {
   if (card.over) return card.over;
   const column = board.column(card);
   if (column === 'dropped' && card.kind === 'requirement' && readBy(card, board)) return null;
@@ -162,12 +162,13 @@ const brought = (whence, criteria, ref) => whence.flatMap((from, i) => (from.ref
 
 // what a line tells of a card that ended, each field in the form of the board; any other is gone with its file
 const LINE = {
-  kind: 'task', title: '', tags: [], refs: [], repo: null, repoGiven: null, accepted: null, for: null, landed: null, done: null, released: null, retired: null, form: null, redTest: null, batch: null, over: null, found: null, twinOf: null,
+  kind: 'task', title: '', class: 'standard', tags: [], refs: [], caused_by: [], repo: null, repoGiven: null, accepted: null, for: null, result: null, landed: null, done: null, released: null, retired: null, form: null, redTest: null, batch: null, over: null, found: null, twinOf: null,
 };
 // a person who did something to it stands on its line, an agent does not
 const person = (by) => (by === 'owner' ? by : null);
 // each time it went in or out, without those between that told only of its text
 const told = (list) => list.filter((x, i) => !i || !same({ ...x, from: 0, at: 0 }, { ...list[i - 1], from: 0, at: 0 }));
+const servedBy = ({ from_cards, brings }) => [...new Set([...from_cards, ...brings.map(({ ref }) => ref)])];
 const LINE_FORMS = {
   // how it landed or was finished; the batch is known to the machine that landed it, and to the others by its facts
   landed: { of: ['landed'], write: ({ landed }) => (landed ? filled({ ...landed, checked: null, tip: null }) : NONE), read: (x) => ({ landed: { batch: null, commit: null, checked: null, depth: null, result: null, tip: null, ...x } }) },
@@ -204,7 +205,7 @@ const LINE_FORMS = {
     of: ['from_cards', 'brings', 'whence', 'criteria'],
     write({ from_cards, brings, whence, criteria }) {
       if (!brings) return from_cards.length ? from_cards.map((id) => ({ of: id })) : NONE;
-      return [...new Set([...from_cards, ...brings.map(({ ref }) => ref)])].map((id) => {
+      return servedBy({ from_cards, brings }).map((id) => {
         const its = brought(whence ?? [], criteria, id);
         return { of: id, ...(its.length ? { criteria: its } : {}), ...(from_cards.includes(id) ? {} : { only: true }) };
       });
@@ -218,11 +219,24 @@ const LINE_FORMS = {
       };
     },
   },
+  // the owner's ticks: on a card that repaired a criterion of his they count for that criterion, so each has the place of its criterion on this line; of any
+  // other card his last one
+  ticks: {
+    of: FORMS.ticks.of,
+    write(card) {
+      const all = FORMS.ticks.write(card) ?? [];
+      const places = card.kind === 'defect' && card.brings && card.whence ? servedBy(card).flatMap((id) => card.whence.flatMap((from, i) => (from.ref === id ? [i + 1] : []))) : null;
+      const kept = places ? all.filter((x) => x.of === 'all' || places.includes(x.of)).map((x) => (x.of === 'all' ? x : { ...x, of: places.indexOf(x.of) + 1 }))
+        : all.sort((x, y) => x.n - y.n).slice(-1).map((x) => ({ ...x, of: 'all' }));
+      return kept.length ? kept : NONE;
+    },
+    read: FORMS.ticks.read,
+  },
 };
 const LINES = {
   fields: LINE,
   forms: LINE_FORMS,
-  quiet: ['linked', 'ticks'],
+  quiet: ['linked'],
   implied: (key, card) => (key === 'batch' && !!card.landed && card.batch === card.landed.batch) || (key === 'repoGiven' && card.repo === card.repoGiven),
   settle(card, said, read) {
     if (read === 'fields') {
@@ -232,7 +246,7 @@ const LINES = {
       return;
     }
     card.batch ??= card.landed?.batch ?? null;
-    card.ticks = new Set();
+    card.ticks = new Set(card.ticks);
     card.linked = Object.fromEntries(card.from_cards.map((from) => [from, filedWith(card)]));
   },
 };

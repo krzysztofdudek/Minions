@@ -76,6 +76,9 @@ export const LIST = {
     'behaviour/Board on files.test.mjs': {
       'a long record cut anywhere, written down and gone on from gives the board that was never written down': 'files',
     },
+    'behaviour/Settings by the owner\'s words.test.mjs': {
+      'a pace setting or the product repository is set by any caller without words, and every other key is refused without the owner\'s words with nothing recorded': 'gone',
+    },
     'behaviour/Work of one machine.test.mjs': {
       'a board planted with thousands of acts is looked at through the acts its commands made and the things those name, and a fault in one of them is found': 'files',
     },
@@ -102,6 +105,9 @@ export const LIST = {
       'a record written before card links, consideration and documents keeps its target in a folder that is no repository, and shows no line about a missing repository or a rule cost': 'older',
       'a record written before card links, consideration and documents reads as before': 'older',
       'a record written before card links, consideration and documents shows no record line in a folder that is no repository': 'older',
+    },
+    'owner-table-kept.test.mjs': {
+      'the console does each console act without his words, recorded as acts of the lead, and each act of the table of his is refused without them': 'gone',
     },
     'programs/Two clones open one card.test.mjs': {
       'a batch opened on the card that the sync then drops as the later one does not land, and next shows the command that cancels it': 'gone',

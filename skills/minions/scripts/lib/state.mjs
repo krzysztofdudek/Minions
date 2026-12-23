@@ -1240,7 +1240,7 @@ export class Board {
 
   // the owner's own look, a tick of his, or his declaration that the card is done: until one of them, a shown result keeps its branch
   ownerLooked(card) {
-    return card.sees.some((x) => x.n > card.resetN && x.by === 'owner') || card.ticks.size > 0 || card.done?.by === 'owner';
+    return !!card.over || card.sees.some((x) => x.n > card.resetN && x.by === 'owner') || card.ticks.size > 0 || card.done?.by === 'owner';
   }
 
   cardStatus(card) {
@@ -2618,7 +2618,7 @@ export class Board {
   }
 
   waitsForLook(card) {
-    return (card.landed?.result === 'show' || card.criteria.some((cr) => cr.by === 'see')) && !this.seeOk(card);
+    return !card.over && (card.landed?.result === 'show' || card.criteria.some((cr) => cr.by === 'see')) && !this.seeOk(card);
   }
 
   looksOverdue(d, nowMs = clockMs()) {
@@ -2666,6 +2666,8 @@ export class Board {
 
   cardTickedAfter(card, criteria, n) {
     if (card.tickN?.all > n) return true;
+    // of a card that ended every tick it asked for is given
+    if (card.over) return Object.values(card.tickN).some((tick) => tick > n);
     const owed = this.cardStatus(card).items.filter((x) => x.type === 'criterion' && x.c.by === 'owner' && (!criteria || criteria.includes(x.index)));
     return owed.length > 0 && owed.every((x) => x.ok) && Math.max(...owed.map((x) => card.tickN?.[x.index] ?? 0)) > n;
   }

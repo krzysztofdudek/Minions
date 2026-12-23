@@ -14,7 +14,7 @@ const TOLD = {
   tag: ['tag', 'declare', 'title', 'state', 'parent', 'why', 'criteria'],
   tick: ['tag', 'index'],
 };
-export const AN_AGENT = 'agent';
+const AN_AGENT = 'agent';
 
 // who, machine: the person and the machine of the write; isAgent(name); work: the act is an edit by the worker whose batch has the card, as its report makes one
 export function lineOf(event, { person = null, machine, isAgent = () => false, work = false }) {
