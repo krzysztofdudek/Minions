@@ -4040,6 +4040,7 @@ const HANDLERS = {
       c.redTest = set.red_test ?? null;
       c.passed = null;
     }
+    if ('breaks' in set) c.breaks = set.breaks;
     if (old && !sameText(old, textOf(c))) {
       c.reread = null;
       settleWay(b, c.id, e, { cause: e.change ? 'apply' : 'edit', by: e.change ?? null }, old);
@@ -4593,7 +4594,9 @@ const HANDLERS = {
         if (c?.stuck?.waits) c.stuck = null;
         if (c) c.proof = r.proof ?? c.proof;
       } else if (c) {
-        c.stuck = { note: r?.note ?? (r ? null : 'missing from the report'), state: r?.state ?? 'missing', batch: batch.id, n: e.n, ...(lands.has(id) ? { lands: true } : {}) };
+        const lost = r?.reproduced === false;
+        c.stuck = { note: r?.note ?? (r ? null : 'missing from the report'), state: r?.state ?? 'missing', batch: batch.id, n: e.n, ...(lands.has(id) ? { lands: true } : {}), ...(lost ? { unreproduced: true } : {}) };
+        if (lost) c.unreproduced = { note: r.note ?? null, batch: batch.id, n: e.n };
       }
     }
     batch.active = keep;
@@ -4995,6 +4998,7 @@ const HANDLERS = {
     const r = b.reviews.get(e.review);
     if (!r || r.verdict) return;
     r.code = e.code ?? null;
+    r.codeBy = e.by;
     if (e.by !== 'engine') r.opener = e.by;
     if (e.taken) r.taken = true;
   },

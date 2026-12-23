@@ -163,3 +163,25 @@ test('a batch that edits a test named on a requirement it does not serve is revi
   assert.match(brief, /^Tests named on requirements the batch does not serve, which its branch edits, each to judge \(1\):/m);
   assert.match(brief, new RegExp(`^- "the tax line shows the rate", named on criterion 1 of requirement ${first.req} \\(B2\\)$`, 'm'));
 }));
+
+const APOSTROPHE = "import { test } from 'node:test';\n\ntest('the lead\\'s tax line shows the rate', () => {});\n";
+
+test('a named test whose title holds an apostrophe or an escaped letter is seen as gone when the branch takes it out, and can be the new name of a renamed one', withEnv({}, (e) => {
+  const { req, card } = board(e);
+  const wt = wtOf(e.ok(['dispatch', String(card)]));
+  fs.writeFileSync(path.join(wt, 'results.txt'), "the lead's tax line shows the rate passed\n");
+  write(wt, 'tests/tax.test.mjs', APOSTROPHE, 'the tax line and its test');
+  const first = report(e, 'B1', wt, { cards: { [card]: { state: 'done', proof: 'the line shows', tests: { [`${req}.1`]: ["the lead's tax line shows the rate"] } } } });
+  assert.equal(first.code, 0, first.all);
+  if (e.json(['show', 'B1']).state !== 'landed') e.ok(['land', 'B1']);
+
+  const again = Number(e.ok(['add', '--under', `${req}.1`, '--again', '--words', 'w']).match(/^(\d+) /m)[1]);
+  const wt2 = wtOf(e.ok(['dispatch', String(again)]));
+  fs.writeFileSync(path.join(wt2, 'results.txt'), "the lead's café line shows the rate passed\n");
+  write(wt2, 'tests/tax.test.mjs', "import { test } from 'node:test';\n\ntest('the lead\\'s caf\\u00e9 line shows the rate', () => {});\n", 'a clearer name');
+  const bare = report(e, 'B2', wt2, { cards: { [again]: 'done' } });
+  assert.equal(bare.code, 1, bare.all);
+  assert.match(bare.all, /the test "the lead's tax line shows the rate", which requirement \d+ names on criterion 1, is gone from the branch/);
+  const ok = report(e, 'B2', wt2, { cards: { [again]: 'done' }, test_accounts: [{ test: "the lead's tax line shows the rate", renamed: "the lead's café line shows the rate" }] });
+  assert.equal(ok.code, 0, ok.all);
+}));

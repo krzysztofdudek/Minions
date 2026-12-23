@@ -21,7 +21,7 @@ const FIELDS = {
     'worker', 'workers', 'model', 'carrier', 'stands', 'built', 'reports', 'links', 'marks', 'fails', 'backs', 'lastBack', 'takeovers', 'tally', 'markersFine', 'reviews', 'verdicts', 'coveredBy',
     'landing', 'busy', 'remote', 'green', 'pr', 'looks', 'wakes', 'blind', 'landed', 'reverting', 'reverted', 'cancelled', 'kept', 'sweep', 'lastEventN', 'lastEventAt',
   ],
-  reviews: ['kind', 'batch', 'repo', 'from', 'to', 'paths', 'folder', 'area', 'reviewer', 'model', 'worktree', 'borrowed', 'round', 'passed', 'merged', 'verdict', 'covered', 'looks', 'code', 'opener', 'taken', 'flags', 'machine', 'finding', 'why'],
+  reviews: ['kind', 'batch', 'repo', 'from', 'to', 'paths', 'folder', 'area', 'reviewer', 'model', 'worktree', 'borrowed', 'round', 'passed', 'merged', 'verdict', 'covered', 'looks', 'code', 'codeBy', 'opener', 'taken', 'flags', 'machine', 'finding', 'why'],
   runs: [
     'check', 'cmd', 'repo', 'where', 'batch', 'group', 'review', 'probe', 'commit', 'depth', 'lacks', 'dirty', 'state', 'exit', 'secs', 'tail', 'not_covered', 'pid', 'expect', 'flaky', 'refused', 'detached', 'endCommit',
     'firstNo', 'log', 'failing', 'machine', 'configured', 'asked', 'began', 'tests', 'tests_note', 'ciBranch', 'endN', 'endAt', 'failedLanding',
