@@ -5,7 +5,7 @@ import { Ctx } from './context.mjs';
 import { parseLabel } from './ids.mjs';
 import { git } from './git.mjs';
 import { momentOf } from './question-form.mjs';
-import { questionItem, waitOf } from './shown.mjs';
+import { asksOf, questionItem, waitOf } from './shown.mjs';
 import { appendDraft, boardBefore } from './store.mjs';
 import { writeAtRemote } from './sync.mjs';
 import { leadOf } from './watch.mjs';
@@ -31,9 +31,16 @@ function callOf(a) {
   return { label: p, item, print, pick: Number(a.get('pick')), person, at: a.get('at') };
 }
 
+// the board with this question on it: one that was answered and has gone from the record is read from its past
+function boardWith(ctx, label) {
+  const b = ctx.board();
+  return b.findLabel(label) ? b : b.past?.withGone(`Q${label.no}`) ?? b;
+}
+
 // the question as it stood when it was answered; what an answer from another program was given to is written with it
-function printAtAnswer(ctx, q) {
+function printAtAnswer(ctx, q, now) {
   if (q.answer.said) return q.answer.said.print;
+  if (now.past) return now.waits.get(q.id)?.print ?? null;
   const b = boardBefore(ctx.root, q.answer);
   return waitOf(b, b.loop, questionItem(b.questions.get(q.id))).print;
 }
@@ -49,15 +56,16 @@ function saidOf(q, print) {
 
 // an answer to this wording that the record on this computer holds, also when that record cannot travel
 function answered(ctx, call) {
-  const q = ctx.board().findLabel(call.label);
+  const b = boardWith(ctx, call.label);
+  const q = b.findLabel(call.label);
   if (!q?.answer || q.answer.rewritten || q.to !== 'owner') return null;
-  const print = printAtAnswer(ctx, q);
+  const print = printAtAnswer(ctx, q, b);
   return print === call.print ? saidOf(q, print) : null;
 }
 
 // why the call makes no answer on the record as it stands, or null; what was answered already comes before all else
 function refusalOf(ctx, call) {
-  const b = ctx.board();
+  const b = boardWith(ctx, call.label);
   const q = b.findLabel(call.label);
   if (!q || q.to !== 'owner') return badCall(q ? `${call.item} is not asked to the owner` : `there is no ${call.item}`);
   const said = answered(ctx, call);
@@ -70,7 +78,7 @@ function refusalOf(ctx, call) {
   const withdrawn = b.withdrawnOf(q);
   if (withdrawn) return no('gone', `Q${q.no} is withdrawn: ${withdrawn.why}`, { instead: null });
   const off = b.laterOf(`q:${q.id}`);
-  const waits = waitOf(b, b.loop, questionItem(q), leadOf(ctx.root)?.title ?? null, off?.put ? off : null);
+  const waits = waitOf(b, b.loop, questionItem(q), asksOf(b, q.id, leadOf(ctx.root)?.title ?? null), off?.put ? off : null);
   if (waits.print !== call.print) return no('changed', `Q${q.no} reads otherwise than in this print`, { waits });
   if (!Number.isInteger(call.pick) || call.pick < 1 || call.pick > q.options.length) return badCall(`Q${q.no} has the options 1 to ${q.options.length}`);
   if (call.at !== undefined) {

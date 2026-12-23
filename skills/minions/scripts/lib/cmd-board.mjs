@@ -1162,7 +1162,7 @@ function selfNamed(ctx, inp) {
 const AGENT_NAME = /^(w\d+(-\d+)?|B\d+|r\d+|V\d+|A\d+|L\d+)$/;
 
 export function letInLine(b, c) {
-  return `card ${c.no} is a finding that D${b.decisions.get(c.accepted.decision).no}, a rule of the owner's, takes into ${b.column(c)}`;
+  return `card ${c.no} is a finding that ${b.label(c.accepted.decision)}, a rule of the owner's, takes into ${b.column(c)}`;
 }
 
 function underAddLine(b, card, under) {

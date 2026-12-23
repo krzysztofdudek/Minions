@@ -221,6 +221,9 @@ export class Board {
     this.endedFindings = new Map();
     this.entries = new Map();
     this.laters = new Map();
+    // whatever waits for a person, by its id: since when and which lead's thread asked, and of an answered question what the person was shown (waits.mjs).
+    // Only a board that holds what stands now keeps it: from the past entries it is worked out
+    this.waits = new Map();
     this.releases = new Map();
     this.owedLines = new Map();
     this.refStates = new Map();
@@ -1919,7 +1922,7 @@ export class Board {
 
   // a doubt the lead settled by asking the owner hands it on to the owner's question, and an answer that points at another question to that one
   doubtQuestion(x) {
-    const asked = x.outcome?.question ? this.questions.get(x.outcome.question) : null;
+    const asked = x.outcome?.question ? this.questions.get(x.outcome.question) ?? x.outcome.gone ?? null : null;
     return (asked?.answer?.points && this.questions.get(asked.answer.points)) || asked;
   }
 
@@ -2185,7 +2188,13 @@ export class Board {
 
   // a proposal about a rule that has ended since: it can only be dropped
   overtaken(ch) {
-    return !ch.travels && ch.what === 'rule' && !ch.applied && !ch.dropped && (ch.rules ?? []).some((id) => this.decisions.get(id) && !this.decisionInForce(this.decisions.get(id)));
+    return !ch.travels && ch.what === 'rule' && !ch.applied && !ch.dropped && (ch.rules ?? []).some((id) => !this.ruleStands(id));
+  }
+
+  // a rule that is not on the board has ended: nothing takes one off for another reason
+  ruleStands(id) {
+    const d = this.decisions.get(id);
+    return !!d && this.decisionInForce(d);
   }
 
   pendingChanges(on = null) {
@@ -2610,6 +2619,12 @@ export class Board {
     if (!how.every(Boolean) || !asked.tags.every((t) => this.tagTickedAfter(t, q.n))) return null;
     const why = [...cards.map((c, i) => `card ${c.no} was ${how[i]}`), ...asked.tags.map((t) => `the tag ${t} was ticked`)].join(' and ');
     return { why: `${why} after the question was asked`, final: true };
+  }
+
+  // what a question names, with each reach of several kinds as its grounds: whoever takes a question off the record asks what is still open of it
+  namedBy(q) {
+    const { cards, refs, tags, meets } = about.aboutOf(this, q);
+    return { cards, refs, tags, meets: [...meets].map((d) => this.clauses(d)) };
   }
 
   allFinished(cards) {
@@ -3908,7 +3923,7 @@ function olderOutside(b) {
 
 const HANDLERS = {
   init(b, e) {
-    b.init = { goal: e.goal, target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, standing: e.standing === true, at: e.at, n: e.n };
+    b.init = { target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, standing: e.standing === true, at: e.at, n: e.n };
     b.goal = e.goal;
   },
   share(b, e) {
@@ -3921,7 +3936,7 @@ const HANDLERS = {
     if (String(e.key).startsWith('runner.')) b.runnerFails.clear();
     const prev = b.cfgRaw[e.key];
     b.cfgHistory.push({ key: e.key, value: e.value, old: prev?.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id, preset: e.preset });
-    b.cfgRaw[e.key] = { value: e.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id, preset: e.preset };
+    b.cfgRaw[e.key] = { value: e.value, by: e.by, words: e.words, n: e.n, at: e.at, preset: e.preset };
   },
   tag(b, e) {
     const s = b.series.get(e.tag) ?? { tag: e.tag, title: null, criteria: [], state: 'open', ticks: new Set(), declared: false, n: e.n, at: e.at };
@@ -4514,7 +4529,7 @@ const HANDLERS = {
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, landing: null, machine: e.machine ?? null, here: !!e.here, own: !!e.own, snapshot: e.snapshot ?? null, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null, onTip: e.on_tip ?? (e.on ? e.base ?? null : null),
       state: 'open', reports: [], marks: [], fails: [], backs: 0, lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], left: [], blind: null,
-      built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
+      built: e.built ? { decisions: [...e.built.decisions ?? []], defaults: [...e.built.defaults ?? []] } : null,
       carrier: e.carrier ? { name: e.carrier, n: e.n, at: e.at } : null, stands: [], tally: newTally(), verdicts: [],
     });
     batch.prior = e.prior ?? null;

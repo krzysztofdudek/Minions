@@ -6,7 +6,8 @@
 // Beside the record, in .minions/local:
 //   own/<tip>.json       what this machine keeps of its own for the state of that write, written before the write is sent or the board's tip moves there. The state
 //                        of a write that another machine made goes on with what stood at the nearest write under it that this machine has such a file for.
-//   waiting/<id>.json    an act that waits: its entries, and the write it was made on, so that it can be done again on another state
+//   waiting/<id>.json    an act that waits: its entries, the write it was made on and the title of the thread that led the board then, so that it can be done
+//                        again on another state
 //   aside.json           the acts that waited and fit no more, each with why
 //   sent.json            the write that was sent and got no answer
 import fs from 'node:fs';
@@ -18,7 +19,8 @@ import { atTheDoor, carrierAround } from '../carrier.mjs';
 import { nowIso, processCache, readJson, Refusal, writeJson } from '../util.mjs';
 import { sharedAct } from './use-cases/shared-act.mjs';
 import { LONGEST_ACT } from './use-cases/act.mjs';
-import { clashes, firstOf, isOnce, madeAgain, saidOf } from './domain/clash.mjs';
+import { standingAfter } from './use-cases/standing.mjs';
+import { clashes, endedAs, firstOf, isOnce, madeAgain, saidOf } from './domain/clash.mjs';
 import { changesBetween, writeBoard } from './domain/board.mjs';
 import { gitRemote } from './adapters/remote/git.mjs';
 
@@ -68,7 +70,8 @@ function inOneLine(said) {
 const awayRemote = (words) => ({ bring: () => ({ answer: 'away', words }), handOver: () => ({ answer: 'away', words }) });
 
 // hands: what belongs to one board and its keeper. recordDir, its store and the branch at the place; limit, how long one call there may take; seen(), the newest
-// tip this machine has seen there; kept(tip), a state the process still holds, and keep(state); boardOf(state), goOn(board, entries) and lineOf(machine); and
+// tip this machine has seen there; kept(tip), a state the process still holds, and keep(state), whose seen holds the files with what ended with that write;
+// boardOf(state), whose past gives what use-cases/standing.mjs takes, goOn(board, entries, asks), asks being that title, and lineOf(machine); and
 // pause(ms) and chance() as act.mjs takes them
 export function sharedRecord(root, hands) {
   const { boardOf, goOn, lineOf } = hands;
@@ -125,11 +128,18 @@ export function sharedRecord(root, hands) {
     make(write) {
       const tip = held.make(write);
       if (tip === null) return null;
-      madeOn = write.from;
       // it was made on that tip, so nothing there is missing in it
       between.set(`${tip}..${write.from}`, []);
-      keepOwn(known({ tip, files: next.files, own: next.own }));
-      if (next.events) states.get(tip).waits = { events: next.events, from: write.from };
+      const { first, standing, gone, events, asks } = next;
+      // the first of two writes: what ended goes with the second
+      if (gone && write.from !== next.tip) {
+        Object.assign(next, { tip, from: write.from });
+        return tip;
+      }
+      const from = gone ? next.from : write.from;
+      madeOn = from;
+      between.set(`${tip}..${from}`, []);
+      keepOwn(known({ tip, files: standing.shared, own: first.own, seen: first.shared, waits: { events, from, asks } }));
       return tip;
     },
     move(from, to) {
@@ -177,27 +187,36 @@ export function sharedRecord(root, hands) {
 
   // The write with these entries on a state, or why they do not fit there, seen being the state their writer read. Where others wrote since, an entry that gives a
   // list whole is made again on the list that stands (events), and one that waited gets its number anew (moved).
-  function writeOn(state, given, board, seen, machine, { waited = false } = {}) {
+  function writeOn(state, given, board, seen, machine, asks, { waited = false } = {}) {
     const before = seen && seen.tip !== state.tip ? boardOf(seen) : null;
     const kept = before ? madeAgain(given, before, board) : given;
     const { again: events, moved } = waited ? numberedAnew(kept, board) : { again: kept, moved: [] };
-    const to = writeBoard(goOn(board, events));
-    const met = before ? clashes({ seen: seen.files, meant: writeBoard(goOn(before, numberedAnew(given, before).again)).shared, now: state.files, after: to.shared, events }) : [];
+    const { first, standing, gone } = standsAfter(state, board, events, asks);
+    const met = before ? clashes({ seen: seen.files, meant: standsAfter(seen, before, numberedAnew(given, before).again, asks).first.shared, now: state.files, after: first.shared, events }) : [];
     if (met.length) {
-      const why = met.map((clash) => saidOf(clash, firstOf(clash, clash.path ? held.versions(clash.path, PAST, state.tip) : [])));
+      const why = met.map((clash) => {
+        const versions = clash.path ? held.versions(clash.path, PAST, state.tip) : [];
+        return saidOf(endedAs(clash, versions), firstOf(clash, versions));
+      });
       return { refused: why.join('; '), met };
     }
-    next = { files: to.shared, own: to.own, events };
-    return { changes: changesBetween(state.files, to.shared), lines: events.map(lineOf(machine)), events, moved };
+    next = { first, standing, gone, events, asks };
+    return { changes: changesBetween(state.files, first.shared), lines: events.map(lineOf(machine)), ...(gone ? { after: changesBetween(first.shared, standing.shared), gone } : {}), events, moved };
+  }
+
+  // the board of a state taken further by these entries, as the two writes of an act leave it
+  function standsAfter(state, board, events, asks) {
+    const steps = { boardOf: ({ shared, own }) => boardOf({ ...state, files: shared, own }), goOn: (one, acts) => goOn(one, acts, asks), past: board.past };
+    return standingAfter(steps, { shared: state.files, own: state.own }, events, board);
   }
 
   const renumbered = new Map();
   function redo(lines) {
-    const { events, from, machine } = { ...readJson(waitingFile(root, lines[0].id), {}), machine: lines[0].machine };
+    const { events, from, asks = null, machine } = { ...readJson(waitingFile(root, lines[0].id), {}), machine: lines[0].machine };
     if (!events) throw new Error(`the act ${lines[0].id} waits to be sent, and ${waitingFile(root, lines[0].id)} is not there: it cannot be done again on what others wrote`);
     return (files) => {
       const state = byFiles.get(files);
-      const write = writeOn(state, events, boardOf(state), from === null ? null : stateAt(from), machine, { waited: true });
+      const write = writeOn(state, events, boardOf(state), from === null ? null : stateAt(from), machine, asks, { waited: true });
       if (write.refused === undefined) renumbered.set(lines[0].id, write.moved);
       else renumbered.delete(lines[0].id);
       return write;
@@ -236,9 +255,10 @@ export function sharedRecord(root, hands) {
   // decide(latest) gives the entries of an act, saw the tip its writer read; without decide it only looks. More than the use case answers: before and there, the
   // tips of this board's line and of the place when it began and ended, renumbered, and met, what an act that was refused ran into
   //
+  // asks: the title of the thread that leads the board now, or null
   // here: an act that is not sent now: it waits for the next look, as one made while the place is away
   // once: an act that is never left on this machine alone. onNewest: its entries are worked out anew on each state, so there is none its writer read before
-  function run(decide = null, { saw, machine, longest = LONGEST_ACT, give, once: always = false, onNewest = false, here = false } = {}) {
+  function run(decide = null, { saw, machine, longest = LONGEST_ACT, give, once: always = false, onNewest = false, here = false, asks = null } = {}) {
     const from = held.tip();
     // what ask() saw for this very run is new enough
     const asked = looks.get(root);
@@ -272,7 +292,7 @@ export function sharedRecord(root, hands) {
           });
           once = (always || isOnce(written)) && !nobodyElse;
           if (!written.length) return { refused: '' };
-          const write = writeOn(state, written, now ?? boardOf(state), onNewest ? null : stateAt(seenTip), machine);
+          const write = writeOn(state, written, now ?? boardOf(state), onNewest ? null : stateAt(seenTip), machine, asks);
           met = write.met ?? null;
           written = write.events ?? written;
           tried = { state, write, next };
@@ -293,7 +313,7 @@ export function sharedRecord(root, hands) {
     // how many acts of others came
     const took = () => {
       const mine = new Set((held.lines(there, from) ?? []).map(({ id }) => id));
-      return (held.lines(from, held.tip()) ?? held.lines()).filter(({ id }) => !mine.has(id)).length;
+      return (held.lines(from, held.tip()) ?? held.lines()).filter(({ id, second }) => !second && !mine.has(id)).length;
     };
     return { ...said, here, took, written: said.tip ? written : [], met, nothing: said.refused === '', before: from, there, remote: remote.name, missing: remote.missing, renumbered: [...renumbered.values()].flat() };
   }
@@ -326,10 +346,11 @@ function numberedAnew(events, board) {
     const kind = KIND_BY_DO[event.do];
     const n = board.n + i + 1;
     if (!kind || !Number.isInteger(event.no)) return { ...event, n };
-    const nos = board.nos[kind];
     taken[kind] ??= new Set();
+    // a number up to the last one given may be that of a thing that has gone
+    const last = Math.max(0, ...[...board.nos[kind].keys()].filter(Number.isInteger));
     let { no } = event;
-    if (nos.has(no) || taken[kind].has(no)) no = Math.max(0, ...[...nos.keys()].filter(Number.isInteger), ...taken[kind]) + 1;
+    if (no <= last || taken[kind].has(no)) no = Math.max(last, ...taken[kind]) + 1;
     taken[kind].add(no);
     if (no !== event.no) moved.push({ kind, from: event.no, to: no });
     return { ...event, n, no };
@@ -337,7 +358,7 @@ function numberedAnew(events, board) {
   return { again, moved };
 }
 
-export const waitingCount = (store, seen, tip) => (seen === tip ? 0 : (store.lines(seen, tip) ?? store.lines(null, tip)).length);
+export const waitingCount = (store, seen, tip) => (seen === tip ? 0 : (store.lines(seen, tip) ?? store.lines(null, tip)).filter(({ second }) => !second).length);
 export const asideOf = (root) => readJson(asideFile(root), []);
 
 const LOOK_AGAIN = 'do: read the thing as it stands now, and run the command again if it still holds';
