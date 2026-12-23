@@ -4,7 +4,7 @@ import { waitsForSeat } from './seats.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
 import { budgetReached, engineDriver, drivenElsewhere, stallText, liveWorkers, reviewerDue, reviewStalled } from './engine.mjs';
-import { NEWS_WAIT, waitsNews, toldNews } from './news.mjs';
+import { NEWS_WAIT, waitsNews, toldNews, waitsUnreproduced } from './news.mjs';
 import { ownerItems, outsideItems, awayCards, refCards } from './views.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
 import { pidAlive, plural } from './util.mjs';
@@ -102,7 +102,11 @@ export function enginePlan(ctx, { gated = true } = {}) {
     }
   }
   let slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
-  for (const p of offeredProposals(ctx)) {
+  for (const all of offeredProposals(ctx)) {
+    const same = all.cards.filter((c) => waitsUnreproduced(b, c));
+    if (same.length) add('dispatch', null, `${plural(same.length, 'card')} not reproduced`, same, NEWS_WAIT, { news: true });
+    const p = { ...all, cards: all.cards.filter((c) => !same.includes(c)) };
+    if (!p.cards.length) continue;
     const where = p.area ? ` in ${p.area}` : ', no area';
     const away = ctx.noCheckout(p.repo);
     const lack = ctx.lacks(p.cards);

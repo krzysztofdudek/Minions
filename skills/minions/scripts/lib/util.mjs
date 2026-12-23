@@ -456,3 +456,13 @@ export function lineDiff(was, now) {
 
 // the person the record names at an answer, and when they gave it: an answer that came through another program
 export const personAt = (a) => (a?.said?.person ? { name: a.said.person, at: a.said.at ?? a.at } : null);
+
+const ESCAPE = /\\(?:u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|([^]))/g;
+const CONTROL = { n: '\n', r: '\r', t: '\t' };
+
+// a piece of JavaScript source as its strings read: each escape as the letter it stands for
+export const unescaped = (text) => text.replace(ESCAPE, (all, long, four, two, one) => {
+  if (one) return CONTROL[one] ?? one;
+  const code = parseInt(long ?? four ?? two, 16);
+  return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+});
