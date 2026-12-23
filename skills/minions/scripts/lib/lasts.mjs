@@ -43,7 +43,7 @@ function keepPush(b, e) {
 function keepCi(b, e) {
   const l = b.lasts;
   const d = ownDelivery(b, e.repo, e.branch);
-  d.commits.set(e.commit, { state: e.state, said: e.said ?? null, absent: !!e.absent, none: !!e.none, first: !!e.first, card: e.card ?? null, asks: Math.max(d.commits.get(e.commit)?.asks ?? 0, e.asks ?? 0) });
+  d.commits.set(e.commit, { state: e.state, said: e.said ?? null, absent: !!e.absent, none: !!e.none, first: !!e.first, card: e.card ?? null, why: e.why ?? null, asks: Math.max(d.commits.get(e.commit)?.asks ?? 0, e.asks ?? 0) });
   if (concludedCi(e.state)) d.seen.add(e.commit);
   if (e.state === 'green') d.green = e.n;
   if (concludedCi(e.state)) d.concluded = { commit: e.commit, branch: e.branch, state: e.state, tests: e.tests ?? [], n: e.n, read: new Set() };
@@ -52,8 +52,8 @@ function keepCi(b, e) {
     l.redCi.set(d.repo, cards);
     const red = cards.get(e.card) ?? { tests: new Set(), jobs: new Set() };
     cards.set(e.card, red);
-    for (const t of e.tests ?? []) red.tests.add(t);
-    for (const j of e.jobs ?? []) red.jobs.add(j);
+    for (const t of e.about ?? []) red.tests.add(t);
+    for (const j of e.about_jobs ?? []) red.jobs.add(j);
   }
   prune(d);
 }

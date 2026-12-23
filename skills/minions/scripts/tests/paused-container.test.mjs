@@ -52,12 +52,13 @@ test('a paused board starts no dev container: add --probe, probe and edit --prob
   assert.equal(checked.status, 0, text(checked));
   assert.doesNotMatch(text(checked), /dev container/, 'a check starts no dev container, so a paused board says nothing about one');
 
-  assert.equal(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', '', 'no container command and no Docker command ran');
+  const beyondListing = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '').split('\n').filter((l) => l && !/^docker (ps -aq|images --format .*)$/.test(l));
+  assert.deepEqual(beyondListing(), [], 'nothing ran but the listing that ends the folder of the check');
 
   assert.equal(tool(['start', '--words', 'go on']).status, 0);
   const menu = tool(['add', 'the menu breaks', '--plain', 'The menu breaks.', '--c', '[run] green', '--probe', 'sh -c "exit 1"', '--words', 'w']);
   assert.equal(menu.status, 0, text(menu));
-  assert.equal(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', '', 'filing the card starts no container');
+  assert.deepEqual(beyondListing(), [], 'filing the card starts no container');
   tool(['probe', '2']);
   // on Windows a dev-container probe is refused before any container is brought up
   if (process.platform !== 'win32') assert.match(fs.readFileSync(log, 'utf8'), /^devcontainer up --workspace-folder /m, 'once the board starts, the first run of its probe brings the dev container up again');

@@ -2352,20 +2352,20 @@ export function checkApart(ctx, batch, repoDir, commit, lines = []) {
   }
 }
 
-// a check of a batch runs in a folder of its own: the batch's commit with the files the batch has changed, added or removed copied in. The process that runs the check makes that folder and ends it (execMain), so a sweep clears one only when that process has died.
-export function reserveCheckCopy(ctx, batchDir, name) {
-  const repoDir = mainCheckout(batchDir);
-  return { repoDir, from: batchDir, wt: landingPlace(ctx, repoDir, name.replace(/[^A-Za-z0-9._-]/g, '-')) };
+// a check of a batch or of the target runs in a folder of its own: a batch's commit with the files the batch has changed, added or removed copied in, or with `atCommit` that commit alone. The process that runs the check makes that folder and ends it (execMain), so a sweep clears one only when that process has died.
+export function reserveCheckCopy(ctx, dir, name, atCommit = null) {
+  const repoDir = mainCheckout(dir);
+  return { repoDir, from: atCommit ? null : dir, commit: atCommit ?? undefined, wt: landingPlace(ctx, repoDir, name.replace(/[^A-Za-z0-9._-]/g, '-')) };
 }
 
 // makes the folder reserveCheckCopy named; it is recorded like a landing's, and held while the process that made it runs. It takes no landing lock: a landing that runs its checks in a batch's checkout holds that lock while it waits for them.
-export function makeCheckCopy({ repoDir, from, wt }) {
+export function makeCheckCopy({ repoDir, from, commit, wt }) {
   const hold = dirLock(sweepHold(repoDir, wt), { waitMs: 0, staleMs: null, pidCheck: true });
   const copy = { repoDir, wt, hold };
   try {
     recordCheckout(repoDir, wt, true);
-    git(repoDir, ['worktree', 'add', '-q', '--detach', wt, head(from)]);
-    copyChanges(from, wt);
+    git(repoDir, ['worktree', 'add', '-q', '--detach', wt, commit ?? head(from)]);
+    if (from) copyChanges(from, wt);
   } catch (e) {
     try {
       endCheckCopy(copy);

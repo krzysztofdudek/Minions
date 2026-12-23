@@ -331,24 +331,30 @@ function dueFailures(b, repo, branch, failed, reopened) {
   const jobHeld = (j) => cards.some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)) && jobNamed.get(c.id)?.has(jobKey(j)));
   const due = [];
   const waiting = new Set();
+  const why = [];
   for (const f of failed) {
     if (!f.tests.length) {
       due.push(f);
       continue;
     }
     const known = f.tests.filter((t) => redBefore.has(t) || held(t));
-    for (const t of f.tests) if (!known.includes(t)) waiting.add(t);
+    for (const t of f.tests) {
+      if (known.includes(t) || waiting.has(t)) continue;
+      waiting.add(t);
+      why.push({ result: t, text: 'waits for the next concluded run: a card comes if it fails there again', unnamed: !testBackers(b, t, { repo }).length });
+    }
     if (known.length) due.push({ ...f, tests: known });
     else if (f.jobs.length && f.jobs.every(jobHeld)) due.push({ ...f, tests: [] });
   }
-  return { due, waiting: [...waiting] };
+  return { due, waiting: [...waiting], why };
 }
 
 // each failing test a criterion names gets a card of its own, standing under every criterion that names it; the run's own card holds the rest
 function fileDefect(ctx, repo, push, failed) {
   const b = ctx.board();
-  const { due, waiting } = dueFailures(b, repo, push.branch, failed, (c) => repairMissing(c, ctx.repoDir(repo, { quiet: true }), push.commit));
-  if (!due.length) return { card: null, again: false, tested: [], waiting };
+  const { due, waiting, why } = dueFailures(b, repo, push.branch, failed, (c) => repairMissing(c, ctx.repoDir(repo, { quiet: true }), push.commit));
+  const nothing = { about: [], aboutJobs: [] };
+  if (!due.length) return { ...nothing, card: null, again: false, tested: [], waiting, why };
   const all = [...new Set(due.flatMap((f) => f.tests))];
   const sorted = sortRedTests(b, all.map((name) => ({ name, outcome: 'failed' })), { repo });
   const runs = due.map((f) => `${f.name}${f.url ? ` (${f.url})` : ''}`).join('; ');
@@ -357,10 +363,16 @@ function fileDefect(ctx, repo, push, failed) {
     repo, check: null, target: push.branch, source: `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed: ${runs}`, from: null,
     common: { fallback: true, class: null, kind: 'defect', area: null, tags: b.filedTagsOf([...landed, ...sorted.named.flatMap((t) => backingCards(t.backers))]), after: [], caused_by: landed.map((c) => String(c.no)), repo: repo ?? undefined },
   });
-  if (!checkCardNeeded(sorted)) return { card: tested[0].card, again: !tested.some((x) => x.filed), tested, waiting };
+  const heldByTest = tested.filter((x) => !x.filed).map((x) => holds(x.test.name, x.card));
+  const noneFiled = !tested.some((x) => x.filed);
+  const heldWhy = noneFiled ? [...why, ...heldByTest] : [];
+  if (!checkCardNeeded(sorted)) return { ...nothing, card: tested[0].card, again: noneFiled, tested, waiting, why: heldWhy };
   const named = new Set(sorted.named.map((t) => t.name));
-  return { ...runDefect(ctx, repo, push, due, all.filter((t) => !named.has(t))), tested, waiting };
+  const res = runDefect(ctx, repo, push, due, all.filter((t) => !named.has(t)));
+  return { ...res, tested, waiting, why: noneFiled && res.again ? [...heldWhy, ...res.why] : [] };
 }
+
+const holds = (result, card) => ({ result, text: `card ${card.no} holds it already` });
 
 function runDefect(ctx, repo, push, failed, tests) {
   const b = ctx.board();
@@ -369,29 +381,30 @@ function runDefect(ctx, repo, push, failed, tests) {
   const runs = failed.map((f) => `${f.name}${f.url ? ` (${f.url})` : ''}`).join('; ');
   const open = [...b.cards.values()].filter((c) => !['done', 'dropped', 'parked', 'checking'].includes(b.column(c)) && b.sameRepo(c.repo, repo));
   const named = testsNamed(b, repo);
-  const holds = (c) => tests.filter((t) => named.get(c.id)?.has(t));
-  const repaired = [...b.cards.values()].filter((c) => b.sameRepo(c.repo, repo) && ['done', 'checking', 'parked'].includes(b.column(c)) && holds(c).length && repairMissing(c, dir, push.commit));
-  const holders = [...open, ...repaired].filter((c) => holds(c).length).sort((x, y) => holds(y).length - holds(x).length || compareNos(x, y));
-  const fresh = tests.filter((t) => !holders.some((c) => holds(c).includes(t)));
+  const testsOf = (c) => tests.filter((t) => named.get(c.id)?.has(t));
+  const repaired = [...b.cards.values()].filter((c) => b.sameRepo(c.repo, repo) && ['done', 'checking', 'parked'].includes(b.column(c)) && testsOf(c).length && repairMissing(c, dir, push.commit));
+  const holders = [...open, ...repaired].filter((c) => testsOf(c).length).sort((x, y) => testsOf(y).length - testsOf(x).length || compareNos(x, y));
+  const fresh = tests.filter((t) => !holders.some((c) => testsOf(c).includes(t)));
   if (tests.length && !fresh.length) {
     const [card] = holders;
     const line = `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed on tests this defect already names: ${runs}`;
     ctx.append([{ do: 'card.edit', card: card.id, set: { why: [card.why, line].filter(Boolean).join('. ') } }]);
-    return { card, again: true };
+    return { card, again: true, about: [], aboutJobs: [], why: tests.map((t) => holds(t, holders.find((c) => testsOf(c).includes(t)))) };
   }
   const jobNamed = jobsNamed(b, repo);
   const holdsJobs = (c) => jobs.filter((j) => jobNamed.get(c.id)?.has(jobKey(j)));
   const jobOpen = [...b.cards.values()].filter((c) => !['done', 'dropped', 'parked'].includes(b.column(c)) && b.sameRepo(c.repo, repo));
   const jobHolders = jobOpen.filter((c) => holdsJobs(c).length).sort((x, y) => holdsJobs(y).length - holdsJobs(x).length || compareNos(x, y));
-  if (jobs.length && jobs.every((j) => jobHolders.some((c) => holdsJobs(c).includes(j)))) {
+  // a test is a result of its own: the defect of its job takes it only when that defect is about the test
+  if (jobs.length && tests.every((t) => jobHolders.some((c) => testsOf(c).includes(t))) && jobs.every((j) => jobHolders.some((c) => holdsJobs(c).includes(j)))) {
     const [card] = jobHolders;
     const line = `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed on jobs this defect already names: ${runs}`;
     ctx.append([{ do: 'card.edit', card: card.id, set: { why: [card.why, line].filter(Boolean).join('. ') } }]);
-    return { card, again: true };
+    return { card, again: true, about: [], aboutJobs: [], why: tests.length ? tests.map((t) => holds(t, jobHolders.find((c) => testsOf(c).includes(t)))) : jobs.map((j) => holds(j, jobHolders.find((c) => holdsJobs(c).includes(j)))) };
   }
   const what = cut(jobs.length ? jobs.join(', ') : failed.map((f) => f.name).join(', '), 120);
   const same = open.find((c) => c.title === `CI fails on ${push.branch}: ${what}`);
-  if (same && !tests.length) return { card: same, again: true };
+  if (same && !tests.length) return { card: same, again: true, about: [], aboutJobs: [], why: failed.map((x) => holds(x.name, same)) };
   const title = same ? `CI fails on ${push.branch}: ${cut(fresh.join(', '), 120)}` : `CI fails on ${push.branch}: ${what}`;
   const why = [
     `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed: ${runs}`,
@@ -409,7 +422,7 @@ function runDefect(ctx, repo, push, failed, tests) {
   const [res] = fileCards(ctx, [{
     title, why: [why, ...groupLines].join('. '), criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: b.filedTagsOf(landed), after: [], caused_by: (blamed.length ? blamed : landed).map((c) => String(c.no)), repo: repo ?? undefined,
   }], { silent: true, titleLine: true });
-  return { card: res.card, again: false };
+  return { card: res.card, again: false, about: fresh, aboutJobs: jobs, why: [] };
 }
 
 // a commit is sealed by its last result: a run started again for it is recorded as 'going' (followCi), which unseals it, and it can still pass or fail
@@ -580,8 +593,8 @@ function readCi(ctx, repo, branch, dir) {
       record(push, { state: 'green', runs: ans.runs });
       return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is green${ans.runs?.length ? `: ${plural(ans.runs.length, 'run')}` : ''}`;
     }
-    const { card, again, tested, waiting } = fileDefect(ctx, repo, push, ans.failed);
-    record(push, { state: 'red', runs: ans.runs, jobs: [...new Set(ans.failed.flatMap((f) => f.jobs))], tests: [...new Set(ans.failed.flatMap((f) => f.tests))], ...(card ? { card: card.id } : {}) });
+    const { card, again, tested, waiting, why, about, aboutJobs } = fileDefect(ctx, repo, push, ans.failed);
+    record(push, { state: 'red', runs: ans.runs, jobs: [...new Set(ans.failed.flatMap((f) => f.jobs))], tests: [...new Set(ans.failed.flatMap((f) => f.tests))], ...(card ? { card: card.id, about, about_jobs: aboutJobs } : {}), ...(why.length ? { why } : {}) });
     if (!card) return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is red: no new card, as ${plural(waiting.length, 'test')} failed here for the first time (${cut(waiting.join('; '), 200)}); a card comes when one of them fails again in the next concluded run`;
     const others = tested.filter((x) => x.card.id !== card.id);
     const more = others.length ? `; ${others.map((x) => `${x.filed ? 'filed' : 'held by'} card ${x.card.no} for the test "${cut(x.test.name, 80)}"`).join('; ')}` : '';
@@ -606,6 +619,11 @@ export function followCiByHand(ctx) {
   const b = ctx.board();
   if (b.engine.on) return [];
   return [...b.reposOf([...b.batches.values()].map((x) => x.repo ?? null))].filter((repo) => pushBranch(b, repo) && !ctx.noCheckout(repo)).flatMap((repo) => followCiThrough(ctx, repo));
+}
+
+// why a red run filed no card, one sentence for each failing result
+export function noCardText(why, m) {
+  return why.map((x) => `"${x.result}" ${x.text}${x.unnamed ? `; no agreed criterion names it, name one with ${m} probe <requirement> --test "${x.result}" --criterion <n>` : ''}`);
 }
 
 export function pushHealth(b, m, dir) {
@@ -643,6 +661,7 @@ export function pushHealth(b, m, dir) {
         level = 'warn';
         const card = b.cards.get(ci.card);
         text += ` · CI red${card ? `, card ${card.no}` : ''}`;
+        if (ci.why?.length) text += ` · no new card: ${noCardText(ci.why, m).join('; ')}`;
       }
     }
     const h = b.pushHolds.get('');
