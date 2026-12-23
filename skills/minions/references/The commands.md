@@ -1100,13 +1100,17 @@ It counts the release's requirements waiting for work, in work and delivered, an
 
 It also holds the release for these, each until it is settled or his words release over it (`--over`):
 - a change partly landed: some of its cards are in the product and its text is not in force yet, counting only landings made after the rule that work stands under a requirement took hold. Each change stands with the cards of it already in the product; the ways out are to finish it, to narrow its text to what landed, to revert what landed, or his words, after which the earlier text stays in force with its mark `being changed, k of n` and `gate` lists the landed parts;
-- a requirement with work in the product (a landed batch not reverted, whatever became of its card) and a criterion not proven, each such criterion named with what it lacks: the open card that names it, or the proof (a named result, a look, his tick);
+- a requirement with work in the product (a landed batch not reverted, whatever became of its card; a card finished with no commit of its own counts while it reads finished) and a criterion not proven, each such criterion named with what it lacks: the open card that names it, or the proof (a named result, a look, his tick);
 - commits on the target that no card brought, since that rule took hold (`not integrated`); `minions land --here <card> --since <commit>` adopts them.
 
 `minions gate [--tag <t>] [--over --words "…"]`
 
 - `--tag <t>`: checks only the release of that tag. A question put off until that tag is listed as waiting after the release and does not hold it.
-- `--over`: his words release over everything of those three kinds as the record stands, as one item. The landed cards and ticks of a requirement his words release over hold nothing more. Work that lands after his words, another criterion that loses its proof, a new commit no card brought or the next release holds it again.
+- `--over`: his words release over everything of those three kinds as the record stands, as one item. The landed cards and ticks of a requirement his words release over hold nothing more. The board keeps the list of the gaps he was shown, each as he saw it: a card's work with the landing that brought it, a card still open, a criterion with its text, its tests and what it lacks. The gate holds on every gap that is not on the list exactly so, and a gap leaves the list for good once it closes. What holds the release again, whatever a card reads as since:
+  - another gap, also of a criterion he let out: its text or the tests named on it changed (also when they were changed back), its result fails and did not before, or it was met in between; an open card dropped and brought back; a commit no card brought;
+  - any landing or revert of a card of the same requirement, also when that card is gone since;
+  - a later word of his against the same work: a card or the requirement returned, a landed card dropped with his words, a card of a change half landed dropped with `--revert`, a rule of his whose scope names the requirement or one of its cards. A rule with a wider scope ends nothing, and neither does a card the lead tidies away;
+  - the next release of the repository the work is in. A release of another one ends nothing.
 
 #### `release`
 
