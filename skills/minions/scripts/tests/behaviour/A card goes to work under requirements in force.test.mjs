@@ -170,7 +170,7 @@ test('An agent\'s finding waits in Ideas on the list of findings, and enters Rea
 
   e.ok(['accept', String(waiting), ...words]);
   assert.equal(column(e, waiting), 'ready', 'his words');
-  e.ok(['decide', 'what agentB finds goes in', '--scope', 'all', '--accepts', 'by:agentB', ...words]);
+  e.ok(['decide', 'what is found goes in', '--scope', 'all', '--accepts', 'kind:task', ...words]);
   assert.equal(column(e, found('agentB')), 'ready', 'a rule of his that selects it');
   assert.deepEqual(findings(), [after]);
 }));
