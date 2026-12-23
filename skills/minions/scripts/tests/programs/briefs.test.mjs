@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { withEnv, script, commitFile, BIN, SCRIPT, parts, probeScript, markRunnable } from './helpers.mjs';
-import { containerStandIns } from './container-stand-ins.mjs';
-import { Ctx, longName } from '../lib/context.mjs';
-import { parseArgs } from '../lib/args.mjs';
-import { leadMatters } from '../lib/matters.mjs';
-import { runnerPrompt } from '../lib/batches.mjs';
+import { withEnv, script, commitFile, git, BIN, SCRIPT, parts, probeScript, markRunnable } from '../board.mjs';
+import { containerStandIns } from '../container-stand-ins.mjs';
+import { Ctx, longName } from '../../lib/context.mjs';
+import { parseArgs } from '../../lib/args.mjs';
+import { leadMatters } from '../../lib/matters.mjs';
+import { runnerPrompt } from '../../lib/batches.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -20,24 +20,24 @@ function libCtx(e) {
 
 function setup(e) {
   const chk = script(e, 'check.mjs', 'process.exit(0)\n');
-  e.ok(['init', 'the goal of the board', '--words', 'go', '--check', `fast=${chk}`]);
+  e.board('the goal of the board', e.passing(chk));
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
 }
 
 test('decisions reach exactly the briefs their scope names; --until ends one; a boundary comes first', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'ux card', '--c', 'works', '--area', 'ui', '--tag', 'ux', '--words', 'w']);
-  e.ok(['add', 'api card', '--c', 'works', '--area', 'api', '--words', 'w']);
-  e.ok(['add', 'gate card', '--c', 'works', '--area', 'gate', '--words', 'w']);
+  const ux = e.card('ux card', '[run] works', ['--area', 'ui', '--tag', 'ux', '--words', 'w']);
+  const api = e.card('api card', '[run] works', ['--area', 'api', '--words', 'w']);
+  const gate = e.card('gate card', '[run] works', ['--area', 'gate', '--words', 'w']);
   assert.match(e.ok(['decide', 'workers only', '--scope', 'worker', '--words', 'his word']), /D1 recorded: reaches workers$/m);
   assert.match(e.ok(['decide', 'ux series rule', '--scope', 'tag:ux', '--words', 'his word']), /D2 recorded: reaches every brief holding tag ux/);
   e.ok(['decide', 'ui reviewers', '--scope', 'reviewer', '--scope', 'area:ui', '--words', 'his word']);
-  e.ok(['decide', 'until api done', '--scope', 'all', '--until', '2', '--words', 'his word']);
+  e.ok(['decide', 'until api done', '--scope', 'all', '--until', String(api), '--words', 'his word']);
   e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'nie pushuj']);
   assert.match(e.ok(['decide', 'note to self', '--scope', 'once', '--words', 'his word']), /reaches nobody/);
   e.ok(['decide', 'lead rule', '--scope', 'lead', '--words', 'his word']);
-  const w1 = wtOf(e.ok(['dispatch', '1']));
-  const w2 = wtOf(e.ok(['dispatch', '2']));
+  const w1 = wtOf(e.ok(['dispatch', String(ux)]));
+  const w2 = wtOf(e.ok(['dispatch', String(api)]));
   const b1 = e.ok(['brief', 'B1']);
   const b2 = e.ok(['brief', 'B2']);
   const has = (t, n) => t.includes(`D${n} (`);
@@ -56,7 +56,7 @@ test('decisions reach exactly the briefs their scope names; --until ends one; a 
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map((n) => has(v1, n)), [false, true, true, true, true, false, false]);
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map((n) => has(v2, n)), [false, false, false, true, true, false, false]);
   e.ok(['land', 'B2']);
-  const w3 = wtOf(e.ok(['dispatch', '3']));
+  const w3 = wtOf(e.ok(['dispatch', String(gate)]));
   assert.ok(fs.existsSync(w3));
   assert.equal(has(e.ok(['brief', 'B3']), 4), false);
   assert.match(e.ok(['next']), /boundaries and rules for you:\n- D5 \(owner: "nie pushuj"\): never push\n- D7 \(owner: "his word"\): lead rule/);
@@ -64,23 +64,23 @@ test('decisions reach exactly the briefs their scope names; --until ends one; a 
 
 test("a stuck card becomes a question to the lead, which goes to the lead's thread with the command that answers it; the answer frees the card", withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'pick a db', '--c', 'works', '--area', 'db', '--words', 'w']);
-  e.ok(['add', 'other', '--c', 'works', '--area', 'db', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1', '2']));
+  const db = e.card('pick a db', '[run] works', ['--area', 'db', '--words', 'w']);
+  const other = e.card('other', '[run] works', ['--area', 'db', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', String(db), String(other)]));
   commitFile(wt, 'o.txt', 'o\n', '2: other');
   fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'inbox'), { recursive: true });
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: { state: 'stuck', note: 'postgres or sqlite?' }, 2: 'done' } }));
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { [db]: { state: 'stuck', note: 'postgres or sqlite?' }, [other]: 'done' } }));
   const out = e.ok(['report', 'B1'], { cwd: wt });
-  assert.match(out, /card 1 waits in B1 on a question to the lead/);
+  assert.match(out, new RegExp(`card ${db} waits in B1 on a question to the lead`));
   assert.match(out, /B1 waits for the answer, with its branch and checkout/);
   const q = e.json(['show', 'Q1']);
   assert.equal(q.text, 'postgres or sqlite?');
-  assert.equal(e.json(['show', '1']).blocked, true);
+  assert.equal(e.json(['show', String(db)]).blocked, true);
   const [m] = leadMatters(libCtx(e));
   assert.deepEqual([m.kind, m.cmd], ['stuck', 'minions answer Q1 "<your answer>"']);
-  assert.match(m.line, /^Q1 to the lead, from worker w1 of B1 stopped on card 1: "postgres or sqlite\?"$/);
+  assert.match(m.line, new RegExp(`^Q1 to the lead, from worker w1 of B1 stopped on card ${db}: "postgres or sqlite\\?"$`));
   e.ok(['answer', 'Q1', 'sqlite']);
-  assert.equal(e.json(['show', '1']).blocked, false);
+  assert.equal(e.json(['show', String(db)]).blocked, false);
   assert.deepEqual(leadMatters(libCtx(e)), []);
 }));
 
@@ -141,7 +141,7 @@ test('hook session-start: the console\'s page holds the loop, the boundaries, th
   assert.equal(text.split('\n').filter((line) => line.startsWith('The tool: ')).length, 1);
 }));
 
-test('gate: not ready with blockers, debt or a red checkpoint check; a probe of a done card red at the tip holds nothing; ready without', withEnv({}, async (e) => {
+test('gate: not ready with blockers, debt or a red checkpoint check; a probe of a done card red at the tip holds nothing; ready without', withEnv({}, (e) => {
   const flag = path.join(e.base, 'red.flag');
   const full = script(e, 'full.mjs', `import fs from 'node:fs';\nprocess.exit(fs.existsSync(${JSON.stringify(flag)}) ? 1 : 0);\n`);
   setup(e);
@@ -152,16 +152,16 @@ test('gate: not ready with blockers, debt or a red checkpoint check; a probe of 
   assert.match(g0.out, /^full \(before a release\): green at \S+ \(R\d+\)$/m, 'the release gate runs a check that has not run at the tip');
   assert.equal(g0.code, 0);
   assert.match(e.ok(['gate']), /^ready$/m);
-  e.ok(['add', 'blocking', '--kind', 'defect', '--tag', 'blocker', '--c', '[see] ok', '--words', 'w']);
+  const blocking = e.card('blocking', '[see] ok', ['--tag', 'blocker', '--words', 'w']);
   assert.match(e.run(['gate']).out, /not ready: 1 open card \(1 blocker\)/);
-  e.ok(['drop', '1', '--why', 'x', '--words', 'x']);
+  e.ok(['drop', String(blocking), '--why', 'x', '--words', 'x']);
   e.ok(['mode', 'fast', '--words', 'fast']);
-  e.ok(['add', 'debt card', '--c', '[see] ok', '--area', 'd', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '2']));
+  const debt = e.card('debt card', '[see] ok', ['--area', 'd', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', String(debt)]));
   commitFile(wt, 'd.txt', 'd\n', '2: d');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   assert.match(e.run(['gate']).out, /not ready: .*debt 1 card\b/);
-  e.ok(['see', '2', '--note', 'ok']);
+  e.ok(['see', String(debt), '--note', 'ok']);
   e.ok(['run', 'full']);
   assert.equal(e.run(['gate']).code, 0);
   fs.writeFileSync(flag, 'x');
@@ -170,13 +170,12 @@ test('gate: not ready with blockers, debt or a red checkpoint check; a probe of 
   fs.rmSync(flag);
   e.ok(['run', 'full']);
   const pr = probeScript(e, 'p.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('g.txt') ? 0 : 1);\n");
-  e.ok(['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', pr, '--words', 'w']);
-  const wt2 = wtOf(e.ok(['dispatch', '3']));
+  const guarded = e.card('guarded', '[run] works', ['--area', 'g', '--probe', pr, '--words', 'w']);
+  const wt2 = wtOf(e.ok(['dispatch', String(guarded)]));
   commitFile(wt2, 'g.txt', 'g\n', '3: g');
   assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 }), /landed/);
   e.ok(['run', 'full']);
   assert.equal(e.run(['gate']).code, 0);
-  const { git } = await import('./helpers.mjs');
   git(e.dir, 'rm', '-q', 'g.txt');
   git(e.dir, 'commit', '-q', '-m', 'side change that breaks the guard');
   const g = e.run(['gate']);
@@ -189,8 +188,8 @@ test('doctor and close', withEnv({}, (e) => {
   const doc = e.ok(['doctor']);
   assert.match(doc, /^node \d+.* · git /m);
   assert.match(doc, /target main checked out at /);
-  e.ok(['add', 'x', '--c', 'y', '--words', 'w']);
-  e.ok(['dispatch', '1']);
+  const x = e.card('x', '[run] y', ['--words', 'w']);
+  e.ok(['dispatch', String(x)]);
   assert.equal(e.run(['close']).code, 1);
   e.ok(['cancel', 'B1', '--why', 'x']);
   assert.match(e.ok(['close', '--summary', 'done', '--words', 'done']), /closed: .* removed/);
@@ -199,14 +198,14 @@ test('doctor and close', withEnv({}, (e) => {
 
 test('close is refused while a batch is open, with his words or without them, and records nothing', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'x', '--c', 'y', '--words', 'w']);
-  e.ok(['dispatch', '1']);
-  const before = e.events().length;
-  const open = e.run(['close', '--summary', 'done', '--words', 'done']);
-  assert.equal(open.code, 1);
-  assert.match(open.all, /B1 is open/);
-  assert.equal(e.run(['close']).code, 1);
-  assert.equal(e.events().length, before);
+  const x = e.card('x', '[run] y', ['--words', 'w']);
+  e.ok(['dispatch', String(x)]);
+  assert.equal(e.wrote(() => {
+    const open = e.run(['close', '--summary', 'done', '--words', 'done']);
+    assert.equal(open.code, 1);
+    assert.match(open.all, /B1 is open/);
+    assert.equal(e.run(['close']).code, 1);
+  }), false);
   assert.ok(fs.existsSync(path.join(e.dir, '.minions')));
 }));
 
@@ -223,19 +222,19 @@ test('three systems: no shell in the code, a root with a space, placeholders, ru
   assert.match(runnerPrompt('worker', 'B12'), /^[A-Za-z0-9 .,:\-_/]+$/);
   assert.match(runnerPrompt('reviewer', 'V3'), /^[A-Za-z0-9 .,:\-_/]+$/);
   const show = script(e, 'show.mjs', "console.log('ARGS ' + JSON.stringify(process.argv.slice(2)) + ' ENV ' + process.env.MINIONS_PROBES);\n");
-  e.ok(['init', 'spaces', '--words', 'go', '--check', `fast=${show} {dir} {root} {probes}/x`]);
+  e.board('spaces', e.passing(`${show} {dir} {root} {probes}/x`));
   e.ok(['run', 'fast']);
-  const tail = e.events().find((x) => x.do === 'run').tail;
+  const tail = e.thing('R1').tail;
   const args = JSON.parse(tail.match(/ARGS (\[.*\]) ENV/)[1]);
   assert.deepEqual(args.slice(1), [e.dir, path.join(e.dir, '.minions', 'probes') + '/x']);
   assert.match(path.basename(args[0]), /^target-fast-/, 'the folder of the run is the one the check on the target made');
   const pf = path.join(e.dir, '.minions', 'probes', 'p', 'has.mjs');
   fs.mkdirSync(path.dirname(pf), { recursive: true });
   fs.writeFileSync(pf, "import fs from 'node:fs';\nprocess.exit(fs.existsSync('f.txt') ? 0 : 1);\n");
-  e.ok(['add', 'make f', '--c', 'works', '--probe', 'node {probes}/p/has.mjs', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  const make = e.card('make f', '[run] works', ['--probe', 'node {probes}/p/has.mjs', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', String(make)]));
   commitFile(wt, 'f.txt', 'f\n', '1: f');
-  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed at .* · probes 1\/1 · cards 1 done/);
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), new RegExp(`B1 landed at .* · probes 1/1 · cards ${make} done`));
 }));
 
 test('a decision with a scope the tool does not know prints a try line that corrects it', withEnv({}, (e) => {
@@ -248,11 +247,11 @@ test('a decision with a scope the tool does not know prints a try line that corr
 
 test('the briefs ask for a difficulty: the worker for each found entry, the reviewer for each finding', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  const x = e.card('x', '[run] y', ['--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', String(x)]));
   const wb = e.ok(['brief', 'B1']);
-  assert.match(wb, /Give each found entry a difficulty, how hard the work is: mechanical \(one obvious way\)/);
-  assert.match(wb, /"kind": "defect", "difficulty": "…"\}\],/);
+  assert.match(wb, /Give it a difficulty, how hard the work is: mechanical \(one obvious way\)/);
+  assert.match(wb, /\{"under": "<requirement>\.<n>", "test": "…", "difficulty": "…"\}/);
   commitFile(wt, 'x.txt', 'x\n', 'x');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   e.ok(['review', 'B1']);
@@ -263,8 +262,8 @@ test('the briefs ask for a difficulty: the worker for each found entry, the revi
 
 test('a worker brief asks for each repository test its cards deliberately change to be rewritten and listed, on a board with no rules', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'flags card', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['dispatch', '1']);
+  const flags = e.card('flags card', '[run] works', ['--area', 'a', '--words', 'w']);
+  e.ok(['dispatch', String(flags)]);
   const wb = e.ok(['brief', 'B1']);
   assert.doesNotMatch(wb, /## Rules in force for you/);
   assert.match(wb, /except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as \{test, file, old, new\}\./);
@@ -273,10 +272,10 @@ test('a worker brief asks for each repository test its cards deliberately change
 
 test('a report keeps the test rewrites it lists and refuses a malformed one; the reviewer brief lists them to judge', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'flags card', '--c', 'works', '--area', 'a', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  const flags = e.card('flags card', '[run] works', ['--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', String(flags)]));
   commitFile(wt, 'flags.txt', 'flags\n', '1: flags');
-  const cards = { 1: { state: 'done', proof: 'flags.txt' } };
+  const cards = { [flags]: { state: 'done', proof: 'flags.txt' } };
   const bad = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards, test_rewrites: [{ test: 'a bare flag is refused', file: 'test/flags.test.mjs', new: 'exit code 0' }] }) });
   assert.equal(bad.code, 1);
   assert.match(bad.err, /test rewrite entry 1: old is one string; nothing is recorded/);
@@ -297,13 +296,13 @@ test('a worker the engine starts is told its agent number and that a question go
 });
 
 test('a worker brief of a board with a full check says nothing about GitHub, unless a decision says where the whole suite runs', withEnv({}, (e) => {
-  e.ok(['init', 'the goal of the board', '--words', 'go', '--check', `full=${script(e, 'full.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['add', 'first card', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['dispatch', '1']);
+  e.board('the goal of the board', ['--check', `full=${script(e, 'full.mjs', 'process.exit(0)\n')}`]);
+  const first = e.card('first card', '[run] works', ['--area', 'a', '--words', 'w']);
+  e.ok(['dispatch', String(first)]);
   assert.doesNotMatch(e.ok(['brief', 'B1']), /GitHub/);
   e.ok(['decide', 'No agent runs the whole test suite on this machine; it runs on GitHub', '--scope', 'all', '--words', 'his word']);
-  e.ok(['add', 'second card', '--c', 'works', '--area', 'b', '--words', 'w']);
-  e.ok(['dispatch', '2']);
+  const second = e.card('second card', '[run] works', ['--area', 'b', '--words', 'w']);
+  e.ok(['dispatch', String(second)]);
   const brief = e.ok(['brief', 'B2']);
   assert.match(brief, /No agent runs the whole test suite on this machine; it runs on GitHub/);
   assert.doesNotMatch(brief, /gh run list, gh run view/);
@@ -311,8 +310,8 @@ test('a worker brief of a board with a full check says nothing about GitHub, unl
 
 test('a worker brief of a board with no full check says nothing about GitHub', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'flags card', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['dispatch', '1']);
+  const flags = e.card('flags card', '[run] works', ['--area', 'a', '--words', 'w']);
+  e.ok(['dispatch', String(flags)]);
   assert.doesNotMatch(e.ok(['brief', 'B1']), /GitHub/);
 }));
 
@@ -322,8 +321,8 @@ test('printing a worker brief starts no dev container and no Docker process', { 
   const pr = probeScript(e, 'p.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('g.txt') ? 0 : 1);\n");
   // the probe's first run, at dispatch, is in the checkout's dev container, which the stand-ins play
   const stand = containerStandIns(path.join(e.base, 'containers'));
-  e.ok(['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', `${pr} {dir}`, '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1'], { env: { PATH: stand.PATH } }));
+  const guarded = e.card('guarded', '[run] works', ['--area', 'g', '--probe', `${pr} {dir}`, '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', String(guarded)], { env: { PATH: stand.PATH } }));
   const bin = path.join(e.base, 'container-bin');
   const log = path.join(e.base, 'container-calls.log');
   fs.mkdirSync(bin, { recursive: true });
@@ -351,15 +350,15 @@ const RESOURCE_LINE = /^Run every command that loads gpu as: `(.*)`$/m;
 test('a worker brief names the machine resource its cards need, the line that runs a command under it and how to hold it; a reviewer brief names the resource and the line; a brief whose cards need none carries none of it', withEnv({}, (e) => {
   e.ok(['hub', 'resource', 'gpu', '--what', 'loading or running a model']);
   setup(e);
-  e.ok(['add', 'train', '--c', 'works', '--area', 'a', '--needs', 'gpu', '--words', 'w']);
-  e.ok(['add', 'tidy', '--c', 'works', '--area', 'b', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  const train = e.card('train', '[run] works', ['--area', 'a', '--needs', 'gpu', '--words', 'w']);
+  const tidy = e.card('tidy', '[run] works', ['--area', 'b', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', String(train)]));
   const wb = e.ok(['brief', 'B1']);
   assert.match(wb, /^## Resources your cards need$/m);
   assert.match(wb, /^This machine's gpu is shared with every other board that uses it\. What loads it: loading or running a model\.$/m);
   assert.equal(wb.match(RESOURCE_LINE)?.[1], 'minions use gpu -- <command>', wb);
   assert.match(wb, /^It waits while another command uses gpu, runs yours, and frees gpu when yours ends\. Put only the command that loads gpu under it: no build, no test that leaves it alone, nothing of your own between two commands\. It may wait long, so start it in the background and wait for it to end\. A command you ran bare that loaded gpu goes into `found`\.$/m);
-  e.ok(['dispatch', '2']);
+  e.ok(['dispatch', String(tidy)]);
   const tb = e.ok(['brief', 'B2']);
   assert.doesNotMatch(tb, /shared with every other board|Run every command that loads|Resources your cards need/);
   commitFile(wt, 'x.txt', 'x\n', '1: x');
@@ -375,8 +374,8 @@ test('a worker brief names the machine resource its cards need, the line that ru
 test('a reviewer brief of cards that need no machine resource carries none of the resource text, though the machine has one', withEnv({}, (e) => {
   e.ok(['hub', 'resource', 'gpu', '--what', 'loading or running a model']);
   setup(e);
-  e.ok(['add', 'tidy', '--c', 'works', '--area', 'b', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  const tidy = e.card('tidy', '[run] works', ['--area', 'b', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', String(tidy)]));
   commitFile(wt, 'x.txt', 'x\n', '1: x');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   e.ok(['review', 'B1']);
@@ -387,8 +386,8 @@ test('the line a brief gives for a machine resource runs the command in the dev 
   commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "resources" }\n', 'a dev container for the checkout');
   e.ok(['hub', 'resource', 'gpu', '--what', 'loading or running a model']);
   setup(e);
-  e.ok(['add', 'train', '--c', 'works', '--area', 'a', '--needs', 'gpu', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  const train = e.card('train', '[run] works', ['--area', 'a', '--needs', 'gpu', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', String(train)]));
   // the dev container a test runs in has /.dockerenv, which makes the brief take its checkout for one inside a container: the file is hidden here
   const hide = path.join(e.base, 'hide-dockerenv.cjs');
   fs.writeFileSync(hide, "const fs = require('node:fs');\nconst exists = fs.existsSync;\nfs.existsSync = (p) => (p === '/.dockerenv' ? false : exists(p));\n");
