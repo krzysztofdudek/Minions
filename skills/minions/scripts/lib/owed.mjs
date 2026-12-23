@@ -3,7 +3,7 @@ import { ITEM_PARTS } from './state.mjs';
 import { parseRef, refSystem, cardsWithRef, refStand } from './refs.mjs';
 import { Refusal, UsageError, cut, plural, nowIso } from './util.mjs';
 import { parseLabel } from './ids.mjs';
-import { NEXT } from './store.mjs';
+import { NEXT, readBoard } from './store.mjs';
 import { isMatter } from './door.mjs';
 import { clockMs } from './clock.mjs';
 import { refuseDropped } from './input.mjs';
