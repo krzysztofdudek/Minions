@@ -119,7 +119,7 @@ full: <command> (heavy: do not run it)
 
 Then run: minions report B3
 
-7. The tool answers: landed, waiting for a review, or back with the reason: fix and report again. Your last message is the tool's last answer line and nothing else.
+7. The tool answers: landed, lands next, waiting for a review, or back with the reason: fix and report again; a batch that lands next needs nothing more of you. Your last message is the tool's last answer line and nothing else.
 ```
 
 `Known already` in a worker's brief lists what a reviewer's brief lists under that name (8.2), the open defects among them, with each card's column and area.

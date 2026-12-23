@@ -635,7 +635,7 @@ export function workerBrief(ctx, batch) {
     ...(several ? ['"commits" says which card each commit serves, also a card you report stuck, waiting or leave out; a commit you name for no card serves every card you report done.', ''] : []),
     `Then run: ${ctx.cmd(`report B${batch.no}`)}`,
     '',
-    `${k++}. The tool answers: landed, waiting for a review, or back with the reason: fix and report again. Your last message is the tool's last answer line and nothing else.`);
+    `${k++}. The tool answers: landed, lands next, waiting for a review, or back with the reason: fix and report again; a batch that lands next needs nothing more of you. Your last message is the tool's last answer line and nothing else.`);
   return out.join('\n');
 }
 
