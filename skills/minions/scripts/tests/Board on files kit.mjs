@@ -15,14 +15,15 @@ const WORKED_OUT = { endedRuns: inOrder, runIdx: ({ probe, check, batch }) => ({
 
 const nested = (x) => (x instanceof Map ? byKey(new Map([...x].map(([key, inner]) => [key, nested(inner)]))) : x);
 
-// Kept in a file for each name, or worked out: asked for by their key too, and one that holds nothing is one that is missing.
+// Kept in a file for each name, or worked out: asked for by their key too, and one that holds nothing is one that is missing. A requirement that had others
+// under it once is asked about like one that has.
 const filled = (map) => byKey(new Map([...map].filter(([, value]) => value.size ?? value.length)));
 const BY_NAME = {
   releases: byKey,
   sources: byKey,
   cis: byKey,
   lasts: (lasts) => ({ ...lasts, redCi: byKey(lasts.redCi), known: byKey(lasts.known) }),
-  proofs: (p) => ({ ...p, last: byKey(p.last), whole: byKey(p.whole), tests: nested(p.tests), waiting: new Map([...filled(p.waiting)].map(([id, slots]) => [id, [...slots].sort((a, b) => (`${a.req} ${a.c.text}` < `${b.req} ${b.c.text}` ? -1 : 1))])), hears: new Map([...filled(p.hears)].map(([check, ids]) => [check, inOrder(ids)])), defects: byKey(p.defects), parents: inOrder(p.parents), requirements: byId(p.requirements) }),
+  proofs: (p) => ({ ...p, last: byKey(p.last), whole: byKey(p.whole), tests: nested(p.tests), waiting: new Map([...filled(p.waiting)].map(([id, slots]) => [id, [...slots].sort((a, b) => (`${a.req} ${a.c.text}` < `${b.req} ${b.c.text}` ? -1 : 1))])), hears: new Map([...filled(p.hears)].map(([check, ids]) => [check, inOrder(ids)])), defects: byKey(p.defects), parents: inOrder([...p.parents].filter((id) => p.requirements.some((req) => req.from_cards.includes(id)))), requirements: byId(p.requirements) }),
 };
 const asKept = { ...WORKED_OUT, ...BY_NAME };
 

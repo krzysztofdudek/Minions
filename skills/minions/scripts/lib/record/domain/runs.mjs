@@ -2,8 +2,8 @@
 // and where: the check or the command, the act it was written with, the day, the commit and how deep that commit lies. Its own number and name never stand there.
 //
 // On the machine that has the run, the reader finds it by what is written and gives that very run. Anywhere else it gives one made of what is written, the same
-// one for every place that names it; written again, it says the same.
-const TOLD = ['depth', 'lacks', 'asked'];
+// one for every place that names it; written again, it says the same. Of a run of chosen tests it says only that they were chosen: there can be thousands.
+const TOLD = ['depth', 'lacks'];
 const signOf = ({ n, at, commit }) => JSON.stringify([n, at, commit]);
 
 // of: what the place already says of the run ({ check, probe, repo }), which is not said again; a run whose repository nobody says is of the product
@@ -13,7 +13,7 @@ export function mentionOf(board, run, of = {}) {
   const known = filled(board, of);
   const what = { ...(run.probe ? { probe: run.probe } : { check: run.check }), repo: board.repoKey(run.repo) };
   const told = Object.entries(what).filter(([key, value]) => value !== known[key]);
-  return { ...Object.fromEntries(told), n: run.n, at: run.at, commit: run.commit, ...Object.fromEntries(TOLD.filter((key) => run[key] != null).map((key) => [key, run[key]])), ...(run.exit === 0 ? {} : { exit: run.exit }) };
+  return { ...Object.fromEntries(told), n: run.n, at: run.at, commit: run.commit, ...Object.fromEntries(TOLD.filter((key) => run[key] != null).map((key) => [key, run[key]])), ...(run.asked ? { chosen: true } : {}), ...(run.exit === 0 ? {} : { exit: run.exit }) };
 }
 
 export function finderOf(board) {
@@ -21,12 +21,12 @@ export function finderOf(board) {
   for (const run of board.runs.values()) here.set(signOf(run), [...here.get(signOf(run)) ?? [], run]);
   const made = new Map();
   return (mention, of = {}) => {
-    const { n, at, commit, exit = 0, depth = null, lacks = null, asked = null } = mention;
+    const { n, at, commit, exit = 0, depth = null, lacks = null, chosen = false } = mention;
     const { check, probe, repo } = { ...filled(board, of), ...mention };
     const same = here.get(signOf(mention))?.find((run) => (probe ? run.probe === probe : !run.probe && run.check === check) && board.repoKey(run.repo) === repo);
     if (same) return same;
     const sign = JSON.stringify([probe ?? check, !!probe, repo, n, at, commit]);
-    if (!made.has(sign)) made.set(sign, { id: null, no: null, n, at, check: probe ? 'probe' : check, probe, repo: repo || null, where: 'target', state: 'done', commit, depth, lacks, exit, asked, tests: null, configured: !probe && !asked });
+    if (!made.has(sign)) made.set(sign, { id: null, no: null, n, at, check: probe ? 'probe' : check, probe, repo: repo || null, where: 'target', state: 'done', commit, depth, lacks, exit, asked: chosen ? [] : null, tests: null, configured: !probe && !chosen });
     return made.get(sign);
   };
 }

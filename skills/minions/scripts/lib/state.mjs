@@ -18,7 +18,7 @@ import { uncutText } from './shipping.mjs';
 import { keepCuts } from './cuts.mjs';
 import { keepWords, takeWords } from './gaps.mjs';
 import { landedDebt, landedFlags } from './flags.mjs';
-import { newProofs, keepProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead, resultsKept, resultsNamed, workOutProofs } from './proofs.mjs';
+import { newProofs, keepProofs, followedProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead, resultsKept, resultsNamed, workOutProofs } from './proofs.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
@@ -308,7 +308,10 @@ export class Board {
     keepTally(this, e, FREE_BACKS);
     keepProofs(this, e, from);
     const follows = this.bringing.size > 0 && MOVES_LEAVES.has(e.do);
-    if (follows) followAll(this, e);
+    if (follows) {
+      followAll(this, e);
+      followedProofs(this, e);
+    }
     const turned = (TURNS.has(e.do) || PROVES.has(e.do)) && this.travelling.size > 0 && turnChanges(this, e);
     if (turned && this.bringing.size) followAll(this, e);
     if (turned || e.do === 'batch.revert') turnedProofs(this, e, was);

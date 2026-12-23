@@ -98,17 +98,20 @@ export const byRepository = (field) => ({
   folder: true,
 });
 
-// the fields of the things of a part that another line of the list writes without them, because they name what only this machine has
+// The fields of the things of a part that another line of the list writes without them, because they name what only this machine has. A name with a dot is a
+// field inside a field.
+const inside = (thing, name) => name.split('.').slice(0, -1).reduce((at, key) => at?.[key], thing);
+const last = (name) => name.split('.').at(-1);
 export const ownFields = (names) => ({
   write({ file, place }, map, { spell }) {
-    const held = [...map].map(([key, thing]) => [key, Object.fromEntries(names.filter((name) => thing[name] != null).map((name) => [name, thing[name]]))]);
+    const held = [...map].map(([key, thing]) => [key, Object.fromEntries(names.map((name) => [name, inside(thing, name)?.[last(name)]]).filter(([, value]) => value != null))]);
     return held.filter(([, fields]) => Object.keys(fields).length).map(([key, fields]) => [file, key, spell(fields, [...place, key, 'here'])]);
   },
   read({ file, place }, files, { value, after }) {
     const held = Object.entries(files.get(file) ?? {}).map(([key, fields]) => [key, value(fields)]);
     after((board) => {
       const map = place.reduce((at, key) => at[key], board);
-      for (const [key, fields] of held) if (map.has(key)) Object.assign(map.get(key), fields);
+      for (const [key, fields] of held) for (const [name, value] of map.has(key) ? Object.entries(fields) : []) inside(map.get(key), name)[last(name)] = value;
     });
   },
   folder: false,

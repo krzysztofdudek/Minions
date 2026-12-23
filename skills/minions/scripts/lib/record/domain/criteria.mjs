@@ -97,6 +97,12 @@ export const LAST_RUN = {
   read: (held, probe, board, find) => find(held, ofProbe(probe)),
 };
 
+// Why it guards no longer. The batch that mended what it showed is known to the machine that landed it, so here stands only that it was mended.
+export const RETIRED = {
+  write: (retired, probe, { spell, place }) => spell({ ...retired, mended: retired.mended ? true : null }, place),
+  read: (held) => held,
+};
+
 // the last time it passed there, and since when it does
 export const GREEN_RUN = {
   write: ({ green, first }, probe, speller, board) => JSON.stringify({ ...mentionOf(board, green, ofProbe(probe)), ...(first === green ? {} : { since: mentionOf(board, first, ofProbe(probe)) }) }),

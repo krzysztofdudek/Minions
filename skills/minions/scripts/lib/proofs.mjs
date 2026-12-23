@@ -604,6 +604,7 @@ function checksAwaited(b, req) {
 function hear(b, req) {
   const { hears } = b.proofs;
   for (const known of hears.values()) known.delete(req.id);
+  if (req.kind !== 'requirement') return;
   for (const check of checksAwaited(b, req)) (hears.get(check) ?? hears.set(check, new Set()).get(check)).add(req.id);
 }
 
@@ -840,6 +841,7 @@ export function keepProofs(b, e, from) {
   if ((e.do === 'card.add' ? e.kind : e.do === 'card.edit' && e.set?.kind) && b.cards.has(e.card ?? e.id)) {
     const card = b.cards.get(e.card ?? e.id);
     b.proofs.requirements = [...b.proofs.requirements.filter((x) => x !== card), ...(card.kind === 'requirement' ? [card] : [])];
+    if (card.standing) hear(b, card);
     asksAgain(b, card.id);
   }
   const card = b.cards.get(e.do === 'card.add' ? e.id : e.card);
@@ -852,6 +854,11 @@ export function keepProofs(b, e, from) {
   }
   TAKE[e.do]?.(b, e);
   if (CARDS.has(e.do)) for (const card of cardsOf(b, e)) touch(b, card, NAMES.has(e.do));
+}
+
+// after the criteria its card names were found in the texts they stand in now: a defect that names others takes their "met" away with this very write
+export function followedProofs(b, e) {
+  if (CARDS.has(e.do)) for (const card of cardsOf(b, e)) if (card.brings) touch(b, card);
 }
 
 // after a change came into force or went out of it, or was dropped with its last card
