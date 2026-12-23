@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, probeScript, commitFile, wtOf, parts } from '../board.mjs';
+import { withEnv, script, probeScript, commitFile, wtOf, parts, handedIn } from '../board.mjs';
 
 // a suite that writes a JUnit report: each line of results.txt in the folder it runs in is a test and its outcome
 function suite(e) {
@@ -20,7 +20,7 @@ const reasonsOf = (out) => out.match(/^not ready: (.*)$/m)?.[1] ?? '';
 function landCard(e, no, file, wt = wtOf(e.ok(['dispatch', String(no)]))) {
   commitFile(wt, file, `${no}\n`, `work of ${file}`);
   const batch = e.json(['show', String(no)]).batch;
-  e.ok(['report', batch, '--done', 'all'], { cwd: wt });
+  e.ok(['report', batch, '-'], { cwd: wt, input: handedIn(e.json(['show', batch]).cards) });
   return { batch, out: e.ok(['land', batch]) };
 }
 
@@ -94,7 +94,7 @@ test("a card's named test passing in a run where another test failed closes its 
     const wt = wtOf(e.ok(['dispatch', String(card)]));
     commitFile(wt, `f${no}.txt`, 'x\n', `work ${no}`);
     const batch = e.json(['show', String(card)]).batch;
-    e.ok(['report', batch, '--done', 'all'], { cwd: wt });
+    e.ok(['report', batch, '-'], { cwd: wt, input: handedIn(e.json(['show', batch]).cards) });
     e.ok(['land', batch]);
     results([`t${no} ${own}`, 'other failed'], e.dir);
     const run = e.run(['run', 'fast']);
@@ -119,7 +119,7 @@ test('a landing that adds a test named on no criterion is not refused, and no ev
   const batch = e.json(['show', '3']).batch;
   const named = e.json(['impact', '2']).asItIs.tests;
   const taken = e.json(['outside']).taken;
-  e.ok(['report', batch, '--done', 'all'], { cwd: wt });
+  e.ok(['report', batch, '-'], { cwd: wt, input: handedIn(e.json(['show', batch]).cards) });
   e.ok(['land', batch]);
   assert.deepEqual(e.json(['impact', '2']).asItIs.tests, named);
   assert.equal(e.json(['outside']).taken, taken, 'nothing was taken from the lists of what is outside the tree');

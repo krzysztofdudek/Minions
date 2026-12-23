@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, inlineScript } from '../board.mjs';
+import { withEnv, script, commitFile, codeOf, inlineScript, handedIn } from '../board.mjs';
 
 const CARDS = [
   { title: 'sign in', area: 'auth', class: 'critical' },
@@ -45,7 +45,7 @@ function standIns(e, nos) {
   function work(label, files) {
     const wt = worktrees.get(label);
     for (const [file, no] of files) commitFile(wt, file, `${label}\n`, `${no}: ${file}`);
-    e.ok(['report', label, '--done', 'all', '--note', files.map(([f]) => f).join(' ')], { cwd: wt });
+    e.ok(['report', label, '-'], { cwd: wt, input: handedIn(cardsOf(label), files.map(([f]) => f).join(' ')) });
   }
 
   function dispatch(args) {

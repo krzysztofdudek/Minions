@@ -22,7 +22,7 @@ function board(e, flags = []) {
 function land(e, card, batch, file) {
   const wt = wtOf(e.ok(['dispatch', String(card)]));
   commitFile(wt, file, `${file}\n`, file);
-  e.ok(['report', batch, '-'], { cwd: wt, input: JSON.stringify({ cards: { [card]: { state: 'done', proof: file } } }) });
+  e.ok(['report', batch, '-'], { cwd: wt, input: JSON.stringify({ cards: { [card]: { state: 'done', proof: file, no_test: 'no test of the suite can show this fault' } } }) });
 }
 
 const section = (e, version) => e.json(['release', version, '--date', '2026-12-19']);

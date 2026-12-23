@@ -8,13 +8,13 @@ import { parseArgs } from '../lib/args.mjs';
 import { leadMatters } from '../lib/matters.mjs';
 
 export const S = JSON.stringify(SCRIPT);
-export const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst m = (...a) => { const r = spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); return r; };\nconst label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];\nconst git = (...a) => spawnSync('git', a, { stdio: 'ignore' });\n`;
+export const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst m = (...a) => { const r = spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); return r; };\nconst label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];\nconst git = (...a) => spawnSync('git', a, { stdio: 'ignore' });\nconst handIn = (note) => { const own = JSON.parse(spawnSync(process.execPath, [${S}, 'show', label, '--json'], { encoding: 'utf8' }).stdout).cards; const r = spawnSync(process.execPath, [${S}, 'report', label, '-'], { encoding: 'utf8', input: JSON.stringify({ cards: Object.fromEntries(own.map((c) => [c, { state: 'done', proof: note, no_test: 'no test of the suite can show this fault' }])) }) }); process.stdout.write(r.stdout + r.stderr); };\n`;
 
 export const WORKER = `${HEAD}const f = 'work-' + label + '.txt';
 fs.writeFileSync(fs.existsSync(f) ? 'fixed-' + label + '.txt' : f, 'x\\n');
 git('add', '-A');
 git('commit', '-q', '-m', 'work ' + label);
-m('report', label, '--done', 'all', '--note', 'see ' + f);
+handIn('see ' + f);
 `;
 export const MARKERS = `${HEAD}if (!fs.existsSync('fixture.txt')) {
   fs.writeFileSync('fixture.txt', '<<<<<<< HEAD\\nours\\n=======\\ntheirs\\n>>>>>>> other\\n');

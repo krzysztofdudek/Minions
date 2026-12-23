@@ -51,7 +51,7 @@ import { PROCESSES, runInside, script, withEnv as withFolder } from './helpers.m
 
 export {
   BIN, OTHERS_ENV, PATIENCE, POSIX_SHELL, PROCESSES, SCRIPT, TOOL,
-  askTheRealDocker, boardOf, cloneRepo, codeOf, commitFile, explainFailure, firstPid, git, imageOf, inlineScript, jsonWhenWhole, linkTool, listsResults, makeRepo, markRunnable, midday, node,
+  askTheRealDocker, boardOf, handedIn, cloneRepo, codeOf, commitFile, explainFailure, firstPid, git, imageOf, inlineScript, jsonWhenWhole, linkTool, listsResults, makeRepo, markRunnable, midday, node,
   oneLocalDay, parts, pidsWhenWhole, probeScript, readSpec, readingOf, script, shellPath, skillPart, stopByCommand, stopServer, stubDocker,
   tmpDir, track, until, waitForGo, withoutWindowStarts, wtOf,
 } from './helpers.mjs';

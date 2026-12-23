@@ -987,3 +987,7 @@ export function olderRecordCard(e, no, fields) {
     fs.utimesSync(file, at, at);
   }
 }
+
+// a report that hands in the cards of a batch, with the reason a fix of a defect shown by a command gives when no test can show it
+export const NO_TEST = 'no test of the suite can show this fault';
+export const handedIn = (cards, proof) => JSON.stringify({ cards: Object.fromEntries(cards.map((no) => [no, { state: 'done', proof, no_test: NO_TEST }])) });
