@@ -829,24 +829,21 @@ export class Board {
     if (repo === undefined) return this.allKnownRed();
     return this.m(`knownRed:${repo ?? ''}`, () => {
       const fixes = this.knownFixes(repo).filter((k) => !k.probe);
-      const green = (k) => {
-        const now = this.verdictOnTarget(k.check, repo);
-        return now?.exit === 0 && now.n > k.n;
-      };
-      const out = fixes.filter((k) => !green(k)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
+      const green = (check) => this.verdictOnTarget(check, repo)?.exit === 0;
+      const out = fixes.filter((k) => !green(k.check)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
       for (const g of this.gateKnown(repo)) {
         const key = `check:${g.part}`;
-        if (out.some((k) => k.key === key) || this.verdictOnTarget(g.part, repo)?.exit === 0) continue;
+        if (out.some((k) => k.key === key) || green(g.part)) continue;
         out.push({ ...g, key, check: g.part, probe: null, repo: g.repo ?? null, run: null });
       }
       return out;
     });
   }
 
-  // the newest run of a known check on its target while it is red there: what the target fails by itself, to tell a landing's own failures from it
+  // the last verdict of a known check on its target while it is red there: what the target fails by itself, to tell a landing's own failures from it
   knownBase(k) {
     const now = this.verdictOnTarget(k.check, k.repo);
-    return now && now.exit !== 0 && now.n >= (this.runs.get(k.run)?.n ?? 0) ? now : null;
+    return now && now.exit !== 0 ? now : null;
   }
 
   // whether a run ended with a verdict of the whole check on the target: not one that was cut off, could not start, ran only chosen tests or ran on changed files
