@@ -10,6 +10,8 @@ export const AREAS = {
 export const REASONS = {
   sync: 'it syncs, or has two clones of one board: nothing carries the new form to another clone yet',
   past: 'the command answers from the past entries of the board, which the new form does not hand out',
+  gone: 'it asks for a question, a rule or a text after it has ended, and nothing reads the past of one thing back yet',
+  asks: 'who asks stays with a question as it was when it was asked, and the test wants the name the lead has now',
   files: 'it writes or reads the event files, damages them or counts what lies in them',
   older: 'it reads a record of event files as an older tool left it: nothing turns one into the new form yet',
   copy: 'it runs another copy of the tool, which nobody hands the module that keeps the new form',
@@ -18,12 +20,26 @@ export const REASONS = {
 
 export const LIST = {
   cards: {
+    'A rule is replaced once.test.mjs': {
+      'a replacement that has run out with its tag is not named as the rule that holds now': 'gone',
+      'a rule that was replaced or ended is not replaced again, by his words or in a proposal': 'gone',
+      'of two proposals that wait on one rule, the first yes holds and the second is refused with what holds now and whose it is': 'gone',
+    },
     'Intake line dropped cards.test.mjs': {
       'owner prints no intake line on a day when the lead has dropped no card, and none once its acts are older than a day': 'past',
       'owner prints the lead\'s intake of the last day with the count of the cards it dropped and their numbers, in one line': 'past',
     },
+    'behaviour/change-parts.test.mjs': {
+      'all parts turn in the one write that lands the last card, a retired requirement stays in the record pointing at its change, and a revert turns every part back': 'gone',
+    },
     'behaviour/cold-build.test.mjs': {
       'each build after a change compares with the board as it stood at the moment, also when the moment moves': 'past',
+    },
+    'behaviour/decision-reach.test.mjs': {
+      'a rule without the owner\'s words is refused to the lead, a session and an agent of the board with nothing recorded, and replacing one without them only proposes the change': 'gone',
+    },
+    'behaviour/ended-with-nothing.test.mjs': {
+      'a rule ended with nothing in its place leaves no rule in force: no brief or list of rules prints its text, and its own history shows the owner\'s words that ended it': 'gone',
     },
     'behaviour/intake-day.test.mjs': {
       'a card the lead put away and the owner then dropped himself keeps no undo: the drop is his': 'past',
@@ -31,13 +47,23 @@ export const LIST = {
       'owner prints the lead\'s intake of the last day as one line, with the sentences he wrote under it': 'past',
       'the day line carries the sentence the lead wrote with each decision, as written, and the cards with their undo': 'past',
     },
+    'behaviour/outside-question.test.mjs': {
+      'an answer from outside is recorded by anyone with who gave it, and against the default it prints what must be undone': 'gone',
+    },
+    'behaviour/owed.test.mjs': {
+      'a reference holds one open duty: a newer state replaces it, a revert or a return owes the line for going back, and a state reached again owes again': 'gone',
+      'the first card of a reference that enters a column owes one duty for the reference, not repeated while it is open; it lists oldest first and only a caller closes it': 'gone',
+    },
+    'behaviour/owner-json.test.mjs': {
+      'owner --json names the lead to tell of the answer by the title of its thread that this computer keeps, null while none is known, and another title leaves every print as it was': 'asks',
+    },
     'behaviour/plan-changes.test.mjs': {
       'a card brought back or done is marked only for what changes the plan': 'past',
       'the document a worker hands in with its report is no change of the plan, and an edit after its work is': 'past',
       'the plan marks each card new, reworded, moved, state changed or dropped since the start of today, with the earlier values': 'past',
     },
-    'behaviour/say.test.mjs': {
-      'say tells an answer given otherwise, a wording that changed, a question that is gone and a wrong call apart, on standard output, and records nothing': 'past',
+    'behaviour/refs.test.mjs': {
+      'show of a decision names the cards it let in, also after it is taken back': 'gone',
     },
     'behaviour/tag-parents.test.mjs': {
       'a tag is given a parent, moved to another and taken out of the tree by the console or with the words of the owner; from anyone else nothing is recorded': 'past',
@@ -52,11 +78,46 @@ export const LIST = {
     'behaviour/views.test.mjs': {
       'series: progress counts, parking hides cards from Ready and proposals, an agent cannot close a declared series': 'past',
     },
+    'behaviour/withdraw-standing.test.mjs': {
+      'a question to the lead is withdrawn at the next round once every card it holds is done, dropped or landed': 'gone',
+    },
+    'card-tick-question-withdrawn.test.mjs': {
+      'a tick asked as a question about one card leaves the owner\'s list once he ticks each of the card\'s criteria of his by its number, and the refused answer promises no return': 'gone',
+    },
     'cold-build-kept.test.mjs': {
       'a later build of the board state takes its owner\'s last look from the build before and folds it no second time': 'past',
     },
+    'decision-reach-kept.test.mjs': {
+      'a batch records the rulings and defaults it was built under; an answer against a default or an overturn holds the batches not yet out and lists those out': 'gone',
+      'agents\' rulings are in no digest; list decisions and the page keep them, and the owner overturns one in one move; briefs stop carrying it': 'gone',
+    },
     'give-back.test.mjs': {
       'the agent that filed an owner\'s task hands it back while nobody has taken it: it waits for the owner as a matter, and his daily line says so': 'past',
+    },
+    'once-rulings.test.mjs': {
+      'a ruling that answers a question stands under the card the question holds, and stays there once overturned': 'gone',
+      'an answer with no scope reaches the card the question holds: it sits under the card\'s decisions, and Overturn keeps it there': 'gone',
+    },
+    'programs/rules-of-a-role.test.mjs': {
+      'list decisions keeps a rule of a card only while that card is open': 'gone',
+    },
+    'programs/stop-hold.test.mjs': {
+      'A worker\'s stuck report, also a second one on another question, reaches the lead thread and puts no question to the owner': 'gone',
+      'after the owner accepts the proof the card lands, and no worker asks about it again': 'gone',
+    },
+    'tag-branch-kept.test.mjs': {
+      'closing a branch lists its rules; they reach no brief afterwards, and one moved to an area still does': 'gone',
+    },
+    'withdraw-console.test.mjs': {
+      'a withdrawal stays when the card it held is dropped and reopened': 'gone',
+      'the console withdraws an open question to the owner with his words and a reason: it leaves his list, frees the card it held, and an answer is refused': 'gone',
+    },
+    'withdraw-standing-kept.test.mjs': {
+      'the engine withdraws by itself a question it put to the owner that holds no card, and says it asks the owner nothing; a question the owner asked himself stays': 'gone',
+    },
+    'withdrawn-question.test.mjs': {
+      'a question about one card that holds nothing leaves the owner\'s list when he ticks that card, and says why': 'gone',
+      'a question whose only card is dropped leaves the owner\'s list with its reason, comes back when the card is reopened, and a question that holds another open card stays': 'gone',
     },
   },
   machine: {
@@ -127,8 +188,11 @@ export const LIST = {
       'on another machine show of the card names the machine that holds the log and the day it goes': 'sync',
     },
     'programs/owner-answer-to-lead.test.mjs': {
-      'an answer that came through another program is told to the lead once, on this computer and on another': 'sync',
+      'a hub that starts, or comes back after its machine slept, looks at the remote of a shared board before it tells the lead anything': 'sync',
       'an answer that came by a sync from another computer is told to the lead once': 'sync',
+      'an answer that came through another program is told to the lead once, on this computer and on another': 'sync',
+      'an answer this computer already holds goes to the lead at once while the first look at a remote that hangs still runs': 'sync',
+      'while the remote of a shared board does not answer, the lead is told what this computer holds and since when': 'sync',
     },
     'programs/say with no room, no push or a last try.test.mjs': {
       'a remote that can be read and takes no push from this clone is told apart from one that is away, with what it said': 'sync',
@@ -226,6 +290,9 @@ export const LIST = {
     'behaviour/Board on files.test.mjs': {
       'a long record cut anywhere, written down and gone on from gives the board that was never written down': 'files',
     },
+    'behaviour/Work of one machine.test.mjs': {
+      'a board planted with thousands of acts is looked at through the acts its commands made and the things those name, and a fault in one of them is found': 'files',
+    },
     'behaviour/say.test.mjs': {
       'say ends in one line of JSON also when the record cannot be written, with nothing recorded': 'files',
     },
@@ -246,6 +313,7 @@ export const LIST = {
       'a record written before card links, consideration and documents keeps its target in a folder that is no repository, and shows no line about a missing repository or a rule cost': 'older',
       'a record written before card links, consideration and documents reads as before': 'older',
       'a record written before card links, consideration and documents shows no record line in a folder that is no repository': 'older',
+      'a requirement whose agreement was taken back waits for the yes of the owner, and one he agreed after that reads agreed by him': 'older',
     },
     'record-standing.test.mjs': {
       'init in a folder of a git repository that has a remote makes a shared board, and says so; --local keeps the record on this machine; a repository with no remote starts a local board': 'files',
