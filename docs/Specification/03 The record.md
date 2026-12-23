@@ -414,3 +414,235 @@ A last number holds also when what it was given to has gone, so no number is giv
 | `later_merge` | the same of the pull request of a batch, on the card of it with the lowest number; `of` names the batch by facts |
 
 A put-off of a thing the board does not have stands in `later.json`.
+
+### 3.7 Cards, requirements, changes and prunings
+
+This is the form of these kinds in the record that holds only what stands now. Only the tests can make such a board so far (13).
+
+| File | What it holds |
+|---|---|
+| `cards/<hundred>/<number>.json` | a card that has not ended, a matter too |
+| `requirements/<hundred>/<number>.json` | a requirement, also a dropped one while a card that brings the code to it has not ended |
+| `finished/<hundred>.jsonl` | a line for each card and requirement that ended |
+| `changes/<number>.json` | a change that has not ended |
+| `finished/changes/<hundred>.jsonl` | a line for each change that ended |
+| `prunings/<number>.json` | a pruning |
+
+- **A field is told only where somebody made it different.** What reads as on a new thing of its kind is left out. A field the lists of the tool do not name is written all the same and told to whoever writes the board; the tests take that as an error.
+- **Every thing** may also hold `no`, `id`, `n` (which act of the board made it), `at`, `by`, `words`, `via`, `alias`, `dup`, `numbered`, and `first`, the number it was filed with when that is another one.
+- **The words of a person** are one block wherever they stand: `person`, `words`, `at` and `answer`, the question they answer. Where no person stands behind something, the block says `by` and has no words. The tables call this a block of words, and name what else it holds.
+- **What one machine alone knows** is not here: the report on a card, why its worker is stuck and the verdicts on it lie in that machine's `work/cards.json`. A batch is named by facts, as 13 says.
+
+**What ends leaves only its line.** A card ends when it landed or was declared done with every criterion met, or when it was dropped. A result shown to a person ends after that person looked at it. A matter stays while a text of it is still to go out. A change ends when it is in force, applied or dropped. A pruning keeps its file.
+The act is two writes, and the tip moves over both at once. The first holds the thing whole. The second takes its file away and writes its line. What 3.6 has stand beside the fields of a card, a change or a pruning (`waits`, `later`, `later_merge`, `texts`) goes with that file.
+A command that names an ended card or change reads it whole from the history. An act on one, such as `return`, a tick or a revert, brings it back whole first, and it ends anew with the write of that act.
+
+**A card and a requirement**:
+
+| Field | What it holds |
+|---|---|
+| `title` | its title |
+| `kind` | `task` when it is not said |
+| `why` | why it is wanted |
+| `plain` | the same for the owner, in plain words |
+| `criteria` | its criteria |
+| `doc` | its document |
+| `docN` | the act that wrote the document last, when that is not the one that filed the card |
+| `class` | its class; `standard` when it is not said |
+| `classGiven` | that somebody gave the class, so nothing works it out |
+| `difficulty` | `ordinary` when it is not said |
+| `area` | its area |
+| `tags` | its tags |
+| `repo` | its repository |
+| `repoGiven` | the repository somebody named, when the one it has was worked out; `null` when nobody named one |
+| `for` | `owner`, when it is a task of the owner |
+| `needs` | what its work needs of a machine |
+| `result` | `show` or `record`, when its work does not merge |
+| `on` | the branch a record is made from |
+| `out` | the reference it goes out under |
+| `pick` | which provider, model and effort each role takes for it |
+| `window` | the hours in which its work may start |
+| `rank` | its place in the order |
+| `priority` | its priority |
+| `from` | the review or the batch whose finding it is, by facts |
+| `from_cards` | the cards and requirements it came from |
+| `caused_by` | the cards whose work caused it |
+| `related` | cards linked with no direction |
+| `far_from` | a card of another board it came from |
+| `far_related` | a card of another board it is linked to |
+| `after` | the cards it waits for |
+| `refs` | its references in other systems |
+| `about` | the items of a measured criterion it is about |
+| `quotes` | the lines of sources it quotes |
+| `remark` | the remark on a pull request it came from |
+| `imported` | where another tool had it |
+| `source` | what that tool said of it |
+| `firstVersion` | the version a requirement first worked in, on the board it moved from |
+| `breaks` | the criterion or the rule a defect breaks |
+| `redTest` | the result that shows a defect |
+| `passed` | since when that result passes on the target (13) |
+| `unreproduced` | the last batch whose worker could not make a defect show, by facts, and what it tried: the next worker is told |
+| `redFiled` | that the tool filed it for a check that is red |
+| `seen` | what somebody saw that shows a defect, on a criterion no test can show |
+| `beyond` | that a finding proposed it beyond what is written |
+| `argues` | the text a finding argues with |
+| `stops` | the ordered card that cannot be finished without it |
+| `finding` | that a review filed it |
+| `selfNamed` | that an agent filed it under another name than the tool gave it |
+| `cut` | that the engine filed it for criteria the target does not meet |
+| `findings` | findings added to it since |
+| `thing` | whose it was when it was filed or taken in: `card`, `matter`, `task`, `requirement`, `word` or `finding` |
+| `unshownWork` | who took a defect that nothing shows into work, why and when |
+| `handedBack` | who took it off the owner's tasks and when |
+| `twinOf` | the card that names the same criteria |
+| `prunedUnder` | the pruning that closed it, while its line is not written |
+| `brings` | the requirements it brings the code to, each with its criteria |
+| `whence` | for each of its criteria which one of `brings` it is, by places, or the test of the fault it mends |
+| `named` | the results that prove its criteria, when they are not those `whence` gives |
+| `aside` | named results of a criterion that reads otherwise now or went, kept until it is back |
+| `probes` | the commands that guard it |
+| `worded` | for each criterion the act that gave it its words |
+| `agreed` | the owner's yes to a requirement, a block of words. `reads` holds the parts of the agreed text that read otherwise now |
+| `textN` | the act that changed its text in force last |
+| `untouched` | the requirements above it whose change was said to leave it as it is |
+| `reread` | the change after which it has to be read again |
+| `retired` | the change that took it out |
+| `form` | that it is about the form of the code |
+| `did` | the text the product still does, while the new one is on its way |
+| `didN` | since which act |
+| `earlier` | the texts it had while the product did another one |
+| `standing` | which of its criteria are met and who looked at it (13) |
+| `accepted` | who let it into work, a block of words with `rule`, when a rule did |
+| `shelved` | the same of an acceptance laid aside |
+| `demoted` | who took it out of work, with what let it in as `was` |
+| `parked` | who put it away and `why`, a block of words |
+| `dropped` | who dropped a requirement and `why`, while a card that brings the code to it has not ended |
+| `broughtBack` | who brought it back after either |
+| `linked` | who joined it to a card it came from, where that was not whoever filed it |
+| `held` | who holds it: the batch by facts, `clone`, `machine` and `since`, or `carried` for work outside a batch |
+| `batch` | its last batch, by facts |
+| `commits` | its own commits, where a landing said them |
+| `landed` | how it landed, while somebody still has to do something with it |
+| `done` | who declared it done, a block of words with `note`, for as long |
+| `released` | the version that took it, and its day |
+| `sees` | who looked at it, with what note and at which commit |
+| `ticks` | the owner's ticks: `of` a criterion, counted from 1, or `all`, and when |
+| `exhibits` | the files that show it |
+| `items` | the texts that go out from a matter |
+| `returns` | each time the owner sent it back, with his words |
+| `resetN` | the act since which its proofs count, after it came back |
+| `backN` | the act that brought it back last |
+| `editN` | the act that changed it last |
+| `planned` | the parts of the plan's words that its worker changed, as the plan has them |
+
+**The line of a card that ended**, a requirement too:
+
+| Field | What it holds |
+|---|---|
+| `kind` | as in its file |
+| `title` | as in its file |
+| `plain` | as in its file: a question to the owner names a card by it |
+| `class` | as in its file: a defect charged to a critical card is critical |
+| `tags` | as in its file |
+| `refs` | as in its file: an outside system may still be owed a text |
+| `caused_by` | as in its file: health counts the defects that got past a check by it |
+| `repo` | as in its file |
+| `repoGiven` | as in its file |
+| `for` | as in its file |
+| `result` | as in its file |
+| `released` | as in its file; a version writes it after the card ended |
+| `retired` | as in its file |
+| `form` | as in its file: a release gives such a requirement no line |
+| `redTest` | as in its file: a red result older than the mend is no news |
+| `batch` | its last batch, when that is not the one that landed it |
+| `twinOf` | as in its file |
+| `landed` | when and at which commit it landed, and the batch by facts |
+| `done` | who declared it done and when |
+| `found` | the findings that count for it: what each `names`, and the `title` of one added to it. Health counts them |
+| `commits` | its own commits |
+| `texts` | the texts that went out from a matter, by their numbers: a command may name one |
+| `ended` | `how` (`landed`, `done` or `dropped`), `n` and `at`; for a dropped one also `why`, `under` which pruning, and whose words |
+| `worked` | of a dropped requirement: from when and where the product did it, and since when no more. A version asks this |
+| `accepted` | `false`, when nobody had let it into work |
+| `serves` | the cards and requirements it came `of`, each with the `criteria` it met there; `only` when it named one and did not come from it |
+| `ticks` | the owner's ticks on criteria a repair brought back; of any other card his last one |
+
+A line says `by` only when a person filed the card, and it holds no agent. What stands behind the colon says who asks for the field after the card has ended.
+
+**A change**:
+
+| Field | What it holds |
+|---|---|
+| `what` | what it does: `new`, `edit`, `retire`, a pruning or a rule |
+| `on` | the requirement it is about |
+| `summary` | what it changes, in a sentence |
+| `set` | the new text, part by part |
+| `base` | the agreed text it was written on |
+| `baseParts` | the parts of that text |
+| `after` | the change it was written on, when that one is on its way |
+| `parts` | the other requirements, rules and prunings that change with it, each with the same fields |
+| `cards` | the cards that build it |
+| `travels` | that it comes into force with their landing |
+| `rules` | the rules it came with |
+| `scope` | whom and what it reaches |
+| `touched` | how much it touched when it was proposed |
+| `argv` | the command that proposed it |
+| `account` | what was said of each requirement it may touch |
+| `ahead` | the results named for criteria it brings |
+| `quotes` | the lines of sources it quotes |
+| `his` | that it is the owner's own |
+| `awaitsProof` | that its cards landed and a criterion still has no proof |
+| `readAgain` | the parts to be read again, since a text under them changed |
+| `rewrites` | how a part was written anew on a changed text |
+| `settle` | what the owner chose when he dropped a card of it: `narrow` or `revert` |
+| `inForce` | that it is in force, only in the write before its file goes |
+| `outs` | each time a revert took it out of force |
+| `agreed` | the owner's yes, a block of words |
+| `held` | the words it was filed with, which agree it once `account` is complete |
+| `applied` | who applied it, only in the write before its file goes |
+| `dropped` | who dropped it, only in the write before its file goes |
+| `was` | what a revert of its landing puts back |
+
+**The line of a change that ended**:
+
+| Field | What it holds |
+|---|---|
+| `what` | as in its file |
+| `on` | as in its file |
+| `summary` | as in its file |
+| `parts` | of each part what it did and to which requirement, rule or pruning |
+| `cards` | as in its file |
+| `travels` | as in its file |
+| `his` | as in its file |
+| `rules` | as in its file |
+| `quotes` | as in its file |
+| `agreed` | as in its file |
+| `inForce` | which landing brought it into force and when |
+| `applied` | who applied it and when |
+| `dropped` | who dropped it, when and why |
+| `tookOver` | the criteria a requirement took over from one that it retired |
+| `over` | `how` it ended, `n` and `at` |
+
+**A pruning**:
+
+| Field | What it holds |
+|---|---|
+| `on` | the requirement or the tag it cuts |
+| `branch` | that it cuts everything below it too |
+| `what` | what goes, in words |
+| `why` | why |
+| `until` | the day, the tag or the card it ends with |
+| `group` | the prunings it was put to the owner with |
+| `outside` | the entries that are not in the tree |
+| `change` | the change it came with |
+| `quotes` | the lines of sources it cuts |
+| `proposed` | that it waits for the owner's yes |
+| `proposal` | who proposed it and when |
+| `accepted` | the owner's yes, a block of words |
+| `dropped` | who turned it down, a block of words with `why` |
+| `lifted` | who lifted it, a block of words with `why` |
+| `knocks` | the findings that fell under it. A card it closed says so on its own line |
+| `reaches` | the requirements it cuts, each with since when it does and does not |
+| `cuts` | the entries that joined it, each with `what` and `why` |
+
+**The line of an act** in the history holds `id`, `n`, `person`, `machine`, `at`, `act`, `words` and `by`. An agent stands there as `agent`. A few facts that a command asks of the past stand under `of`; the list is in `lib/record/domain/lines.mjs`. `work` says that a worker made the edit with its report. What an act did to the board stands in the files of its write.

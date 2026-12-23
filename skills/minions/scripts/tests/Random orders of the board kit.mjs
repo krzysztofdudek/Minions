@@ -242,6 +242,8 @@ export function stale(events) {
       for (const r of b.proofs.requirements) {
         const kept = r.held?.at(-1)?.did ?? null;
         if ((kept != null && cutAt(b, r, { n: e.n, at: e.at }) ? null : kept) !== productText(b, r)) out.add(`the text of ${r.no} after entry ${i}, ${e.do}`);
+        // what a dropped requirement asks rests until it is brought back, and is right again from that act on
+        if (r.mark === 'dropped') continue;
         for (const x of metOf(b, r)) if (!!r.standing.now[x.index].met !== x.met) out.add(`criterion ${r.no}.${x.index + 1} after entry ${i}, ${e.do}`);
       }
     });

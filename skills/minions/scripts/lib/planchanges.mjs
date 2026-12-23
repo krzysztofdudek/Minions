@@ -1,4 +1,4 @@
-import { byRank, agreedText, SHAPING } from './state.mjs';
+import { PLANNED, SHAPING, agreedText, byRank } from './state.mjs';
 import { lineDiff, plural } from './util.mjs';
 
 const DIFF_LINES = 40;
@@ -23,7 +23,18 @@ const OTHER = { config: 'settings', decision: 'rules', engine: 'engine' };
 const baselines = [];
 const KEEP = 4;
 
+const textIn = (b, c) => ({
+  title: c.title,
+  plain: c.plain ?? null,
+  criteria: c.criteria.map((x) => ({ by: x.by, check: x.check, text: x.text })),
+  doc: c.doc ?? null,
+  planned: c.planned ?? {},
+  returns: c.returns.length,
+  after: nos(b, c.after),
+});
+
 function snapshot(was) {
+  const { past } = was;
   const cards = new Map();
   for (const c of was.cards.values()) {
     cards.set(c.id, {
@@ -31,17 +42,15 @@ function snapshot(was) {
       no: c.no,
       rank: c.rank,
       priority: c.priority ?? null,
-      title: c.title,
-      plain: c.plain ?? null,
-      criteria: c.criteria.map((x) => ({ by: x.by, check: x.check, text: x.text })),
-      doc: c.doc ?? null,
+      ...textIn(was, c),
       tags: [...c.tags],
-      returns: c.returns.length,
       accepted: !!c.accepted,
       reqs: reqs(was, c),
-      after: nos(was, c.after),
       column: was.column(c),
       word: planWord(was, c),
+      over: !!c.over,
+      // of a card that had ended by then the board had a line, and its words are asked of the history when it has not ended now
+      whole: c.over ? (b) => textIn(b, past.whole(c, b)) : null,
     });
   }
   return { cards };
@@ -59,21 +68,19 @@ function baseline(b) {
   return { upTo, was: hit.was };
 }
 
-const TEXT = ['title', 'plain', 'criteria', 'doc'];
+const crit = (c) => (c.criteria ?? []).map((x) => `[${x.by}${x.by === 'run' && x.check ? `:${x.check}` : ''}] ${x.text}`);
+const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 
 // The card's words as the plan has them now, whatever act turned them. A part last written by the worker of its open batch,
 // such as the document a report hands in, reads as the plan last set it.
-function planned(c0, c1, sets = [], byWorker = new Set()) {
-  return Object.fromEntries(TEXT.map((k) => {
-    if (!byWorker.has(k)) return [k, c1[k] ?? null];
-    const set = sets.findLast((x) => k in x);
-    if (!set) return [k, c0[k] ?? null];
-    return [k, k === 'criteria' && !Array.isArray(set[k]) ? [] : set[k]];
+function planned(c0, c1) {
+  return Object.fromEntries(PLANNED.map((k) => {
+    const mine = c1.planned ?? {};
+    if (!Object.hasOwn(mine, k)) return [k, c1[k] ?? null];
+    const before = Object.hasOwn(c0.planned, k) ? c0.planned : c0;
+    return [k, (k === 'criteria' ? same(crit(before), crit(mine)) : before[k] === mine[k]) ? c0[k] : mine[k]];
   }));
 }
-
-const crit = (c) => c.criteria.map((x) => `[${x.by}${x.by === 'run' && x.check ? `:${x.check}` : ''}] ${x.text}`);
-const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 
 function orderMoves(was, now, common) {
   const kept = common.filter((id) => was.cards.get(id).rank === now.cards.get(id).rank);
@@ -93,9 +100,8 @@ function orderMoves(was, now, common) {
   return out;
 }
 
-function stateWords(now, c0, c1, agreedAgain) {
+function stateWords(c0, c1, col1, agreedAgain) {
   const col0 = c0.column;
-  const col1 = now.column(c1);
   const out = [];
   if (c1.returns.length > c0.returns) out.push('returned');
   if (!c0.accepted && c1.accepted) {
@@ -112,20 +118,22 @@ function stateWords(now, c0, c1, agreedAgain) {
 export function planChanges(b) {
   return b.m('planChanges', () => {
     const { upTo, was } = baseline(b);
-    const { last, agreed, lastTag, edits, workers } = b.shapedSince(upTo, TEXT);
-    const common = [...b.cards.keys()].filter((id) => was.cards.has(id));
+    const { last, agreed, lastTag } = b.shapedSince(upTo);
+    const common = [...b.cards.keys()].filter((id) => was.cards.has(id) && !was.cards.get(id).over && !b.cards.get(id).over);
     const moved = orderMoves(was, b, common);
     const cards = [];
-    for (const c1 of b.cards.values()) {
-      const c0 = was.cards.get(c1.id);
-      const col1 = b.column(c1);
+    for (const card of b.cards.values()) {
+      const then = was.cards.get(card.id);
+      const c0 = then?.whole && !card.over ? { ...then, ...then.whole(b) } : then;
+      const c1 = card.over && then && !then.over ? b.past.whole(card, b) : card;
+      const col1 = b.column(card);
       const kinds = [];
       const ch = { no: c1.no };
       if (!c0) kinds.push('new');
       else {
         const wasParts = {};
         const parts = [];
-        const text = planned(c0, c1, edits.get(c1.id), workers.get(c1.id));
+        const text = planned(c0, c1);
         if (c0.title !== text.title) parts.push('title'), (wasParts.title = c0.title);
         if ((c0.plain ?? null) !== (text.plain ?? null)) parts.push('plain'), (wasParts.plain = c0.plain ?? null);
         if (!same(crit(c0), crit(text))) parts.push('criteria'), (wasParts.criteria = crit(c0));
@@ -143,7 +151,7 @@ export function planChanges(b) {
         if (!same(c0.reqs, reqs(b, c1))) moves.push('requirement'), (wasParts.requirement = c0.reqs);
         if (!same(c0.after, nos(b, c1.after))) moves.push('after'), (wasParts.after = c0.after);
         if (moves.length) kinds.push('moved'), (ch.moved = moves);
-        const states = stateWords(b, c0, c1, agreed.has(c1.id));
+        const states = stateWords(c0, c1, col1, agreed.has(c1.id));
         if (states.length) {
           kinds.push('state');
           ch.states = states;

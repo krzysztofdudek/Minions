@@ -11,7 +11,6 @@ export const REASONS = {
   asked: 'only the way it sets its question up goes with the old form: another test asks the same on a board of the new form, and ASKED names it',
   held: 'it asks what another machine is told of a batch or a run that one machine holds, and no card says yet who holds it and where',
   gone: 'it asks for what a shared board of the new form does away with: labels of a machine, sync.push and sync.keep, merged files, a batch that another machine goes on with',
-  past: 'the command answers from the past entries of the board, which the new form does not hand out',
   ended: 'it asks for a question, a rule or a text after it has ended, and nothing reads the past of one thing back yet',
   setting: 'it sets a setting that the new form does not have',
   asks: 'who asks stays with a question as it was when it was asked, and the test wants the name the lead has now',
@@ -34,14 +33,12 @@ export const LIST = {
     'behaviour/Settings by the owner\'s words.test.mjs': {
       'a pace setting or the product repository is set by any caller without words, and every other key is refused without the owner\'s words with nothing recorded': 'setting',
     },
-    'behaviour/cold-build.test.mjs': {
-      'each build after a change compares with the board as it stood at the moment, also when the moment moves': 'past',
-    },
     'behaviour/decision-reach.test.mjs': {
       'a rule without the owner\'s words is refused to the lead, a session and an agent of the board with nothing recorded, and replacing one without them only proposes the change': 'ended',
     },
     'behaviour/ended-with-nothing.test.mjs': {
       'a rule ended with nothing in its place leaves no rule in force: no brief or list of rules prints its text, and its own history shows the owner\'s words that ended it': 'ended',
+      'a rule ended as a part of a change shows the owner\'s words that agreed the change in its own history': 'ended',
     },
     'behaviour/outside-question.test.mjs': {
       'an answer from outside is recorded by anyone with who gave it, and against the default it prints what must be undone': 'ended',
@@ -53,35 +50,14 @@ export const LIST = {
     'behaviour/owner-json.test.mjs': {
       'owner --json names the lead to tell of the answer by the title of its thread that this computer keeps, null while none is known, and another title leaves every print as it was': 'asks',
     },
-    'behaviour/plan-changes.test.mjs': {
-      'a card brought back or done is marked only for what changes the plan': 'past',
-      'the document a worker hands in with its report is no change of the plan, and an edit after its work is': 'past',
-      'the plan marks each card new, reworded, moved, state changed or dropped since the start of today, with the earlier values': 'past',
-    },
     'behaviour/refs.test.mjs': {
       'show of a decision names the cards it let in, also after it is taken back': 'ended',
-    },
-    'behaviour/tag-parents.test.mjs': {
-      'a tag is given a parent, moved to another and taken out of the tree by the console or with the words of the owner; from anyone else nothing is recorded': 'past',
-    },
-    'behaviour/tag-window.test.mjs': {
-      'tag with a window records it with his words, none clears it, and without his words it is refused': 'past',
-    },
-    'behaviour/today.test.mjs': {
-      'One command prints each card and requirement that is new, reworded, moved, put away or dropped since the start of today, with the earlier value of a changed field. A card going into work or landing is no such change. The command records nothing.': 'past',
-      'today lists a requirement whose text a travelling change turned or a revert turned back, and one the change retired': 'past',
-    },
-    'behaviour/views.test.mjs': {
-      'series: progress counts, parking hides cards from Ready and proposals, an agent cannot close a declared series': 'past',
     },
     'behaviour/withdraw-standing.test.mjs': {
       'a question to the lead is withdrawn at the next round once every card it holds is done, dropped or landed': 'ended',
     },
     'card-tick-question-withdrawn.test.mjs': {
       'a tick asked as a question about one card leaves the owner\'s list once he ticks each of the card\'s criteria of his by its number, and the refused answer promises no return': 'ended',
-    },
-    'cold-build-kept.test.mjs': {
-      'a later build of the board state takes its owner\'s last look from the build before and folds it no second time': 'past',
     },
     'decision-reach-kept.test.mjs': {
       'a batch records the rulings and defaults it was built under; an answer against a default or an overturn holds the batches not yet out and lists those out': 'ended',
@@ -199,6 +175,7 @@ export const LIST = {
       'help lists no import of a Jarl loop and no series command, and an old record that brought a loop over loads clean': 'older',
     },
     'old-record.test.mjs': {
+      'a requirement whose agreement was taken back waits for the yes of the owner, and one he agreed after that reads agreed by him': 'older',
       'a record written before card links, consideration and documents keeps its target in a folder that is no repository, and shows no line about a missing repository or a rule cost': 'older',
       'a record written before card links, consideration and documents reads as before': 'older',
       'a record written before card links, consideration and documents shows no record line in a folder that is no repository': 'older',

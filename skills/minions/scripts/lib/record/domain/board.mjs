@@ -67,17 +67,20 @@ const parsed = (name, text) => {
 };
 
 // { shared, own }: each a Map from path to text. unknown(what): told of each thing that the gate (gate.mjs) or the lists of fields (machine.mjs) do not know. It is
-// written as it stands, so no board is stopped by it; the tests throw there, and a command says it where its trouble is kept.
-export function writeBoard(board, unknown = () => {}) {
+// written as it stands, so no board is stopped by it; the tests throw there, and a command says it where its trouble is kept. wholes: a Map that gets, by the
+// file it had, the text of each thing that ended since it was read: what the history has to hold of it before its file goes.
+export function writeBoard(board, unknown = () => {}, wholes = null) {
   listAndBoardAgree(board);
   const places = placesOf(board);
   const names = namesOn(board);
   const spelling = speller(names, fileOf, unknown);
   const files = { shared: new Map(), own: new Map() };
+  const ended = wholes && [];
+  const homes = new Map();
   const write = (kinds, work) => {
     for (const kind of kinds) {
       const into = files[kind.lies];
-      for (const [name, key, text] of kind.shape.write(kind, partOf(board, kind.place), spelling, { board, places, work, unknown })) {
+      for (const [name, key, text] of kind.shape.write(kind, partOf(board, kind.place), spelling, { board, places, work, unknown, homes, wholes: ended })) {
         if (!into.has(name)) into.set(name, []);
         into.get(name).push([key, text]);
       }
@@ -90,7 +93,10 @@ export function writeBoard(board, unknown = () => {}) {
   write(own.filter((kind) => !isLog(kind)), true);
   write(own.filter((kind) => isLog(kind) || kind.shape.takes), false);
   for (const into of Object.values(files)) for (const [name, pieces] of into) into.set(name, joined(name, pieces));
-  for (const [name, text] of files.shared) passText(name, text, names, unknown);
+  const last = new Map();
+  for (const [name, key, text] of ended ?? []) last.set(name, [...last.get(name) ?? [], [key, text]]);
+  for (const [name, pieces] of last) wholes.set(name, joined(name, pieces));
+  for (const [name, text] of [...files.shared, ...wholes ?? []]) passText(name, text, names, unknown);
   return files;
 }
 
@@ -130,9 +136,28 @@ export function readBoard(files, board) {
   return board;
 }
 
+// A thing that ended, whole as it was: text is what the history holds of its file. It stands on the board it was read for, among the things that are there now.
+export function readThing(name, text, board) {
+  const [{ shape }, ...beside] = takersOf('shared')(name);
+  const reading = reader(new Map());
+  reading.nameBy(namesOn(board));
+  const content = parsed(name, text);
+  const thing = shape.readWhole(content, reading, board);
+  for (const kind of beside) kind.shape.read(kind, new Map([[name, content]]), reading, () => {}, board);
+  reading.settle(board);
+  reading.finish(board, finderOf(board));
+  return thing;
+}
+
 // what a write has to change so that the files that stand read as the new ones: the text of each, null for one that goes
 export function changesBetween(before, after) {
   const changes = new Map([...after].filter(([name, text]) => before.get(name) !== text));
   for (const name of before.keys()) if (!after.has(name)) changes.set(name, null);
   return changes;
 }
+
+// the shared files of a state with the whole of some things that ended beside their lines
+export const withWholes = (files, wholes = new Map()) => (wholes.size ? new Map([...files, ...wholes]) : files);
+
+// the files of which the history may have a version with this thing, which has ended, whole
+export const filesOfWhole = (thing) => KINDS.find(({ shape }) => shape.of === thing.kind_).shape.wholeIn(thing);
