@@ -20,7 +20,7 @@ function ask(e, extra) {
 }
 
 const questions = (e) => e.json(['list', 'questions']).questions.length;
-const recorded = (e, words) => e.json(['owner', '--period', 'all']).words.filter((w) => w.words === words);
+const recorded = (e, words) => e.owner({ period: 'all' }).words.filter((w) => w.words === words);
 
 test('an option that names a probe retires it in the same act, with the words of the answer, and asks nothing more', withEnv({}, (e) => {
   const [no] = board(e);

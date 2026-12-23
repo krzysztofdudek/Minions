@@ -120,11 +120,11 @@ test('show, list questions, owner, board json carry the five parts; an older que
   const owner = e.ok(['owner']);
   assert.match(owner, /^1\. Q1: Which colour should the invoice page use\?   → minions answer Q1 "…" --pick <n>\|none --words "…"\n   context: The invoice page is plain grey today/m);
   assert.match(owner, /^   recommended: option 1, because it is the colour customers already know from the logo$/m);
-  assert.equal(e.json(['owner']).waiting[0].parts.options[1].choice, 'bone');
+  assert.equal(e.owner().waiting[0].parts.options[1].choice, 'bone');
   assert.equal(e.state().waiting[0].parts.because, 'it is the colour customers already know from the logo');
 
   oldQuestion(e, 'Should the page wait for the logo', { default: 'go on without it', blocks: [e.events().find((x) => x.do === 'card.add').id] });
-  assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label).sort(), ['Q1', 'Q2'], 'a question without its five parts is shown to the owner as it stands: nothing holds it back to be rewritten');
+  assert.deepEqual(e.owner().waiting.map((w) => w.label).sort(), ['Q1', 'Q2'], 'a question without its five parts is shown to the owner as it stands: nothing holds it back to be rewritten');
   assert.deepEqual(e.state().waiting.map((w) => w.label).sort(), ['Q1', 'Q2']);
   assert.match(e.ok(['next']), /^on the owner: 2 questions written \(2 running on their defaults\) · 0 things to write up/m);
   assert.match(e.ok(['list', 'questions']), /^Q2 to the owner: Should the page wait for the logo · default: go on without it$/m);
@@ -133,7 +133,7 @@ test('show, list questions, owner, board json carry the five parts; an older que
   const refused = e.run(['ask', 'Should the page wait for the new logo?', ...parts({ blocks: '1' }), '--rewrites', 'Q2']);
   assert.equal(refused.code, 2, 'an option ask no longer has is a usage error');
   assert.match(refused.err, /ask has no option --rewrites/);
-  assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label).sort(), ['Q1', 'Q2'], 'no question is closed by another asked in its place');
+  assert.deepEqual(e.owner().waiting.map((w) => w.label).sort(), ['Q1', 'Q2'], 'no question is closed by another asked in its place');
 }));
 
 test('a question may name things to look at: an exhibit of a card or a web address', withEnv({ git: false }, (e) => {

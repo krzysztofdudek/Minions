@@ -58,7 +58,7 @@ test('a landing marks neither a holder nor the requirements under it to re-prove
   assert.equal(after.stage, 'delivered');
   assert.equal('reprove' in after.delivery, false);
   assert.doesNotMatch(e.ok(['show', '1']), /re-prove/);
-  assert.deepEqual(e.json(['owner']).waiting.filter((x) => x.kind === 'reprove'), [], 'nothing is on his list to prove again');
+  assert.deepEqual(e.owner().waiting.filter((x) => x.kind === 'reprove'), [], 'nothing is on his list to prove again');
 }));
 
 test('the gate counts the requirements under a holder that are not delivered, not the holder, also outside the gate\'s tag, and holds nothing for them; a landing after leaves none to re-prove', withEnv({}, (e) => {

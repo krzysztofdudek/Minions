@@ -46,7 +46,7 @@ test('a pruning filed without the owner\'s words is a proposal: it prunes nothin
   assert.match(e.ok(['show', 'source', 'confluence:Billing']), /^source confluence:Billing · the copy of 2026-12-01 · 0 quoted · 0 pruned · 2 proposed · 0 context · 3 not decomposed yet$/m);
   assert.match(e.ok(['show', 'X1']), /^quotes: confluence:Billing, lines 3-4 of the copy of 2026-12-01$/m);
 
-  const owner = e.json(['owner']).waiting.find((x) => x.name === 'X1');
+  const owner = e.owner().waiting.find((x) => x.name === 'X1');
   assert.equal(owner.kind, 'change');
   assert.deepEqual(owner.say.map((s) => s.said), ['X1: yes', 'X1: drop', 'X1: later']);
   assert.match(owner.line, /^X1 · proposed prune: invoices on paper · touches /);
@@ -65,7 +65,7 @@ test('a pruning filed without the owner\'s words is a proposal: it prunes nothin
   assert.deepEqual(e.json(['show', '3']).pruned, ['X1']);
   assert.deepEqual(e.json(['show', 'source', 'confluence:Billing']).lines.filter((l) => l.no >= 3 && l.no <= 4).map((l) => [l.state, l.by]), [['pruned', ['X1']], ['pruned', ['X1']]]);
   assert.deepEqual(e.json(['show', 'source', 'confluence:Billing']).counts, { quoted: 0, pruned: 2, proposed: 0, context: 0, 'not decomposed yet': 3 });
-  assert.deepEqual(e.json(['owner']).waiting.filter((x) => x.name === 'X1'), [], 'his words answered it: it is no longer waiting');
+  assert.deepEqual(e.owner().waiting.filter((x) => x.name === 'X1'), [], 'his words answered it: it is no longer waiting');
   assert.equal(e.events().filter((x) => x.do === 'prune.accept').length, 1);
 }));
 
@@ -83,7 +83,7 @@ test('a proposal the session drops holds nothing: its quoted lines are not decom
   assert.deepEqual([dropped.proposed, dropped.inForce, dropped.dropped.why], [false, false, 'the client sends them by e-mail after all']);
   assert.match(e.ok(['show', 'X1']), /^dropped by .* on .*: the client sends them by e-mail after all$/m);
   assert.deepEqual(e.json(['list', 'prunings']).prunings, []);
-  assert.deepEqual(e.json(['owner']).waiting.filter((x) => x.name === 'X1'), []);
+  assert.deepEqual(e.owner().waiting.filter((x) => x.name === 'X1'), []);
   assert.doesNotMatch(e.ok(['next']), /X1 waits/);
 
   assert.match(e.run(['prune', 'X1', '--words', 'tak']).err, /X1 is dropped: it holds nothing and cannot be put in force/);
@@ -98,13 +98,13 @@ test('a proposal the owner puts off with later leaves For you until its day, and
   assert.match(e.ok(['owner']), /^\d\. X1 {3}→ .*\n {3}A proposal to leave something out of a requirement you agreed: Customers get their invoices on paper\.\n {3}What would be left out: invoices on paper\.\n {3}The reason: every customer gets them by e-mail\.$/m);
 
   assert.match(e.ok(['later', 'X1', '--words', 'później']), /^X1 put off until \d{4}-\d{2}-\d{2}: it leaves your list until then$/m);
-  assert.deepEqual(e.json(['owner']).waiting.filter((x) => x.name === 'X1'), [], 'put off, it is off For you');
-  assert.deepEqual(e.json(['owner']).later.map((x) => x.label), ['X1']);
+  assert.deepEqual(e.owner().waiting.filter((x) => x.name === 'X1'), [], 'put off, it is off For you');
+  assert.deepEqual(e.owner().later.map((x) => x.label), ['X1']);
   assert.deepEqual([e.json(['show', 'X1']).proposed, e.json(['show', 'X1']).inForce], [true, false], 'putting it off puts nothing in force');
 
   assert.match(e.ok(['later', 'X1', '--back', '--words', 'wracamy']), /^X1 is back on your list$/m);
-  assert.deepEqual(e.json(['owner']).waiting.filter((x) => x.name === 'X1').map((x) => x.say.map((s) => s.said)), [['X1: yes', 'X1: drop', 'X1: later']]);
-  assert.deepEqual(e.json(['owner']).later, []);
+  assert.deepEqual(e.owner().waiting.filter((x) => x.name === 'X1').map((x) => x.say.map((s) => s.said)), [['X1: yes', 'X1: drop', 'X1: later']]);
+  assert.deepEqual(e.owner().later, []);
 }));
 
 test('the owner\'s words on a drop of a proposal read back in show and in its JSON', withEnv({ git: false }, (e) => {

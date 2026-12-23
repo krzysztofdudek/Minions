@@ -57,7 +57,7 @@ test('own name: outputs of several lines name the long form once; counts take si
   assert.ok(brief.split('\n').includes(`Then run: ${long} report B1`), brief);
   assert.match(e.ok(['next'], { env: noBin }).split('\n')[1], /^Minions · g$/);
   assert.doesNotMatch(e.ok(['next']), /minions below is/);
-  const words = e.json(['owner']).words.filter((w) => w.words === 'start it');
+  const words = e.owner().words.filter((w) => w.words === 'start it');
   assert.deepEqual(words.map((w) => [w.what, w.via]), [['board set up, 2 settings, trace', 'lead']]);
   assert.match(e.ok(['health']), /side work: 0 commits/);
   e.ok(['set', 'stale', '0']);

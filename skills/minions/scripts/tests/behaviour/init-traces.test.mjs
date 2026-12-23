@@ -15,7 +15,7 @@ test('a fresh board traces from init with no question asked: a card with no word
   e.ok(['add', 'a till', '--kind', 'requirement', '--from', '1', '--plain', 'Kasa.', '--c', '[see] a till']);
   e.ok(['add', '--under', '2.1']);
   assert.equal(column(e, 3), 'ideas', 'a card with no agreed requirement behind it waits in Ideas');
-  assert.equal(e.json(['owner']).trace, null, 'the board asks no first question, even with work held');
+  assert.equal(e.owner().trace, null, 'the board asks no first question, even with work held');
   const refused = e.run(['accept', '3']);
   assert.notEqual(refused.code, 0, 'the console cannot accept it');
   assert.match(refused.all, /card 3 has no agreed requirement behind it/);

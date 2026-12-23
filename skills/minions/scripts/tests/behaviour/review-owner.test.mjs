@@ -89,7 +89,7 @@ test('an agent\'s seen does not hide from the owner what was recorded in his nam
   e.board();
   e.ok(['set', 'intake', 'open', '--words', 'sure, open it', '--by', 'some-agent']);
   assert.equal(e.wrote(() => e.run(['seen'])), false);
-  const owner = e.json(['owner']);
+  const owner = e.owner();
   assert.ok(owner.words.some((w) => w.words === 'sure, open it'), JSON.stringify(owner.words));
 }));
 

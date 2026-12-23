@@ -128,7 +128,7 @@ test('the engine starts a visit that opens the pull request and records what it 
   assert.match(brief2, /^last look: said by w1 /m);
   assert.doesNotMatch(tick(e), /visit/, 'it waits only on the owner\'s merge: no visit');
 
-  const owner = e.json(['owner']);
+  const owner = e.owner();
   const item = owner.waiting.find((w) => w.kind === 'merge');
   assert.equal(item.label, 'B1');
   assert.equal(item.url, 'https://forge.example/pull/1');
@@ -167,7 +167,7 @@ test('a card filed from a remark on a pull request is a finding, whoever files i
   assert.deepEqual([2, 3].map((n) => e.json(['show', String(n)]).column), ['ideas', 'ideas']);
   assert.match(e.ok(['next']), /^\d+\. 2 cards in Ideas wait for the word of the session that leads the board or the owner's: 2 3 → minions accept 2 --note "…"$/m, 'next names them for the session');
   assert.match(e.ok(['show', '2']), /^held by: the session that leads the board, or a rule of the owner's with from:remark, which lets in what a person asked on a pull request$/m);
-  assert.deepEqual(e.json(['owner']).waiting.filter((w) => w.kind === 'idea').map((w) => w.label), ['2', '3'], 'and the owner\'s list holds them, not the list read at the release');
+  assert.deepEqual(e.owner().waiting.filter((w) => w.kind === 'idea').map((w) => w.label), ['2', '3'], 'and the owner\'s list holds them, not the list read at the release');
   assert.match(e.ok(['owner']), /^\d+\. 2 .*\n {3}.*The heading reads wrong for readers\.$/m);
   const byWorker = e.run(['accept', '2', '--note', 'the reviewer asked for it'], { env: { MINIONS_BY: 'w1' } });
   assert.equal(byWorker.code, 1, byWorker.all);

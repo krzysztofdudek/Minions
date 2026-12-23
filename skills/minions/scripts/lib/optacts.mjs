@@ -8,14 +8,14 @@ import * as B from './cmd-board.mjs';
 import { hasSeries, gone, actInPlace, cardLine, lineOf } from './inplace.mjs';
 
 const NAMES = [
-  ['put away', 'park'], ['bring back', 'unpark'], ['engine on', 'engine'],
+  ['put away', 'park'], ['bring back', 'unpark'],
   ['accept', 'accept'], ['tick', 'tick'], ['return', 'return'], ['drop', 'drop'],
   ['fine', 'fine'], ['restore', 'restore'], ['retire', 'retire'], ['overturn', 'overturn'], ['done', 'done'], ['rule', 'rule'],
   ['wait for', 'after'],
 ];
 const SPOKEN = Object.fromEntries(NAMES.map(([n, d]) => [d, n]));
 
-export const ACTS_HOW = 'accept <cards>, tick <card> [<criterion>] or tick <tag>, return <card>, put away <cards or tag:<tag>>, bring back <cards or tag:<tag>>, drop <cards>, fine <batch or probe>, restore <batch or probe>, retire <probes>, overturn <decision>, rule <lead, all, worker, reviewer, area:<a> or tag:<t>> (the option\'s choice is recorded as a rule for them), wait for <card> (the cards the question holds wait until that card is done), engine on, or done <card of the owner\'s own task>';
+export const ACTS_HOW = 'accept <cards>, tick <card> [<criterion>] or tick <tag>, return <card>, put away <cards or tag:<tag>>, bring back <cards or tag:<tag>>, drop <cards>, fine <batch or probe>, restore <batch or probe>, retire <probes>, overturn <decision>, rule <lead, all, worker, reviewer, area:<a> or tag:<t>> (the option\'s choice is recorded as a rule for them), wait for <card> (the cards the question holds wait until that card is done), or done <card of the owner\'s own task>; every act changes the board and nothing else, so what does something to a computer, such as turning the engine on or running a check, is an option with no act, and the lead does it after the answer';
 
 const nos = (b, ids) => ids.map((id) => b.cards.get(id)?.no).filter((n) => n != null);
 const cardsOf = (b, ids) => ids.map((id) => b.cards.get(id)).filter(Boolean);
@@ -89,7 +89,12 @@ function parseOne(ctx, n, name, rest, choice, held) {
     return ids[0];
   };
   switch (name) {
-    case 'accept':
+    case 'accept': {
+      const ids = cards();
+      const [reqs, work] = [true, false].map((is) => nos(b, ids.filter((id) => (b.cards.get(id).kind === 'requirement') === is)));
+      if (reqs.length && work.length) throw new Refusal(`it lets work in and agrees requirements at once, and an option is one act: give one option accept ${work.join(' ')} and another accept ${reqs.join(' ')}`);
+      return { do: name, cards: ids };
+    }
     case 'drop':
       return { do: name, cards: cards() };
     case 'return':
@@ -142,9 +147,6 @@ function parseOne(ctx, n, name, rest, choice, held) {
       if (!tokens.length) throw new Refusal('it names one or more probes');
       return { do: name, probes: [...new Set(tokens.map((t) => ctx.resolve(t, ['probe']).id))] };
     }
-    case 'engine':
-      if (tokens.length) throw new Refusal('engine on names nothing more');
-      return { do: name };
     case 'after': {
       if (!held.length) throw new Refusal('wait for makes the cards the question holds wait, and it holds none: give the question --blocks <cards>');
       const after = cards();
@@ -198,7 +200,6 @@ function phrase(b, act, form) {
     case 'fine': return `${v('marks', 'marking', 'marked')} ${changeWord(b, act.ref)} as fine`;
     case 'restore': return `${v('files', 'filing', 'filed')} the card that restores what ${changeWord(b, act.ref)} removed from what protects`;
     case 'overturn': return `${v('overturns', 'overturning', 'overturned')} ${decisionWord(b, act.rule)}`;
-    case 'engine': return `${v('turns', 'turning', 'turned')} the engine on`;
     case 'done': return `${v('marks', 'marking', 'marked')} ${c}, your own task, done`;
     case 'retire': return `${v('retires', 'retiring', 'retired')} ${probesWord(b, act)}`;
     case 'rule': return `${v('records', 'recording', 'recorded')} a rule for ${act.scope.join(' ')}`;
@@ -221,7 +222,6 @@ export function actDone(b, act) {
 
 export function actWeight(b, act) {
   if (!act) return null;
-  if (act.do === 'engine') return 'the engine';
   if (act.tag) return `the whole tag ${act.tag}`;
   if ((act.cards?.length ?? 0) > 1) return cardsWord(cardsOf(b, act.cards));
   if (act.do === 'overturn') {
@@ -251,7 +251,6 @@ function already(b, act) {
   if (act.do === 'park' && !act.tag && all((c) => c.mark === 'deferred')) return `${name} ${cards.length > 1 ? 'are' : 'is'} put away already`;
   if (act.do === 'done' && all((c) => !!c.done)) return `${name} is done already`;
   if (act.do === 'retire' && act.probes.every((id) => b.probes.get(id)?.retired)) return `${probesWord(b, act)} ${act.probes.length > 1 ? 'are' : 'is'} retired already`;
-  if (act.do === 'engine' && b.engine?.on) return 'the engine is on already';
   if (act.do === 'after' && all((c) => act.after.every((id) => c.after.includes(id)))) return `${name} ${cards.length > 1 ? 'wait' : 'waits'} for ${cardsWord(cardsOf(b, act.after))} already`;
   return null;
 }
@@ -290,7 +289,6 @@ function argvOf(b, act, words, via) {
     case 'fine': return ['fine', 'cmdFine', [b.label(act.ref), ...w]];
     case 'restore': return ['add', 'addCards', restoreArgs(b, act.ref, w)];
     case 'overturn': return ['overturn', 'cmdOverturn', [b.label(act.rule), ...w]];
-    case 'engine': return ['engine', 'cmdEngine', ['on', ...w]];
     case 'done': return ['done', 'cmdDone', [c[0], '--note', words, ...w]];
     case 'rule': return ['decide', 'cmdDecide', [act.text, ...act.scope.flatMap((s) => ['--scope', s]), ...w]];
     default: throw new Refusal(`${act.do} is not an act`);
