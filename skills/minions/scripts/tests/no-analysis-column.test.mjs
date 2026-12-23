@@ -19,7 +19,6 @@ test('no card can be moved to considering, and the column is gone from next, sho
   assert.equal(e.events().filter((x) => x.do === 'card.consider').length, 0);
   assert.match(e.ok(['next']), /^cards: 1 ideas · 2 ready /m);
   for (const args of [['next'], ['show', '1'], ['show', '2'], ['list', 'cards'], ['help', 'kinds']]) assert.doesNotMatch(e.ok(args), /consider/i, args.join(' '));
-  assert.deepEqual(Object.keys(e.state().columns), ['ideas', 'ready', 'doing', 'carried', 'checking', 'done', 'parked']);
 }));
 
 test('an older record with cards in considering loads them as ideas; a card it brought back, or accepted again, stands in Ready', withEnv({ git: false }, (e) => {

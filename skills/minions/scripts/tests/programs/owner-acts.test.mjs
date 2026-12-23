@@ -6,7 +6,7 @@ import { withEnv, script, git, makeRepo, commitFile, jsonWhenWhole, SCRIPT, wtOf
 
 const ADD = ['add', 'menu', '--result', 'record', '--c', '[run] green', '--area', 'ui', '--words', 'The menu shows.'];
 // his words as the board lists them, with the way each came in
-const spoken = (e, words) => [...new Set(e.state().record.filter((x) => x.words === words).map((x) => x.via))].sort();
+const spoken = (e, words) => e.state().words.filter((x) => x.words === words).map((x) => x.via).sort();
 const column = (e, no) => e.json(['show', no]).column;
 // this machine's name in the record, as an answer's own entry carries it
 function writerOf(e) {

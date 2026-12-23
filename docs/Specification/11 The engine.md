@@ -41,7 +41,7 @@ Then, in order:
    On a shared board the machine that recorded the newest landing or push of that repository does it, since with the engine off the record names no machine, and another clone may hold an older tip.
    With the engine on it first tries the remotes that are due and the landings they stopped (11.4).
    With the engine on and running, on a board that traces its work and holds no `door.start` yet, it records one with the target's tip and says what is in force on the first day (6.2.1); `engine on` does the same.
-   A reached budget asks the owner nothing: it is a named wait (11.4), which `next` and the board's state show as `the daily budget of agents is used (<used> of <limit> today): the engine starts no agent until tomorrow, or until budget.agents.day is raised`, and the watch reports once a day as `stuck`.
+   A reached budget asks the owner nothing: it is a named wait (11.4), which `next` shows as `the daily budget of agents is used (<used> of <limit> today): the engine starts no agent until tomorrow, or until budget.agents.day is raised`, and the watch reports once a day as `stuck`.
    Only the helpers started count toward it: `budget.tokens.day` and `budget.usd.day` are no longer settings, since T3 runners report no usage (04).
    The wait ends by itself when a new day begins or the limit is raised or removed.
    Every tick, the engine on or off, first withdraws each open question to the owner that the engine asked itself before it stopped asking (a budget, a runner that cannot start, a refused push): what it was about is a named wait now.
@@ -136,7 +136,7 @@ Then, in order:
 10. **Idle.**
     Nothing started, nothing running, nothing ready: the engine records nothing and waits.
     It never invents work.
-    When what is left waits on the owner, its state says so (`why`: `waits on the owner: 1 question`), and the board's state carries that.
+    When what is left waits on the owner, `next` says so.
     Only what holds work in his queue counts there (questions that hold cards, his own tasks that hold cards, pull requests he merges); when nothing does and things wait for whoever leads the board, `why` says `nothing to start: 2 things wait for whoever leads the board`.
 
 The engine starts at most one agent per batch or review at a time, and never more than `wip` workers.

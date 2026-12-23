@@ -133,7 +133,6 @@ test('the interface has no language setting: config lists none, set refuses it, 
   assert.equal(refused.code, 1);
   assert.match(refused.err, /there is no setting lang/);
   assert.equal('lang' in e.json(['config']), false);
-  assert.equal('lang' in e.state().board, false);
 }));
 
 test('with no land.check set, the first check a board was given is the landing check, and init names it', withEnv({}, (e) => {

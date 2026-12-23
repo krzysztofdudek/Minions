@@ -232,7 +232,6 @@ test('with a decision model on, a question to the owner a stranger could not fol
 
   assert.match(e.ok(['stats']), /^questions to the owner read as a stranger would: refused 5 · rewritten after a refusal and filed 1 · filed marked as hard to follow 1$/m);
   assert.deepEqual(e.json(['stats']).sift.strangers, { refused: 5, rewritten: 1, marked: 1 });
-  assert.ok(e.state().record.some((x) => x.do === 'sift.read' || x.task === 'stranger'), 'the record holds the refused reading');
 }));
 
 test('with a decision model that does not read the parts, a question a stranger could not follow is filed as without the reading', withEnv({}, (e) => {

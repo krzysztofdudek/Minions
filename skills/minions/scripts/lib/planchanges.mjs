@@ -66,12 +66,15 @@ function baseline(b) {
 const ENDS = ['batch.land', 'batch.cancel', 'batch.revert'];
 const TEXT = ['title', 'plain', 'criteria', 'doc'];
 
-// The card's words as the plan has them: the baseline with every edit since applied, except what the worker of its open
-// batch wrote, such as the document a report hands in.
-function planned(c0, sets = []) {
-  const out = { title: c0.title, plain: c0.plain ?? null, criteria: c0.criteria, doc: c0.doc ?? null };
-  for (const set of sets) for (const k of TEXT) if (k in set) out[k] = k === 'criteria' ? (Array.isArray(set[k]) ? set[k] : []) : set[k];
-  return out;
+// The card's words as the plan has them now, whatever act turned them. A part last written by the worker of its open batch,
+// such as the document a report hands in, reads as the plan last set it.
+function planned(c0, c1, sets = [], byWorker = new Set()) {
+  return Object.fromEntries(TEXT.map((k) => {
+    if (!byWorker.has(k)) return [k, c1[k] ?? null];
+    const set = sets.findLast((x) => k in x);
+    if (!set) return [k, c0[k] ?? null];
+    return [k, k === 'criteria' && !Array.isArray(set[k]) ? [] : set[k]];
+  }));
 }
 
 function touched(e) {
@@ -115,7 +118,7 @@ function stateWords(now, c0, c1, agreedAgain) {
   return out;
 }
 
-// What changed in the shape of the plan since the moment of 4.1 (10.2): for each card the
+// What changed in the shape of the plan since the moment of 4.1 (4.1): for each card the
 // kinds of its changes and the earlier values. Going into work, landing and being done are not changes of the plan.
 export function planChanges(b) {
   return b.m('planChanges', () => {
@@ -125,12 +128,17 @@ export function planChanges(b) {
     let lastTag = null;
     const working = new Map();
     const edits = new Map();
+    const workers = new Map();
     for (const e of b.events) {
       let work = false;
       if (e.do === 'batch.open') for (const id of e.cards ?? []) working.set(id, new Set(b.batches.get(e.id)?.workers ?? [e.worker]));
       else if (ENDS.includes(e.do)) for (const id of b.batches.get(e.batch)?.cards ?? []) working.delete(id);
       else if (e.do === 'card.return') working.delete(e.card);
       else if (e.do === 'card.edit') work = !!working.get(e.card)?.has(e.by);
+      if (e.n > upTo && e.do === 'card.edit' && e.set) {
+        const parts = workers.get(e.card) ?? workers.set(e.card, new Set()).get(e.card);
+        for (const k of TEXT) if (k in e.set) work ? parts.add(k) : parts.delete(k);
+      }
       if (e.n <= upTo || !SHAPING.includes(e.do) || work) continue;
       const ids = touched(e);
       if (!ids) lastTag = e;
@@ -150,7 +158,7 @@ export function planChanges(b) {
       else {
         const wasParts = {};
         const parts = [];
-        const text = planned(c0, edits.get(c1.id));
+        const text = planned(c0, c1, edits.get(c1.id), workers.get(c1.id));
         if (c0.title !== text.title) parts.push('title'), (wasParts.title = c0.title);
         if ((c0.plain ?? null) !== (text.plain ?? null)) parts.push('plain'), (wasParts.plain = c0.plain ?? null);
         if (!same(crit(c0), crit(text))) parts.push('criteria'), (wasParts.criteria = crit(c0));

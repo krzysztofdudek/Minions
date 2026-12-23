@@ -65,8 +65,7 @@ test('the mark on a requirement is set and taken off with his words only, and an
   assert.match(e.ok(['form', String(req), ...words]), /is marked as about the form of the code: a release gives it no line/);
   assert.match(e.ok(['show', String(req)]), /^about the form of the code: a release gives it no line$/m);
   const newest = e.state().record.at(-1);
-  assert.equal(newest.do, 'card.form');
-  assert.ok(e.json(['filed', '--all']).sentences.some((w) => w.words === 'tak'), 'his words stand behind the mark');
+  assert.deepEqual([newest.do, newest.words], ['card.form', 'tak'], 'his words stand behind the mark');
   assert.match(e.run(['form', String(req), ...words]).err, /is marked as about the form of the code already; nothing is recorded/);
 
   assert.match(e.ok(['form', String(req), '--off', ...words]), /is no longer marked as about the form of the code/);
