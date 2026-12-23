@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { SCRIPT, track, withEnv } from './helpers.mjs';
-import { Ctx } from '../lib/context.mjs';
-import { parseArgs } from '../lib/args.mjs';
-import { WATCH_EVENTS, WATCH_MINUTES, eventCovers, watchEvents } from '../lib/watch.mjs';
-import { MATTERS } from '../lib/matters.mjs';
-import { ENGINE_WAITS } from '../lib/holds.mjs';
+import { SCRIPT, track, withEnv, script, git, commitFile, wtOf } from '../board.mjs';
+import { Ctx } from '../../lib/context.mjs';
+import { parseArgs } from '../../lib/args.mjs';
+import { WATCH_EVENTS, WATCH_MINUTES, eventCovers, watchEvents } from '../../lib/watch.mjs';
+import { MATTERS } from '../../lib/matters.mjs';
+import { ENGINE_WAITS } from '../../lib/holds.mjs';
 
 function ask(e, text) {
   e.ok(['ask', '--scope', 'once', text, '--context', 'The invoice page is plain grey today.',
@@ -26,25 +28,66 @@ function watch(e, ...args) {
   }));
 }
 
-// What the engine records from the remote, the CI and the gates is written to the record here, as the engine writes it.
-function onRecord(e, events) {
-  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
-  ctx.root = e.dir;
-  ctx.append(events);
+// a board whose engine takes no card, so that a round only pushes the target and reads the CI, which this command answers from a file
+function delivering(e) {
+  const bare = path.join(e.base, 'remote.git');
+  git(e.base, 'init', '-q', '--bare', bare);
+  git(e.dir, 'remote', 'add', 'origin', bare);
+  e.board('g');
+  const answer = path.join(e.base, 'ci.json');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', script(e, 'ci.mjs', `import fs from 'node:fs';
+const said = fs.readFileSync(${JSON.stringify(answer)}, 'utf8');
+if (said === 'gh: timeout') {
+  process.stderr.write(said);
+  process.exit(1);
+}
+process.stdout.write(said);
+`), '--words', 'go']);
+  e.ok(['set', 'runner.worker.cmd', script(e, 'worker.mjs', ''), '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  const commit = (message) => git(e.dir, 'commit', '--allow-empty', '-q', '-m', message);
+  const answers = (said) => fs.writeFileSync(answer, typeof said === 'string' ? said : JSON.stringify(said));
+  return {
+    bare,
+    commit,
+    answers,
+    red() {
+      answers({ state: 'not answering', ended: false });
+      commit('a red commit');
+      e.round();
+      answers({ state: 'red', failed: [{ name: 'CI', jobs: ['test (ubuntu)'], tests: ['the sum'] }] });
+      e.round();
+    },
+    remoteDown(card) {
+      git(e.dir, 'remote', 'set-url', 'origin', path.join(e.base, 'gone.git'));
+      e.ok(['set', 'deliver', 'pr', '--words', 'by pull request']);
+      e.run(['dispatch', String(card)]);
+      e.ok(['set', 'deliver', 'local', '--words', 'land it here']);
+      git(e.dir, 'remote', 'set-url', 'origin', bare);
+    },
+  };
 }
 
 test('one watch shows every lead the same events: a question for the owner, a stuck agent, a red check, and the delivery place or its CI failing', withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'invoice total', '--c', '[see] ok', '--words', 'w']);
-  e.ok(['add', 'export to the client board', '--c', '[see] ok', '--words', 'w']);
-  e.ok(['dispatch', '1', '--here']);
-  e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'Which tax rate applies to the bundle price?' } } }) });
+  const place = delivering(e);
+  const total = e.card('invoice total', '[see] ok', ['--words', 'w']);
+  const exported = e.card('export to the client board', '[see] ok', ['--words', 'w']);
+  e.ok(['dispatch', String(total), '--here']);
+  e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { [total]: { state: 'stuck', note: 'Which tax rate applies to the bundle price?' } } }) });
   ask(e, 'Which colour should the invoice use?');
-  onRecord(e, [
-    { do: 'gate', gate: 'probes', commit: 'a'.repeat(40), state: 'red', red: ['P7'], runs: [] },
-    { do: 'remote.down', remote: 'origin', said: 'could not resolve host' },
-    { do: 'ci', commit: 'b'.repeat(40), branch: 'next', state: 'red', said: 'test (ubuntu) failed' },
-  ]);
+  place.red();
+  const land = (title) => {
+    const no = e.card(title, '[see] ok', ['--words', 'w']);
+    const wt = wtOf(e.ok(['dispatch', String(no)]));
+    commitFile(wt, `${no}.txt`, 'x\n', `${no}: ${title}`);
+    e.ok(['report', wt.match(/B\d+$/)?.[0] ?? e.json(['list', 'batches']).batches.at(-1).label, '--done', 'all'], { cwd: wt });
+  };
+  land('footer');
+  e.ok(['set', 'checks.full.cmd', script(e, 'full.mjs', 'process.exit(1);\n'), '--words', 'go']);
+  e.ok(['set', 'checks.full.when', '1', '--words', 'go']);
+  e.round();
+  place.remoteDown(exported);
 
   const got = await watch(e, '--json');
   assert.equal(got.code, 0, got.err);
@@ -53,19 +96,21 @@ test('one watch shows every lead the same events: a question for the owner, a st
   assert.equal(seen.ended, false);
   const of = (event) => seen.new.filter((x) => x.event === event);
   assert.match(of('owner').map((x) => x.line).join('\n'), /Which colour should the invoice use\?/);
-  assert.match(of('decide').map((x) => x.line).join('\n'), /stuck · Q1 to the lead, from worker \S+ of B1 stopped on card 1: "Which tax rate applies/);
-  assert.deepEqual(of('stuck').filter((x) => /card 1/.test(x.line)), [], 'the stop reaches the lead once, as decide');
-  assert.match(of('red').map((x) => x.line).join('\n'), /the check probes is red on .+ at aaaaaaa.*: P7/);
+  assert.match(of('decide').map((x) => x.line).join('\n'), new RegExp(`stuck · Q1 to the lead, from worker \\S+ of B1 stopped on card ${total}: "Which tax rate applies`));
+  assert.deepEqual(of('stuck').filter((x) => new RegExp(`card ${total}\\b`).test(x.line)), [], 'the stop reaches the lead once, as decide');
+  assert.match(of('red').map((x) => x.line).join('\n'), /the check full is red on .+ at [0-9a-f]{7}.*: full/);
   const delivery = of('delivery').map((x) => x.line).join('\n');
-  assert.match(delivery, /the remote origin does not answer since .+: could not resolve host/);
-  assert.match(delivery, /the CI is red on next at bbbbbbb: test \(ubuntu\) failed/);
+  assert.match(delivery, /the remote origin does not answer since .+: .*gone\.git/);
+  assert.match(delivery, /the CI is red on next at [0-9a-f]{7}/);
 
   const text = await watch(e, '--for', '0.05');
   assert.equal(text.code, 0, text.err);
   assert.match(text.out, /^nothing new on the board for 0\.05 min: start the watch again/m, 'what was printed once is not printed again');
 
   e.ok(['answer', 'Q2', 'gold', '--pick', '1', '--words', 'gold']);
-  onRecord(e, [{ do: 'gate', gate: 'probes', commit: 'c'.repeat(40), state: 'red', red: ['P7'], runs: [] }]);
+  place.answers({ state: 'passed' });
+  land('header');
+  e.round();
   ask(e, 'Which colour should the receipt use?');
   const next = await watch(e);
   assert.equal(next.code, 0, next.err);
@@ -76,7 +121,7 @@ test('one watch shows every lead the same events: a question for the owner, a st
 
 test('the watch keeps reporting while the lead works: it ends before an agent host stops it, and a question that comes after that is still seen', withEnv({ git: false }, async (e) => {
   assert.ok(WATCH_MINUTES < 30, 'agent hosts stop a command left in the background after half an hour');
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   const quiet = await watch(e, '--for', '0.05');
   assert.equal(quiet.code, 0, quiet.err);
   assert.match(quiet.out, /^nothing new on the board for 0\.05 min: start the watch again, and it prints whatever came meanwhile   → minions watch --for 0\.05$/m);
@@ -98,7 +143,7 @@ const WAITS = [
 const VERDICT = /reaction|agreed|by default|acts on it|tells the owner|\bact\b|\btell\b/;
 
 test('every lead of a board gets the same list of events, on a fresh board and on one with rules, and no line of the watch says whether to act or to tell', withEnv({ git: false }, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   const fresh = e.ok(['watch', 'events']);
   e.ok(['decide', 'when a check turns red, tell me', '--scope', 'all', '--words', 'w']);
   assert.equal(e.ok(['watch', 'events']), fresh);
@@ -118,27 +163,43 @@ test('every lead of a board gets the same list of events, on a fresh board and o
   assert.match(e.run(['watch', 'react', 'stuck', 'act', '--words', 'w']).err, /watch takes events or thread, got react/);
 }));
 
-test('the list names every way the delivery place or its CI reaches the lead, a refused or failed push among them', withEnv({ git: false }, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  const push = (repo, state) => ({ do: 'push', repo, remote: 'origin', branch: 'next', target: 'main', commit: 'a'.repeat(40), state });
-  onRecord(e, [
-    { do: 'remote.down', remote: 'origin', said: 'could not resolve host' },
-    push(null, 'refused'),
-    push('site', 'failed'),
-    { do: 'push.held', commit: 'a'.repeat(40), said: 'gh: timeout' },
-    { do: 'ci', commit: 'b'.repeat(40), branch: 'next', state: 'red' },
-    { do: 'ci', repo: 'site', commit: 'b'.repeat(40), branch: 'next', state: 'blind', said: 'gh is missing' },
-  ]);
-  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
-  ctx.root = e.dir;
-  const raised = new Set(watchEvents(ctx).filter((x) => x.event === 'delivery').map((x) => x.key.split(':')[1]));
+test('the list names every way the delivery place or its CI reaches the lead, a refused or failed push among them', withEnv({}, async (e) => {
+  const place = delivering(e);
+  const card = e.card('invoice total', '[see] ok', ['--words', 'w']);
+  const raised = new Set();
+  const look = () => {
+    const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+    ctx.root = e.dir;
+    for (const x of watchEvents(ctx)) if (x.event === 'delivery') raised.add(x.key.split(':')[1]);
+  };
+  place.red();
+  look();
+  place.answers({ state: 'not answering', ended: false });
+  place.commit('a run that goes');
+  e.round();
+  place.answers('gh: timeout');
+  place.commit('waits for the CI');
+  e.round();
+  place.commit('waits behind the run nobody can read');
+  e.round();
+  look();
+  place.answers({ state: 'passed' });
+  const other = path.join(e.base, 'other');
+  git(e.base, 'clone', '-q', '-b', 'next', place.bare, other);
+  git(other, 'commit', '--allow-empty', '-q', '-m', 'from another machine');
+  git(other, 'push', '-q', 'origin', 'next');
+  place.commit('refused by the remote');
+  e.round();
+  look();
+  place.remoteDown(card);
+  look();
   const { waits } = WATCH_EVENTS.find((x) => x.name === 'delivery');
   assert.deepEqual([...raised].sort(), Object.keys(waits).sort());
   assert.match(e.ok(['watch', 'events']), /^- delivery · .*a push of the target that failed or was refused/m);
 }));
 
 test('`watch events` prints each event of the watch with what it covers', withEnv({ git: false }, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   const text = e.ok(['watch', 'events']).split('\n').filter((line) => line.startsWith('- '));
   assert.deepEqual(text, WATCH_EVENTS.map((x) => `- ${x.name} · ${eventCovers(x)}`));
   assert.deepEqual(WATCH_EVENTS.map((x) => x.name), ['owner', 'stuck', 'red', 'delivery', 'decide']);
@@ -146,7 +207,7 @@ test('`watch events` prints each event of the watch with what it covers', withEn
 }));
 
 test('on a fresh board no event of the watch says act or tell', withEnv({ git: false }, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   for (const row of e.json(['watch', 'events']).events) assert.deepEqual(Object.keys(row), ['event', 'what']);
   assert.doesNotMatch(e.ok(['watch', 'events']), VERDICT);
 }));

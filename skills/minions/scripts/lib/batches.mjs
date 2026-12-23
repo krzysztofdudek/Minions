@@ -622,18 +622,6 @@ function testRewriteEntries(ctx, rewrites) {
   });
 }
 
-function noteEntries(ctx, notes) {
-  const refuse = (what) => {
-    throw reportRefusal(ctx, what);
-  };
-  if (notes == null) return [];
-  if (typeof notes !== 'object' || Array.isArray(notes)) refuse('notes is a map from an area to one string');
-  return Object.entries(notes).map(([area, text]) => {
-    if (typeof text !== 'string') refuse(`the note for ${area} is one string`);
-    return [area, text];
-  });
-}
-
 function cardOf(ctx, v) {
   const p = ['string', 'number'].includes(typeof v) ? parseLabel(String(v)) : null;
   return p?.kind === 'card' ? ctx.board().find('card', p.no) : null;
@@ -814,10 +802,10 @@ function reportBatch(ctx, batch, data) {
     const described = descriptionFile(b);
     if (described && fileTouched(wt, from, head(wt), described) && guardedDescription(b)) throw new Refusal(`${descriptionRefusal(batch, described)}; nothing is recorded`, `do: ${descriptionUndo(batch, target, described)}`);
   }
+  if (data.notes != null) ctx.out('"notes" in the report is not read: no brief takes a note about an area; what the next worker must know belongs in the code, its tests or a finding');
   if (matterBatch(batch)) refuseProductChange(ctx, batch, data);
   let found = foundEntries(ctx, data.found, batch);
   const exhibits = exhibitEntries(ctx, data.exhibits);
-  const noted = noteEntries(ctx, data.notes);
   refuseNewTag(ctx, found.flatMap((f) => f.tags), 'report again');
   refuseClosedTags(ctx, found.flatMap((f) => f.tags), 'report again');
   const docs = {};
@@ -837,11 +825,6 @@ function reportBatch(ctx, batch, data) {
   }
   if (result === 'record' && !Object.keys(docs).length && !exhibits.length && !found.length && !wroteInFolder(ctx, batch, cards)) {
     throw reportRefusal(ctx, `B${batch.no} is only recorded, and its report records nothing: hand in a document ("doc" of a card), an exhibit or a found card, or write the result in ${batch.worktree} and name the file in "proof"`);
-  }
-  const notes = {};
-  for (const [area, text] of noted) {
-    if (text.length > 600) throw reportRefusal(ctx, `the note for ${area} is ${text.length} characters: shorten it to 600 or fewer, so the next worker reads all of it`);
-    notes[area] = text;
   }
   const tip = inGit ? head(wt) : null;
   const ruled = batch.tally.ruled;
@@ -889,7 +872,7 @@ function reportBatch(ctx, batch, data) {
   }
   const sign = firstSign(ctx, batch);
   const wait = waiting.length ? [(written) => ({ do: 'batch.fail', batch: batch.id, kind: 'question', detail: `card${waiting.length > 1 ? 's' : ''} ${b.cardsOf(waiting).map((c) => c.no).join(' ')} stopped on a question to the lead`, card: waiting[0], questions: written.filter((w) => w.do === 'question').map((w) => w.id), commit: tip ?? undefined })] : [];
-  const reported = ctx.append([{ do: 'batch.report', batch: batch.id, carrier: sign ?? undefined, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, withdrawn_twins: withdrawn.size ? [...withdrawn] : undefined, empty: empty || undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, commits: said ?? undefined, message: message ?? undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined, lands: carried.length ? carried : undefined, placed: tree?.placed.length ? tree.placed : undefined, test_accounts: tree?.accounts.length ? tree.accounts : undefined, renames: tree?.renames.length ? tree.renames : undefined, edits_named: tree?.edits.length ? tree.edits : undefined }, ...(tree?.naming ?? []), ...docEdits, ...stuckEvents, ...wait]);
+  const reported = ctx.append([{ do: 'batch.report', batch: batch.id, carrier: sign ?? undefined, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, withdrawn_twins: withdrawn.size ? [...withdrawn] : undefined, empty: empty || undefined, ruling: ruling || undefined, links: links.length ? links : undefined, commits: said ?? undefined, message: message ?? undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined, lands: carried.length ? carried : undefined, placed: tree?.placed.length ? tree.placed : undefined, test_accounts: tree?.accounts.length ? tree.accounts : undefined, renames: tree?.renames.length ? tree.renames : undefined, edits_named: tree?.edits.length ? tree.edits : undefined }, ...(tree?.naming ?? []), ...docEdits, ...stuckEvents, ...wait]);
   writeLog(ctx.root, reportLog(batch, reported[0]), JSON.stringify(data, null, 2));
   for (const q of reported.filter((x) => x.do === 'question')) readFiled(ctx, q.id);
   b = ctx.board();
@@ -3394,7 +3377,7 @@ export function landHere(ctx, cards, { since } = {}) {
   const rep = {};
   for (const c of cards) rep[c.id] = { state: 'done', note: undefined, proof: undefined };
   const commits = repoDir ? commitsByCard(ctx, ctx.board().batches.get(ev.id), tc, tip, rep, []) : null;
-  ctx.append([{ do: 'batch.report', batch: ev.id, tip, cards: rep, notes: {}, commits: commits ?? undefined }]);
+  ctx.append([{ do: 'batch.report', batch: ev.id, tip, cards: rep, commits: commits ?? undefined }]);
   const batch = ctx.board().batches.get(ev.id);
   if (ctx.board().needsReview(batch)) return { lines: [`B${batch.no} opened in place over ${short(base)}..${short(tip)}: waits for a review (${ctx.cmd(`review B${batch.no}`)})`], batch };
   return land(ctx, batch, { auto: false });
@@ -3752,7 +3735,7 @@ export function cancel(ctx, batch, why) {
   for (const a of elsewhere) lines.push(`${b.label(a)} is not stopped here: it worked on B${batch.no}, which is cancelled, and still runs on ${machineOfWriter(ctx.root, splitId(a.id)[0])}`);
   for (const x of b.openBatches().filter((y) => y.on === batch.id)) lines.push(`B${x.no} stands on B${batch.no} and holds its work: it cannot be reported, recorded or landed now; ${ctx.cmd(`cancel B${x.no} --why "B${batch.no}, which it stood on, was cancelled"`)} sends its cards back to Ready to start again from ${targetOf(b, batch.repo ?? null).name}`);
   const taken = b.cardsOf(batch.active).filter((c) => b.engine.on && b.inEngineTags(c));
-  if (taken.length) lines.push(`the engine is on and will take card${taken.length > 1 ? 's' : ''} ${cardsNos(taken)} again at once, since ${taken.length > 1 ? 'their tags are' : 'its tags are'} on its list: to keep ${taken.length > 1 ? 'them' : 'it'} out of its reach, put ${taken.length > 1 ? 'them' : 'it'} away: ${ctx.cmd(`defer ${cardsNos(taken)} --why "…"`)}`);
+  if (taken.length) lines.push(`the engine is on and will take card${taken.length > 1 ? 's' : ''} ${cardsNos(taken)} again at once, since ${taken.length > 1 ? 'their tags are' : 'its tags are'} on its list: to keep ${taken.length > 1 ? 'them' : 'it'} out of its reach, put ${taken.length > 1 ? 'them' : 'it'} away, which takes his words: ${ctx.cmd(`defer ${cardsNos(taken)} --why "…" --words "<his exact words>"`)}`);
   if (!batch.here && batch.worktree) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
     const dirty = uncommitted(ctx, batch);

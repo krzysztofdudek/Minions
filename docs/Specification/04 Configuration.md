@@ -107,7 +107,7 @@ One table holds his acts, and these always need his words:
 - his answer to a question or another item on his list (`later`, not yet and now, and `withdraw` among them), and the board's first question on tracing its work (`trace`).
 
 Every other act that once took his words is the console's: the session that leads the board does it without them, and the record says `by: lead`.
-That covers turning the engine on, accepting any other card, dropping, putting away or reopening an accepted card, starting a new tag and every change to a tag, dropping a proposed pruning, the other changes to an accepted card that `edit` names, retiring a probe, `stop`, `start`, `keep`, `fine` and taking the numbering.
+That covers turning the engine on, accepting any other card, dropping an accepted card that names criteria, reopening one his words did not put away or drop (who may do which of these is in 7, `mark`), starting a new tag and every change to a tag, the other changes to an accepted card that `edit` names, retiring a probe, `stop`, `start`, `keep`, `fine` and taking the numbering.
 The free keys are those of the pace of work, `wip`, `batch.max`, `attempts`, `rounds`, `stale`, `engine.gap`, `remote.pause`, `pr.open`, `pr.visit`, `pr.visit.max`, and `product`: anyone sets them, without words. A value given in the words of a rule in force is answered with the rule's name. With `review.clears` on, `config` and the reviewer's brief print the words it rests on.
 A caller that is not the session that leads the board and gives no words of his is refused a console act, with nothing recorded.
 

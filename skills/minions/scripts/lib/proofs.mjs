@@ -530,7 +530,8 @@ function turnMarks(b, req, e) {
 function marked(b, e) {
   for (const id of e.cards ?? []) {
     const card = b.cards.get(id);
-    if (!card || workIn(card)) continue;
+    // one that stood so before is as it was
+    if (!card || workIn(card) || card.markN !== e.n) continue;
     for (const slot of b.proofs.waiting.get(id) ?? []) clear(b, slot, e.n);
   }
 }

@@ -17,7 +17,7 @@ import { newProofs, keepProofs, turnedProofs, settleProofs, takeProofBack, retur
 import { reword, setAsideByCard, saidWhenAgreed, followSaid } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
-import { isMatter } from './door.mjs';
+import { isMatter, thingOf } from './door.mjs';
 import { newLasts, keepLasts, resultKey } from './lasts.mjs';
 import { newTally, keepTally, triesUsed, backsCharged, greenKey, twinKey, knownByChecks } from './tally.mjs';
 
@@ -178,7 +178,6 @@ export class Board {
     this.dups = [];
     this.series = new Map();
     this.loopedParents = new Set();
-    this.notes = new Map();
     this.engine = { on: false, at: null, machine: null };
     this.paused = null;
     this.landing = new Set();
@@ -2897,6 +2896,7 @@ function hasLanded(b, req) {
 
 function accept(b, card, e) {
   card.accepted = acceptAtAdd(b, card, e);
+  card.thing = thingOf(b, card);
   pinAgreed(card, e);
   // a finding no rule lets in still takes the class of the work it is in, ready for the owner's yes
   if ((card.accepted?.rule === 'defect' || (card.finding && oneHopDefect(b, card, e))) && !card.classGiven) {
@@ -3211,6 +3211,9 @@ export function nobodyBuilds(b, ch) {
   return !landed.length && !live.some((c) => AT_WORK.has(b.column(c)));
 }
 
+// a change he filed or agreed with his words stays his, also while a part of it waits for his yes again
+export const hisChange = (b, ch) => ch.by === 'owner' || !!ch.his || (ch.what === 'new' && b.cards.get(ch.on)?.accepted?.by === 'owner');
+
 export function changeAgreed(b, ch) {
   if (!ch.travels || ch.held) return null;
   if (ch.what !== 'new') return ch.agreed;
@@ -3258,6 +3261,7 @@ function agreeParts(b, ch, agreed) {
     if (!req || req.accepted || req.mark === 'dropped') continue;
     req.accepted = { rule: 'change', change: ch.id, by: agreed.by, n: agreed.n, ...(agreed.by === 'owner' ? { words: agreed.words ?? null, at: agreed.at } : {}) };
     req.shelved = null;
+    req.thing = thingOf(b, req);
     pinAgreed(req, { by: agreed.by, n: agreed.n, at: agreed.at, tests: OWN_TESTS });
   }
 }
@@ -3522,6 +3526,8 @@ const HANDLERS = {
     if (Array.isArray(e.criteria)) s.criteria = e.criteria;
     if (e.state) {
       if (e.state !== s.state) s.stateAt = e.at;
+      // who put it away first stays, until the owner says it with his words; giving it a title says nothing of where it stands
+      if (e.state === 'parked' && (e.state !== s.state || (e.by === 'owner' && !e.declare))) s.parkedBy = e.by;
       s.state = e.state;
     }
     if (e.declare || e.title != null || (e.criteria ?? []).length) {
@@ -3656,6 +3662,7 @@ const HANDLERS = {
     const told = e.session ? toldOf(e.told) : null;
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
+      const waited = c && !c.accepted;
       if (c && !c.accepted && c.shelved) c.accepted = c.shelved;
       if (c) c.shelved = null;
       const rule = e.by === 'owner' ? null : e.let_in?.[id];
@@ -3665,6 +3672,7 @@ const HANDLERS = {
       const said = e.said?.[id];
       if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(said?.first ?? {}), ...(told && c.kind === 'requirement' ? { told, note: e.note ?? null, at: e.at } : {}) };
       if (c && c.kind === 'idea' && (e.tasks ?? []).includes(id)) c.kind = 'task';
+      if (waited) c.thing = thingOf(b, c);
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       if (c) pinAgreed(c, said ? { ...e, ...said.text } : e);
     }
@@ -3701,7 +3709,8 @@ const HANDLERS = {
   'card.mark'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
-      if (!c) continue;
+      // who put it away first stays, until the owner says it with his words
+      if (!c || (c.mark && c.mark === e.state && (e.by !== 'owner' || c.markBy === 'owner'))) continue;
       c.mark = e.state === 'open' ? null : e.state;
       if (c.mark) c.carried = null;
       c.markWhy = e.why ?? null;
@@ -3838,6 +3847,7 @@ const HANDLERS = {
     if (c && !c.mark) {
       c.mark = 'dropped';
       c.markWhy = `under X${p.no}: ${p.what}`;
+      c.markBy = e.by;
       c.markAt = e.at;
       c.markN = e.n;
       c.prunedUnder = p.id;
@@ -3874,6 +3884,7 @@ const HANDLERS = {
       return;
     }
     if (!ch.agreed) ch.agreed = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+    if (e.by === 'owner') ch.his = true;
     ch.held = null;
   },
   'change.hold'(b, e) {
@@ -4154,7 +4165,7 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     if (e.carrier && !batch.carrier) batch.carrier = { name: e.carrier, n: e.n, at: e.at };
-    batch.reports.push({ n: e.n, writer: splitId(e.id)[0], machine: e.machine ?? null, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], empty: !!e.empty, ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [], commits: e.commits && typeof e.commits === 'object' ? e.commits : null, message: typeof e.message === 'string' ? e.message : null, placed: Array.isArray(e.placed) ? e.placed : [], accounts: Array.isArray(e.test_accounts) ? e.test_accounts : [], renames: Array.isArray(e.renames) ? e.renames : [], edits: Array.isArray(e.edits_named) ? e.edits_named : [] });
+    batch.reports.push({ n: e.n, writer: splitId(e.id)[0], machine: e.machine ?? null, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], empty: !!e.empty, ruling: e.ruling ?? null, links: Array.isArray(e.links) ? e.links : [], commits: e.commits && typeof e.commits === 'object' ? e.commits : null, message: typeof e.message === 'string' ? e.message : null, placed: Array.isArray(e.placed) ? e.placed : [], accounts: Array.isArray(e.test_accounts) ? e.test_accounts : [], renames: Array.isArray(e.renames) ? e.renames : [], edits: Array.isArray(e.edits_named) ? e.edits_named : [] });
     batch.landing = null;
     batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
@@ -4183,7 +4194,6 @@ const HANDLERS = {
       }
     }
     batch.active = keep;
-    for (const [area, text] of Object.entries(e.notes ?? {})) b.notes.set(area, { text, batch: batch.id, by: e.by, at: e.at, n: e.n });
   },
   'batch.landing'(b, e) {
     const batch = b.batches.get(e.batch);
@@ -4545,9 +4555,6 @@ const HANDLERS = {
     q.answer.pick = pick ?? q.answer.pick;
     q.answer.act = pick && q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : 'none';
     q.answer.refused = e.refused ?? null;
-  },
-  note(b, e) {
-    b.notes.set(e.area, { text: e.text, by: e.by, at: e.at, n: e.n });
   },
   renumber(b, e) {
     const ent = b.entity(e.target);
