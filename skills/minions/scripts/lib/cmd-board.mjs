@@ -34,7 +34,7 @@ import { findingWorkTags } from './proposals.mjs';
 import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
-import { aboutFinished, aboutOf, answerArgs, cardsAbout, cardsHeld, namesNothing, ruleGrounds, saidOrShown, thingsOf, thingsText, wentOnWith } from './about.mjs';
+import { aboutFinished, aboutOf, answerArgs, cardsAbout, cardsHeld, leftToDo, namesNothing, ruleGrounds, saidOrShown, thingsOf, thingsText, wentOnWith } from './about.mjs';
 import { decisionLine, laterTarget, showTag, untaggedNote, endedRuleLines } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
@@ -2938,6 +2938,13 @@ function tryAct(ctx, q, pick) {
 }
 
 function settlePick(ctx, q, raw) {
+  const left = leftToDo(ctx.board(), q);
+  if (/^none$/i.test(raw) && !left.includes('act') && left.some((x) => x === 'tick' || x === 'undo')) {
+    ctx.requireConsole(`saying that nothing is left to do about the answer to Q${q.no}`);
+    ctx.append([{ do: 'answer.act', question: q.id, nothing: true }]);
+    ctx.out(`Q${q.no}: nothing is left to do about the answer`);
+    return;
+  }
   ctx.requireOwner('answer', `the act on the answer to Q${q.no}`);
   if (!['open', 'refused'].includes(q.answer.act)) throw new Refusal(`Q${q.no} is answered${q.answer.pick ? ` with option ${q.answer.pick}` : ''} and has no act left to do: "${cut(q.answer.text, 80)}"`, ctx.cmd(`show Q${q.no}`));
   const pick = pickArg(ctx, q, raw, { none: true });
@@ -3076,15 +3083,17 @@ export function cmdAnswer(ctx) {
   const against = went.filter((w) => w.option !== pick);
   const held = against.length ? heldUnder(ctx, against.map((w) => w.question.id), `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const from = who ?? ctx.saidBy?.person;
+  // the act of the option is written after the answer; what is written as one leaves no moment between them
+  const acting = !ctx.draft && !!(pick && q.acts[pick - 1]);
   const written = ctx.append([
-    { do: 'answer', question: q.id, text, scope, who, pick: pick && q.options[pick - 1] != null ? pick : undefined, said: ctx.saidBy ?? undefined, ...(ctx.isOwner && !fromLead(ctx) ? { take: true } : {}) },
+    { do: 'answer', question: q.id, text, scope, who, pick: pick && q.options[pick - 1] != null ? pick : undefined, acting: acting || undefined, undo: against.length > 0 || undefined, said: ctx.saidBy ?? undefined, ...(ctx.isOwner && !fromLead(ctx) ? { take: true } : {}) },
     ...scopes.map((s) => ({ do: 'decision', no: NEXT, text: `${q.text} Answer${from ? ` from ${from}` : ''}: ${text}`, scope: s, answers: q.id, meets: 'card' })),
     ...held.events,
   ]);
   const made = written.slice(1, 1 + scopes.length);
   const option = pick && q.options[pick - 1] != null ? pick : null;
   const r = tryAct(ctx, ctx.board().questions.get(q.id), option);
-  if (r.refused) ctx.append([{ do: 'answer.act', question: q.id, pick: option, refused: r.refused }]);
+  if (r.refused || acting) ctx.append([{ do: 'answer.act', question: q.id, pick: option, refused: r.refused }]);
   const freed = ctx.board().cardsOf(heldBefore).filter((c) => c.mark !== 'dropped' && !ctx.board().isDone(c) && !ctx.board().blockers(c).length).map((c) => c.no);
   const reached = ctx.board().cardsOf(about).map((c) => c.no);
   const acted = r.refused ? ` · not done: ${r.doing}, because ${r.refused}` : r.act ? ` · option ${pick} ${r.done}` : '';

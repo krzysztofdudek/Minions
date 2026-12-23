@@ -2621,6 +2621,11 @@ export class Board {
     return { why: `${why} after the question was asked`, final: true };
   }
 
+  // what somebody still has to do with a question that was answered
+  leftToDo(q) {
+    return about.leftToDo(this, q);
+  }
+
   // what a question names, with each reach of several kinds as its grounds: whoever takes a question off the record asks what is still open of it
   namedBy(q) {
     const { cards, refs, tags, meets } = about.aboutOf(this, q);
@@ -4899,9 +4904,12 @@ const HANDLERS = {
     const q = b.questions.get(e.question);
     if (!q || q.answer) return;
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
-    const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
-    const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
+    // acting: the act of the option comes next, and until it is there the answer is still to be carried out
+    const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : e.acting ? 'open' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
+    const heldThen = act === 'open' && !pick && q.acts.some((x) => x && actInPlace(b, x));
     q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.said ? { said: e.said } : {}), ...(e.take ? { take: true } : {}), ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}) };
+    const owes = e.rewritten || e.points ? [] : about.owedBy(b, q, e);
+    if (owes.length) q.answer.owes = owes;
     const next = e.rewritten ? b.questions.get(e.rewritten) : null;
     if (next) {
       next.rewrites = q.id;
@@ -4930,6 +4938,10 @@ const HANDLERS = {
   'answer.act'(b, e) {
     const q = b.questions.get(e.question);
     if (!q?.answer) return;
+    if (e.nothing) {
+      q.answer.owes = [];
+      return;
+    }
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     q.answer.pick = pick ?? q.answer.pick;
     q.answer.act = pick && q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : 'none';

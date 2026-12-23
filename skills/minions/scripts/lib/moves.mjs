@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { earlierText, renameMove } from './rewording.mjs';
 import { byRank, isProposal, twinText, twinToCancel, staleDocumentText } from './state.mjs';
-import { isMatter, filedMatter, matterRule, ideaStep } from './door.mjs';
+import { changesProduct, isMatter, filedMatter, matterRule, ideaStep } from './door.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
 import { splitId } from './ids.mjs';
@@ -19,6 +19,7 @@ import { consoleThings, missingMove, thingMove, askedAbout, THINGS } from './set
 import { leadMatters, escalationWhy } from './matters.mjs';
 import { unnamedChecks, nameCheckCmd } from './backing.mjs';
 import { leadThread, untaken } from './watch.mjs';
+import { leftToDo } from './about.mjs';
 import { clockMs } from './clock.mjs';
 import { unanswered } from './account.mjs';
 import { shutText, windowsText } from './windows.mjs';
@@ -278,6 +279,10 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const ans = q.answer;
     if (!ans || !['open', 'refused'].includes(ans.act)) continue;
     const words = `--words ${JSON.stringify(cut(String(ans.words ?? ans.text), 120))}`;
+    if (ans.act === 'open' && ans.pick) {
+      if (!actInPlace(b, q.acts[ans.pick - 1])) add(`Q${q.no} was answered with option ${ans.pick}, and nothing says that it was carried out: ${actDoing(b, q.acts[ans.pick - 1])}`, `${m} answer Q${q.no} --pick ${ans.pick}|none ${words}`, { owner: true, engine: false });
+      continue;
+    }
     if (ans.act === 'refused') {
       const act = q.acts[ans.pick - 1];
       if (actInPlace(b, act)) continue;
@@ -286,6 +291,10 @@ export function computeMoves(ctx, { engineOn } = {}) {
     }
     if (!ans.heldThen && q.acts.every((x) => !x || actInPlace(b, x))) continue;
     add(`Q${q.no} was answered in his own words, and its options carry acts: an answer to act on ("${cut(ans.text, 60)}"; ${q.acts.map((x, i) => (x ? `option ${i + 1} ${actText(b, x)}` : null)).filter(Boolean).join(', ')})`, `${m} answer Q${q.no} --pick <n>|none ${words}`, { owner: true, engine: false });
+  }
+  for (const q of b.questions.values()) {
+    if (!leftToDo(b, q).includes('undo')) continue;
+    add(`Q${q.no} was answered against the default the work went on with ("${cut(q.answer.text, 60)}"): file what must be undone, or say that nothing is (${m} answer Q${q.no} --pick none)`, `${m} ${changesProduct(b) ? 'add --under <requirement>.<n>' : 'add … --kind defect'} --from Q${q.no}`, { engine: false });
   }
   for (const c of b.cards.values()) {
     if (!DOCUMENT_COLUMNS.includes(b.column(c))) continue;

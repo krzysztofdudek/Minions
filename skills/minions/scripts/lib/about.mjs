@@ -5,7 +5,7 @@ import { lookEntry } from './lookplan.mjs';
 // q is a question of the board, or a draft of one with the same fields. A question another one was passed to stands for both.
 
 const FINISHED = ['done', 'delivered', 'dropped'];
-const waiting = (c) => !c.landed && !c.done && c.mark !== 'dropped';
+export const waiting = (c) => !c.landed && !c.done && c.mark !== 'dropped';
 
 // grounds of one kind in a scope each hold on their own; grounds of several kinds meet on one card, as they do in the rule, so they stay together
 function scopeThings(scope) {
@@ -226,4 +226,48 @@ export function thingsText(b, t) {
 // the command that answers it, which its own check lets through once the words in quotes are filled in
 export function answerArgs(b, q, { pick = pickOwed(b, q) ? '<n>|none' : null, text = '…' } = {}) {
   return `answer Q${q.no} "${text}"${pick ? ` --pick ${pick}` : ''}${q.to === 'outside' ? ' --who "…"' : ''}`;
+}
+
+// the tick an answer was given about came, was taken back to work, or was asked about and answered anew
+function tickOver(b, q) {
+  const { n } = q.answer;
+  const about = (x) => (q.series ? x.series === q.series : x.card === q.card);
+  if ([...b.questions.values()].some((x) => x !== q && x.to === 'owner' && about(x) && x.answer?.by === 'owner' && !x.answer.rewritten && x.answer.n > n)) return true;
+  if (q.series) return b.tagInClosedBranch(q.series) || b.tagTickedAfter(q.series, n);
+  const card = b.cards.get(q.card);
+  return !card || card.mark === 'dropped' || card.returns.some((r) => r.n > n) || b.cardTickedAfter(card, null, n);
+}
+
+export const filedFrom = (b, q) => [...b.cards.values()].filter((c) => c.from === q.id);
+
+// A remark stays filed until its pull request is closed. A machine that does not have the batch goes by the cards of the question.
+function remarkOpen(b, q) {
+  const batch = b.batches.get(q.remark.batch);
+  return batch ? b.isOpenBatch(batch) : namedCards(b, q).some((c) => !isOver(b, true)(c));
+}
+
+// What somebody still has to do with a question that was answered. It leaves the record when nothing is left, and whoever acts on an answer asks here:
+//   hear     whoever leads the board has not been told
+//   act      what the picked option does was not done, or nobody said which option his words mean
+//   tick     his words did not tick what he was asked about: a card for what is missing is not filed, or not finished
+//   undo     work went on under another option, and no card is filed for what must be undone
+//   remark   the pull request that holds the remark is open
+export function leftToDo(b, q) {
+  const left = q.remark && remarkOpen(b, q) ? ['remark'] : [];
+  const a = q.answer;
+  if (!a || a.rewritten || a.points) return left;
+  if (a.take && !a.taken && !a.relayed) left.push('hear');
+  if (['open', 'refused'].includes(a.act)) left.push('act');
+  if (!a.owes?.length) return left;
+  const filed = filedFrom(b, q);
+  if (a.owes.includes('tick') && !tickOver(b, q) && (!filed.length || !filed.every((c) => isFinished(b, c)))) left.push('tick');
+  if (a.owes.includes('undo') && !filed.length) left.push('undo');
+  return left;
+}
+
+// what an answer leaves to do beside its act, at the moment it is given: undo as whoever records it says
+export function owedBy(b, q, { by, undo }) {
+  const card = q.card ? b.cards.get(q.card) : null;
+  const tick = by === 'owner' && q.to === 'owner' && (q.series ? b.tagTickOwed(q.series) : !!card?.criteria.some((c, i) => c.by === 'owner' && !card.ticks.has(i) && !card.ticks.has('all')));
+  return [...(tick ? ['tick'] : []), ...(undo ? ['undo'] : [])];
 }

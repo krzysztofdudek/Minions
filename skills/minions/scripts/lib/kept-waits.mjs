@@ -26,10 +26,19 @@ function waiting(b) {
   return items;
 }
 
+// A result to look at and a pull request to merge are worked out from the batch behind them, which only the machine that made it has. Any other machine keeps what
+// the record says of them, until the card shows that it is over.
+function unseenHere(b, id, { kind }) {
+  const card = b.cards.get(id);
+  if (!card || card.mark === 'dropped' || card.done) return false;
+  if (kind === 'look') return !!card.landed && !b.batches.has(card.landed.batch) && !b.ownerLooked(card);
+  return kind === 'merge' && !card.landed && !!card.batch && !b.batches.has(card.batch);
+}
+
 // what comes back unchanged is a new request, so it says anew since when it waits and who asked
 function keepWaits(b, asks) {
   const items = waiting(b);
-  for (const id of [...b.waits.keys()]) if (!items.has(id)) b.waits.delete(id);
+  for (const [id, had] of [...b.waits]) if (!items.has(id) && !unseenHere(b, id, had)) b.waits.delete(id);
   for (const [id, { kind, since }] of items) {
     const had = b.waits.get(id);
     if (had?.kind !== kind || had.since !== since) b.waits.set(id, { kind, since, asks });

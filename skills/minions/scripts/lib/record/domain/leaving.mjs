@@ -2,12 +2,12 @@
 // that one takes its file away (use-cases/act.mjs). So its last version is found in the history, and whoever reads the newest state meets only what holds.
 //
 //   a rule         that was ended, whose day, tag or card is over, or that reaches only cards of which none is open
-//   a question     that was withdrawn, or that was answered when nothing is left to do about it: its answer was taken, the act of its option went through, and a
-//                  rule says it, or no card it is about is open. An answer that made no rule stays until then, since only the question tells it to whoever works on them
+//   a question     when nobody has anything left to do with it (leftToDo in about.mjs), and a rule says its answer or no card it is about is open. An answer that made
+//                  no rule stays until then, since only the question tells it to whoever works on them
 //   a text         that is owed to another system and went out, or never will
 //
 // The line of the second write says what left, and with what: "Q12; D7 with 5 6; D3 with C7". When a card, a tag, a reference or a change named there is open
-// again, what left with it is put back as it was before the act that opened it is applied.
+// again, what left with it is put back as it was before the act that opened it is applied, and so is what an act names by itself.
 import { labelOf } from './labels.mjs';
 import { filesOf } from './shapes.mjs';
 
@@ -61,8 +61,17 @@ function ruleLeaves(board, open, rule) {
   return until && !end.startsWith('date:') ? [labelOf(board, until)] : [];
 }
 
+// what opens the tick or the work an answer is about again brings it back
+function owedNames(board, question) {
+  if (!question.answer.owes?.length) return [];
+  const filed = [...board.cards.values()].filter((card) => card.from === question.id).map((card) => card.id);
+  return [...new Set([...filed, ...(question.card ? [question.card] : [])].map((id) => labelOf(board, id))), ...(question.series ? [`tag:${question.series}`] : [])];
+}
+
 function questionLeaves(board, open, question, told) {
   const { answer } = question;
+  if (question.asked?.permanent && answer && !answer.rewritten && !answer.points) return null;
+  if (board.leftToDo(question).length) return null;
   if (!answer) {
     const withdrawn = board.withdrawnOf(question);
     if (!withdrawn) return null;
@@ -74,9 +83,7 @@ function questionLeaves(board, open, question, told) {
       const other = board.questions.get(answer.points);
       return other && !other.answer ? questionLeaves(board, open, other, told) : [];
     }
-    if (answer.take && !answer.taken && !answer.relayed) return null;
-    if (['open', 'refused'].includes(answer.act) || question.asked?.permanent) return null;
-    if (told.has(question.id)) return [];
+    if (told.has(question.id)) return owedNames(board, question);
   }
   const { cards, refs, tags, meets } = board.namedBy(question);
   const names = [...[...cards].map((id) => labelOf(board, id)), ...[...refs].map((ref) => `ref:${ref}`), ...[...tags].map((tag) => `tag:${tag}`)];
@@ -113,6 +120,20 @@ export function filesGoneWith(texts, names) {
     const [label, list = ''] = one.split(' with ');
     const file = fileOfLabel(label);
     if (file && list.split(' ').some((name) => names.has(decodeURIComponent(name)))) files.add(file);
+  }
+  return files;
+}
+
+// The files of the questions and rules with these ids, by the last text of each: a line of a write says a number alone. The newest lines come first.
+export function filesNamed(texts, ids, textOf) {
+  const left = new Set(ids);
+  const files = [];
+  const labels = new Set([...texts].reverse().flatMap((text) => text.split('; ').map((one) => one.split(' with ')[0])));
+  for (const label of labels) {
+    if (!left.size) break;
+    const file = fileOfLabel(label);
+    const text = file && textOf(file);
+    if (text && left.delete(JSON.parse(text).id)) files.push(file);
   }
   return files;
 }
