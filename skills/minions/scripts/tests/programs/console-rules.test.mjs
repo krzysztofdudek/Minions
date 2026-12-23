@@ -19,11 +19,17 @@ test('next and the session context print every rule in force for the console, on
   assert.deepEqual(numbers(context(e)), [8, 7, 6, 5, 4, 3, 2, 1]);
 }));
 
+// with the engine off and no lead thread named, a cut start says so among the lines it never cuts
+function engineOn(e) {
+  e.ok(['set', 'runner.worker.cmd', 'node -e 0 {prompt}', '--words', 'w']);
+  e.ok(['engine', 'on', '--words', 'w']);
+}
+
 test('a session context over its limit leaves out its moves first and keeps its work, its boundaries, its rules and its closing line', withEnv({}, (e) => {
   e.board('g');
   e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'no push']);
   e.ok(['decide', 'a rule for the lead', '--scope', 'lead', '--words', 'his word']);
-  e.card('ready to go', '[see] it is there', ['--words', 'yes']);
+  engineOn(e);
   const short = context(e);
   assert.match(short, /^moves:$/m);
   e.ok(['goal', 'h'.repeat(6040 - short.length + 1), '--words', 'zmien cel']);
@@ -41,7 +47,7 @@ test('a session context still over its limit once its moves are left out loses i
   e.board('g');
   e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'no push']);
   e.ok(['decide', 'a rule for the lead', '--scope', 'lead', '--words', 'his word']);
-  e.card('ready to go', '[see] it is there', ['--words', 'yes']);
+  engineOn(e);
   const carried = [];
   for (let i = 1; i <= 30; i++) {
     const no = e.card(`card ${i} ${'t'.repeat(60)}`, '[see] it is there', ['--words', 'yes']);

@@ -33,7 +33,6 @@ const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, acceptCmd } from './cmd-board.mjs';
 import { PICK_ROLES, pickText, parseEntry } from './agents.mjs';
 import { PRESETS } from './presets.mjs';
-import { leadThread } from './watch.mjs';
 import { exhibitAt, partsJson, partsLines, lookLine, scopeLine } from './asked.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
@@ -397,7 +396,6 @@ export function digest(ctx, { withRules = true } = {}) {
   const own = current && worksInOwnFolder(ctx);
   const engineLines = [`${cfg.get('mode')} · intake ${cfg.get('intake')}${own ? '' : ` · target ${b.target ?? 'none'}`} · ${own ? 'check' : 'landing check'} ${lc ?? 'none'} · engine ${b.engine.on ? 'on' : 'off'}`];
   if (!b.engine.on && b.engine.at) engineLines.push(`the engine is ${offText(b.engine)}`);
-  if (!b.engine.on && !leadThread(ctx)) engineLines.push(`this board has no lead thread, so the watch's events reach no session: set the T3 thread of the session that leads the board → ${ctx.cmd('watch thread here')}`);
   engineLines.push(...ownTableLines(b));
   if (own) engineLines.push(`this board names no code repository: its cards are worked in place, in ${ctx.repoDir(null, { quiet: true }) ?? ctx.root}, and finished by their reports`);
   else if (current && b.mode === 'shared' && !cfg.get('product')) engineLines.push(`this board's record is shared and names no product repository, so a card that names no repository is worked in the record's own folder · ${ctx.cmd('set product <repository name>')}`);
