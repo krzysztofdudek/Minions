@@ -302,7 +302,6 @@ test('push: a CI run that ends cancelled is shown as ended without a result, sai
 
 const NEVER_STARTED = (name) => ({ name, conclusion: 'cancelled', steps: [] });
 const PASSED_JOB = (name) => ({ name, conclusion: 'success', steps: [{ name: 'Run tests', conclusion: 'success' }] });
-const FAILED_JOB = (name) => ({ name, conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] });
 
 test('push: a red CI run whose only failed jobs GitHub never started files no defect: GitHub is asked to run them again, and a run that passes later replaces it', withEnv({}, async (e) => {
   setup(e);
