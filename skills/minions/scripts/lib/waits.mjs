@@ -11,7 +11,7 @@ import { clockMs } from './clock.mjs';
 import { Holders, HELD_COLUMNS } from './holders.mjs';
 import { folderHolds } from './use.mjs';
 
-export function howLong(ms) {
+function howLong(ms) {
   const min = Math.floor(Math.max(0, ms) / 60000);
   if (min < 1) return 'under a minute';
   if (min < 60) return `${min} min`;
@@ -179,7 +179,7 @@ export function mentions(e, id) {
 }
 
 // a silent agent still runs: the lead may leave it as it is
-export function mayStay(w) {
+function mayStay(w) {
   return w.kind === 'silent';
 }
 

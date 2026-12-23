@@ -37,7 +37,7 @@ import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
 import { dirLock, lockHolder, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal, LockHeld, processCache } from './util.mjs';
 import { clockMs, clockNow, realMs } from './clock.mjs';
 
-export const TICK_SECS = 15;
+const TICK_SECS = 15;
 // how the hub's pass over a board whose engine is off ends while a later pass may find more to do
 export const CARRY_WAITS = 3;
 
@@ -121,7 +121,7 @@ export function reviewerDue(b, review) {
   return engineStarts(b, review) && !liveAgent(b, review.id) && agentsOn(b, review.id, 'reviewer').length < b.config.get('attempts');
 }
 
-export function reviewerRuns(b, review) {
+function reviewerRuns(b, review) {
   return agentsOn(b, review.id, 'reviewer').sort((x, y) => x.n - y.n);
 }
 
@@ -900,7 +900,7 @@ export function engineTick(ctx) {
 
 // The hub's pass over a board whose engine is off and that no engine process holds: one process, which ends once what it found is carried.
 // True while a later pass may find more to do with nothing new in the record.
-export function carryPass(root, { parent = null, log = () => {} } = {}) {
+function carryPass(root, { parent = null, log = () => {} } = {}) {
   if (engineDriver(root)) return false;
   let release;
   try {
@@ -1056,7 +1056,7 @@ function takeEngineLock(root, parent, log) {
 
 // One pass over the board, which ends by itself. It leaves the line for a seat: no engine stays behind to take one, and the process
 // that made the pass can live on, as a test's does.
-export function enginePass(root, { log = () => {} } = {}) {
+function enginePass(root, { log = () => {} } = {}) {
   const ctx = engineCtx(root);
   const r = engineTick(ctx);
   leaveLine(ctx.env, root);
@@ -1219,7 +1219,7 @@ export function cmdEngineLoop(ctx) {
   return engineLoop(root, { parent, parentPipe: ctx.args.bool('parent-pipe') ? process.stdin : null, via: ctx.args.get('via') ?? null, url: ctx.args.get('url') ?? null, log });
 }
 
-export function elsewhereText(machine) {
+function elsewhereText(machine) {
   return `the engine of this shared board runs on ${machine}: this machine does not drive it; the session that leads the board moves it here (engine on)`;
 }
 

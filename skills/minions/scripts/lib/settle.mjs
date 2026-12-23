@@ -108,7 +108,7 @@ function thingLine(ctx, t) {
   return t.kind;
 }
 
-export function askLine(ctx, waits, question = '<one question>?', extra = '', acts = []) {
+function askLine(ctx, waits, question = '<one question>?', extra = '', acts = []) {
   return ctx.cmd(`ask "${question}" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>"${acts.map((x) => ` --act "${x}"`).join('')} --recommend <n> --because "…" ${waits}${extra ? ` ${extra}` : ''}`);
 }
 
@@ -119,7 +119,7 @@ export function tickAsk(ctx, t, look = '') {
   return askLine(ctx, c ? `--blocks ${c.no}` : `--tag ${t.tag}`, '<one question>?', look.trim(), acts);
 }
 
-export function thingAsk(ctx, t) {
+function thingAsk(ctx, t) {
   if (t.kind === 'tick') return tickAsk(ctx, t, ' [--look <card>/<exhibit>]');
   if (t.kind === 'refs' || t.kind === 'away') return askLine(ctx, `--blocks ${t.cards.map((c) => c.no).join(',')}`);
   return askLine(ctx, `--blocks ${t.cards.map((c) => c.no).join(',') || '<cards>'}`);

@@ -83,7 +83,7 @@ export function runnerPrompt(role, lbl, root = '', key = null, agent = null) {
 
 const PROMPT_SAFE = /[^A-Za-z0-9 .,:_/-]/g;
 
-export function runnerRoot(ctx) {
+function runnerRoot(ctx) {
   return ctx.root.split(path.sep).join('/');
 }
 
@@ -143,7 +143,7 @@ export function refuseOwnerName(ctx, name, role, tryLine) {
   if (name === 'owner') throw new Refusal(`owner is the owner's name: a ${role} needs another`, tryLine);
 }
 
-export function expandHome(p) {
+function expandHome(p) {
   if (p === '~') return os.homedir();
   if (/^~[\\/]/.test(p)) return path.join(os.homedir(), p.slice(2));
   return p;
@@ -1409,9 +1409,9 @@ export function protectRules(config) {
   };
 }
 
-export const PRODUCT_DESCRIPTION = 'README.md';
+const PRODUCT_DESCRIPTION = 'README.md';
 
-export function productSentences(dir, from, to) {
+function productSentences(dir, from, to) {
   const diff = git(dir, ['diff', '--unified=0', from, to, '--', PRODUCT_DESCRIPTION], { allowFail: true }).out;
   return diff.split('\n')
     .filter((l) => l.startsWith('+') && !l.startsWith('+++'))
@@ -1481,7 +1481,7 @@ function realMarker(lines, i) {
   return lines.slice(0, i).some((l) => OPEN_MARK.test(l)) && lines.slice(i + 1).some((l) => CLOSE_MARK.test(l));
 }
 
-export function conflictMarkers(dir, from, to) {
+function conflictMarkers(dir, from, to) {
   const r = git(dir, ['diff', '--check', from, to], { allowFail: true });
   const hits = r.out.split('\n').map((l) => l.match(/^(.+):(\d+): leftover conflict marker$/)).filter(Boolean);
   const files = new Map();
@@ -2126,7 +2126,7 @@ function targetRef(b, repo = null) {
   return `refs/heads/${b.branchOf(repo)}`;
 }
 
-export function moveTarget(ctx, repoDir, commit, from, repo = null) {
+function moveTarget(ctx, repoDir, commit, from, repo = null) {
   const b = ctx.board();
   const tc = checkoutOf(repoDir, b.branchOf(repo));
   if (!tc) {
@@ -2996,7 +2996,7 @@ function unheldCommits(b, batch, dir, commits, serves) {
   return [...out.values()];
 }
 
-export function leftText(b, l) {
+function leftText(b, l) {
   const what = l.outside ? 'is not in this batch' : l.to ? `went to ${b.label(l.to)}` : `came back to Ready as ${l.why}`;
   return `card ${l.card.no} ${what}, and its work is still on this branch: ${l.commits.map((c) => `${short(c.sha)} ${cut(c.subject, 60)}`).join(', ')}; take it out (git revert --no-edit ${l.commits.map((c) => short(c.sha)).join(' ')}), commit, report again`;
 }
@@ -3086,7 +3086,7 @@ export function startOf(b, batch) {
   return on && b.isOpenBatch(on) && on.branch ? on.branch : targetOf(b, batch?.repo ?? null).name;
 }
 
-export function targetHint(ctx, repo) {
+function targetHint(ctx, repo) {
   const name = ctx.board().config.has(`target.${repo}`) ? repo : ctx.board().otherRepo(repo);
   return ctx.cmd(`set ${name ? `target.${name}` : 'target'} <branch> --words "<the owner's exact words>"`);
 }
@@ -3386,12 +3386,12 @@ function landPrSteps(ctx, batch, { repoDir, auto, named, away }, lines) {
   return { ...res, lines: [...lines, ...res.lines] };
 }
 
-export function landedApart(ctx, lower) {
+function landedApart(ctx, lower) {
   const repoDir = ctx.repoDir(lower.repo ?? null, { quiet: true });
   return !!repoDir && !!lower.tip && !!lower.landed?.commit && !!revParse(repoDir, lower.tip) && !isAncestor(repoDir, lower.tip, lower.landed.commit);
 }
 
-export function rebaseLine(ctx, upper, lower) {
+function rebaseLine(ctx, upper, lower) {
   const t = targetOf(ctx.board(), upper.repo ?? null);
   const from = upper.onTip ?? lower.tip;
   return `git fetch ${t.remote}, then git rebase --onto ${t.name} ${from} ${upper.branch ?? '<its branch>'}, which keeps only its own commits, then git push --force-with-lease ${t.remote} ${upper.branch ?? '<its branch>'}`;
