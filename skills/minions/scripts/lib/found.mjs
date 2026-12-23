@@ -1,6 +1,6 @@
 import { exempt, holdsMatters, namesRequirements } from './door.mjs';
 import { failingTest, given, leavesNamed, notAgreed, brokenAt } from './bring.mjs';
-import { hasWords } from './util.mjs';
+import { hasWords, quote } from './util.mjs';
 
 // What a worker finds outside its cards takes one of two forms on a board that traces its work: a defect that names the criterion the code breaks and the test that shows it, or a proposed requirement. A board with no tree has no requirement to name, so an entry there keeps its own words.
 
@@ -13,12 +13,30 @@ const WORK = ['probe', 'needs', 'priority', 'window', 'done'];
 
 const held = (f, keys) => keys.filter((k) => given(f[k]) && f[k] !== false).map((k) => `"${k}"`);
 
+const texts = (v) => [v ?? []].flat().map((x) => (typeof x === 'string' || typeof x === 'number' ? String(x) : typeof x?.text === 'string' ? x.text : '')).filter((x) => x.trim());
+
+// the add that files what such an entry held, with a blank for what that add asks and the entry lacks
+function fileItsOwn(ctx, f) {
+  const all = (flag, v) => texts(v).map((x) => `--${flag} ${quote(x)}`);
+  const one = (flag, v, blank) => (texts(v).length ? all(flag, texts(v)[0]) : blank ? [`--${flag} "${blank}"`] : []);
+  const links = ['from', 'related', 'refs', 'ref'].some((k) => texts(f[k]).length);
+  return ctx.cmd([
+    'add', texts(f.title).length ? quote(texts(f.title)[0]) : '"<title>"',
+    ...one('for', f.for), ...one('result', f.result), ...one('on', f.on),
+    ...one('plain', f.plain, '…'), ...one('why', f.why, f.for != null && !links ? '<what it is about>' : null),
+    ...all('c', f.criteria ?? f.c),
+    ...all('tag', f.tags), ...one('area', f.area), ...one('class', f.class), ...one('difficulty', f.difficulty),
+    ...one('kind', f.kind === 'requirement' ? null : f.kind), ...all('needs', f.needs), ...all('from', f.from), ...all('related', f.related), ...all('ref', f.refs ?? f.ref),
+    ...one('doc', f.doc == null ? null : '<file>'),
+  ].join(' '));
+}
+
 // the entry as its form makes it, or null for one that keeps the words it came with: one that adds to a card, and any on a board with no tree
 export function foundForm(ctx, f, at, { refuse, repo }) {
   const b = ctx.board();
   if (holdsMatters(b) && (given(f.under) || given(f.test) || f.kind === 'requirement')) refuse(`${at} is about a requirement, a promise of a product, and this board names no product: say it in words of its own ("title", "plain" and "criteria"), and it is filed as a matter`);
   if (!namesRequirements(b) || f.adds_to != null) return null;
-  if (exempt(f)) refuse(`${at} gives ${held(f, MATTER).join(', ')}: work that does not change the product is no found entry: file it on its own, with ${ctx.cmd('add "<title>" --for owner --plain "…"')} or --result show|record, and leave it out of the report`);
+  if (exempt(f)) refuse(`${at} gives ${held(f, MATTER).join(', ')}: work that does not change the product is no found entry: file it on its own, leaving it out of the report, with ${fileItsOwn(ctx, f)}`);
   return given(f.under) || given(f.test) ? defect(ctx, f, at, { refuse, repo }) : proposed(f, at, refuse);
 }
 
@@ -33,7 +51,7 @@ function defect(ctx, f, at, { refuse, repo }) {
   if (![f.under ?? []].flat().every((x) => typeof x === 'string')) refuse(`${at}: "under" is one string, "<requirement>.<n>", or a list of them`);
   if (!given(f.under)) refuse(`${at} names a failing test and no criterion it shows broken: give it "under": "<requirement>.<n>"`);
   if (typeof f.test !== 'string' || !hasWords(f.test)) refuse(`${at} names no failing test: give it "test": "<the failing test that shows it, by its exact name>", as one string`);
-  const brings = leavesNamed(ctx, f.under, { where: `${at}: `, fix: () => `do: fix "under" in the report, then ${ctx.retry()}` });
+  const brings = leavesNamed(ctx, f.under, { where: `${at}: `, fix: () => `do: fix "under" in the report, then ${ctx.retry()}`, onItsWay: () => `do: name in "under" a criterion in force, or propose what no requirement says yet, then ${ctx.retry()}` });
   for (const x of brings) {
     const req = b.cards.get(x.ref);
     if (!x.criteria.length) refuse(`${at} names requirement ${req.no} and none of its criteria: give it "under": "${req.no}.<n>"`);
