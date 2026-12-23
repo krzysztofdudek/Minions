@@ -189,3 +189,17 @@ test('the brief of a card that builds a change holds the text in force, the chan
   assert.match(part, /^ {2}Changes on their way ahead of yours:\n {4}C1 takes away or rewrites "an invoice shows the tax"; adds "an invoice shows the tax in euro"; yours is written onto the text it leaves, and comes into force after it\.$/m);
   assert.match(part, /^ {2}Yours leaves, written onto the text C1 leaves:\n {4}title: invoices are complete\n {4}for the owner: Invoices show the tax and the rate\.\n {4}1\. \[see\] an invoice shows the tax in euro and pounds\n {4}2\. \[see\] an invoice shows the rate$/m);
 }));
+
+test('the brief of a card that names requirements leaves the other parts of its change out of the change texts', withEnv({}, (e) => {
+  board(e);
+  requirement(e);
+  task(e);
+  e.ok(['edit', '2', '--replace-c', '[see] an invoice shows the tax in euro', '--replace-c', '[see] an invoice shows the rate', '--with', '4', '--words', 'euro']);
+  e.ok(['add', 'receipts are printed', '--kind', 'requirement', '--from', '1', '--plain', 'Receipts come out.', '--c', '[see] a receipt is printed', '--in', 'C1', '--words', 'agreed']);
+  assert.match(e.ok(['show', 'C1']), /requirement 5 is new/, 'the change holds both parts');
+  e.ok(['dispatch', '4']);
+  const brief = e.ok(['brief', 'B1']);
+  const part = brief.slice(brief.indexOf('## Texts of the requirements your change changes'));
+  assert.match(part, /^- requirement 2 · invoices are complete: C1, which cards 4 build, changes it\.$/m);
+  assert.doesNotMatch(brief, /receipts are printed/);
+}));
