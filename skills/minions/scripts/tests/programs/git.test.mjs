@@ -262,30 +262,22 @@ test('a merge of another loop, or one with no green run, at the target\'s tip is
   assert.equal(e.thing('B2').state, 'back');
 }));
 
-test('probes: refused when passing, done only when green on the target, not by the worker, tampered; once its card is done a probe guards no landing', withEnv({}, (e) => {
+test('probes: refused when passing, done only when green on the target, not by the worker; once its card is done a probe guards no landing', withEnv({}, (e) => {
   setup(e);
-  const probes = path.join(e.dir, '.minions', 'probes');
-  fs.mkdirSync(path.join(probes, 'x'), { recursive: true });
-  fs.writeFileSync(path.join(probes, 'x', 'has-a.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('a.txt') ? 0 : 1);\n");
+  const hasA = 'node -e "process.exit(require(\'fs\').existsSync(\'a.txt\')?0:1)"';
   const card = e.card('make a', '[run] works', ['--area', 'a']);
   const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');
   const r = e.run(['probe', String(card), pass]);
   assert.equal(r.code, 1);
   assert.match(r.err, /the probe passes already: it shows nothing/);
-  assert.match(e.ok(['probe', String(card), 'node {probes}/x/has-a.mjs']), new RegExp(`P1 guards card ${card}: red now`));
+  assert.match(e.ok(['probe', String(card), hasA]), new RegExp(`P1 guards card ${card}: red now`));
   const wt = worktreeOf(e.ok(['dispatch', String(card)]));
-  const r2 = e.run(['probe', String(card), 'node {probes}/x/has-a.mjs'], { cwd: wt });
+  const r2 = e.run(['probe', String(card), hasA], { cwd: wt });
   assert.equal(r2.code, 1);
   assert.match(r2.err, /you carry B1/);
   assert.equal(e.thing(card).column, 'doing');
   commitFile(wt, 'b.txt', 'b\n', '1: wrong file');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 back to you: P1 still fails/);
-  const kept = fs.readFileSync(path.join(probes, 'x', 'has-a.mjs'), 'utf8');
-  fs.appendFileSync(path.join(probes, 'x', 'has-a.mjs'), 'process.exit(0);\n');
-  const t = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  assert.match(t, /B1 back to you: P1 still fails/);
-  assert.match(e.ok(['list', 'runs']).split('\n').filter((l) => /TAMPERED/.test(l)).pop(), / TAMPERED: x\/has-a\.mjs changed since registration/);
-  fs.writeFileSync(path.join(probes, 'x', 'has-a.mjs'), kept);
   commitFile(wt, 'a.txt', 'a\n', '1: a');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), new RegExp(`B1 landed at .* · probes 1/1 · cards ${card} done`));
   assert.equal(e.thing(card).column, 'done');
@@ -300,23 +292,21 @@ test('probes: refused when passing, done only when green on the target, not by t
 
 test('a card reopened after its fix landed gets a new probe shown red on a commit before the fix', withEnv({}, explainFailure((e) => {
   setup(e);
-  const probes = path.join(e.dir, '.minions', 'probes');
-  fs.mkdirSync(path.join(probes, 'x'), { recursive: true });
-  fs.writeFileSync(path.join(probes, 'x', 'has-a.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('a.txt') ? 0 : 1);\n");
+  const hasA = 'node -e "process.exit(require(\'fs\').existsSync(\'a.txt\')?0:1)"';
   const card = e.card('make a', '[see] works', ['--area', 'a']);
   const before = git(e.dir, 'rev-parse', 'main');
   const wt = worktreeOf(e.ok(['dispatch', String(card)]));
   commitFile(wt, 'a.txt', 'a\n', '1: a');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed at /);
   e.ok(['reopen', String(card), '--why', 'the fix needs a check', '--words', 'reopen it']);
-  const now = e.run(['probe', String(card), 'node {probes}/x/has-a.mjs']);
+  const now = e.run(['probe', String(card), hasA]);
   assert.equal(now.code, 1);
   assert.match(now.err, new RegExp(`the probe passes already: it shows nothing \\(R\\d+\\); when the fix of card ${card} is in already, show it red on a commit before the fix`));
-  assert.match(now.all, new RegExp(`minions probe ${card} "node \\{probes\\}/x/has-a\\.mjs" --at <a commit without the fix>`));
-  const at = e.run(['probe', String(card), 'node {probes}/x/has-a.mjs', '--at', 'main']);
+  assert.ok(now.all.includes(`minions probe ${card} `) && now.all.includes(' --at <a commit without the fix>'), now.all);
+  const at = e.run(['probe', String(card), hasA, '--at', 'main']);
   assert.equal(at.code, 1);
   assert.match(at.err, /the probe passes at main too/);
-  const red = e.ok(['probe', String(card), 'node {probes}/x/has-a.mjs', '--at', before.slice(0, 10)]);
+  const red = e.ok(['probe', String(card), hasA, '--at', before.slice(0, 10)]);
   assert.match(red, new RegExp(`^P1 guards card ${card}: red at ${before.slice(0, 10)} \\(R\\d+, exit 1\\)$`, 'm'));
   assert.equal(e.thing(red.match(/\((R\d+), exit 1\)/)[1]).commit, before);
   assert.equal(e.run(['probe', String(card), 'true', '--at', 'no-such-commit']).code, 1);

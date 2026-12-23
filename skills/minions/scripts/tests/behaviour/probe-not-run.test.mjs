@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, wtOf } from '../board.mjs';
+import { withEnv, script, probeScript, git, commitFile, wtOf } from '../board.mjs';
 
 function setup(e) {
   const chk = script(e, 'check.mjs', "console.log('all good');\n");
@@ -14,12 +14,10 @@ const fails = (e) => e.json(['show', 'B1']).fails;
 test('a batch whose own probe its time limit stopped twice is held: not landed, not sent back, and read as not run', withEnv({}, (e) => {
   setup(e);
   const fixed = path.join(e.base, 'fixed.txt');
-  const probes = path.join(e.dir, '.minions', 'probes', 't');
-  fs.mkdirSync(probes, { recursive: true });
   // as a probe its limit stops it: it exits 124 once the change is in, 1 before it, and 0 once the change is seen to hold
-  fs.writeFileSync(path.join(probes, 'stop.mjs'), `import fs from 'node:fs';\nif (fs.existsSync(${JSON.stringify(fixed)})) process.exit(0);\nprocess.exit(fs.existsSync('go.txt') ? 124 : 1);\n`);
+  const stop = probeScript(e, 'stop.mjs', `import fs from 'node:fs';\nif (fs.existsSync(${JSON.stringify(fixed)})) process.exit(0);\nprocess.exit(fs.existsSync('go.txt') ? 124 : 1);\n`);
   const no = e.card('make a', '[run] works', ['--area', 'a', '--words', 'w']);
-  e.ok(['probe', String(no), 'node {probes}/t/stop.mjs']);
+  e.ok(['probe', String(no), stop]);
   const wt = wtOf(e.ok(['dispatch', String(no)]));
   commitFile(wt, 'go.txt', 'go\n', `${no}: go`);
   const before = git(e.dir, 'rev-parse', 'main');
@@ -45,11 +43,9 @@ const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 test('a batch whose own probe exits 127 once the change is in, as when the program it runs is missing, is held as not run at its report and its landing, and lands once the probe passes', withEnv({}, (e) => {
   setup(e);
   const fixed = path.join(e.base, 'fixed.txt');
-  const probes = path.join(e.dir, '.minions', 'probes', 't');
-  fs.mkdirSync(probes, { recursive: true });
-  fs.writeFileSync(path.join(probes, 'start.mjs'), `import fs from 'node:fs';\nif (fs.existsSync(${JSON.stringify(fixed)})) process.exit(0);\nprocess.exit(fs.existsSync('go.txt') ? 127 : 1);\n`);
+  const start = probeScript(e, 'start.mjs', `import fs from 'node:fs';\nif (fs.existsSync(${JSON.stringify(fixed)})) process.exit(0);\nprocess.exit(fs.existsSync('go.txt') ? 127 : 1);\n`);
   const no = e.card('make a', '[run] works', ['--area', 'a', '--words', 'w']);
-  e.ok(['probe', String(no), 'node {probes}/t/start.mjs']);
+  e.ok(['probe', String(no), start]);
   const wt = wtOf(e.ok(['dispatch', String(no)]));
   commitFile(wt, 'go.txt', 'go\n', `${no}: go`);
   const before = git(e.dir, 'rev-parse', 'main');

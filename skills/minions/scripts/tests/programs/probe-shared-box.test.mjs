@@ -30,9 +30,9 @@ const folder = (name) => {
 function scene(settings = '{ "name": "probe box" }\n') {
   const dir = folder('checkout');
   const root = folder('board');
-  const probes = path.join(root, '.minions', 'probes');
-  fs.mkdirSync(path.join(probes, 'B1'), { recursive: true });
-  fs.writeFileSync(path.join(probes, 'B1', 'a.mjs'), 'import fs from "node:fs";\nconsole.log(JSON.stringify({ dir: process.env.MINIONS_DIR, board: fs.existsSync(process.env.MINIONS_PROBES + "/B1/a.mjs") }));\n');
+  fs.mkdirSync(path.join(root, '.minions'));
+  fs.mkdirSync(path.join(dir, 'B1'));
+  fs.writeFileSync(path.join(dir, 'B1', 'a.mjs'), 'import fs from "node:fs";\nconsole.log(JSON.stringify({ dir: process.env.MINIONS_DIR, board: fs.existsSync(process.env.MINIONS_ROOT + "/.minions") }));\n');
   git(dir, 'init', '-q', '-b', 'main');
   fs.mkdirSync(path.join(dir, '.devcontainer'));
   fs.writeFileSync(path.join(dir, '.devcontainer', 'devcontainer.json'), settings);
@@ -49,13 +49,13 @@ function scene(settings = '{ "name": "probe box" }\n') {
     }
   };
   const ran = (checkout, cmd) => onMachine(async () => {
-    const run = await probeRun(probeBox(root, checkout, probes, { inside: false }), cmd, {}, 60);
+    const run = await probeRun(probeBox(root, checkout, { inside: false }), cmd, {}, 60);
     const r = spawnSync(POSIX_SHELL, ['-c', run.cmd], { encoding: 'utf8' });
     if (run.folder) endProbeRun(run.folder);
     return r;
   });
   const probed = async (checkout) => {
-    const r = await ran(checkout, 'node {probes}/B1/a.mjs');
+    const r = await ran(checkout, 'node {dir}/B1/a.mjs');
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout);
   };
@@ -71,7 +71,7 @@ function scene(settings = '{ "name": "probe box" }\n') {
     const made = list.map(([checkout, cmd], i) => {
       const at = (x) => path.join(place, `${i}.${x}`);
       fs.writeFileSync(at('log'), '');
-      fs.writeFileSync(at('json'), JSON.stringify({ cmd, cwd: checkout, set: { MINIONS_ROOT: root }, log: at('log'), result: at('result.json'), timeout: 60, check: 'probe', boxed: { root, probes, cmd, env: {}, timeout: 60, inside: false } }));
+      fs.writeFileSync(at('json'), JSON.stringify({ cmd, cwd: checkout, set: { MINIONS_ROOT: root }, log: at('log'), result: at('result.json'), timeout: 60, check: 'probe', boxed: { root, cmd, env: {}, timeout: 60, inside: false } }));
       return { file: at('json'), result: at('result.json'), log: at('log') };
     });
     const script = fileURLToPath(new URL('../../minions.mjs', import.meta.url));

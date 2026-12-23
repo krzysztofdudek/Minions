@@ -420,7 +420,7 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
 - `probe <card> "<command>"` registers one.
   The tool runs it at once in the target checkout (or in the current checkout when the call runs inside a checkout of the card's repository) and requires exit 1.
   A probe that passes is refused: `the probe passes already: it shows nothing`.
-  A probe that fails with another code is refused too: `the probe shows nothing (R12): it exits 2, not 1: a probe exits 1 to show its fault, and any other failure says it could not run`; filed with a card (`add --probe`, a `found` entry, a gate's defect), the card is filed without it and the answer says why.
+  A probe that fails with another code is refused too: `the probe shows nothing (R12): it exits 2, not 1: a probe exits 1 to show its fault, and any other failure says it could not run`; filed with a `found` entry of a report, the card is filed without it and the answer says why. A defect that `add` files with a probe that passes is refused, and so is one whose only proof is a probe that shows nothing: no card is filed.
   When the fix of the card is in already (a card reopened after it landed), `--at <commit>` runs the probe in a checkout of that commit, made for the run and removed after it, and requires exit 1 there; `probe.add` keeps the commit as `at`.
   Timeout 300 s.
 - A probe of a checkout with a dev container runs in the dev container of that checkout, which `scripts/test.sh` of this repository finds and makes with the same code.
@@ -436,31 +436,30 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
   `probe <card>` with no command makes the first run of each such probe of the card.
   A first run that does not show the fault is refused by `probe <card>`, and the probe stays recorded.
 - The worker of the open batch that holds the card cannot register a probe for it.
-- `probe <card> --test "<test name>"…` registers no probe: it names the tests of a check that prove a `[run]` criterion of the card or requirement (6.1, 6.3), read from the check's runs. Nothing is hashed or run as a probe for it; the runs of its check settle it, at every gate that runs that check.
-- A probe command names its files with the placeholder `{probes}` (`node {probes}/V2-k3f9a0qz/back-pin.mjs`), which the tool replaces with the record's `probes` directory on the machine that runs it.
-  Those files are hashed (sha256) at registration.
-  A file the command names there must exist at registration; a missing one is refused.
-  Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
-  A change made in place is listed as a change to what protects, for the review of the batch that made it and for the next debt review, until a review clears it or the owner says it is fine. A cleared change is registered as the file's text, so the next run reads it as unchanged; a change not yet judged stays `tampered`.
-- A probe command that names a file of the board's folder by a path from its own folder (`.minions/probes/…`) runs from the board root, where that folder is: the folder is not in git, so no batch or target checkout has it.
-  Every other probe runs in the checkout it is given, and a probe twin follows the same rule.
-- A probe command that names the main checkout by its absolute path, outside `{probes}`, is refused on a card not yet landed.
-  The refusal says to write the command against `{dir}`, the checkout the probe runs in: the main checkout gets the change only when the batch lands.
-  A probe in a worker's report is not refused, since the report is already recorded: its card is filed without the probe, and the report says why.
-- A probe command that names an existing file by its absolute path outside the board's folder and outside the checkout the probe runs in (a script in a temporary folder, a folder beside the checkout) is refused on any card: nothing records that file, so it can change unseen, and once its folder is emptied the probe fails at every run.
-  The refusal says to write the file under the record's `probes` directory and name it as `{probes}/<its path there>`.
-  A file in a folder on `PATH` (a tool such as `node` named by its full path) is taken.
-  A probe in a worker's report is filed the same way as one that names the main checkout: its card without the probe, and the report says why.
-- A probe command that runs a recording command of the tool (any command but the reads, such as `ask`, `add`, `decide` or `answer`) is refused unless that command names a board of its own with `--root` (or `--record`): a folder other than the probe's board, made for the run and removed when the run ends. Without one, the command writes to the board the probe belongs to, since the tool finds it from the folder the probe runs in; so does one that names that board.
-  The refusal says to write the command against a board made for the run, with `--root <a new temporary folder>` on every command. A probe in a worker's report is filed without it, and the report says why; a reviewer's blocking finding and a probe twin are refused.
-- A command that shows a reviewer's finding names no file of the board's folder: it stands whole in the record, as text (7.6). Only an older record holds probe files of a review, in `probes/V<n>-<writer>/`; they go on working.
+- `probe <card> --test "<test name>"…` registers no probe: it names the tests of a check that prove a `[run]` criterion of the card or requirement (6.1, 6.3), read from the check's runs. Nothing is run as a probe for it; the runs of its check settle it, at every gate that runs that check.
+- A probe command stands whole in the record, as text, and reaches only the checkout it runs in: it names that checkout's files from its top or as `{dir}/<file>`. A longer check is a program written inside the command (`node -e "…"`), with no file beside it. A long one is handed in as `probe` of a card in `add --file`, of a `found` entry or of a finding, where no shell reads it.
+  `{dir}` becomes the path of the checkout wherever it stands, inside a program too; `{ dir }` and `${dir}` stay as they are. `{root}` is not replaced: a program may use it as a text of its own, and a file named through it is refused.
+  Refused with nothing recorded, wherever it is given (`add`, `probe`, `edit --probe`, a `found` entry, a finding whether it blocks or not, a probe twin, a card that moves from another board), is one that names
+  - a file in the board's folder, by any path, or through `{probes}`, `{root}` or `$MINIONS_ROOT`;
+  - the main checkout by its full path: it gets the change only when the batch lands;
+  - an existing file outside its checkout, or a script to run there. A tool in a folder on `PATH`, named by its full path, is taken.
+  The refusal names the file and says how the command is written. In a list of cards or findings it refuses the whole list.
+  The words of the shell are read one by one, those of `sh -c` and of a `$(…)` too. A redirection is no program, wherever it stands.
+  A name in a text the command looks for is no file it names, so the command is taken: the pattern of `grep`, `sed` or `awk`, a variable used for nothing but such a pattern, and what `echo` says.
+  In a program inside the command a name counts when a file has it and the program does more with it than look for it, compare it or keep it under a name for a search. What cannot be told there is taken.
+  A script of the checkout that is not there is refused too, unless the command writes it first.
+- A run of a check or of a probe records nothing on the board it belongs to. It names that board in the environment of what it starts (`MINIONS_OF_RUN`), in the dev container too, and the tool started there refuses every command that records on it (any but the reads, such as `ask`, `add`, `decide` or `answer`), with nothing recorded and the reason said. So it does not matter how the call is written: through a variable, in a program, in a second process. Commands that only read go on, and a board the run made for itself (`init` in a new temporary folder, `--root` on every command) is written as ever.
+  A probe that was refused a write reads as one that could not look, whatever code it ends with: its run ends with exit 77 and names the command (`refused`). `add`, `probe` and a verdict refuse it with nothing filed; a `found` entry is filed without it, and the report says why. A check keeps the exit of its own.
+  Where the call is plain in the command's text, it is refused before anything runs.
+  An agent that the engine starts is no run of a check, so the variable does not reach it.
+- A finding whose command its card holds already adds none; a command another card holds stands on each of them.
 - A card with a probe is satisfied on that probe when a run of it with exit 0 exists at the card's landing commit or a later commit of the target that contains it.
 - A probe proves its own card and stands guard over nothing once that card is done: no landing, gate or release runs it again, it holds no card, and no command makes one standing. A probe a record made standing before loads the same way: it neither gates a landing nor holds a release.
   The probes of one landing run one after another and are recorded in their order: each run with its output and exit, the first red the last one recorded, and no probe started after a red.
 - `probe retire <P> --why "…"` takes one off guard. It needs no words: a probe of a done card guards nothing.
   An option of a question to him can carry the retirement as its act (`--act "<n> retire <P>…"`); picking it retires the probes it names, with the words of his answer.
-- A probe of a card of the batch is replaced by that card's worker, when it is faulty or cannot pass as written (below), in its report, under `probe_twins`: `{"replaces": "P7", "cmd": "node {probes}/B3/<file>", "files": ["<path of each file, outside the checkout>"], "at": "<a commit before the fix P7 guards>", "why": "…"}`.
-  The tool copies each file into `probes/B<n>/` (the batch's first number), runs the twin in a checkout of `at` made for the run and removed after it, where it must exit 1, and in the batch's worktree, where it must pass; otherwise the report is refused.  It refuses a probe that is not on guard on a card of the batch (a probe guards nothing once its card is done, so only a probe of the batch's own cards is replaced), one of a card of the batch that the report does not hand in as done, one named twice, a file that does not exist, an `at` that is no commit, a command that names a file under `{probes}` that is not there, a command that names the board's folder by its absolute path, and a command that names an existing file by its absolute path outside the board's folder and outside the batch's worktree (give it under `files` and name it as `{probes}/B<n>/<its file name>`).
+- A probe of a card of the batch is replaced by that card's worker, when it is faulty or cannot pass as written (below), in its report, under `probe_twins`: `{"replaces": "P7", "cmd": "<the command, whole>", "at": "<a commit before the fix P7 guards>", "why": "…"}`.
+  The tool runs the twin in a checkout of `at` made for the run and removed after it, where it must exit 1, and in the batch's worktree, where it must pass; otherwise the report is refused.  It refuses a probe that is not on guard on a card of the batch (a probe guards nothing once its card is done, so only a probe of the batch's own cards is replaced), one of a card of the batch that the report does not hand in as done, one named twice, an `at` that is no commit, and a command that reaches past the checkout, as above.
   At the landing the replaced probe does not run and the twin runs in its place, on `M`; red, the batch goes back (`the twin of P7 fails after the merge`).
   When the batch lands the twin is registered on the card the old probe guards, with its red run, `at` and its green run at the landing, and the old probe is retired by the batch's worker: `replaced by its twin P12 in B3: <why>`; the answer says `P7 retired: its twin P12 guards card 41 now`.
   A later report of the batch keeps each replacement an earlier one named, until a report names its probe again or withdraws it under `withdraw_twins` (a list of probe labels, `["P7"]`): the withdrawn probe stays as it was, and the landing does not retire it. A replacement of a card's own probe is kept only while the later report hands that card in as done.
@@ -472,7 +471,7 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
   Its worker may replace it the same way, under `probe_twins`, only when the probe is faulty or cannot pass as written, and only with one that guards the same act, never less.
   A check that would guard less, or retiring one with nothing in its place, is the owner's.
   Such a batch needs a review before it lands, whatever the class of its cards and the mode of the board, because the worker chooses the check its own work is judged by.
-  The approval holds for the replacement the reviewer saw: one whose command, files or `at` changed since waits for a review again (7.6).
+  The approval holds for the replacement the reviewer saw: one whose command or `at` changed since waits for a review again (7.6).
   The replaced probe runs neither at the report nor at the landing; the twin runs in its place.
   A batch whose result is `show` or `record` registers the twin of its own card's probe when it is settled.
 - A batch that only replaces a probe of its own card may have no commit.

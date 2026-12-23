@@ -111,8 +111,8 @@ test("a verdict that names a script of the board's folder is refused with the fo
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, 'process.exit(1);\n');
   for (const blocks of [true, false]) {
-    refused(e, judge, { probe: 'node "{probes}/V1/is it safe.mjs"', blocks }, /its command names the board's own folder \(\{probes\}\/ or \{root\}\)/);
-    assert.match(judge({ probe: 'node "{probes}/V1/is it safe.mjs"', blocks }).err, /do: show it with "probe": "<one command, whole, as text: .*", .* or "test": "<a result of a check that fails now, by its exact name>"/);
+    refused(e, judge, { probe: 'node "{probes}/V1/is it safe.mjs"', blocks }, /its command names \{probes\}\/V1\/is it safe\.mjs, in the board's own folder/);
+    assert.match(judge({ probe: 'node "{probes}/V1/is it safe.mjs"', blocks }).err, /do: show it with "probe": "<one command, whole, as text: .*>", or "test": "<a result of a check that fails now, by its exact name>"/);
   }
 }));
 

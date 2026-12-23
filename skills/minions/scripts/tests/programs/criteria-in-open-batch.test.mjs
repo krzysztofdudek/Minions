@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, wtOf, script, SCRIPT } from '../board.mjs';
+import { withEnv, commitFile, wtOf, script, SCRIPT, OTHERS_ENV } from '../board.mjs';
 
 const write = (wt, file, text) => fs.writeFileSync(path.join(wt, file), text);
 
@@ -171,7 +171,7 @@ test('a criterion whose text changes while the landing is checked does not land 
 import { spawnSync } from 'node:child_process';
 if (fs.existsSync(${JSON.stringify(flag)})) {
   fs.rmSync(${JSON.stringify(flag)});
-  const r = spawnSync(process.execPath, ${JSON.stringify(edit)}, { stdio: 'inherit' });
+  const r = spawnSync(process.execPath, ${JSON.stringify(edit)}, { stdio: 'inherit', env: ${OTHERS_ENV} });
   process.exit(r.status ?? 1);
 }
 `);

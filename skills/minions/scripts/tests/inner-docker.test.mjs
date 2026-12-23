@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, POSIX_SHELL, withEnv, git, linkTool, askTheRealDocker } from './helpers.mjs';
 import { containerStandIns } from './container-stand-ins.mjs';
-import { probeBox, probeFolderOf, probeRun, probesDir } from '../lib/runs.mjs';
+import { probeBox, probeFolderOf, probeRun } from '../lib/runs.mjs';
 
 askTheRealDocker();
 
@@ -159,8 +159,6 @@ test('scripts/test.sh: the dev container of a worktree is made with its reposito
 test('scripts/test.sh: the dev container it makes of a worktree holds the board\'s folders at their own paths, so a probe that runs there after finds them and passes', { skip: SKIP }, withEnv({ git: false }, async (e) => {
   const repo = e.dir;
   fs.mkdirSync(path.join(repo, '.minions', 'events'), { recursive: true });
-  fs.mkdirSync(path.join(repo, '.minions', 'probes', 'B1'), { recursive: true });
-  fs.writeFileSync(path.join(repo, '.minions', 'probes', 'B1', 'a.mjs'), 'console.log("probe ran");\n');
   const wt = path.join(e.base, 'worktree');
   checkoutAndCopy(e, repo, wt);
   const { run, stand } = setup(e, { dir: wt });
@@ -174,7 +172,7 @@ test('scripts/test.sh: the dev container it makes of a worktree holds the board\
   process.env.PATH = stand.PATH;
   try {
     stand.forget();
-    const probe = await probeRun(probeBox(repo, wt, probesDir(repo), { inside: false }), 'node {probes}/B1/a.mjs', {}, 60);
+    const probe = await probeRun(probeBox(repo, wt, { inside: false }), `node -e "require('fs').statSync(process.env.MINIONS_ROOT + '/.minions/events'); console.log('probe ran')"`, {}, 60);
     try {
       const ran = spawnSync(POSIX_SHELL, ['-c', probe.cmd], { encoding: 'utf8', env: { ...process.env } });
       assert.equal(ran.status, 0, ran.stderr);

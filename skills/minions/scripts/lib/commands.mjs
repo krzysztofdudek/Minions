@@ -17,6 +17,9 @@ const lazy = (mod, fn, ...extra) => Object.assign((ctx) => (loaded.has(mod) ? lo
 // a command that only reads the record; every other command records what it runs against
 export const isRead = (spec, args) => (typeof spec.read === 'function' ? spec.read(args) : !!spec.read) || (!!spec.readUnless && !args.bool(spec.readUnless));
 
+// a release without --write only previews the notes
+export const records = (command, spec, args) => spec.root !== false && !isRead(spec, args) && !(command === 'release' && !args.bool('write'));
+
 const B = './cmd-board.mjs';
 const V = './views.mjs';
 const W = './cmd-work.mjs';

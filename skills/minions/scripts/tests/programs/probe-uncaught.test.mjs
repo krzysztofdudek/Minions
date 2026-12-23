@@ -6,6 +6,8 @@ import { withEnv, probeScript } from '../board.mjs';
 // the Windows runners of the suite may not have python3 under that name
 const PYTHON = spawnSync('python3', ['-c', 'pass']).status === 0;
 
+const python = (code) => `python3 -c "import base64; exec(base64.b64decode('${Buffer.from(code).toString('base64')}').decode())"`;
+
 const setup = (e) => {
   e.board('the goal', e.passing('node -e 0'));
   return String(e.card('the search box jumps', '[see] the search box', ['--words', 'w']));
@@ -47,13 +49,13 @@ test('a probe that stops on a promise it does not catch shows nothing', withEnv(
 
 test('a Python probe that stops on an error it does not catch shows nothing', { skip: !PYTHON && 'python3 is not on this machine' }, withEnv({}, (e) => {
   const no = setup(e);
-  const throws = probeScript(e, 'throws.py', "raise RuntimeError('the setup broke')\n").replace(/^node /, 'python3 ');
+  const throws = python("raise RuntimeError('the setup broke')\n");
   assert.match(e.run(['probe', no, throws]).err, /the probe shows nothing \(R\d+\): it stops on an error it does not catch/);
 }));
 
 test('a Python probe that exits 1 on its own word after a program it started crashed shows its fault', { skip: !PYTHON && 'python3 is not on this machine' }, withEnv({}, (e) => {
   const no = setup(e);
-  const own = probeScript(e, 'own-word.py', "import subprocess, sys\nsubprocess.run([sys.executable, '-c', \"raise RuntimeError('a process it started broke')\"])\nprint('the fault is here')\nsys.exit(1)\n").replace(/^node /, 'python3 ');
+  const own = python("import subprocess, sys\nsubprocess.run([sys.executable, '-c', \"raise RuntimeError('a process it started broke')\"])\nprint('the fault is here')\nsys.exit(1)\n");
   assert.match(e.ok(['probe', no, own]), new RegExp(`^P1 guards card ${no}: red now \\(R\\d+, exit 1\\)$`, 'm'));
 }));
 
