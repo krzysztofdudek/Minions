@@ -208,7 +208,7 @@ export function letIn(b) {
   return per;
 }
 
-export const RED_LANDINGS = ['red', 'tests', 'probe', 'guard', 'conflict'];
+const RED_LANDINGS = ['red', 'tests', 'probe', 'guard', 'conflict'];
 
 export function landingFail(b, f) {
   if (f.kind !== 'probe') return true;

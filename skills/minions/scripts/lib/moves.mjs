@@ -210,10 +210,6 @@ export function staleBatches(b, repoDirOf, nowMs = clockMs()) {
   return b.openBatches().filter((x) => isStale(b, x, nowMs));
 }
 
-export function byHand(b, x) {
-  return x.by !== 'engine' && ![...b.agents.values()].some((a) => a.ref === x.id && a.by === 'engine');
-}
-
 // who holds a batch handed out by hand: an agent the engine starts on it later takes the hold, and one that stood down for the carrier gives it back
 export function handHolder(b, x) {
   const steps = [

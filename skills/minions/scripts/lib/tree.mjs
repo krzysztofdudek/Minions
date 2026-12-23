@@ -1,10 +1,5 @@
-import { cardsAbout } from './about.mjs';
 import { cut } from './util.mjs';
-import { notMetJson } from './outcomes.mjs';
 import { isMatter } from './door.mjs';
-
-const DAY_MS = 24 * 3600 * 1000;
-export const PERIODS = { day: DAY_MS, week: 7 * DAY_MS, all: null };
 
 const inTree = (c) => c.kind === 'requirement' && !!c.accepted && !c.mark;
 
@@ -128,23 +123,4 @@ export function grown(b, card) {
   if (b.cameFrom(card).some((c) => c.kind !== 'requirement')) return true;
   const src = card.from ? b.entity(card.from) : null;
   return !!src && ['batch', 'review', 'run', 'question', 'lead'].includes(src.kind_);
-}
-
-export function agentCards(b, a) {
-  const batch = b.batches.get(a.ref);
-  if (batch) return batch.cards;
-  const review = b.reviews.get(a.ref);
-  if (review) return review.batch ? (b.batches.get(review.batch)?.cards ?? []) : [...review.covered.flatMap((id) => b.batches.get(id)?.cards ?? []), ...review.looks];
-  const lead = b.leads.get(a.ref);
-  if (lead) return lead.ref ? agentCards(b, { ref: lead.ref }) : [];
-  const q = b.questions.get(a.ref);
-  if (q) return cardsAbout(b, q).map((c) => c.id);
-  return b.cards.has(a.ref) ? [a.ref] : [];
-}
-
-// A requirement in force is not met when a named test of one of its criteria failed or is gone in the last run on the target that speaks for it:
-// which tests, and the run that said so
-export function notMet(b, r) {
-  const s = b.requirementState(r);
-  return s.holds ? null : notMetJson(s.notMet);
 }

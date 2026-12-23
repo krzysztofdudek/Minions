@@ -3,7 +3,7 @@ import { runnerOf } from './runners.mjs';
 import { waitsForSeat } from './seats.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
-import { budgetUse, budgetReached, engineDriver, drivenElsewhere, stallText, liveWorkers, reviewerDue, reviewStalled } from './engine.mjs';
+import { budgetReached, engineDriver, drivenElsewhere, stallText, liveWorkers, reviewerDue, reviewStalled } from './engine.mjs';
 import { NEWS_WAIT, waitsNews, toldNews } from './news.mjs';
 import { ownerItems, ownTasks, outsideItems, awayCards, refCards } from './views.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
@@ -219,22 +219,3 @@ export function standsOn(ctx) {
   return { on, line: also.length ? `${line} · also ${also.join(', ')}` : line, counts, agents, starting: on === 'nothing' && line === 'nothing: work is starting', held, stale, waiting, engineTags: b.engineTags() ?? [] };
 }
 
-function outcome(b, a) {
-  const after = (n) => n != null && n > a.n;
-  if (a.role === 'worker') {
-    const x = b.batches.get(a.ref);
-    if ([...b.leads.values()].some((l) => l.ref === a.ref && l.situation === 'escalated' && l.n > a.n)) return 'escalated';
-    if (x?.landed && after(x.landed.n)) return 'landed';
-    if (x?.lastBack && after(x.lastBack.n)) return 'came back';
-    if (x?.reports.some((r) => r.n > a.n)) return 'reported';
-  } else if (a.role === 'reviewer') {
-    const r = b.reviews.get(a.ref);
-    if (r?.verdict && after(r.verdict.n)) return r.verdict.verdict;
-  } else if (a.role === 'lead') {
-    const l = b.leads.get(a.ref);
-    if (l?.state === 'closed') return 'decided';
-  }
-  return a.state === 'done' ? 'ended' : a.state;
-}
-
-export { budgetUse };

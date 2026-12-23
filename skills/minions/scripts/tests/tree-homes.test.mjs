@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, wtOf } from './helpers.mjs';
+import { withEnv, script } from './helpers.mjs';
 
 const words = ['--words', 'tak'];
 
@@ -193,10 +193,6 @@ test('a card with only the decision model\'s place reads no requirement behind i
   assert.equal(e.json(['list', 'cards']).cards.find((c) => c.no === 6).home.behind, false);
 }));
 
-let seq = 0;
-const extra = (b, e) => ({ id: `t.${++seq}`, n: b.n + seq, by: 'engine', ...e });
-const ago = (ms) => new Date(Date.now() - ms).toISOString();
-const HOUR = 3600 * 1000;
 
 test('a requirement filed under a requirement it came from is not sent to the decision model: its place is that requirement\'s branch', withEnv({}, (e) => {
   tree(e);

@@ -10,7 +10,7 @@ import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
 import { treeIndex, homeOf, homeText, homeJson, backed, NOT_BEHIND } from './tree.mjs';
 import { consoleThings } from './settle.mjs';
-import { computeMoves, groupMoves, consoleMoves, proposals, backReason, heldText, prText, checkoutWait, markersHeld, leftoverMove, byHand, sessionName, noOneRefText } from './moves.mjs';
+import { computeMoves, groupMoves, consoleMoves, proposals, backReason, heldText, prText, checkoutWait, markersHeld, leftoverMove, sessionName, noOneRefText } from './moves.mjs';
 import { holderLine, proofLine } from './waits.mjs';
 import { folderHolds, holdText } from './use.mjs';
 import { stopState, handedList } from './live.mjs';
@@ -38,7 +38,7 @@ import { leftCodeLines } from './lines.mjs';
 import { showRef, refRows } from './refs.mjs';
 import { tagArg, byFamily, familyOf, canonTag, actName, tagEventText, tickedTag, sortTags, tagProgressText } from './tags.mjs';
 import { owedLines, openDuties, dutyJson, itemLine, itemLines, itemJson } from './owed.mjs';
-import { creditOut, creditLine, clock } from './credit.mjs';
+import { creditOut, creditLine } from './credit.mjs';
 import { driftOf } from './drift.mjs';
 import { waitingByBranch, waitingJson, waitingCount } from './requirements.mjs';
 import { placesOf } from './places.mjs';
@@ -80,7 +80,7 @@ export function refCards(b, ref) {
   return b.cards.has(ref) ? [b.cards.get(ref)] : [];
 }
 
-export function groundText(b, d) {
+function groundText(b, d) {
   const reach = b.decisionReach(d);
   if (reach.once) return '';
   const one = (f) => {
