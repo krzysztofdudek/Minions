@@ -5,7 +5,7 @@ import path from 'node:path';
 import { Ctx } from './context.mjs';
 import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 import { parseArgs } from './args.mjs';
-import { eventsMark, eventDirs, dropKeptBoard } from './store.mjs';
+import { eventsMark, watchedDirs, dropKeptBoard } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, removedRunnerLine, resumeTold, AGENT_TOKEN } from './runners.mjs';
 import { waitsNews, toldNews, newsSince, turnStart } from './news.mjs';
@@ -1147,7 +1147,7 @@ export async function engineLoop(root, { log = () => {}, signal, parent, parentP
   };
   const lander = new Lander(root, { log, ended: () => passEnded(lander) });
   const sweeper = new Lander(root, { log, lane: 'sweep', stopFile: path.join(root, '.minions', 'local', 'sweep.stop'), ended: () => passEnded(sweeper) });
-  for (const d of [...eventDirs(root), path.join(root, '.minions', 'local', 'agents')]) {
+  for (const d of [...watchedDirs(root), path.join(root, '.minions', 'local', 'agents')]) {
     try {
       fs.mkdirSync(d, { recursive: true });
       watchers.push(fs.watch(d, soon));

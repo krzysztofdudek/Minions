@@ -1,4 +1,5 @@
 import { findCommand, parseArgs } from './args.mjs';
+import { refuseTrial } from './trial.mjs';
 import { COMMANDS, commandHelp, droppedFlags, isRead, records, loadModule, loadedModule, unknownFlag } from './commands.mjs';
 import { Ctx, ownName } from './context.mjs';
 import { inOwnRun, refuseInRun } from './ofrun.mjs';
@@ -111,6 +112,7 @@ export function cli(argv, { cwd, env, stdin }) {
     }
     if (spec.root !== false) {
       const root = ctx.root;
+      refuseTrial(root, env);
       if (records(command, spec, args)) refuseInRun(env, root, command);
       if (command !== 'sync') {
         const { awaitsFirstSync, unsyncedClone } = loadedModule('./store.mjs');

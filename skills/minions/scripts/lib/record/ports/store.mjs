@@ -13,6 +13,8 @@
 //                           to may be any tip held, also an earlier one: what was above it leaves the line.
 // read(tip)              -> { tip, files }: the state at that tip, the newest without one; files is a Map from path to text.
 //                           A record nothing was written to has the tip null and no files.
+// tip()                  -> the tip that read() gives without one, null when nothing was written, at next to no cost: who holds the state
+//                           of that tip already need not read it again. It may name a damaged write, which read() then tells.
 // lines(after, to)       -> the lines of the writes after that tip, all of the line without one, the oldest write first, each as
 //                           it was given and with the tip of its write. The order is that of the writes, whatever at says.
 //                           After a tip outside the line: from where the two part. With to, a tip held or null for none, the same
@@ -29,4 +31,4 @@
 // changedBetween answer for its tip as for any other. For a tip that is not held they answer null.
 // A record whose tip or newest write is damaged is not an empty one: read, lines, versions and sweep throw then, and change nothing.
 // lines and versions also throw, with its tip and the person who made it, for a write that somebody made without the store.
-export const STORE = Object.freeze(['make', 'move', 'read', 'lines', 'versions', 'changedBetween', 'sweep']);
+export const STORE = Object.freeze(['make', 'move', 'read', 'tip', 'lines', 'versions', 'changedBetween', 'sweep']);

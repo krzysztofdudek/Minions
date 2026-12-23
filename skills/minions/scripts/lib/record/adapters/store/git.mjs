@@ -313,6 +313,11 @@ export function gitStore(dir, { old = OLD, start = startGit } = {}) {
       }
     },
     read,
+    // the file of the branch says it with no start of git; a tip that a sweep has packed is asked of git
+    tip() {
+      const named = textOf(TIP)?.trim() ?? null;
+      return named !== null && textOf(`objects/${named.slice(0, 2)}/${named.slice(2)}`) !== null ? named : newest()[0];
+    },
     lines(after = null, to = undefined) {
       if ([after, to ?? null].some((tip) => tip !== null && !ID.test(tip))) return null;
       if (to === null) return holds(after) ? [] : null;
