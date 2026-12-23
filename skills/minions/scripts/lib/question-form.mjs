@@ -72,7 +72,7 @@ const string = (x) => typeof x === 'string' && hasWords(x);
 const MOMENT = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d)(?:\.\d+)?)?(Z|[+-]\d\d:?\d\d)?$/;
 
 // A moment with its hour. One written without a zone is the time of this computer, and is written down with its zone.
-function momentOf(x) {
+export function momentOf(x) {
   const m = typeof x === 'string' ? MOMENT.exec(x) : null;
   if (!m) return null;
   const [y, month, day, hour, minute, second] = m.slice(1, 7).map((n) => Number(n ?? 0));

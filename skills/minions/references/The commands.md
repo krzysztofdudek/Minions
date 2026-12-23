@@ -608,6 +608,17 @@ minions answer <Q> --pick <n>|none --words "…"
 - `--same-as <n>|none`: only when passing a question on, and required then when work went on under it: which option of `Q<m>` means the same as the choice that work went on with, or `none`. Read what the two questions ask, not the words of the options: "yes" to one can be "no" to the other. His pick of that option keeps the work; anything else he says sends it back. The answer prints the two side by side: check them.
 - `<Q> --pick <n>|none --words "…"`: on a question already answered whose answer left an act open (the tool said so when it recorded it), does the act of option `<n>`, or records that none is done. On an open question `--pick <n>` is the answer itself.
 
+#### `say`
+
+For the program that shows the owner's list (`owner --json`) and brings his answer back; the console records an answer with `answer`. Records the option he picked on a question, the rule it makes and what the option does, as one act: all of it stands, or nothing. On a shared record it is done once the remote has taken it, so `sync.push` has to be on. An agent of the board never calls it.
+
+`minions say <Q> --print <print> --pick <n> [--person "<who answered>" --at <moment>] --json`
+
+- `--print <print>`: the `print` the question had in `owner --json` when he saw it. When it reads otherwise now, nothing is recorded.
+- `--pick <n>`: the option, counted from 1. His own words, files and a signature are not taken yet.
+- `--person "<who answered>"` and `--at <moment>`: who answered and when, both or neither, such as `--at 2030-01-31T10:00:00Z`. Without them it is the git name of this clone and this moment. A moment that has not come yet is refused.
+- Prints one line of JSON, whatever happens. Exit code 0 and `said`, the whole answer, when it is recorded. Else `code`, `said` and `why`: `answered` (the answer that stands is in `said`), `gone` (`instead`: the question that took its place), `changed` (`waits`: how it reads now), `no-network` (nothing is recorded, call again later), `unsure` (call again: it says what stands), `stopped` (nothing is recorded and calling again does not help: read `why`) or `bad-call`.
+
 #### `withdraw`
 
 His words. Withdraws an open question to the owner that he says nothing needs any more, with the reason: it leaves his list, the cards it held are free of it and a later answer is refused. Nothing is answered and no decision of his is recorded. The session that leads the board records it; no agent of the board does, and the engine does not either: a question about open work stays on his list even when its cards stand under an agreed requirement or an earlier decision of his is close to it.

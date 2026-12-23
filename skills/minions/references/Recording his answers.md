@@ -25,6 +25,8 @@ Record a message of his shaped `<name>: <answer>` as the core says, under Asking
 
 A pull request he merges where it is hosted. `minions owner` and the state of the board list what was answered today as you recorded it, so your record is checked there.
 
+What he answers in another program that shows his list is in the record already, sent with `say`: never record it again. When the act of the option he picked was not done, `next` lists it as after your own `answer`.
+
 ## Reading an answer against its default
 
 When the work went on while the question was open, name the option his words mean in `--pick <n>`, or `--pick none`: the tool never guesses it, and refuses the answer without it (`answer` in [The commands](<The commands.md>)).

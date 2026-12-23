@@ -308,6 +308,26 @@
 
 ### 7.3 Views
 
+- `say <Q> --print <print> --pick <n> [--person "<who answered>" --at <moment>] --json`: the option a person picked on a question of the owner's list, from the program that showed it to him (`owner --json`).
+  It records what `answer --pick <n>` records: the answer with the option's text as his words, its rule, and what the act of the option does.
+  The answer also keeps who gave it, when, and the `print` it was given to (`said`, 3.4).
+  `--person` and `--at` go together. Without them it is the git name of this clone and the moment of the write. A moment that has not come yet is refused.
+  An agent of the board is refused, and so are his own words (`--words`), files, a signature, a thing that is no question and an option the question does not have.
+  The answer and all that comes of it are one act: a call that is cut off leaves all of it or nothing.
+  On a shared record the tool first brings the newest record from the remote, makes the act on it and pushes it, and writes nothing in this clone before the remote has taken it. When another clone was first, it starts again on what that one wrote. So `sync.push` has to be on.
+  On a record of this machine alone the act is written in one write.
+  It answers with one line of JSON on standard output, whatever happens, and every message for a person goes to standard error. Done is exit code 0 and `{"said": …}`, the whole answer: `person`, `at`, `print`, `pick`, `words`, `files`, `signed`, `read`, `refused` (why the act of the option was not done), `taken`, `used` and `done` (when it was recorded; null while the act of the option is not done, and for a question that keeps standing).
+  Every other end is `{"code", "said", "why"}` with exit code 2 for `bad-call` and 1 for the rest; `said` is null but for `answered`. The first that fits is the answer:
+
+  | `code` | When |
+  |---|---|
+  | `answered` | the question was answered under this print, by this call before or by anyone: `said` is the answer that stands, also when the remote is away and this clone holds the answer |
+  | `gone` | the question left the list: it was withdrawn, every card it holds is dropped or done, it was asked anew (`instead` names the question that took its place, else null), or it was answered while it read otherwise |
+  | `changed` | it waits and reads otherwise than in this print: `waits` is the thing as it reads now, one entry of `owner --json` |
+  | `bad-call` | the call itself is wrong, and nothing is written |
+  | `no-network` | the remote could not be reached before anything was sent, or another sync of this clone held the line: nothing is written, and the same call may go through later |
+  | `unsure` | it was sent and no answer came, and the remote cannot be asked: the same call again says what stands |
+  | `stopped` | the record takes nothing now (the remote refuses, `sync.push` is off, two clones wrote one file differently): nothing is written, and a lead has to look |
 - `next` (also the bare `minions`): the digest, at most about 30 lines before the rules. With the engine off it first reads the CI of the pushed branch, as an engine round would (11, step 2b), and prints a line for each answer it recorded, before the digest; an answer the hub's pass read before it (10.1.1) is on the record already and gets no line; `--check` reads nothing:
 
 ```
@@ -1194,7 +1214,8 @@ The one thing it removes is the checkout and branch the tool made for a batch th
 
 1. It fetches the remote's line and joins it with this clone's: the union of the files.
    Each clone writes only its own file, so a file on both sides is the same file with more lines on one side, and the join takes the longer one.
-   When neither side holds the other, two clones wrote one file: sync stops loudly with `sync stopped: two clones wrote events/<writer>.jsonl differently; the working copy of <repository> is untouched`.
+   When neither side holds the other, both hold entries of that one clone (an act of `say` may arrive after its clone wrote on without knowing it, 7.2): the join takes the entries of both, each once.
+   Only when they hold one id with other content did two clones write one file: sync stops loudly with `sync stopped: two clones wrote events/<writer>.jsonl differently; the working copy of <repository> is untouched`.
 2. It adds this clone's own events to its file on the line, event by event: an event the line holds already is left as it is, a new one goes after the others.
    The file in the folder may have lost events since (another session's `git stash`, `git restore` or `git reset` takes it back to its committed state); the line keeps them.
    Only an event whose id the line holds with other content means two clones wrote one file.

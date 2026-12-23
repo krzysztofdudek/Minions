@@ -61,7 +61,14 @@ export function cli(argv, { cwd, env, stdin }) {
   let ctx;
   let warning = null;
   let copyWarning = null;
+  // a program reads the answer on standard output, whatever went wrong; the command itself says what it knows of its own failures
+  const failProgram = (e) => {
+    process.stderr.write(`minions: ${e.message}\n${env.MINIONS_DEBUG ? `${e.stack}\n` : ''}`);
+    process.stdout.write(`${JSON.stringify({ code: e instanceof UsageError ? 'bad-call' : 'stopped', said: null, why: e.message })}\n`);
+    return e instanceof Refusal ? e.code : 1;
+  };
   const fail = (e) => {
+    if (spec.forProgram) return failProgram(e);
     if (ctx?.lines.length && !ctx.json) process.stdout.write(ctx.lines.join('\n') + '\n');
     if (e instanceof Refusal) {
       process.stderr.write(`minions: ${e.message}\n${e.hint ? `${e.hint}\n` : ''}`);
@@ -87,12 +94,17 @@ export function cli(argv, { cwd, env, stdin }) {
       }
       return ctx.exitCode ?? 0;
     } catch (e) {
-      return fail(e);
+      if (!spec.forProgram) return fail(e);
+      // what is tidied after an act changes nothing of what the act did
+      process.stderr.write(`minions: ${e.message}\n`);
+      process.stdout.write(`${JSON.stringify(result)}\n`);
+      return ctx.exitCode ?? 0;
     }
   };
   try {
     const args = parseArgs(rest, new Set(spec.booleans ?? []));
     ctx = new Ctx({ args, cwd, env, stdin, command, wordsFilter: spec.wordsFilter });
+    if (spec.forProgram) ctx.json = true;
     const unknown = args.bool('help') && command !== 'help' ? null : unknownFlag(command, args.flags);
     if (unknown) {
       const names = unknown.all.map((f) => `--${f}`).join(', ');

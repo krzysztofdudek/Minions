@@ -209,6 +209,8 @@ function heldBy(b, it) {
   return [];
 }
 
+export const questionItem = (q) => ({ kind: 'question', item: `Q${q.no}`, ref: q.id, since: q.at });
+
 // one thing that waits for the owner, as another program reads it; `off` is his putting it off, when he did
 export function waitOf(b, key, it, off = null) {
   const kind = kindOf(b, it);

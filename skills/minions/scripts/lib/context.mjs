@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canClose, judgeClosing } from './closing.mjs';
-import { readKept, dropKeptBoard, eventsMark, forgetEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
+import { readKept, dropKeptBoard, eventsMark, forgetEvents, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
 import { changeAgreed, MOVES_LEAVES } from './state.mjs';
 import { namedCriteria, namedBacks } from './criteria.mjs';
 import { requireRoot } from './root.mjs';
@@ -57,6 +57,10 @@ export class Ctx {
     // who holds the board and adds to it what came, in place of a fold of the whole record
     this.boardOf = null;
     this.ahead = null;
+    // the entries of an act that is to be written whole or not at all: while it is a list, what this command records goes there and into no file
+    this.draft = null;
+    // who gave an answer that came through say, for which print and when
+    this.saidBy = null;
     this._root = null;
     this._who = null;
   }
@@ -82,7 +86,7 @@ export class Ctx {
     if (!this._board) {
       this.boardMark = eventsMark(this.root);
       if (this.boardOf) return this.take(this.boardOf(this.root));
-      this.take(readKept(this.root, { keep: this.keepsBoard, ahead: this.ahead ?? [], beforeFold: this.beforeFold }));
+      this.take(readKept(this.root, { keep: this.keepsBoard, ahead: [...(this.draft ?? []), ...(this.ahead ?? [])], beforeFold: this.beforeFold }));
     }
     return this._board;
   }
@@ -251,15 +255,22 @@ export class Ctx {
         this._board = null;
       }
     };
-    const evs = appendWith(this.root, who ?? this.who, build, this.env, { judge, held });
+    const evs = this.put(who ?? this.who, build, { judge, held });
     if (evs.length) this._board = after;
+    return evs;
+  }
+
+  put(who, build, more = {}) {
+    if (!this.draft) return appendWith(this.root, who, build, this.env, more);
+    const evs = appendWith(this.root, who, build, this.env, { draft: this.draft });
+    this.draft.push(...evs);
     return evs;
   }
 
   // the board reads what this act would record until the act records it, so its judgement sees what the act agrees
   judgeAfter(items) {
     const list = Array.isArray(items) ? items : [items];
-    this.ahead = appendWith(this.root, this.who, () => list, this.env, { dry: true });
+    this.ahead = appendWith(this.root, this.who, () => list, this.env, { dry: true, draft: this.draft });
     this.invalidate();
   }
 
@@ -285,7 +296,7 @@ export class Ctx {
     if (!read || !written.length) return;
     const backs = namedBacks(this, read, written);
     if (!backs.length) return;
-    append(this.root, this.who, backs.map((x) => x.event), this.env);
+    this.put(this.who, () => backs.map((x) => x.event));
     this.invalidate();
     this.backLines.push(...backs.map((x) => x.line));
   }
