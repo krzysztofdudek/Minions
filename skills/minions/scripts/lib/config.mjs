@@ -219,8 +219,20 @@ export class Config {
   constructor(raw, history = []) {
     this.raw = raw;
     this.history = history;
+    this.known = { settings: -1, values: new Map(), checks: new Map() };
+  }
+  // A view of a long board asks for the same few settings hundreds of thousands of times, and matching a name against every pattern each time
+  // was half of its cost. Each setting written adds to the history, so what was worked out holds until the history grows.
+  kept() {
+    if (this.known.settings !== this.history.length) this.known = { settings: this.history.length, values: new Map(), checks: new Map() };
+    return this.known;
   }
   get(key) {
+    const { values } = this.kept();
+    if (!values.has(key)) values.set(key, this.valueOf(key));
+    return values.get(key);
+  }
+  valueOf(key) {
     if (key === 'land.check') return this.landCheck();
     if (/^checks\.[^.]+\.when$/.test(key)) return this.gateWhen(key.slice(7, -5));
     if (key in this.raw) return this.raw[key].value;
@@ -240,6 +252,11 @@ export class Config {
     return [...names].map((name) => this.check(name));
   }
   check(name) {
+    const { checks } = this.kept();
+    if (!checks.has(name)) checks.set(name, Object.freeze(this.checkOf(name)));
+    return checks.get(name);
+  }
+  checkOf(name) {
     if (!this.has(`checks.${name}.cmd`)) return null;
     return {
       name,

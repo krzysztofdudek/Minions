@@ -96,6 +96,29 @@ async function waitsForEach(e, h, names, pids, pushes) {
   assert.equal(stop.code, 0, stop.all);
 }
 
+test('while hub --stop waits, it names for each board the step its engine is in and says that Ctrl-C ends only the wait, and an engine then ends by itself', withEnv({ git: false }, async (e) => {
+  const names = ['one', 'two'];
+  const h = home(e, 'machine', { hub: { find: [path.join(e.base, 'boards', '*')] } });
+  const { child, pushes, pids } = await inStep(e, h, () => startHub(e, h), names);
+  try {
+    const stop = hubCommand(e, ['--stop'], { MINIONS_HOME: h });
+    const step = (i) => `${names[i]} (pid ${pids[i]}): the push of main`;
+    await until(() => `the stop names both steps: ${stop.all}`, () => [0, 1].every((i) => stop.all.includes(step(i))));
+    await until(() => `the stop says what Ctrl-C does: ${stop.all}`, () => stop.all.includes('Ctrl-C ends only this wait: each engine ends by itself after its step'));
+    pushes[0].go();
+    await until(() => `the stop names the one that is left: ${stop.all}`, () => stop.all.includes(`to end: ${step(1)}\n`));
+    stop.child.kill('SIGINT');
+    await stop.ended;
+    assert.ok(pidAlive(pids[1]), 'the engine is still in its step');
+    pushes[1].go();
+    await until('the engine ends by itself', () => !pidAlive(pids[1]));
+    assert.ok(!fs.existsSync(engineLockDir(path.join(e.base, 'boards', 'two'))), 'and let go of its lock');
+  } finally {
+    for (const p of pushes) p.go();
+    await stopHub(e, h, child);
+  }
+}));
+
 test('hub --stop waits for the engine of a board that left the hub while the engine was in a step: its pattern taken off, its folder moved, its engine switched off', withEnv({ git: false }, async (e) => {
   const names = ['unlisted', 'moved', 'off'];
   const at = (name) => path.join(e.base, 'boards', name);

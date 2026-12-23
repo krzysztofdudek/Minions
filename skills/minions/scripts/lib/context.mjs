@@ -69,6 +69,8 @@ export class Ctx {
     this.m = ownName(env);
     this.endsAgents = false;
     this._board = null;
+    // who holds the board and adds to it what came, in place of a fold of the whole record
+    this.boardOf = null;
     this.ahead = null;
     this._root = null;
     this._who = null;
@@ -94,6 +96,7 @@ export class Ctx {
   board() {
     if (!this._board) {
       this.boardMark = eventsMark(this.root);
+      if (this.boardOf) return this.take(this.boardOf(this.root));
       const events = readEvents(this.root);
       const ahead = this.ahead ?? [];
       const kept = this.keepsBoard && !ahead.length ? keptBoards.get(this.root) : null;
@@ -108,8 +111,11 @@ export class Ctx {
   }
 
   take(b) {
+    // asked for hundreds of pairs of commits, and git names the folder of a repository anew each time
+    const dirs = new Map();
     b.oracle = (repo, a, c) => {
-      const dir = this.repoDir(repo, { quiet: true });
+      if (!dirs.has(repo)) dirs.set(repo, this.repoDir(repo, { quiet: true }));
+      const dir = dirs.get(repo);
       return dir ? holdsCommit(dir, a, c, b.branchOf(repo)) : false;
     };
     b.ender = this.endsAgents ? writerId(this.root) : null;
