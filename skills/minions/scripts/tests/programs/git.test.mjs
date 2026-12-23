@@ -117,12 +117,13 @@ test('run records commit, exit, tail and log; dirty is flagged; detached runs fi
   const go = path.join(e.base, 'go-exclusive');
   const excl = script(e, 'excl.mjs', `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(stamp)}, 'start ' + Date.now() + '\\n');\n${waitForGo(go)}fs.appendFileSync(${JSON.stringify(stamp)}, 'end ' + Date.now() + '\\n');\n`);
   const name = `ex${process.pid}`;
+  e.ok(['hub', 'suites', 'none']);
   e.ok(['set', `checks.${name}.cmd`, excl, '--words', 'w']);
   e.ok(['set', `checks.${name}.exclusive`, 'true', '--words', 'w']);
   const first = spawnLive(e, e.dir, ['run', name]);
   await until('the first run holds the lock', () => fs.existsSync(stamp));
   const second = spawnLive(e, e.dir, ['run', name]);
-  await until('the second run waits for the lock', () => /waiting for the exclusive lock of check/.test(second.out()));
+  await until('the second run waits for the lock', () => /waiting for check ex\d+ of repo \(pid \d+\) to end/.test(second.out()));
   fs.writeFileSync(go, '');
   await Promise.all([first.done, second.done]);
   const lines = fs.readFileSync(stamp, 'utf8').trim().split('\n');

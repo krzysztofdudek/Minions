@@ -14,6 +14,8 @@ import { writeJson, randomBase36, plural, secs } from './util.mjs';
 const IN_SUITE = 'MINIONS_SUITE';
 
 // what the command of a full run inherits: it is a suite, and it holds the suites beside what the run itself was started under
+export const checkEnv = () => ({ [IN_SUITE]: '1' });
+export const inCheck = (env) => !!env[IN_SUITE];
 export const suiteEnv = (env) => ({ [IN_SUITE]: '1', [IN_USE]: holding(env, SUITES) });
 
 // a run started inside a suite, or under a use of the suites, already has its place
