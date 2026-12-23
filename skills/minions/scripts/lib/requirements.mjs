@@ -434,11 +434,6 @@ export function waitingLines(ctx, groups) {
   return out;
 }
 
-// an agreement the owner's own words gave: his accept, or his yes on the change that brought it
-export function ownersYes(c) {
-  return c.accepted?.by === 'owner' && !c.accepted.told;
-}
-
 // who agreed the requirements in force: the owner's words, the intake bringing a missing text in his place with its write-up, or the session writing what the product already does
 export function agreedCounts(b) {
   const out = { words: 0, intake: { requirements: 0, criteria: 0 }, session: 0 };

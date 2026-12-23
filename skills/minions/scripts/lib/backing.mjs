@@ -3,7 +3,7 @@ import { fileCards } from './cmd-board.mjs';
 import { brokenAt } from './bring.mjs';
 
 // A card the tool files stands under what the record already says it is about, with no person: the requirements and cards whose criteria name its failed tests,
-// the backing of the card a red probe guards, or the criterion a finding names.
+// or the criterion a finding names.
 
 // a recorded test meets a named one by its whole name, or by the part after the suite or class a report writes before it ("board > pin"), as namedOutcomes reads it
 export const meets = (recorded, name) => recorded === name || recorded.endsWith(` > ${name}`);
@@ -29,19 +29,6 @@ export function testBackers(b, test, { repo = null, check = null } = {}) {
 }
 
 export const backingCards = (backers) => [...new Map(backers.map((x) => [x.card.id, x.card])).values()];
-
-// the card a red probe's card stands under: what the cards it guards stand under, or the requirement it guards itself
-export function probeBacking(b, probe) {
-  const out = new Map();
-  for (const g of b.guardedCards(probe)) {
-    if (g.kind === 'requirement') {
-      if (canBack(b, g)) out.set(g.id, g);
-      continue;
-    }
-    for (const c of b.cameFrom(g)) if (canBack(b, c)) out.set(c.id, c);
-  }
-  return [...out.values()].sort((x, y) => Number(x.no) - Number(y.no));
-}
 
 // The tests a red run fails, and the named tests a whole run of the check no longer lists. A test counts as gone only when the target's last whole run of the check listed it
 // and this run lists no fewer tests than that one did: a run cut short says nothing of the tests it never reached.

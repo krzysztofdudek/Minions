@@ -1,7 +1,6 @@
 import { asOne } from './about.mjs';
 import { cut, localDay } from './util.mjs';
 
-export const ORIGINS = ['source', 'owner', 'exists'];
 export const ORIGIN_TEXT = { source: 'a line of a source', owner: "the owner's own words", exists: 'written from what exists' };
 export const NO_REASON = 'no reason recorded';
 const EXISTS_TEXT = 'written from what the product already does';

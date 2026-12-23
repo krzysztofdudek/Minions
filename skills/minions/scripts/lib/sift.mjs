@@ -158,10 +158,6 @@ export function siftCard(ctx, card) {
   return siftFindings(ctx, [{ card: card.id, finding: f }]);
 }
 
-function requirementText(c) {
-  return [`"${c.title}"`, c.plain ? `In plain words: ${c.plain}` : null, ...c.criteria.map((k) => `- ${criterionText(k)}`)].filter(Boolean).join('\n');
-}
-
 // The likeliest criteria a change meets, and the owner's rules that reach it, each get one pick: the same, contradicts, narrows or unrelated.
 // The criteria are those of the requirements its lookups name, and the likeliest the model offers for its text in two steps.
 // detail: the lines that show what the change would make of the text
