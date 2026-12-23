@@ -37,6 +37,8 @@ Anyone. The digest of the board: the state, the health line, the rules for you, 
 
 Anyone. Prints everything about one entity, compact: a card, batch (`B`), review (`V`), question (`Q`), decision (`D`), probe (`P`), agent (`A`), run (`R`), change (`C`), pruning (`X`) or a tag. A tag that is written like a label needs the form `tag:<t>`.
 
+A card that names criteria prints under `done when` each requirement it names, with its title and its line for the owner, and the criteria of it the card names; then who holds the card, then its links. A requirement's line for the owner is its second line, its document comes last.
+
 ```
 minions show <label or tag> [--tree] [--doc]
 minions show ref <system>:<key>
@@ -273,7 +275,7 @@ On a board that traces its work, a card that changes the product takes no `--tit
 - `--onto C<n>`: with `--with` or `--in`, writes the change onto the text that the change `C<n>`, on its way to the same requirement, leaves; when it is needed and what happens if `C<n>` drops: Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>).
 - `--after none`: takes every wait off the card.
 - `--for agents`: hands an owner's task that an agent filed back to the agents, while nobody has taken it. Without his words only the agent that filed it may, and only while the card is not accepted; on an accepted card it is the console's.
-- `--plain "…"`: anyone may set the plain line alone on an existing card.
+- `--plain "…"`: anyone may set the plain line alone on an existing card, except the worker of its open batch, which edits none of its cards.
 
 #### `accept`
 
