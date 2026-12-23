@@ -1,24 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { commitFile, git, makeRepo, script, withEnv, wtOf } from '../board.mjs';
-import { cloneRepo } from '../helpers.mjs';
-import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
-
-// two machines of one board, each with a clone of the repository its cards land in, and a check that says whether the door opens and whether it shuts
-function twoShops(e) {
-  const { machines: [one, two], there } = sharedBoard(e);
-  const code = makeRepo(path.join(e.base, 'code'));
-  for (const m of [one, two]) {
-    m.shop = cloneRepo(code, path.join(e.base, `shop of ${m.name}`));
-    m.ok('repo', 'add', 'shop', m.shop);
-  }
-  const lists = script(e, 'lists.mjs', "import fs from 'node:fs';\nfor (const what of ['opens', 'shuts']) console.log(`${fs.existsSync(`${what}.txt`) ? 'passed' : 'failed'} the door ${what}`);\n");
-  one.ok('set', 'product', 'shop', ...WORDS);
-  one.ok('set', 'checks.fast.cmd', script(e, 'fast.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('opens.txt') ? 0 : 1);\n"), ...WORDS);
-  one.ok('set', 'checks.fast.outcomes', `command ${lists}`, ...WORDS);
-  return { one, two, there };
-}
+import { commitFile, git, withEnv, wtOf } from '../board.mjs';
+import { ON_TRIAL, WORDS } from '../Shared present kit.mjs';
+import { check, twoShops } from '../Two shops kit.mjs';
 
 // the card built, reported and landed on this machine, on the code of the shop as it stands there
 function lands(e, m, no, file) {
@@ -27,7 +12,6 @@ function lands(e, m, no, file) {
   assert.match(e.ok(['report', `B${/-B(\d+)/.exec(path.basename(wt))[1]}`, '--done', 'all'], { cwd: wt }), new RegExp(`landed at .*cards ${no} done`));
 }
 
-const check = (e, m) => e.run(['run', 'fast'], { cwd: m.shop, env: { MINIONS_ROOT: m.dir } });
 const columns = (m) => Object.fromEntries(m.json('list', 'cards').cards.map((c) => [c.no, c.column]));
 const doneWhen = (m, no) => m.ok('show', String(no)).split('\n').filter((line) => /^ +\d\. /.test(line)).map((line) => line.trim());
 
@@ -63,4 +47,36 @@ test('a machine reads the board after a check and a landing of another one, and 
   two.ok('sync');
   assert.equal(one.tip(), there());
   assert.equal(two.tip(), there());
+}));
+
+test('a result that a machine keeps for a test no criterion names stays the result of its own run, whatever another machine ran since', withEnv(ON_TRIAL, (e) => {
+  const { one, two } = twoShops(e);
+  const door = e.leaf('The door works', '[run:fast] it opens', [], { cwd: one.dir });
+  commitFile(one.shop, 'opens.txt', 'it does\n', 'opens');
+  git(two.shop, 'pull', '-q', one.shop, 'main');
+  two.ok('sync');
+  two.ok('probe', String(door), '--test', 'the door opens', '--criterion', '1');
+  assert.match(check(e, two).all, /^R1 fast green/m);
+  two.ok('edit', String(door), '--replace-c', '[run:fast] it opens wide', ...WORDS);
+
+  git(one.shop, 'rm', '-q', 'opens.txt');
+  git(one.shop, 'commit', '-qm', 'gone');
+  git(two.shop, 'pull', '-q', one.shop, 'main');
+  assert.match(check(e, one).all, /^R1 fast RED/m);
+  two.ok('sync');
+  two.ok('probe', String(door), '--test', 'the door opens', '--criterion', '1', '--why', 'it says the same');
+  assert.doesNotMatch(doneWhen(two, door)[0], /^1\. seen/);
+  assert.notEqual(columns(two)[door], 'delivered');
+}));
+
+test('a machine calls a check red on the target no longer once another machine saw it green on newer code', withEnv(ON_TRIAL, (e) => {
+  const { one, two } = twoShops(e);
+  e.leaf('The door works', '[run:fast] it opens', [], { cwd: one.dir });
+  two.ok('sync');
+  assert.match(check(e, two).all, /^R1 fast RED/m);
+  assert.match(two.ok('next'), /fast is red on main/);
+  commitFile(one.shop, 'opens.txt', 'it does\n', 'opens');
+  assert.match(check(e, one).all, /^R1 fast green/m);
+  two.ok('sync');
+  assert.doesNotMatch(two.ok('next'), /fast is red on main/);
 }));

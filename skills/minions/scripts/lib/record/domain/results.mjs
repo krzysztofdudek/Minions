@@ -78,8 +78,9 @@ function readSaid(x, { run: mention, items = 0, not = [] }, { board, of, last, f
 
 const LAST = 'last';
 
-function resultFields(x, board, of) {
-  const at = { board, of, last: board.proofs.last.get(keyOf(of)) };
+// last: the run that the file tells beside it and that is not named again
+function resultFields(x, board, of, last = board.proofs.last.get(keyOf(of))) {
+  const at = { board, of, last };
   const or = (said) => (said === x.last ? LAST : saidOf(x, said, at));
   const run = (one) => mentionOf(board, one, of);
   return {
@@ -94,12 +95,11 @@ function resultFields(x, board, of) {
 }
 
 // command: that of the check as it is set now, unless another gave the results
-function resultFrom(held, board, find, of, command = board.config.check(of.check) ?? {}) {
-  const { cmd = null, only = null } = command;
+function resultFrom(held, board, find, of, { cmd = null, only = null } = board.config.check(of.check) ?? {}, last = board.proofs.last.get(keyOf(of))) {
   const tests = Object.freeze(held.tests ?? []);
   const list = held.every ? 'every' : JSON.stringify(tests);
   const x = { key: `${of.check}\0${cmd}\0${only}\0${list}`, check: of.check, cmd, only, own: tests.includes(of.check), tests, every: !!held.every, last: null, green: null, first: null, once: null, kept: null, broken: null };
-  const at = { board, of, find, last: board.proofs.last.get(keyOf(of)) };
+  const at = { board, of, find, last };
   const said = (what) => (what === undefined ? null : what === LAST ? x.last : readSaid(x, what, at));
   const run = (one) => (one ? find(one, of) : null);
   x.last = said(held.last);
@@ -139,20 +139,21 @@ export const NAMED_RESULTS = {
   folder: true,
 };
 
-// and what stays here: those of the others, and the lists that nothing was heard of yet
+// And what stays here: those of the others, and the lists that nothing was heard of yet. Each names its runs: this file goes on beside the files of a later
+// state, whose last run is another machine's.
 export const OTHER_RESULTS = {
   // in an order of their own, since a board that was read holds them in another one
   write({ part, file }, tests, speller, { board }) {
     const named = board.resultsNamed();
     const others = resultsIn(tests).filter(({ x }) => !named.has(x) || !hasResult(x));
-    const line = ({ of, x }) => `  ${JSON.stringify({ ...of, cmd: x.cmd, only: x.only, ...resultFields(x, board, of) })}`;
+    const line = ({ of, x }) => `  ${JSON.stringify({ ...of, cmd: x.cmd, only: x.only, ...resultFields(x, board, of, null) })}`;
     return others.length ? [[file, part, `[\n${others.map(line).sort().join(',\n')}\n]`]] : [];
   },
   read({ part, file }, files, { after }) {
     after((board, find) => {
       for (const held of files.get(file)?.[part] ?? []) {
         const of = { repo: held.repo, check: held.check };
-        const x = resultFrom(held, board, find, of, held);
+        const x = resultFrom(held, board, find, of, held, null);
         // another machine may have named this list since, and then its results are told to all: the later ones speak
         const told = board.proofs.tests.get(of.check)?.get(of.repo)?.get(`${x.cmd}\0${x.only}`)?.get(listOf(x));
         if (!told?.last || behindIn(told, x)) put(board.proofs.tests, of, x);

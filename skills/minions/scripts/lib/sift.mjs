@@ -24,7 +24,7 @@ const FILE_BYTES = 512 * 1024;
 const NONE = 'nothing is recorded';
 export const NOT_PROOF = 'not proof: it creates, closes and changes nothing; the lead or the owner decides';
 
-export const siftOn = (b) => !!b.config.get('sift.cmd');
+const siftOn = (b) => !!b.config.get('sift.cmd');
 
 const live = (c) => c.mark !== 'dropped';
 const requirementsOf = (b, pred = () => true) => [...b.cards.values()].filter((c) => c.kind === 'requirement' && live(c) && pred(c)).sort((x, y) => Number(x.no) - Number(y.no));

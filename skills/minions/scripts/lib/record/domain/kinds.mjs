@@ -13,7 +13,7 @@
 // thing without it, the second writes it into a file of this machine.
 import { CARDS, HERE } from './cards.mjs';
 import { CHANGES, PRUNING, closedCards } from './changes.mjs';
-import { GREEN_RUN, LAST_RUN, RETIRED } from './criteria.mjs';
+import { GREEN_RUN, LAST_RUN } from './criteria.mjs';
 import { GIVEN, THINGS } from './machine.mjs';
 import { DEBT, FLAGS, LET_OUT } from './owed.mjs';
 import { GATES, GATES_BROKEN_BY, GREEN_RUNS, LAST_RUNS, NAMED_RESULTS, OTHER_RESULTS } from './results.mjs';
@@ -35,8 +35,8 @@ export const KINDS = Object.freeze([
   kind('cards', 'work/cards.json', ownFields(HERE), OWN),
   kind('endedFindings', 'work/findings.json', FIELD, OWN),
   kind('batches', 'work', THINGS.batches, OWN),
-  kind('probes', 'probes', numbered({ last: LAST_RUN, greens: GREEN_RUN, retired: RETIRED }, OF_A_PROBE), SHARED),
-  kind('probes', 'work/probes.json', ownFields([...OF_A_PROBE, 'retired.mended']), OWN),
+  kind('probes', 'probes', numbered({ last: LAST_RUN, greens: GREEN_RUN }, OF_A_PROBE), SHARED),
+  kind('probes', 'work/probes.json', ownFields(OF_A_PROBE), OWN),
   kind('decisions', 'rules', NUMBERED, SHARED),
   kind('questions', 'questions', NUMBERED, SHARED),
   kind('duties', 'duties', NUMBERED, SHARED),

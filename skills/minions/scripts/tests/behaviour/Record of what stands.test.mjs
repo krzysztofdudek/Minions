@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { commitFile, git, makeRepo, withEnv, wtOf } from '../board.mjs';
+import { eachCase } from '../Cases kit.mjs';
 
 const TRIAL = 'MINIONS_TEST_PRESENT';
 const onTrial = { env: { [TRIAL]: '1' } };
@@ -60,24 +61,22 @@ test('a trial board that nobody shared is not synced, with a sentence that says 
 }));
 
 test('a release of the repository a card works in ends the words over its gaps on a trial board as on any other', async (t) => {
-  for (const [name, opts] of [['on trial', onTrial], ['as ever', asEver]]) {
-    await t.test(name, withEnv(opts, (e) => {
-      e.board('ship it', ['--check', 'fast=node -e 0']);
-      const api = makeRepo(path.join(e.base, 'code', 'api'));
-      e.ok(['repo', 'add', 'api', api]);
-      const req = String(e.leaf('invoices add up', ['[see] A', '[see] B'], ['--repo', 'api']));
-      const no = e.ok(['add', '--under', `${req}.1`, '--under', `${req}.2`, '--repo', 'api', '--words', 'go']).match(/^(\d+) /m)[1];
-      const since = git(api, 'rev-parse', 'HEAD');
-      commitFile(api, 'work.txt', 'work\n', 'the work');
-      e.ok(['land', '--here', no, '--since', since]);
-      const over = () => new RegExp(`released over by .* requirement ${req} `).test(e.run(['gate']).all);
-      e.run(['gate', '--over', '--words', 'as it is']);
-      assert.ok(over());
-      fs.writeFileSync(path.join(api, 'CHANGELOG.md'), '# Changelog\n');
-      e.ok(['release', '1.0.0', '--repo', 'api', '--write', '--words', 'out']);
-      assert.ok(!over());
-    }));
-  }
+  await eachCase([['on trial', onTrial], ['as ever', asEver]], (opts) => withEnv(opts, (e) => {
+    e.board('ship it', ['--check', 'fast=node -e 0']);
+    const api = makeRepo(path.join(e.base, 'code', 'api'));
+    e.ok(['repo', 'add', 'api', api]);
+    const req = String(e.leaf('invoices add up', ['[see] A', '[see] B'], ['--repo', 'api']));
+    const no = e.ok(['add', '--under', `${req}.1`, '--under', `${req}.2`, '--repo', 'api', '--words', 'go']).match(/^(\d+) /m)[1];
+    const since = git(api, 'rev-parse', 'HEAD');
+    commitFile(api, 'work.txt', 'work\n', 'the work');
+    e.ok(['land', '--here', no, '--since', since]);
+    const over = () => new RegExp(`released over by .* requirement ${req} `).test(e.run(['gate']).all);
+    e.run(['gate', '--over', '--words', 'as it is']);
+    assert.ok(over());
+    fs.writeFileSync(path.join(api, 'CHANGELOG.md'), '# Changelog\n');
+    e.ok(['release', '1.0.0', '--repo', 'api', '--write', '--words', 'out']);
+    assert.ok(!over());
+  })(t));
 });
 
 test('a command that takes away the checkout it was called from still writes the record', withEnv(onTrial, (e) => {
