@@ -1031,8 +1031,10 @@ export class Board {
       }
       if (card.landed?.result === 'show') {
         const s = this.seeOk(card);
-        items.push({ type: 'look', ok: !!s, detail: s });
-      } else if (this.closedByLead(card)) items.push({ type: 'close', ok: !!card.done && card.done.n > card.landed.n, detail: card.done });
+        const bare = this.closedByLead(card);
+        items.push({ type: 'look', ok: !!s || (bare && this.closedSince(card)), detail: s });
+        if (bare) items.push({ type: 'close', ok: this.closedSince(card) || ['owner', 'lead', 'console'].includes(s?.by), detail: card.done });
+      } else if (this.closedByLead(card)) items.push({ type: 'close', ok: this.closedSince(card), detail: card.done });
       let reviewOk = true;
       const lb = card.landed ? this.batches.get(card.landed.batch) : null;
       if (lb && lb.landed?.req === 'before' && !this.reviewPassed(lb) && !this.seeOk(card)) reviewOk = false;
@@ -1045,7 +1047,11 @@ export class Board {
 
   // a reported matter that carries nothing its report could meet
   closedByLead(card) {
-    return isMatter(card) && card.landed?.result === 'record' && !card.criteria.length;
+    return isMatter(card) && ['record', 'show'].includes(card.landed?.result) && !card.criteria.length;
+  }
+
+  closedSince(card) {
+    return !!card.done && card.done.n > card.landed.n;
   }
 
   // what goes out from a matter, without what was turned down

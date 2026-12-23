@@ -12,6 +12,7 @@ import { deliveryJson } from './cmd-board.mjs';
 import { cmdExport, cmdImport } from './reqfiles.mjs';
 import { orderedOf, unreasoned, NO_REASON } from './ordered.mjs';
 import { firstDay, doorOn, workedUnbacked, isMatter } from './door.mjs';
+import { MATTER_PLACE } from './homes.mjs';
 import { cutForm } from './bring.mjs';
 import { notMetText, itemsText } from './outcomes.mjs';
 
@@ -348,11 +349,16 @@ export function cmdRequirements(ctx) {
   if (!raw) {
     const tops = sortTags(b.seriesTags().filter((t) => !b.tagParent(t) && holds(t)));
     roots = [...tops.map(tagNode), ...reqs.filter((r) => !b.requirementParent(r)).map(cardNode)];
-    own = [...b.cards.values()].filter((c) => live(c) && c.kind !== 'requirement' && b.boundaryOf(c).own).length;
+    own = [...b.cards.values()].filter((c) => live(c) && c.kind !== 'requirement' && !isMatter(c) && b.boundaryOf(c).own).length;
   } else {
     const p = parseLabel(raw);
     if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
       const c = ctx.resolve(raw, ['card']);
+      if (isMatter(c)) {
+        if (ctx.json) return { card: c.no, own: false, matter: true, under: [] };
+        ctx.out(`card ${c.no}: ${MATTER_PLACE}`);
+        return;
+      }
       const bound = b.boundaryOf(c);
       if (bound.own) {
         const json = { card: c.no, own: true, stage: b.requirementStage(c), pruned: b.prunedBy(c).map((x) => `X${x.no}`), criteria: c.criteria.map((x) => criterionText(x)) };

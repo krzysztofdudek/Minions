@@ -833,7 +833,7 @@ export function cmdShow(ctx) {
         out.push(`hangs under: ${hangsText(b, c)}`);
         out.push(...placesLines(places));
       } else if (b.prunedBy(c).length) out.push(`pruned by ${b.prunedBy(c).map((p) => `X${p.no}`).join(' ')}`);
-      if (treeIndex(b).tops.length) {
+      if (treeIndex(b).tops.length || isMatter(c)) {
         const home = homeOf(b, c);
         const none = c.kind === 'requirement' ? `none, it is outside the tree (${ctx.m} edit ${c.no} --from <requirement> hangs it under one)` : isMatter(c) ? MATTER_PLACE : `none yet (${ctx.m} home ${c.no} <requirement>)`;
         out.push(`place in the tree: ${home ? homeText(b, home) : none}`);
