@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, codeOf, skillPart, inlineScript } from './helpers.mjs';
+import { withEnv, commitFile, codeOf, skillPart, inlineScript } from '../board.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -16,15 +16,18 @@ function inbox(e, label, data) {
 // requirement 1 on feature:x holds requirement 2, which holds card 3 (in work in B2, with a [run] check and a probe),
 // card 4 (landed in B1) and card 5 (not started); rule D1 hangs on feature:x
 function tree(e) {
-  e.ok(['init', 'the goal', '--check', 'fast=node -e 0', '--words', 'go']);
+  e.board('the goal', ['--check', 'fast=node -e 0']);
   e.ok(['tag', 'feature:x', '--parent', 'release:1.0.0', '--words', 'x in 1.0.0']);
   e.ok(['set', 'engine.tags', 'feature:x', '--words', 'on']);
   e.ok(['add', 'invoices are right', '--kind', 'requirement', '--tag', 'feature:x', '--plain', 'Every invoice adds up.', '--words', 'agreed']);
-  e.ok(['add', 'the total adds the lines', '--kind', 'requirement', '--from', '1', '--plain', 'The total is the sum of the lines.', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'agreed']);
+  const criteria = ['[owner] for every invoice, its total is the sum of its lines', '[run] the total tests pass', '[see] a total adds up', '[see] a credit note lowers the total', '[see] shown'];
+  e.ok(['add', 'the total adds the lines', '--kind', 'requirement', '--from', '1', '--plain', 'The total is the sum of the lines.', ...criteria.flatMap((c) => ['--c', c]), '--words', 'agreed']);
+  e.ok(['set', 'checks.fast.outcomes', `command ${inlineScript("console.log('passed the total tests pass')\n")}`, '--words', 'go']);
+  e.ok(['probe', '2', '--test', 'the total tests pass', '--criterion', '2']);
   const fail = inlineScript('process.exit(1)\n');
-  e.older(['add', 'invoice totals', '--from', '2', '--c', '[run] the total tests pass', '--c', '[see] a total adds up', '--area', 'a', '--probe', fail, '--words', 'w']);
-  e.older(['add', 'credit note totals', '--from', '2', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
-  e.older(['add', 'totals on the receipt', '--from', '2', '--c', '[see] shown', '--area', 'c', '--words', 'w']);
+  e.ok(['add', '--under', '2.2', '--under', '2.3', '--area', 'a', '--probe', fail, '--words', 'w']);
+  e.ok(['add', '--under', '2.4', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--under', '2.5', '--area', 'c', '--words', 'w']);
   e.ok(['decide', 'round the total once per invoice', '--scope', 'worker', '--scope', 'tag:feature:x', '--words', 'his word']);
   const landed = wtOf(e.ok(['dispatch', '4']));
   commitFile(landed, 'card-4.txt', 'x\n', '4: work');
@@ -133,7 +136,7 @@ test('a requirement agreed under an earlier text above it is stale and suspended
   const d = e.run(['dispatch', '5']);
   assert.equal(d.code, 1, d.all);
   assert.match(d.err, /card 5 is blocked by requirement 2, stale/);
-  assert.match(e.ok(['brief', 'B2'], { cwd: wt }), /^ {3}came from the requirement 2 · the total adds the lines · stale: suspended until it is agreed again, rewritten or pruned: do not build toward it; your card's own criteria are what you deliver$/m);
+  assert.match(e.ok(['brief', 'B2'], { cwd: wt }), /^ {3}requirement 2 · stale: suspended until it is agreed again, rewritten or pruned: do not build toward it$/m);
 
   const review = e.ok(['review', '--debt']);
   const label = review.match(/^(V\d+) open/m)[1];

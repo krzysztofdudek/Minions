@@ -411,7 +411,7 @@ export async function takeTurn(lock, { waitMs, gone, onWait, late }) {
   let told = false;
   for (;;) {
     try {
-      const release = dirLock(lock, { waitMs: -1, staleMs: null, pidCheck: true });
+      const release = dirLock(lock, { waitMs: -1, staleMs: null, pidCheck: true, whole: true });
       for (const { pid } of endedRunProcesses(lock)) killTree(pid);
       return release;
     } catch (e) {

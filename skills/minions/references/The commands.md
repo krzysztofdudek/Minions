@@ -88,12 +88,13 @@ Anyone. Prints what changed on the board since the start of today: each card and
 
 #### `rules`
 
-Anyone. Prints the rules a brief would hold, each with its ground in brackets. For a card it prints the boundaries and the rules of its worker brief. For a tag or an area it prints the boundaries, the rules for the whole board and every rule that hangs on it or above it, each line naming its role. Use it before you answer him about a tag or an area, before you file a rule there, and before a tag closes.
+Anyone. Prints the rules a brief would hold, each with its ground in brackets. For a card it prints the boundaries and the rules of its worker brief. For a tag or an area it prints the boundaries, the rules for the whole board and every rule that hangs on it or above it, each line naming its role. For a role it prints, whole, every boundary and rule that reaches it, without those hung on cards or recorded once; `minions rules lead` is how the session that leads reads its own. Use it before you answer him about a tag or an area, before you file a rule there, and before a tag closes.
 
 ```
 minions rules <card>
 minions rules tag:<t>
 minions rules area:<a>
+minions rules lead|worker|reviewer
 ```
 
 - `--json`: prints the same rules as JSON.
@@ -101,6 +102,7 @@ minions rules area:<a>
 - `<card>`: the rules of that card's worker brief.
 - `tag:<t>`: the rules that hold for that tag and the tags above it.
 - `area:<a>`: the rules that hold for that area.
+- `lead`, `worker`, `reviewer`: the rules that reach that role.
 
 #### `filed`
 

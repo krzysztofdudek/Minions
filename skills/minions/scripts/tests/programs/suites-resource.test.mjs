@@ -43,7 +43,7 @@ function start(e, args, cwd, env = {}) {
   child.stdout.on('data', (d) => { all += d; });
   child.stderr.on('data', (d) => { all += d; });
   const done = new Promise((r) => child.once('close', (code) => r({ code, all })));
-  return { done, said: () => all };
+  return { child, done, said: () => all };
 }
 
 async function cli(e, args, env) {
@@ -103,12 +103,12 @@ test('the full runs of two machines whose suites one keeper keeps never run at o
     const address = `http://127.0.0.1:${door.address().port}`;
     for (const m of [vm1, vm2]) assert.match(await cli(e, ['hub', 'resource', 'suites', '--keeper', address], m.env), /suites is kept by http/);
     const first = start(e, ['run', 'fast'], one, vm1.env);
-    await until('the first machine runs its check', () => b.order().includes('start B1'));
+    await until('the first machine runs its check', () => b.order().includes('start B1'), undefined, first.child);
     const second = start(e, ['run', 'fast'], two, vm2.env);
-    await until('the second machine waits at the keeper', () => line(host.home).waiting.length === 1);
-    await until('its run says what it waits for', () => /waiting for a free place among the full test suites kept by http\S+; running now: check fast of B1 on repo \(on vm-one\)/.test(second.said()));
+    await until('the second machine waits at the keeper', () => line(host.home).waiting.length === 1, undefined, second.child);
+    await until('its run says what it waits for', () => /waiting for a free place among the full test suites kept by http\S+; running now: check fast of B1 on repo \(on vm-one\)/.test(second.said()), undefined, second.child);
     const landing = start(e, ['land', 'B3'], e.dir, vm2.env);
-    await until('the landing waits there too', () => line(host.home).waiting.length === 2);
+    await until('the landing waits there too', () => line(host.home).waiting.length === 2, undefined, landing.child);
     assert.match(await cli(e, ['hub', 'suites'], host.env), /1 of 1 full test suites at once on this machine · 2 waiting\n- runs: check fast of B1 on repo \(on vm-one\)\n- waits \(a landing goes first\): the landing check fast of B3 on repo \(on vm-two\)\n- waits: check fast of B2 on repo \(on vm-two\)/);
     assert.match(await cli(e, ['hub', 'suites'], vm2.env), /full test suites are kept by http[^]*- waits at the keeper: check fast of B2 on repo/);
     assert.deepEqual(b.order(), ['start B1']);
@@ -139,7 +139,7 @@ test('a full run under a use of another resource takes its place among the suite
   const first = start(e, ['run', 'fast'], one);
   await until('the first run started its check', () => b.order().includes('start B1'));
   const second = start(e, ['use', 'gpu', '--', process.execPath, SCRIPT, 'run', 'fast'], two);
-  await until('the run under the use waits among the suites', () => line(path.join(e.base, 'home')).waiting.length === 1);
+  await until('the run under the use waits among the suites', () => line(path.join(e.base, 'home')).waiting.length === 1, undefined, second.child);
   assert.deepEqual(b.order(), ['start B1']);
   b.go('B1');
   b.go('B2');

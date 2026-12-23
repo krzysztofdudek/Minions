@@ -176,7 +176,7 @@ export function consoleRules(b) {
 }
 
 export function openTagRules(b) {
-  const live = b.decisionsInForce().filter((d) => !b.decisionReach(d).once).map((d) => b.decisionReach(d).filters);
+  const live = b.standingRules().map((d) => b.decisionReach(d).filters);
   const tags = new Set([...b.seriesTags(), ...live.flat().filter((f) => f.startsWith('tag:')).map((f) => f.slice(4))]);
   return sortTags([...tags]).filter((t) => !b.tagInClosedBranch(t)).map((tag) => ({ tag, count: live.filter((fs) => fs.includes(`tag:${tag}`)).length })).filter((x) => x.count);
 }
@@ -1081,8 +1081,6 @@ function tagFacts(b, tag, inForce) {
   };
 }
 
-const rulesInForce = (b) => b.decisionsInForce().filter((d) => !b.decisionReach(d).once);
-
 function ruleLines(b, tag, inForce) {
   return inForce.filter((d) => d.scope.includes(`tag:${tag}`)).map((d) => `${d.boundary ? 'boundary ' : ''}${cut(decisionLine(b, d, null, { ground: false }).replace(/\s+/g, ' '), 200)}`);
 }
@@ -1090,7 +1088,7 @@ function ruleLines(b, tag, inForce) {
 const stateText = (state) => (state === 'parked' ? 'put away' : state);
 
 function tagRows(b, only) {
-  const inForce = rulesInForce(b);
+  const inForce = b.standingRules();
   const want = only?.replace(/:$/, '').toLowerCase();
   const all = b.seriesTags();
   const row = (tag, depth, note = '') => {
@@ -1129,7 +1127,7 @@ function treeLines(nodes, depth = 1) {
 export function showTag(ctx, tag) {
   const b = ctx.board();
   const s = b.series.get(tag);
-  const inForce = rulesInForce(b);
+  const inForce = b.standingRules();
   const facts = tagFacts(b, tag, inForce);
   const p = b.seriesProgress(tag);
   const cards = b.tagCards(tag).sort(compareNos);
@@ -1230,7 +1228,7 @@ export function cmdList(ctx) {
   } else if (what === 'reviews') {
     for (const r of b.reviews.values()) rows.push({ line: `V${r.no} ${r.kind === 'batch' ? b.label(r.batch) : 'debt'} round ${r.round} · ${r.reviewer} · ${r.verdict?.verdict ?? 'open'}`, json: { label: `V${r.no}`, kind: r.kind, verdict: r.verdict?.verdict ?? null } });
   } else if (what === 'decisions') {
-    for (const d of [...b.decisions.values()].filter((x) => a.bool('all') || (b.decisionInForce(x) && !b.decisionReach(x).once))) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'}${d.by !== 'owner' && b.decisionInForce(d) ? `   → ${ctx.m} overturn D${d.no} --words "…" ["<what holds instead>"]` : ''}`, json: { label: `D${d.no}`, text: d.text, scope: b.scopeCardNumbers(d.scope), inForce: b.decisionInForce(d) } });
+    for (const d of a.bool('all') ? [...b.decisions.values()] : b.openRules()) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'}${d.by !== 'owner' && b.decisionInForce(d) ? `   → ${ctx.m} overturn D${d.no} --words "…" ["<what holds instead>"]` : ''}`, json: { label: `D${d.no}`, text: d.text, scope: b.scopeCardNumbers(d.scope), inForce: b.decisionInForce(d) } });
   } else if (what === 'prunings') {
     for (const p of [...b.prunings.values()].filter((x) => a.bool('all') || b.pruningInForce(x) || x.proposed)) rows.push(pruningRow(b, p));
   } else if (what === 'changes') {

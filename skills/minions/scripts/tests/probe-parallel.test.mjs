@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv } from './helpers.mjs';
-import { fiveGuarded, spans, overlap } from './probe-parallel-kit.mjs';
+import { sixGuarded, spans, overlap } from './probe-parallel-kit.mjs';
 
 test('a landing starts its probes several at once, up to land.parallel, and a probe marked exclusive runs with no other', withEnv({}, (e) => {
-  const times = fiveGuarded(e, 2);
+  const times = sixGuarded(e, 2);
   const at = spans(times);
-  assert.deepEqual(Object.keys(at).sort(), ['p1', 'p2', 'p3', 'p4', 'p5']);
+  assert.deepEqual(Object.keys(at).sort(), ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']);
   assert.ok(overlap(at.p1, at.p2), 'p1 and p2 run at once');
   assert.ok(overlap(at.p4, at.p5), 'p4 and p5 run at once');
   for (const k of ['p1', 'p2', 'p4', 'p5']) assert.ok(!overlap(at.p3, at[k]), `the exclusive p3 runs without ${k}`);
