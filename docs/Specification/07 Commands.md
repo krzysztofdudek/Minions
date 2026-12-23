@@ -54,10 +54,12 @@
   A `doc` that is not one string, or longer than 20 000 characters, is refused and the list files nothing.
   One call files any number of cards and prints one line per card: number, column, and why it is in that column (`12 ready (owner)`, `13 ideas (waits for the owner: minions accept 13 --words "…")`); on a board that traces its work a card with no agreed requirement behind it says it is held and what mends it (6.2.1).
   After the lines of the cards one line names their classes, the cards of one class together, with `(default)` when nobody gave one: `class standard (default): 12 14 · class critical: 13`.
-  `add` refuses a card whose title is on the board already: with case, spaces and punctuation set aside (signs such as `+` or `$` still count) it equals the title of a card that is neither done nor dropped.
+  A card names at most two criteria, across all the requirements it names: `add`, `edit --under` and a `found` entry refuse more with nothing recorded, and the refusal says how to split them into cards. An edit that leaves the criteria of a card alone is not asked.
+  `add` refuses a card that names a criterion a card that is neither done nor dropped already names, and a list with such a card or with two cards naming one criterion. The refusal names that card and its column, and ends with the `edit` command that carries what the call brought (the criteria while the two together stay at most two, the failing test, items, tags, probe and references), or with `show` when it brought nothing more.
+  A card that names no criterion is asked by its title: `add` refuses one whose title is on the board already: with case, spaces and punctuation set aside (signs such as `+` or `$` still count) it equals the title of a card that is neither done nor dropped.
   The refusal names that card and its column, and ends with the `edit` command that adds to it what the refused call carried: its why, its plain line when the card has none, its done-when lines after the ones the card has, its probe and its tags (on an accepted card the tags only with the owner's words).
   A call that carried none of these gets the line `--c "<criterion>"` to fill in.
-  A list that holds one such card, or one title twice, files nothing.
+  A list that holds one such card, or one title twice among cards that name no criterion, files nothing.
   `--again` files anyway.
   `--from` takes any number of cards and at most one other label (a review, batch, run, question or decision), as one list (`--from 12,13,D4`) or flag by flag; `--related` takes cards.
   A link names a card on the board: a card that does not exist is refused with the command that leaves it out, and a card does not link to itself.
