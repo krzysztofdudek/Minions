@@ -1,0 +1,141 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { withEnv, script, commitFile, wtOf } from '../board.mjs';
+import { dice } from '../Random orders kit.mjs';
+import { play } from '../Random orders of the board kit.mjs';
+import { actsIn, boardOf, differences, readFiles, writeBoard, writtenAndRead } from '../Board on files kit.mjs';
+import { begunAgain, board as shop, mend, sentBack } from '../Mended findings kit.mjs';
+import { metOf } from '../../lib/proofs.mjs';
+import { changesBetween } from '../../lib/record/domain/board.mjs';
+
+const PROVEN = /^(checks|ci|debt|flags|known|probes|releases|sources|target\.json|released-over\.json)(\/|$)/;
+const OF_A_CRITERION = /^"(standing|named)": /;
+
+// what the shared files say of what is proven, each line with its file: whole files, and of a card what it holds of its criteria
+const provenLines = ({ shared }) => [...shared].flatMap(([name, text]) => text.split('\n').filter((line) => PROVEN.test(name) || (name.startsWith('cards/') && OF_A_CRITERION.test(line))).map((line) => ({ name, line })));
+
+// the lines that name a run, a review or a batch of the board, by its id or by its number
+function namingOwn(board) {
+  const things = [['R', board.runs], ['V', board.reviews], ['B', board.batches]];
+  const names = things.flatMap(([letter, map]) => [...map.values()].flatMap(({ id, no }) => [`"${id}"`, `"${id}:`, `"${letter}${no}"`]));
+  return provenLines(writeBoard(board)).filter(({ line }) => names.some((name) => line.includes(name)));
+}
+
+// the board of a machine that got the shared files and has none of its own yet
+const elsewhere = (board) => readFiles({ shared: writeBoard(board).shared, own: writeBoard(boardOf([])).own });
+
+const readings = (board) => board.proofs.requirements.filter((req) => req.standing)
+  .map((req) => [req.no, metOf(board, req).map((x) => ({ met: x.met, at: x.metAt, lost: x.lostAt, since: x.since && [x.since.at, x.since.commit], items: x.items }))])
+  .sort(([a], [b]) => a - b);
+
+// the acts one after another, given the board after each
+const eachBoard = (acts, look) => acts.forEach((_, i) => look(boardOf(acts.slice(0, i + 1)), i + 1));
+
+// a landing that takes lines out of a test, with a check that lists results, seen by no review yet
+function trimmed(e) {
+  e.board('a shop', ['--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
+  commitFile(e.dir, 'tests/a.test.mjs', 'one\ntwo\nthree\nfour\n', 'tests');
+  const card = e.card('trim the test', 'works', ['--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', String(card)]));
+  commitFile(wt, 'tests/a.test.mjs', 'one\n', 'trim the test');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /landed at/);
+}
+
+// acts of the kinds that these boards make none of: a red gate and what it filed, a red CI, a check known red at a landing, two copies of a source, a version
+function withTheRest(acts) {
+  const board = boardOf(acts);
+  const { n, at } = acts.at(-1);
+  const batch = [...board.batches.values()].find((x) => x.landed);
+  const card = batch.active[0];
+  const run = [...board.runs.values()].at(-1);
+  const more = [
+    { do: 'gate', gate: 'nightly', commit: batch.landed.commit, state: 'red', runs: [run.id], red: ['the shop opens'], broke: [batch.id], filed: [{ part: 'nightly', card, broke: [batch.id] }], landings: 1 },
+    { do: 'gate', gate: 'nightly', commit: batch.landed.commit, state: 'red', runs: [run.id], red: ['the shop opens'] },
+    { do: 'ci', branch: 'main', commit: batch.landed.commit, state: 'red', tests: ['the shop opens'], card, about: ['the shop opens'], about_jobs: ['unit'] },
+    { do: 'batch.fail', batch: batch.id, kind: 'known', check: 'fast', card, run: run.id, commit: batch.landed.commit },
+    { do: 'source.copy', ref: 'PLAN-1 the first plan', day: '2026-01-02', lines: ['one', 'two'] },
+    { do: 'source.copy', ref: 'PLAN-1 the first plan', day: '2026-01-03', lines: ['one', 'two', 'three'] },
+    { do: 'release', version: '1.0.0', date: '2026-01-04', cards: [card], batch: batch.id },
+  ];
+  return [...acts, ...more.map((x, i) => ({ id: `rest.${i + 1}`, n: n + 1 + i, at, by: 'lead', ...x }))];
+}
+
+for (const seed of [139, 18]) {
+  test(`after any act of a random order no shared file names a run, a review or a batch in what is proven, and a second machine reads every criterion as the first one does (seed ${seed})`, withEnv({}, (e) => {
+    const { order, events } = play(e, dice(seed), 30, { side: seed === 18 });
+    let met = 0;
+    eachBoard(events, (board, n) => {
+      assert.deepEqual(namingOwn(board), [], `after ${n} acts: ${order.join(', ')}`);
+      // his acts are kept whole, those that name a run with it, and lie with what he said and not here
+      board.ownerActs = [];
+      const other = elsewhere(board);
+      assert.deepEqual(readings(other), readings(board), `after ${n} acts: ${order.join(', ')}`);
+      assert.deepEqual([...changesBetween(writeBoard(board).shared, writeBoard(other).shared).keys()], [], `after ${n} acts the second machine writes other files: ${order.join(', ')}`);
+      met += readings(board).flatMap(([, list]) => list).filter((x) => x.met).length;
+    });
+    assert.ok(met > 0, 'the order met no criterion');
+  }));
+}
+
+test('a review that sent work back and a finding with a probe leave no name of theirs in what is proven', withEnv({}, (e) => {
+  shop(e, { auto: true });
+  const x = sentBack(e, 'command');
+  mend(x, 'open', 'still open\n');
+  begunAgain(x);
+  eachBoard(actsIn(e), (board, n) => {
+    assert.deepEqual(namingOwn(board), [], `after ${n} acts`);
+    assert.deepEqual(readings(elsewhere(board)), readings(board), `after ${n} acts`);
+  });
+}));
+
+test('a gate, the CI, a source, a version and what waits for a look after a landing have files of their own that name no batch, and the machine they came from has its own back', withEnv({}, (e) => {
+  trimmed(e);
+  const acts = withTheRest(actsIn(e));
+  const board = boardOf(acts);
+  const { shared } = writeBoard(board);
+  const { commit, at, lines } = [...board.batches.values()][0].landed;
+  const [card] = [...board.batches.values()][0].active;
+  const file = (name) => JSON.parse(shared.get(name));
+  assert.deepEqual(namingOwn(board), []);
+  assert.deepEqual(file(`flags/${commit}.json`), { repo: '', at, cards: [card], items: ['deleted test lines: tests/a.test.mjs (-3 +0)'], doubt: null });
+  assert.deepEqual(file('debt/no name.json'), { owed: [{ commit, at, cards: [card], lines, taken: null }] });
+  assert.deepEqual(file('checks/no name/nightly.json').gate.map(({ state, red, filed, since }) => ({ state, red, filed, since })), [
+    { state: 'red', red: ['the shop opens'], filed: [{ part: 'nightly', card }], since: undefined },
+    { state: 'red', red: ['the shop opens'], filed: [], since: acts.length - 6 },
+  ]);
+  assert.deepEqual(file('ci/no name.json').last.tests, ['the shop opens']);
+  assert.deepEqual(file('sources/PLAN-1%20the%20first%20plan.json').copies.map(({ day, held, lines: text }) => ({ day, held, text })), [{ day: '2026-01-02', held: 2, text: undefined }, { day: '2026-01-03', held: undefined, text: ['one', 'two', 'three'] }]);
+  assert.equal(file('releases/no name/1.0.0.json').batch, null);
+  assert.deepEqual(differences(writtenAndRead(board), board).found, []);
+}));
+
+test('what a landing of another machine left to judge stays in the record while this one writes, and goes with the act of the machine that landed it', withEnv({}, (e) => {
+  trimmed(e);
+  const board = boardOf(actsIn(e));
+  const there = elsewhere(board);
+  const names = (one) => [...writeBoard(one).shared.keys()].filter((name) => /^(flags|debt)\//.test(name));
+  assert.equal(there.batches.size, 0);
+  assert.equal(names(board).length, 2);
+  assert.deepEqual(names(there), names(board));
+  e.ok(['review', '--debt']);
+  const taken = JSON.parse(writeBoard(boardOf(actsIn(e))).shared.get('debt/no name.json')).owed[0].taken;
+  assert.ok(taken.at);
+  e.ok(['fine', 'B1', '--words', 'it is right']);
+  assert.deepEqual(names(boardOf(actsIn(e))), ['debt/no name.json']);
+}));
+
+test('a run that says again what the one before it said changes the file of its check and no requirement', withEnv({}, (e) => {
+  const suite = script(e, 'suite.mjs', 'process.exit(0)\n');
+  const lists = script(e, 'lists.mjs', "console.log('passed the list opens');\n");
+  e.board('a shop', ['--check', 'fast=exit 0', '--check', `slow=${suite}`]);
+  e.ok(['set', 'checks.slow.outcomes', `command ${lists}`, '--words', 'yes']);
+  const req = e.leaf('the list opens', '[run:slow] it opens');
+  e.ok(['probe', String(req), '--test', 'the list opens', '--criterion', '1']);
+  e.ok(['run', 'slow']);
+  const once = writeBoard(boardOf(actsIn(e))).shared;
+  e.ok(['run', 'slow']);
+  const board = boardOf(actsIn(e));
+  assert.deepEqual(readings(board).filter(([no]) => no === req).map(([, [x]]) => x.met), [true]);
+  const changed = [...changesBetween(once, writeBoard(board).shared).keys()];
+  assert.deepEqual(changed.filter((name) => PROVEN.test(name) || name.startsWith('cards/')), ['checks/no name/slow.json']);
+}));
