@@ -16,7 +16,7 @@ A requirement or a matter filed without the owner's words needs one (`add --plai
 Without it, or with one that holds what the owner does not read (a backtick; a card or batch number, also one after the word for a card, a batch or a task in his language, such as `karcie 1482`; a label of the board such as `B12`, for a batch, a check, a decision, a question, a review, a pruning, a change or a run; a file name; a command, such as `minions report` or `git push`; a command flag; a setting name, such as `review.clears`; a function call), or longer than 500 characters, the call is refused, records nothing, and prints the corrected command or what to add to the file.
 The refusal lists every one of them it found, each with its words.
 The owner's own cards need none.
-Anybody may set `--plain` alone on a card that exists, without the owner's words, even the worker of the card's open batch.
+Anybody may set `--plain` alone on a card that exists, without the owner's words, except the worker of the card's open batch, which edits none of its cards (7.2).
 The cards the tool files by itself, such as a flaky check or a red CI run, carry no plain line of the tool's own. The tool writes none in any language, since the repository names none for the owner. A lead writes each one's line (below, or 7.3 for an idea).
 A card without one is shown as before.
 
