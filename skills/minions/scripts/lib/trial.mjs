@@ -11,8 +11,9 @@ export const TRIAL = 'MINIONS_TEST_PRESENT';
 let handed = null;
 export const handKeeper = (keeper) => (handed = keeper);
 
-// how a thread of this process is started, so that it is handed the same module: a thread takes no --import that came into the environment after the start
-export const threadKeeper = () => (handed ? { execArgv: [...process.execArgv, `--import=${handed.url}`] } : {});
+// how a thread of this process is started, so that it is handed the same module: a thread takes no --import that came into the environment after
+// the start, and refuses some of the options its process was started with
+export const threadKeeper = () => (handed ? { execArgv: [`--import=${handed.url}`] } : {});
 
 export const isPresent = (root) => fs.statSync(path.join(root, REC, 'record'), { throwIfNoEntry: false })?.isDirectory() ?? false;
 
