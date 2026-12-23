@@ -111,6 +111,13 @@ export function endedRuleLines(ctx, b, ended) {
   return out;
 }
 
+// a rule that hangs on cards reaches nobody once none of them is open, whatever its scope still says
+function reachNow(b, d) {
+  if (d.ended && !b.decisionReach(d).once) return 'reaches nobody now (it has ended)';
+  const idle = b.decisionInForce(d) && !b.decisionReach(d).once && !b.openRules().includes(d);
+  return idle ? 'reaches nobody now (no open card holds it)' : reachText(b, d);
+}
+
 export function decisionLine(b, d, among = null, { ground: named = true } = {}) {
   const who = d.by === 'owner' ? `owner: "${cut(d.words ?? '', 80)}"` : d.by;
   const ground = named ? groundText(b, d) : '';
@@ -1033,7 +1040,7 @@ export function cmdShow(ctx) {
     }
     case 'decision':
       out.push(decisionLine(b, ent));
-      out.push(`${b.decisionInForce(ent) ? 'in force' : 'ended'} · ${reachText(b, ent)}${ent.accepts ? ` · accepts ${ent.accepts}` : ''}`);
+      out.push(`${b.decisionInForce(ent) ? 'in force' : 'ended'} · ${reachNow(b, ent)}${ent.accepts ? ` · accepts ${ent.accepts}` : ''}`);
       if (ent.ended) out.push(`ended by the later decision "${cut(b.decisions.get(ent.ended.by)?.text ?? '', 200)}"`);
       const ender = ent.ended ? b.decisions.get(ent.ended.by) : null;
       if (ender?.by === 'owner' && ender.words) out.push(`ended with the owner's words "${cut(ender.words, 200)}"`);
@@ -1289,7 +1296,7 @@ export function cmdList(ctx) {
   } else if (what === 'reviews') {
     for (const r of b.reviews.values()) rows.push({ line: `V${r.no} ${r.kind === 'batch' ? b.label(r.batch) : 'debt'} round ${r.round} · ${r.reviewer} · ${r.verdict?.verdict ?? 'open'}`, json: { label: `V${r.no}`, kind: r.kind, verdict: r.verdict?.verdict ?? null } });
   } else if (what === 'decisions') {
-    for (const d of a.bool('all') ? [...b.decisions.values()] : b.openRules()) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'}${d.by !== 'owner' && b.decisionInForce(d) ? `   → ${ctx.m} overturn D${d.no} --words "…" ["<what holds instead>"]` : ''}`, json: { label: `D${d.no}`, text: d.text, scope: b.scopeCardNumbers(d.scope), inForce: b.decisionInForce(d) } });
+    for (const d of a.bool('all') ? [...b.decisions.values()] : b.openRules()) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'} · ${reachNow(b, d)}${d.by !== 'owner' && b.decisionInForce(d) ? `   → ${ctx.m} overturn D${d.no} --words "…" ["<what holds instead>"]` : ''}`, json: { label: `D${d.no}`, text: d.text, scope: b.scopeCardNumbers(d.scope), inForce: b.decisionInForce(d), by: d.by, words: d.words ?? null, reaches: reachNow(b, d) } });
   } else if (what === 'prunings') {
     for (const p of [...b.prunings.values()].filter((x) => a.bool('all') || b.pruningInForce(x) || x.proposed)) rows.push(pruningRow(b, p));
   } else if (what === 'changes') {

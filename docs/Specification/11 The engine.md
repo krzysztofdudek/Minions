@@ -23,7 +23,7 @@ Then, in order:
    For the rest of the tick an agent this engine started is at work until its end is on the record, even when its process has ended since: it may have handed in after the tick read the record.
    So no step starts it again or asks the owner about it, or lands its batch before the next tick, which records the end and reads the record again.
    Finish or undo a half-made landing (7.7).
-   An agent whose log holds the pause (`pause`, 7.9) ends `paused`, which uses up no attempt.
+   An agent whose log holds the pause (`stop`, 7.9) ends `paused`, which uses up no attempt.
    **Leftovers.** The first tick of an engine process, and then one every ten minutes while no landing pass runs, removes what ended work left on this machine: the checkouts and branches of landed and cancelled batches, the dev containers of this board's checkouts whose folder is gone, the tool's test and probe folders in the system's temporary folder that no process holds and nothing touched within the hour (where the processes cannot be seen, outside Linux, only a folder in which nothing at any depth was touched for a day), the commands of checks whose starter is gone (a check's command carries `MINIONS_STARTER=<pid>@<record>`; only Linux shows it), and the processes of a check or a probe whose run is gone (they carry `MINIONS_RUN=<mark>`; only Linux shows it).
    Once an hour it also removes the T3 checkouts of finished agents, as at `engine on`.
    It never touches an open batch's checkout, a cancelled batch whose agent still runs, or a checkout with uncommitted changes.
@@ -33,7 +33,7 @@ Then, in order:
    Every branch of a batch is deleted in one place, whoever asks: the commits no other branch, remote branch or tag holds are first kept under a ref of the record, the line names that ref, and a branch git refuses to delete is told as staying.
    One line names each checkout that stays. A restarted engine writes those lines again only when the set changes.
    It writes one line with the counts: `leftovers of ended work: removed 1 checkout, 1 branch, 2 test folders`; `tidy --check` lists the same and exits 1 while any of it remains.
-2. **Stop here** when the engine is off (`engine off`), the board is stopped (`stop`, `pause`, 7.9), or a daily budget is reached.
+2. **Stop here** when the engine is off (`engine off`), the board is stopped (`stop`, 7.9), or a daily budget is reached.
    With the engine off, and the board not stopped, it first carries what landed, and nothing else.
    For each repository with `push.branch` set and a checkout here it reads the CI of the pushed commits, runs the checks that `checks.<name>.ci` marks after a green or red result, and then pushes the target's tip, all as in step 2b: a push waits for the CI run of the push before it.
    It opens no batch or review, lands nothing and starts no agent.

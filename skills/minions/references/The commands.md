@@ -1269,25 +1269,11 @@ minions stop --hard
 
 An agent ended by the board's stop (`--soft` or `--hard`) uses up no attempt. The stop holds across a restart until `start`.
 
-#### `pause`
-
-Console. The board's hard stop; with `--soft`, the soft stop.
-
-`minions pause [--soft]`
-
-- `--soft`: the same as `stop --soft`. Without it, the same as `stop` with `--hard`: unlike `stop`, a bare `pause` is the hard stop.
-
 #### `start`
 
 Console. After a stop, each stopped agent goes on in its own T3 thread. A batch whose thread is gone gets a new agent, whose brief says where the last one stopped.
 
 `minions start`
-
-#### `resume`
-
-Console. The same as `start`.
-
-`minions resume`
 
 #### `sync`
 

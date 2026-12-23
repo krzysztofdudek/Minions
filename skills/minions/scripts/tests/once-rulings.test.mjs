@@ -17,7 +17,7 @@ test("an answer with no scope reaches the card the question holds: it sits under
   e.ok(['ask', 'which size?', ...parts({ blocks: '1' })]);
   e.ok(['answer', 'Q1', 'large', '--words', 'large']);
   assert.match(e.ok(['show', '1']), /^ {2}D1 \(owner: "large"\) \[card 1\]: which size\? Answer: large$/m);
-  assert.match(e.ok(['list', 'decisions']), /^D1 \(owner: "large"\) \[card 1\]: which size\? Answer: large$/m);
+  assert.match(e.ok(['list', 'decisions']), /^D1 \(owner: "large"\) \[card 1\]: which size\? Answer: large · reaches every brief holding card 1 or a card that came from it$/m);
   e.ok(['overturn', 'D1', '--words', 'no, small']);
   assert.match(e.ok(['show', '1']), /^ {2}D1 \(owner: "large"\) \[card 1\]: which size\? Answer: large · ended by D2$/m);
   assert.match(e.ok(['show', '1']), /^ {2}D2 \(owner: "no, small"\) \[card 1\]: D1 no longer holds · ended$/m);
