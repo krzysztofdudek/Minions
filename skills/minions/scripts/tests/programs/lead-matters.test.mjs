@@ -2,14 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, wtOf, SCRIPT } from './helpers.mjs';
-import { Ctx } from '../lib/context.mjs';
-import { parseArgs } from '../lib/args.mjs';
-import { leadMatters, MATTERS } from '../lib/matters.mjs';
-import { makeLeadSender, LEAD_SEND } from '../lib/leadthread.mjs';
-import { COMMANDS } from '../lib/commands.mjs';
-import { landLock } from '../lib/batches.mjs';
-import { watchEvents } from '../lib/watch.mjs';
+import { withEnv, script, commitFile, codeOf, wtOf, SCRIPT } from '../board.mjs';
+import { Ctx } from '../../lib/context.mjs';
+import { parseArgs } from '../../lib/args.mjs';
+import { leadMatters, MATTERS } from '../../lib/matters.mjs';
+import { makeLeadSender, LEAD_SEND } from '../../lib/leadthread.mjs';
+import { COMMANDS } from '../../lib/commands.mjs';
+import { landLock } from '../../lib/batches.mjs';
+import { watchEvents } from '../../lib/watch.mjs';
 
 const SCRIPTS = path.resolve(path.dirname(SCRIPT));
 const REPO = path.resolve(SCRIPTS, '..', '..', '..');
@@ -27,28 +27,28 @@ function inbox(e, label, data) {
   fs.writeFileSync(path.join(dir, `${label}.json`), JSON.stringify(data));
 }
 
+const leadCalls = (e) => e.state().said.filter((t) => /^L\d+ /.test(t));
 const kinds = (e) => [...new Set(leadMatters(libCtx(e)).map((m) => m.kind))].sort();
 
 test('the engine has no lead call of any kind: a round that meets every matter opens none and raises no lead, no plan holds one, and the call kinds, their briefs, their command, their runner and the lead agent definition are gone from the tool and its texts', withEnv({}, async (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.board('the goal', ['--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'use the script']);
   e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
   e.ok(['set', 'stale', '0', '--words', 'at once']);
-  e.ok(['add', '--tag', 'feature:work', 'pick a db', '--c', '[see] it has one', '--area', 'a', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'postgres or sqlite?' } } }) });
-  e.ok(['add', '--tag', 'feature:work', 'the new screen', '--c', '[owner] it looks right', '--done', '--words', 'w']);
-  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
-  e.ok(['add', '--tag', 'feature:work', 'behind the vpn', '--c', '[see] ok', '--needs', 'vpn', '--words', 'w']);
-  e.ok(['add', '--tag', 'feature:work', 'handed out', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
-  e.ok(['dispatch', '5', '--carrier', 't3-thread-7']);
+  const db = e.card('pick a db', '[see] it has one', ['--tag', 'feature:work', '--area', 'a']);
+  const wt = wtOf(e.ok(['dispatch', String(db)]));
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [db]: { state: 'stuck', note: 'postgres or sqlite?' } } }) });
+  e.card('the new screen', '[owner] it looks right', ['--tag', 'feature:work', '--done']);
+  e.ok(['add', 'an idea', '--kind', 'idea', '--result', 'record', '--plain', 'You would find things sooner.']);
+  e.card('behind the vpn', '[see] ok', ['--tag', 'feature:work', '--needs', 'vpn']);
+  const out = e.card('handed out', '[see] ok', ['--tag', 'feature:work', '--area', 'b']);
+  e.ok(['dispatch', String(out), '--carrier', 't3-thread-7']);
   e.ok(['engine', 'on', '--words', 'drive']);
   assert.deepEqual(kinds(e), ['escalated', 'stuck', 'tick', 'wait'], 'what a call was raised for waits on the board');
-  for (let i = 0; i < 3; i++) e.ok(['_engine', '--once']);
-  const events = e.events();
-  assert.deepEqual(events.filter((x) => x.do === 'lead.open'), [], 'no lead call is opened');
-  assert.deepEqual(events.filter((x) => x.do === 'agent.start' && x.role !== 'worker' && x.role !== 'reviewer'), [], 'no lead is raised');
+  for (let i = 0; i < 3; i++) e.round();
+  assert.deepEqual(leadCalls(e), [], 'no lead call is opened');
+  assert.deepEqual(e.state().agents.filter((x) => x.role !== 'worker' && x.role !== 'reviewer'), [], 'no lead is raised');
   assert.deepEqual(e.state().next.filter((x) => x.kind === 'lead'), [], 'no plan holds a lead call');
   assert.deepEqual(kinds(e), ['escalated', 'stuck', 'tick', 'wait'], 'each still waits for the lead');
 
@@ -66,7 +66,7 @@ test('the engine has no lead call of any kind: a round that meets every matter o
 }));
 
 test("init records the T3 thread of the session that runs it as the board's lead thread, and a board with none set shows setting it as the first move of next", withEnv({}, (e) => {
-  const out = e.ok(['init', 'g', '--words', 'go'], { env: { T3CODE_THREAD_ID: 'thread-of-the-console' } });
+  const out = e.board('g', [], { env: { T3CODE_THREAD_ID: 'thread-of-the-console' } });
   assert.match(out, /^lead thread: thread-of-the-console, the T3 thread of this session, which leads the board/m);
   assert.equal(e.json(['watch', 'thread']).thread, 'thread-of-the-console');
   assert.equal(e.state().board.leadThread, 'thread-of-the-console');
@@ -84,21 +84,21 @@ test("init records the T3 thread of the session that runs it as the board's lead
 }));
 
 test("each matter that opened a lead call is sent once to the lead's thread as the watch event decide, naming what to decide and the command for it, and that command settles it from the lead's session", withEnv({}, async (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+  e.board('the goal', ['--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
   e.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
   e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
   e.ok(['set', 'stale', '0', '--words', 'at once']);
-  e.ok(['add', 'pick a db', '--c', '[see] it has one', '--area', 'a', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'postgres or sqlite?' } } }) });
-  e.ok(['add', 'the new screen', '--c', '[owner] it looks right', '--done', '--words', 'w']);
-  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
-  e.ok(['add', 'behind the vpn', '--c', '[see] ok', '--needs', 'vpn', '--words', 'w']);
-  e.ok(['add', 'handed out', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
-  e.ok(['dispatch', '5', '--carrier', 't3-thread-7']);
-  e.ok(['add', 'login', '--c', 'works', '--class', 'critical', '--area', 'c', '--words', 'w']);
-  const lwt = wtOf(e.ok(['dispatch', '6']));
-  commitFile(lwt, 'login.txt', 'login\n', '6: login');
+  const db = e.card('pick a db', '[see] it has one', ['--area', 'a']);
+  const wt = wtOf(e.ok(['dispatch', String(db)]));
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [db]: { state: 'stuck', note: 'postgres or sqlite?' } } }) });
+  const screen = e.card('the new screen', '[owner] it looks right', ['--done']);
+  e.ok(['add', 'an idea', '--kind', 'idea', '--result', 'record', '--plain', 'You would find things sooner.']);
+  e.card('behind the vpn', '[see] ok', ['--needs', 'vpn']);
+  const out = e.card('handed out', '[see] ok', ['--area', 'b']);
+  e.ok(['dispatch', String(out), '--carrier', 't3-thread-7']);
+  const login = e.card('login', '[see] works', ['--class', 'critical', '--area', 'c']);
+  const lwt = wtOf(e.ok(['dispatch', String(login)]));
+  commitFile(lwt, 'login.txt', 'login\n', `${login}: login`);
   e.ok(['report', 'B3', '--done', 'all'], { cwd: lwt });
   const rv = e.ok(['review', 'B3']);
   inbox(e, 'V1', { findings: [], drift: [{ question: 'A page changed: keep it?', context: 'The work needs this settled.', options: ['leave it => it stays as it is', 'undo it => it goes back'], recommend: 1, because: 'nothing broke' }] });
@@ -116,8 +116,8 @@ test("each matter that opened a lead call is sent once to the lead's thread as t
   const sent = (kind) => decide.filter((l) => l.startsWith(`decide · ${kind} · `));
   for (const kind of ['stuck', 'escalated', 'tick', 'wait', 'drift']) assert.equal(sent(kind).length, 1, `${kind} is sent once`);
   for (const l of decide) assert.match(l, / {3}→ minions \S+/, 'each names the command that settles it');
-  assert.match(sent('stuck')[0], /^decide · stuck · Q1 to the lead, from worker w1 of B1 stopped on card 1: "postgres or sqlite\?" {3}→ minions answer Q1 "<your answer>"$/);
-  assert.match(sent('escalated')[0], /^decide · escalated · B2 \(cards 5\) gets no worker until you decide: it was handed out by hand to t3-thread-7.* {3}→ minions takeover B2 --why "…" {3}or {3}minions cancel B2 --why "…"$/);
+  assert.match(sent('stuck')[0], new RegExp(`^decide · stuck · Q1 to the lead, from worker w1 of B1 stopped on card ${db}: "postgres or sqlite\\?" {3}→ minions answer Q1 "<your answer>"$`));
+  assert.match(sent('escalated')[0], new RegExp(`^decide · escalated · B2 \\(cards ${out}\\) gets no worker until you decide: it was handed out by hand to t3-thread-7.* {3}→ minions takeover B2 --why "…" {3}or {3}minions cancel B2 --why "…"$`));
   assert.match(sent('drift')[0], /^decide · drift · V1 saw work that went beyond what was asked \(V1 drift 1\): "A page changed: keep it\?" {3}→ minions drift V1 1 --criterion <requirement>\.<n>\|--card <n> --note/);
   at += LEAD_SEND.idleLookMs + 1000;
   await sender.pass([e.dir]);
@@ -129,34 +129,34 @@ test("each matter that opened a lead call is sent once to the lead's thread as t
   e.ok(['cancel', 'B2', '--why', 'its carrier stopped']);
   e.ok(['drift', 'V1', '1', '--words', 'leave it', '--note', 'nobody sees it']);
   e.ok(['reach', 'vpn']);
-  e.ok(['ask', 'Does the new screen look right on your phone?', '--context', 'The screen changed.', '--option', 'yes => the card is done', '--option', 'no => it goes back', '--act', '1 tick 2', '--recommend', '1', '--because', 'only you can see it', '--blocks', '2']);
+  e.ok(['ask', 'Does the new screen look right on your phone?', '--context', 'The screen changed.', '--option', 'yes => the card is done', '--option', 'no => it goes back', '--act', `1 tick ${screen}`, '--recommend', '1', '--because', 'only you can see it', '--blocks', String(screen)]);
   assert.deepEqual(leadMatters(libCtx(e)).filter((m) => before.includes(m.key)).map((m) => m.line), [], 'every matter the lead settled leaves');
-  assert.deepEqual(e.events().filter((x) => x.do === 'lead.open'), []);
+  assert.deepEqual(leadCalls(e), []);
 }));
 
 test("one stop of a worker with a question to the lead reaches the lead's thread as one message: the decide that names its answer, and no stuck event besides", withEnv({}, async (e) => {
-  e.ok(['init', 'the goal', '--words', 'go'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
-  e.ok(['add', 'pick a db', '--c', '[see] it has one', '--area', 'a', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'postgres or sqlite?' } } }) });
+  e.board('the goal', [], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+  const db = e.card('pick a db', '[see] it has one', ['--area', 'a']);
+  const wt = wtOf(e.ok(['dispatch', String(db)]));
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [db]: { state: 'stuck', note: 'postgres or sqlite?' } } }) });
   const sends = [];
   const sender = makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push(message), { ok: true, said: '' }), now: () => 0 });
   await sender.pass([e.dir]);
   const aboutStop = sends.filter((m) => /postgres or sqlite\?|reported it stuck/.test(m));
   assert.equal(aboutStop.length, 1, aboutStop.join('\n---\n'));
-  assert.match(aboutStop[0], /\nstuck · Q1 to the lead, from worker w1 of B1 stopped on card 1: "postgres or sqlite\?" {3}→ minions answer Q1 "<your answer>"$/);
+  assert.match(aboutStop[0], new RegExp(`\\nstuck · Q1 to the lead, from worker w1 of B1 stopped on card ${db}: "postgres or sqlite\\?" {3}→ minions answer Q1 "<your answer>"$`));
   e.ok(['answer', 'Q1', 'use sqlite']);
   await sender.pass([e.dir]);
   assert.equal(sends.filter((m) => /reported it stuck/.test(m)).length, 0, 'the stop is not sent as stuck once its question is answered');
 }));
 
 test('a reported batch is no wait for the lead while a landing runs in its repository, its merge or its check, and is one again once that landing ends', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.board('the goal', e.passing(script(e, 'ok.mjs', 'process.exit(0)\n')));
   e.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
   e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
-  e.ok(['add', 'card 1', '--c', '[run] green', '--area', 'a', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt, 'a.txt', 'a\n', '1: a');
+  const one = e.card('card 1', '[run] green', ['--area', 'a']);
+  const wt = wtOf(e.ok(['dispatch', String(one)]));
+  commitFile(wt, 'a.txt', 'a\n', `${one}: a`);
   e.ok(['report', 'B1', '--done', 'all', '--note', 'see a.txt'], { cwd: wt });
   const unlanded = () => watchEvents(libCtx(e)).filter((x) => x.event === 'decide' && /B1 reported and not landed/.test(x.line));
   assert.equal(unlanded().length, 1, 'with no landing running, the batch waits for the lead');

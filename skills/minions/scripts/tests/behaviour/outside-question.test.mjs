@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, parts } from './helpers.mjs';
+import { withEnv, parts } from '../board.mjs';
 
 const ask = ['ask', 'may the template change?', '--to', 'outside', '--who', 'Anna, finance', '--default', 'keep the old one'];
 
 test('a question to someone outside names who and gives a default, and it holds nothing', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'a', '--c', '[see] looks right', '--words', 'w']);
+  e.board('g');
+  e.matter('a', ['--c', '[see] looks right']);
   const noWho = e.run(['ask', 'may the template change?', '--to', 'outside', '--default', 'keep the old one']);
   assert.equal(noWho.code, 1);
   assert.match(noWho.all, /names who: --who "<who>"/);
@@ -21,8 +21,8 @@ test('a question to someone outside names who and gives a default, and it holds 
 }));
 
 test('a question to someone outside is listed on its own in next, the owner digest and board json, never as waiting on the owner', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'a', '--c', '[see] looks right', '--words', 'w']);
+  e.board('g');
+  e.matter('a', ['--c', '[see] looks right']);
   e.ok(ask);
   e.ok(['ask', '--scope', 'once', 'which colour?', ...parts({ meanwhile: 'gold' })]);
   const next = e.ok(['next']);
@@ -42,7 +42,7 @@ test('a question to someone outside is listed on its own in next, the owner dige
 }));
 
 test('a question to someone outside leaves the defaults in force alone, so nothing there says it waits on the owner', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   e.ok(ask);
   const h = e.json(['health']);
   assert.equal(h.defaults.value, 0);
@@ -51,36 +51,36 @@ test('a question to someone outside leaves the defaults in force alone, so nothi
 }));
 
 test('an answer from outside is recorded by anyone with who gave it, and against the default it prints what must be undone', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   e.ok(ask);
   const refused = e.run(['answer', 'Q1', 'no, keep it']);
   assert.equal(refused.code, 1);
   assert.match(refused.all, /say who gave the answer/);
   const out = e.ok(['answer', 'Q1', 'no, keep it', '--who', 'Anna, finance', '--pick', 'none']);
   assert.match(out, /^Q1 answered by Anna, finance: “no, keep it” · no rule$/m);
-  assert.match(out, /^the default was in force since .+: file what must be undone \(minions add … --kind defect --from Q1\)$/m);
-  const answer = e.events().find((x) => x.do === 'answer');
+  assert.match(out, /^the default was in force since .+: file what must be undone \(minions add --under <requirement>\.<n> --from Q1\)$/m);
+  const answer = e.state().record.find((x) => x.do === 'answer');
   assert.equal(answer.who, 'Anna, finance');
   assert.equal(answer.by, 'lead');
-  assert.equal(e.json(['show', 'Q1']).answer.who, 'Anna, finance');
-  assert.equal(e.events().find((x) => x.do === 'decision'), undefined);
+  assert.equal(e.thing('Q1').answer.who, 'Anna, finance');
+  assert.deepEqual(e.json(['list', 'decisions']).decisions, []);
   assert.equal(e.run(['answer', 'Q1', 'again', '--who', 'Anna, finance']).code, 1);
 }));
 
 test('a yes against the default prints no undo line, and an owner answer from outside keeps his words', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   e.ok(ask);
   const out = e.ok(['answer', 'Q1', 'yes', '--who', 'Anna, finance', '--pick', '1', '--words', 'yes, go ahead']);
   assert.match(out, /^Q1 answered by Anna, finance: “yes” · recorded as D1$/m);
   assert.doesNotMatch(out, /must be undone/);
-  const answer = e.events().find((x) => x.do === 'answer');
+  const { answer } = e.thing('Q1');
   assert.equal(answer.by, 'owner');
   assert.equal(answer.words, 'yes, go ahead');
   assert.equal(answer.who, 'Anna, finance');
 }));
 
 test('--who goes only with a question to someone outside, both when asking and when answering', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   e.ok(['ask', '--scope', 'once', 'which colour?', ...parts({ meanwhile: 'gold' })]);
   e.ok(['ask', 'is the api frozen?', '--to', 'lead']);
   const onOwner = e.run(['answer', 'Q1', 'gold', '--who', 'Anna', '--words', 'gold']);
@@ -93,16 +93,16 @@ test('--who goes only with a question to someone outside, both when asking and w
 }));
 
 test('the release check lists a question to someone outside and holds no release for it; one to the owner or the lead that blocks a card holds it', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'a', '--done', '--note', 'checked by hand', '--words', 'w']);
+  e.board('g');
+  e.matter('a', ['--done', '--note', 'checked by hand']);
   e.ok(ask);
   const outside = e.run(['gate']);
   assert.equal(outside.code, 0);
   assert.match(outside.out, /^waiting outside, not holding the release: Q1$/m);
   assert.match(outside.out, /^ready$/m);
-  e.ok(['add', 'b', '--c', '[see] ok', '--words', 'w']);
-  e.ok(['ask', 'which colour?', ...parts({ blocks: '2' })]);
-  e.ok(['ask', 'is the api frozen?', '--to', 'lead', '--blocks', '2']);
+  const b = e.matter('b');
+  e.ok(['ask', 'which colour?', ...parts({ blocks: String(b) })]);
+  e.ok(['ask', 'is the api frozen?', '--to', 'lead', '--blocks', String(b)]);
   const held = e.run(['gate']);
   assert.equal(held.code, 1);
   assert.match(held.out, /^questions: Q2 Q3$/m);
