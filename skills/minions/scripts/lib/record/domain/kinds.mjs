@@ -12,7 +12,7 @@
 // A thing that goes to every machine and holds something only this one has, its runs, reviews and batches, has a second line for that: the first writes the
 // thing without it, the second writes it into a file of this machine.
 import { CARDS, HERE } from './cards.mjs';
-import { CHANGE, PRUNING } from './changes.mjs';
+import { CHANGES, PRUNING, closedCards } from './changes.mjs';
 import { GREEN_RUN, LAST_RUN, RETIRED } from './criteria.mjs';
 import { GIVEN, THINGS } from './machine.mjs';
 import { DEBT, FLAGS, LET_OUT } from './owed.mjs';
@@ -40,7 +40,7 @@ export const KINDS = Object.freeze([
   kind('decisions', 'rules', NUMBERED, SHARED),
   kind('questions', 'questions', NUMBERED, SHARED),
   kind('duties', 'duties', NUMBERED, SHARED),
-  kind('changes', 'changes', toldBy(CHANGE), SHARED),
+  kind('changes', 'changes', CHANGES, SHARED),
   kind('prunings', 'prunings', toldBy(PRUNING), SHARED),
   kind('agents', 'work', THINGS.agents, OWN),
   kind('leads', 'work', THINGS.leads, OWN),
@@ -179,6 +179,7 @@ export function workOut(board) {
   Object.assign(board.config, { raw: board.cfgRaw, history: board.cfgHistory });
   for (const change of board.changes.values()) if (change.travels && (!change.dropped || change.inForce)) board.travelling.add(change.id);
   for (const card of board.cards.values()) if (card.brings) board.bringing.add(card.id);
+  closedCards(board);
   for (const run of board.runs.values()) {
     board.indexRun(run);
     if (run.endN !== undefined) board.endedRuns.add(run.id);

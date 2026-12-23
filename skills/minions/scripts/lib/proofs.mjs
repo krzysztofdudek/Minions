@@ -906,6 +906,8 @@ export function keepProofs(b, e, from) {
     const card = b.cards.get(e.card ?? e.id);
     b.proofs.requirements = [...b.proofs.requirements.filter((x) => x !== card), ...(card.kind === 'requirement' ? [card] : [])];
     if (card.standing) hear(b, card);
+    // only a requirement's criteria are met or not
+    if (card.kind !== 'requirement') delete card.standing;
     asksAgain(b, card.id);
   }
   const card = b.cards.get(e.do === 'card.add' ? e.id : e.card);

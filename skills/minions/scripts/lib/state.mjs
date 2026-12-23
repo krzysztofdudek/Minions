@@ -141,7 +141,7 @@ function bringBack(b, e) {
   const over = (id) => (typeof id === 'string' ? [b.cards.get(id) ?? b.changes.get(id)].filter((x) => x?.over) : []);
   const back = (things) => things.forEach((thing) => {
     // the versions that took it with them, and the tags it got, came after its last whole form
-    const whole = { ...b.past.whole(thing, b), released: thing.released, tags: thing.tags };
+    const whole = { ...b.past.whole(thing, b), ...(thing.kind_ === 'card' ? { released: thing.released, tags: thing.tags } : {}) };
     for (const key of Object.keys(thing)) delete thing[key];
     Object.assign(thing, whole);
     if (thing.kind_ !== 'card') return;
@@ -151,6 +151,10 @@ function bringBack(b, e) {
   const ids = REACHES.test(e.do) ? NAMES.flatMap((key) => [e[key]].flat()) : [];
   if (e.do === 'batch.land' || e.do === 'batch.revert') ids.push(...(b.batches.get(e.batch)?.cards ?? []));
   back(ids.flatMap(over));
+  // a revert puts back what the changes in force that these cards built had replaced, and a new name of a test holds for that too
+  const inForce = e.do === 'batch.revert' || e.renames?.length ? [...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch.over && ch.cards.some((id) => ids.includes(id) || e.renames?.some((r) => r.card === id))) : [];
+  back(inForce);
+  for (const { was } of inForce) back([...was?.reqs.keys() ?? [], ...(was?.places ?? []).map((x) => x.card)].flatMap(over));
   // What such a card brings, or takes back, counts for the criteria it names, also those of a requirement that was dropped. A revert ends looks at finished
   // work of other cards too.
   const reach = [...b.cardsOf(ids.filter((id) => typeof id === 'string')), ...(e.do === 'batch.revert' ? [...b.cards.values()].filter(workIn) : [])];
@@ -1398,6 +1402,12 @@ export class Board {
   readingAgain(card) {
     if (!this.travelling.size) return [];
     return [...this.travelling].map((id) => this.changes.get(id)).filter((ch) => ch && !ch.dropped && !ch.inForce && ch.readAgain?.length && ch.cards.includes(card.id));
+  }
+
+  // the words of the criteria that the requirements a change retires leave to others, or null for none
+  takenOver(ch) {
+    const left = changeParts(ch).filter((p) => p.what === 'retire' && p.into?.length).flatMap((p) => (this.cards.get(p.on)?.criteria ?? []).filter((c) => p.into.some((id) => this.cards.get(id)?.criteria.some((x) => sameWords(x, c)))));
+    return left.length ? left.map((c) => c.text) : null;
   }
 
   // the changes that travel with cards to a requirement, not dropped: on their way first, then those in force
@@ -3609,10 +3619,12 @@ export function changeCards(b, ch) {
 // from one the change retires into it
 export function newCriteria(b, ch) {
   const parts = changeParts(ch);
-  const takenOver = (req, c) => parts.some((p) => p.what === 'retire' && p.into?.includes(req.id) && b.cards.get(p.on)?.criteria.some((x) => sameWords(x, c)));
+  const takenOver = (req, c) => (ch.tookOver ? ch.tookOver.includes(c.text) : parts.some((p) => p.what === 'retire' && p.into?.includes(req.id) && b.cards.get(p.on)?.criteria.some((x) => sameWords(x, c))));
   return parts.flatMap((p) => {
     const req = p.what === 'new' || p.what === 'edit' ? b.cards.get(p.on) : null;
     if (!req) return [];
+    // of a change that ended the board keeps no texts, and each criterion of the requirement says which change brought it
+    if (ch.over && p.what === 'edit') return req.criteria.filter((c, i) => req.said?.[i]?.change === ch.id && !takenOver(req, c)).map((c) => ({ req, part: p, c }));
     if (p.what === 'new') return req.criteria.filter((c) => !takenOver(req, c)).map((c) => ({ req, part: p, c }));
     if (!p.set || !('criteria' in p.set)) return [];
     const base = partBase(req, p) ?? textOf(req);

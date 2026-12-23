@@ -4,7 +4,8 @@ import { actsOf } from './record.mjs';
 import { lengthenRecord } from './Long record kit.mjs';
 import { act } from '../lib/record/use-cases/act.mjs';
 import { ACTS } from '../lib/record/domain/gate.mjs';
-import { keptOf } from '../lib/record/domain/cards.mjs';
+import { cardKept } from '../lib/record/domain/cards.mjs';
+import { changeKept, pruningKept } from '../lib/record/domain/changes.mjs';
 import { NOT_WRITTEN } from '../lib/record/domain/kinds.mjs';
 import { changesBetween, readBoard, readThing, writeBoard as writeAsItStands } from '../lib/record/domain/board.mjs';
 
@@ -29,7 +30,7 @@ const BY_NAME = {
   proofs: (p, board) => ({ ...p, last: byKey(p.last), whole: byKey(p.whole), tests: nested(p.tests), waiting: filled(new Map([...p.waiting].map(([id, slots]) => [id, standing(slots, board)]))), hears: new Map([...filled(p.hears)].map(([check, ids]) => [check, inOrder(ids)])), defects: byKey(p.defects), parents: inOrder([...p.parents].filter((id) => p.requirements.some((req) => req.from_cards.includes(id)))), requirements: p.requirements.map((req) => req.id).sort() }),
 };
 const ended = (keptOf) => (map, board) => new Map([...map].map(([id, thing]) => [id, keptOf(thing, board)]));
-const asKept = { ...WORKED_OUT, ...BY_NAME, cards: ended(keptOf) };
+const asKept = { ...WORKED_OUT, ...BY_NAME, cards: ended(cardKept), changes: ended(changeKept), prunings: ended(pruningKept) };
 
 const shown = (value) => (typeof value === 'object' && value !== null ? value.constructor?.name ?? 'object' : JSON.stringify(value) ?? String(value));
 
@@ -73,7 +74,7 @@ export function differences(got, want, most = 5) {
   const found = parts.flatMap((part) => {
     const here = [];
     const [a, b] = [got, want].map((board) => (asKept[part] ?? ((value) => value))(board[part], board));
-    compare(a, b, part, { pairs, found: here, most, told: part === 'cards' });
+    compare(a, b, part, { pairs, found: here, most, told: part === 'cards' || part === 'changes' });
     return here;
   });
   if (got.config.raw !== got.cfgRaw || got.config.history !== got.cfgHistory) found.push('config: its settings are not those of the board');

@@ -78,6 +78,9 @@ export function fileNames() {
   };
 }
 
+// of a kind that has few things the files lie in no folders of hundreds
+export const flat = (at) => at.replace(/^\d+\//, '');
+
 // a file of its own for each thing of a map
 export const numbered = (forms = {}, hereOnly = []) => ({
   write({ part, file, place }, map, { fields }, { board }) {
@@ -92,7 +95,7 @@ export const numbered = (forms = {}, hereOnly = []) => ({
 });
 export const NUMBERED = numbered();
 
-// the same for a kind that tells its things field by field (told.mjs)
+// the same for a kind of few things that tells them field by field (told.mjs)
 export const toldBy = (teller) => ({
   write({ part, file, place }, map, { fields, stands }, { board, unknown }) {
     const named = fileNames();
@@ -100,7 +103,7 @@ export const toldBy = (teller) => ({
       const odd = teller.odd(thing);
       if (odd.length) unknown(`${part} > ${id} has ${odd.join(', ')}, which the list of its fields does not name`);
       stands(thing, [...place, id]);
-      const name = `${file}/${named(thing)}.json`;
+      const name = `${file}/${flat(named(thing))}.json`;
       return fields(plain(teller.tell(thing, board)), [...place, id, 'told']).map(([key, text]) => [name, key, text]);
     });
   },
