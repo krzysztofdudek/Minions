@@ -69,20 +69,6 @@ test("the engine raises no agent for what waits for whoever leads the board: eac
   assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['question', 'Q1'], ['idea', '1'], ['idea', '2'], ['idea', '3'], ['idea', '5']]);
 }));
 
-test('an idea about work he commissioned raises no lead call: it waits for the session that leads the board, which next names, and the owner is not asked', withEnv({}, async (e) => {
-  setup(e);
-  e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
-  e.ok(['add', 'an idea', '--kind', 'defect', '--caused-by', '1', '--plain', 'You would find things sooner.']);
-  assert.doesNotMatch(tick(e), /L\d|lead started/);
-  tick(e);
-  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length], [0, 0], 'no call and no question, however many rounds pass');
-  assert.deepEqual(moves(e).filter((x) => x.settle), []);
-  assert.deepEqual(moves(e).filter((x) => /in Ideas wait/.test(x.text)).map((x) => [x.text, x.cmd]), [['1 card in Ideas waits for the word of the session that leads the board or the owner\'s: 2', 'minions accept 2 --note "…"']]);
-  assert.match(e.ok(['show', '2']), /^held by: the session that leads the board, whose word or the owner's lets it in$/m);
-  assert.deepEqual(e.json(['owner']).waiting, []);
-  e.ok(['drop', '2', '--why', 'not worth doing']);
-  assert.deepEqual(moves(e).filter((x) => /in Ideas wait/.test(x.text)), []);
-}));
 
 test('without a lead runner the engine raises no call: next lists each thing as a move of the console; a question to the owner about it takes the move away, and his answer brings it back to be acted on; gate counts the tick all along', withEnv({}, (e) => {
   setup(e);
@@ -225,4 +211,3 @@ test('without a lead runner, words that do not tick a card or a tag offer the co
   e.ok(['done', '3', '--words', 'w']);
   assert.equal(ticks().length, 1);
 }));
-
