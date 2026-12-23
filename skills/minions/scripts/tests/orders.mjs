@@ -8,21 +8,16 @@
 // speak: the names of acts that are his words over the gaps of the board as it stands then, so their lines are written anew for each order.
 import { fold } from '../lib/state.mjs';
 import { heldEntries } from '../lib/shipping.mjs';
-import { releasedOver, wordsOver } from '../lib/gaps.mjs';
+import { wordsOver } from '../lib/gaps.mjs';
 
 // what the gate reads: held, over when his words let out all that would hold, none when nothing would
 export function answer(b) {
-  const { changes, unproven } = heldEntries(b);
-  const own = new Set([...changes.holding, ...changes.over].map((x) => x.req?.id));
-  const alone = unproven.filter((x) => !own.has(x.req.id));
-  if (changes.holding.length || alone.some((x) => !releasedOver(b, x))) return 'held';
-  return changes.over.length || alone.length ? 'over' : 'none';
+  const { entries } = heldEntries(b);
+  if (entries.some((x) => !x.words)) return 'held';
+  return entries.length ? 'over' : 'none';
 }
 
-function wordsNow(b) {
-  const { changes, unproven } = heldEntries(b);
-  return wordsOver(b, [...changes.holding, ...unproven.filter((x) => !releasedOver(b, x))]);
-}
+const wordsNow = (b) => wordsOver(heldEntries(b).entries.filter((x) => !x.words));
 
 export function kept(e) {
   // how many commits a commit has tells which is newer, and in another order that is another one: without the counts the order of the lines tells it

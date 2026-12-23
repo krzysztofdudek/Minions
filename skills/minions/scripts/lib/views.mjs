@@ -5,8 +5,8 @@ import { readText, quote } from './util.mjs';
 import { goneText, logOf, reportLog, siftLog } from './logs.mjs';
 import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals, entryOpenedText, codeUnreadLine } from './outside.mjs';
 import { rulelessLines } from './news.mjs';
-import { commitsReleasedOver, releasedOver, wordsOver } from './gaps.mjs';
-import { changeReleasedOver, heldEntries, partlyLine, landedUnbackedWork, splitOutside, olderTrend, releaseRequirements, requirementStanding, unprovenWork, unprovenLines } from './shipping.mjs';
+import { commitsReleasedOver, wordsOver } from './gaps.mjs';
+import { heldEntries, partlyLine, landedUnbackedWork, splitOutside, olderTrend, requirementStanding, unprovenLines } from './shipping.mjs';
 import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
 import { treeIndex, homeOf, homeText, homeJson } from './tree.mjs';
@@ -1765,7 +1765,7 @@ export function gate(ctx, tag) {
   const read = readAtGate(ctx, inScope);
   const b = ctx.board();
   // what his words released over as not proven waits for nothing more: neither the landed card that lacks the proof nor its tick
-  const letGo = new Set(unprovenWork(b, releaseRequirements(b, inScope)).filter((x) => releasedOver(b, x)).flatMap((x) => x.landed.map((c) => c.id)));
+  const letGo = new Set(heldEntries(b, inScope).entries.filter((x) => x.own && x.words).flatMap((x) => x.own.landed.map((c) => c.id)));
   const reasons = [];
   const lines = [];
   const open = [...b.cards.values()].filter((c) => inScope(c) && ['ready', 'doing', 'checking'].includes(b.column(c)) && !(b.column(c) === 'checking' && letGo.has(c.id)));
@@ -1861,42 +1861,39 @@ export function gate(ctx, tag) {
     if (k.waiting.length) lines.push(`waiting for work, holding nothing: ${named(k.waiting)}`);
     const bare = k.inWork.filter((x) => !x.landed.length);
     if (bare.length) lines.push(`in work, nothing in the product yet, holding nothing: ${named(bare)}`);
-    const holdingIds = new Set(kept.unproven.map((x) => x.req.id));
+    const holdingIds = new Set(kept.entries.filter((x) => x.own).map((x) => x.own.req.id));
     const rest = [...k.waiting, ...k.inWork].filter((x) => !holdingIds.has(x.req.id));
     if (rest.length) lines.push(`not delivered, holding nothing: ${plural(rest.length, 'requirement')}`);
   }
   const by = (o) => `released over by the owner's words on ${o.at.slice(0, 10)}${o.words ? ` ("${cut(o.words, 60)}")` : ''}`;
-  // a requirement both half landed and not proven is one entry: its criteria stand under the first change that names it
+  // the criteria of a requirement stand under the first change that names it
   const told = new Set();
-  const entry = (x) => {
-    const own = told.has(x.req?.id) ? null : kept.unproven.find((u) => u.req.id === x.req?.id);
+  const halfLanded = ({ change, own }) => {
+    const [, ...criteria] = own && !told.has(own.req.id) ? unprovenLines(after, own) : [];
     if (own) told.add(own.req.id);
-    const [, ...criteria] = own ? unprovenLines(after, own) : [];
-    return { head: partlyLine(after, x), criteria };
+    return [partlyLine(after, change), ...criteria];
   };
-  if (kept.changes.holding.length) {
-    reasons.push(`${plural(kept.changes.holding.length, 'change')} partly landed`);
+  const holding = kept.entries.filter((x) => !x.words);
+  const partly = holding.filter((x) => x.change);
+  if (partly.length) {
+    reasons.push(`${plural(partly.length, 'change')} partly landed`);
     lines.push(`partly landed: the release would ship behaviour no text in force describes. The earlier text stays in force with its mark, and what of each is in the product is listed here:`);
-    for (const x of kept.changes.holding) {
-      const e = entry(x);
-      lines.push(`  ${e.head}`, ...e.criteria.map((l) => `  ${l}`));
-    }
+    for (const x of partly) lines.push(...halfLanded(x).map((l) => `  ${l}`));
     lines.push('  ways out: finish it, narrow its text to what landed, revert what landed, or release over it with your words');
   }
-  for (const x of kept.changes.over) {
-    const e = entry(x);
-    lines.push(`partly landed, ${by(changeReleasedOver(after, x))}: ${e.head}`, ...e.criteria);
+  for (const x of kept.entries.filter((y) => y.change && y.words)) {
+    const [head, ...criteria] = halfLanded(x);
+    lines.push(`partly landed, ${by(x.words)}: ${head}`, ...criteria);
   }
-  const alone = kept.unproven.filter((x) => !told.has(x.req.id));
-  const unproven = alone.filter((x) => !releasedOver(after, x));
+  const unproven = holding.filter((x) => !x.change);
   if (unproven.length) {
     reasons.push(`${plural(unproven.length, 'requirement')} built and not proven`);
     lines.push('built and not proven: work of these is in the product, and the criteria named under each are not proven:');
-    for (const x of unproven) lines.push(...unprovenLines(after, x).map((l) => `  ${l}`));
+    for (const x of unproven) lines.push(...unprovenLines(after, x.own).map((l) => `  ${l}`));
   }
-  for (const x of alone.filter((y) => releasedOver(after, y))) {
-    const [head, ...rest] = unprovenLines(after, x);
-    lines.push(`not proven, ${by(releasedOver(after, x))}: ${head}`, ...rest);
+  for (const x of kept.entries.filter((y) => !y.change && y.words)) {
+    const [head, ...rest] = unprovenLines(after, x.own);
+    lines.push(`not proven, ${by(x.words)}: ${head}`, ...rest);
   }
   const { loose } = kept;
   if (loose.count) {
@@ -1908,7 +1905,7 @@ export function gate(ctx, tag) {
       lines.push(`not integrated: ${what}`);
     }
   }
-  if (kept.changes.holding.length || unproven.length || reasons.some((r) => r.endsWith('not integrated'))) lines.push('each of these holds the release until it is settled or your words release over it');
+  if (holding.length || reasons.some((r) => r.endsWith('not integrated'))) lines.push('each of these holds the release until it is settled or your words release over it');
   const known = knownRedLines(ctx.board(), []);
   if (known.length) lines.push(...known.map((l) => `known red: ${l.replace(/ It is not yours.*$/, '')}`));
   const ticks = b.ownerTicksWaiting().filter((t) => (t.card ? inScope(t.card) && !letGo.has(t.card.id) : !tree || tree.has(t.series.tag)));
@@ -2032,14 +2029,13 @@ function releaseOver(ctx, tag) {
   const tree = tag && b.tagSubtree(tag);
   const inScope = (c) => !tag || c.tags.some((t) => tree.has(t));
   const held = heldByWork(ctx, b, inScope);
-  const changes = held.changes.holding;
-  const unproven = held.unproven.filter((x) => !releasedOver(b, x));
+  const entries = held.entries.filter((x) => !x.words);
   const commits = held.loose.count && !commitsReleasedOver(b, held.loose.commits) ? held.loose.commits : [];
-  if (!changes.length && !unproven.length && !commits.length) throw new Refusal('nothing that words can release over holds the release; nothing is recorded', ctx.cmd(`gate${tag ? ` --tag ${tag}` : ''}`));
-  ctx.append([{ do: 'gate.over', tag: tag ?? undefined, changes: wordsOver(b, [...changes, ...unproven]), commits: commits.length ? commits : undefined }]);
+  if (!entries.length && !commits.length) throw new Refusal('nothing that words can release over holds the release; nothing is recorded', ctx.cmd(`gate${tag ? ` --tag ${tag}` : ''}`));
+  ctx.append([{ do: 'gate.over', tag: tag ?? undefined, changes: wordsOver(entries), commits: commits.length ? commits : undefined }]);
   const said = [
-    ...changes.map((x) => partlyLine(b, x)),
-    ...unproven.map((x) => `requirement ${x.req.no} (${cut(x.req.title, 60)}), ${plural(x.unproven.length, 'criterion', 'criteria')} not proven`),
+    ...entries.filter((x) => x.change).map((x) => partlyLine(b, x.change)),
+    ...[...new Set(entries.map((x) => x.own))].filter(Boolean).map((x) => `requirement ${x.req.no} (${cut(x.req.title, 60)}), ${plural(x.unproven.length, 'criterion', 'criteria')} not proven`),
     ...(commits.length ? [`${plural(commits.length, 'commit')} that no card brought`] : []),
   ];
   ctx.out(`released over by the owner's words: ${said.join('; ')}`);

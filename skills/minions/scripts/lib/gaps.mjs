@@ -47,9 +47,10 @@ function unnamedGap(b, ch, { req, part, c }) {
   return { kind: 'unnamed', req: req.id, text: c.text, ...testsOn(named) };
 }
 
-// The gaps of an entry the gate holds on, each as he is shown it: a card's work in the product, a card of it still open, a criterion not proven, and a
-// criterion of a change that no card names.
-function gapsOf(b, x) {
+// The gaps of a change half landed or of a requirement not proven, each as he is shown it: a card's work in the product, a card of it still open, a criterion
+// not proven, and a criterion of a change that no card names. Only heldEntries asks for them (shipping.mjs): what the gate holds on, what he is shown, what is
+// kept with his words and what is looked up on the list are the gaps of its entries.
+export function gapsOf(b, x) {
   const there = inProduct(b);
   return [
     ...x.landed.map((c) => ({ kind: 'work', card: c.id, batch: there.get(c.id).batch })),
@@ -61,11 +62,11 @@ function gapsOf(b, x) {
 
 const asSeen = (gap) => JSON.stringify(gap);
 
-// what his words over these entries let out, as the record keeps it: a requirement half landed and not proven is one item under one key
-export function wordsOver(b, entries) {
-  const items = new Map();
-  for (const x of entries) items.set(x.key, [...(items.get(x.key) ?? []), ...gapsOf(b, x)]);
-  return [...items].map(([key, gaps]) => ({ key, gaps: [...new Map(gaps.map((gap) => [asSeen(gap), gap])).values()] }));
+// what his words over these entries let out, as the record keeps it: the gaps by the change or the requirement they are of
+export function wordsOver(entries) {
+  const lists = new Map();
+  for (const x of entries) for (const { key, gaps } of x.of) lists.set(key, new Map([...(lists.get(key) ?? []), ...gaps.map((gap) => [asSeen(gap), gap])]));
+  return [...lists].map(([key, list]) => ({ key, gaps: [...list.values()] }));
 }
 
 export function takeWords(b, { changes = [], commits = [], ...e }) {
@@ -77,18 +78,12 @@ export function takeWords(b, { changes = [], commits = [], ...e }) {
   for (const commit of commits) b.commitsLetOut.set(commit, words);
 }
 
-// The words of his that let an entry out, or null: every gap of it has to stand on the list as he saw it. The gate, its counts and the entries it prints read this
-// answer and work out none of their own.
-export function releasedOver(b, x) {
-  const list = b.letOut.get(x.key);
-  const said = list ? gapsOf(b, x).map((gap) => list.get(asSeen(gap))?.words ?? null) : [null];
-  return said.includes(null) ? null : said.reduce((last, words) => (words.n > last.n ? words : last));
-}
+const lastOf = (said) => (!said.length || said.includes(null) ? null : said.reduce((last, words) => (words.n > last.n ? words : last)));
 
-export function commitsReleasedOver(b, commits) {
-  const said = commits.map((h) => b.commitsLetOut.get(h) ?? null);
-  return !said.length || said.includes(null) ? null : said.reduce((last, words) => (words.n > last.n ? words : last));
-}
+// the words of his that let an entry out, or null: every gap of it has to stand on the list as he saw it
+export const releasedOver = (b, of) => lastOf(of.flatMap(({ key, gaps }) => gaps.map((gap) => b.letOut.get(key)?.get(asSeen(gap))?.words ?? null)));
+
+export const commitsReleasedOver = (b, commits) => lastOf(commits.map((h) => b.commitsLetOut.get(h) ?? null));
 
 const his = (x) => x.by === 'owner' || x.words != null;
 
@@ -108,6 +103,8 @@ function ends(b, e, { req, ch, list }) {
   const itsCard = (id) => (ch ? ch.cards.includes(id) : !!b.cards.get(id)?.from_cards.includes(req.id) || !!batch?.brought?.get(id)?.list.some((y) => y.req === req.id));
   const named = [e.card, ...(Array.isArray(e.cards) ? e.cards : [])];
   if (ch?.inForce || ch?.dropped) return true;
+  // he chose to take back out what landed of it
+  if (ch?.settle?.way === 'revert' && ch.settle.n === e.n) return true;
   if ([...b.prunings.values()].some((p) => p.cuts?.get(req.id)?.at(-1)?.n === e.n)) return true;
   if (rulesOn(b, e, (id) => id === req.id || itsCard(id))) return true;
   switch (e.do) {

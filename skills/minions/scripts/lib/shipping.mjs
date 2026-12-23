@@ -9,7 +9,7 @@ import { boardNumbers } from './description.mjs';
 import { cut } from './util.mjs';
 import { git } from './git.mjs';
 import { compareNos } from './ids.mjs';
-import { inProduct, openCards, releasedOver, whyUnproven } from './gaps.mjs';
+import { gapsOf, inProduct, openCards, releasedOver, whyUnproven } from './gaps.mjs';
 
 // What a release would ship half built, unproven or unasked for, read from the record at the gate and at the release. A change is either one that
 // travels with cards (C<n>) or a requirement agreed with the cards cut to build it, which keeps its own number as its name. Only landings made
@@ -185,16 +185,15 @@ export function partlyLanded(b, inScope = () => true) {
 
 const cardsUnder = (b, r, there) => b.ledTo(r).filter((c) => c.kind !== 'requirement' && !isProposal(c) && !isMatter(c) && (c.mark !== 'dropped' || there.has(c.id)));
 
-function rowOf(b, r, there) {
-  const cards = cardsUnder(b, r, there);
-  return { req: r, state: b.requirementState(r), cards, landed: cards.filter((c) => there.has(c.id)).sort(compareNos) };
-}
-
 // The requirements of a release: each agreed one the scope reaches by its own tags or by a card's, one that only holds others standing for those under it.
 export function releaseRequirements(b, inScope = () => true) {
   const out = new Map();
   const there = inProduct(b);
-  const add = (r) => { if (!out.has(r.id)) out.set(r.id, rowOf(b, r, there)); };
+  const add = (r) => {
+    if (out.has(r.id)) return;
+    const cards = cardsUnder(b, r, there);
+    out.set(r.id, { req: r, state: b.requirementState(r), cards, landed: cards.filter((c) => there.has(c.id)).sort(compareNos) });
+  };
   for (const r of [...b.cardsIn('agreed'), ...b.cardsIn('delivered')]) {
     if (!inScope(r) && !cardsUnder(b, r, there).some(inScope)) continue;
     if (!b.requirementState(r).holds) add(r);
@@ -229,21 +228,20 @@ export function unprovenWork(b, rows) {
   return out;
 }
 
-// his words over a change partly landed. It is one entry with the requirement it is on, so they let it out only when they cover the gaps of both
-export function changeReleasedOver(b, x) {
-  const own = x.req?.accepted && !b.requirementState(x.req).holds ? unprovenWork(b, [rowOf(b, x.req, inProduct(b))]) : [];
-  return own.every((u) => releasedOver(b, u)) ? releasedOver(b, x) : null;
-}
-
-// the work of a release that holds it until it is settled or his words release over it: the requirements built and not proven, and the changes half landed
+// What holds a release until it is settled or his words release over it. A change half landed is one entry with the unproven requirement it is on, and any other
+// unproven requirement is an entry of its own. of: the gaps of the entry, by what they are of; words: his words that let it out, null while it holds.
 export function heldEntries(b, inScope = () => true) {
   const rows = releaseRequirements(b, inScope);
   const unproven = unprovenWork(b, rows);
+  const ofReq = new Map(unproven.map((x) => [x.req.id, x]));
   // a requirement agreed with its cards whose cards have all landed lacks only its proof, and is told as not proven alone
-  const named = new Set(unproven.map((x) => x.req.id));
-  const partly = partlyLanded(b, inScope).filter((x) => x.ch || x.landed.length < x.live.length || !named.has(x.req.id));
-  const over = (x) => changeReleasedOver(b, x);
-  return { rows, unproven, changes: { holding: partly.filter((x) => !over(x)), over: partly.filter(over) } };
+  const partly = partlyLanded(b, inScope).filter((x) => x.ch || x.landed.length < x.live.length || !ofReq.has(x.req.id));
+  const told = new Set(partly.map((x) => x.req?.id));
+  const entry = (change, own) => {
+    const of = [change, own].filter(Boolean).map((x) => ({ key: x.key, gaps: gapsOf(b, x) }));
+    return { change, own, of, words: releasedOver(b, of) };
+  };
+  return { rows, entries: [...partly.map((x) => entry(x, ofReq.get(x.req?.id) ?? null)), ...unproven.filter((x) => !told.has(x.req.id)).map((x) => entry(null, x))] };
 }
 
 const cardText = (c) => `${c.no} (${cut(c.title, 50)})`;
