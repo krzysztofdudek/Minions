@@ -1209,7 +1209,8 @@ function probesPlan(root, b, members, repo, { skipOwn }) {
 
 const groupsPlan = (b, members) => namedGroups(b, members.flatMap((x) => b.cardsOf(x.active)));
 
-function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false, group = null, onTip = null, tip = null, before = null } = {}) {
+function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTip = null, tip = null, before = null } = {}) {
+  const where = 'landing';
   const members = group ?? [batch];
   const repo = members[0].repo ?? null;
   const of = group ? { group: group.map((x) => x.id) } : { batch: batch.id };
@@ -1231,7 +1232,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
     for (const r of reds) {
       const k = known.get(r.key);
       const f = fixing.get(r.key);
-      if (!k && (!f || r.red.run.tampered)) {
+      if (!k && !f) {
         fresh.push(r);
         continue;
       }
@@ -1246,15 +1247,14 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
       out.known.push(k);
     }
     if (!fresh.length) return null;
-    // a changed probe file is a protection matter, never a red of the target
-    const kept = fresh.find((r) => fixing.has(r.key) || r.red.run.tampered);
+    const kept = fresh.find((r) => fixing.has(r.key));
     if (!onTip || kept) return (kept ?? fresh[0]).red;
     const onTarget = onTip(fresh.map((r) => r.item));
     const back = [];
     fresh.forEach((r, i) => {
       const t = onTarget[i];
-      if (t && t.exit === 0 && !t.tampered) return back.push(r);
-      out.found.push({ key: r.key, check: r.item.check ?? null, probe: r.item.probe ?? null, run: t ?? null, merged: r.red.run });
+      if (t && t.exit === 0) return back.push(r);
+      out.found.push({ key: r.key, check: r.item.check, run: t ?? null, merged: r.red.run });
       const extra = t && r.item.check ? beyondTarget(ctx.root, r.red.run, t) : [];
       if (extra.length) back.push({ ...r, red: { ...r.red, text: `${r.red.text}: ${target} is red too (R${t.no}), but it fails more here than on ${target}: ${failText(extra)}` } });
     });
@@ -1360,8 +1360,7 @@ function knownLines(b, v) {
   const target = b.branchOf(v.repo ?? null);
   const out = [...(v.said ?? []), ...(v.known?.length ? [`not charged, known red on ${target} and being fixed: ${v.known.map((k) => b.knownText(k)).join(', ')}`] : [])];
   for (const l of v.left ?? []) {
-    const p = l.k.probe ? b.probes.get(l.k.probe) : null;
-    out.push(`not charged for what still fails in ${p ? `P${p.no}` : l.k.check}: it fails on ${target} too (R${l.base.no}) and is not what card ${l.k.card.no} fixes: ${failText(l.failing)}`);
+    out.push(`not charged for what still fails in ${l.k.check}: it fails on ${target} too (R${l.base.no}) and is not what card ${l.k.card.no} fixes: ${failText(l.failing)}`);
   }
   return out;
 }
@@ -2293,7 +2292,6 @@ function checkTip(ctx, batch, wt, tip, merged, items) {
   if (!co.ok) return items.map(() => null);
   try {
     return items.map((it) => {
-      if (it.probe) return runProbe(ctx, ctx.board().probes.get(it.probe), wt, { where: 'target', batch: batch.id });
       const chk = ctx.board().config.check(it.check);
       return runCommand(ctx, { check: it.check, cmd: chk.cmd, cwd: wt, where: 'target', batch: batch.id, repo: batch.repo ?? null, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
     });
@@ -2304,7 +2302,6 @@ function checkTip(ctx, batch, wt, tip, merged, items) {
 }
 
 // each check red on the target by itself gets one open defect: the one filed for it before while it is open, else a new one from the red run.
-// A probe's defect carries the probe's command and is registered in a folder at the tip: where the probe is red, not in the batch's checkout
 function recordKnown(ctx, batch, v, tip) {
   const lines = [];
   const repo = batch.repo ?? null;
@@ -3546,7 +3543,7 @@ function rangesProtection(dir, ranges, maxSize, rules) {
   return { items: [...items], lines };
 }
 
-// a card of a board with no code is finished by its report where it was worked: nothing merges, nothing lands, nothing waits for a changelog line, and no lines go into the review debt
+// a card of a board with no code is finished by its report where it was worked: nothing merges, nothing lands, and no lines go into the review debt
 function finishOwn(ctx, batch, { auto }) {
   const v = verifyLanding(ctx, batch, batch.worktree ?? ctx.root);
   if (v.held) return { lines: [`B${batch.no} waits: ${v.held.text ?? `${v.held.name} not run, ${notRunWhy(v.held.run)} (R${v.held.run.no})`}; it runs again at the next report`], batch: ctx.board().batches.get(batch.id), back: false };

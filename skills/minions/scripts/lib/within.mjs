@@ -12,8 +12,6 @@ import { cut, plural } from './util.mjs';
 // a part read as beyond or against at or above sift.beyond holds the card out of work until an edit makes it fit. The reading is kept with a key of
 // both texts, so an edit of the card or of its requirement asks again.
 
-export const BEYOND = 'beyond its requirement';
-
 const CHOICES = {
   inside: 'Inside: everything it promises a person using the product is said by the criteria above, or it only says how the work is built or checked',
   beyond: 'Beyond: it promises behaviour a person using the product would meet that no criterion above says',

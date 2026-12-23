@@ -66,7 +66,6 @@ function writtenUp(b, t) {
   return t.about.length > 0 && t.about.every((c) => open.some((q) => holds(b, q, c) || accepts(q, c)));
 }
 
-export { rawThings as settleThings };
 
 // a thing waits until it moved, or a question to the owner about it is open, or a card filed from his answer about it is still at work
 export function consoleThings(ctx) {
@@ -86,13 +85,6 @@ export function consoleThings(ctx) {
   }
   for (const t of out) t.line = thingLine(ctx, t);
   return out;
-}
-
-export function thingLabel(b, t) {
-  if (t.kind === 'tick') return t.tag ? `the tag ${t.tag}` : `card ${t.cards[0].no}`;
-  if (t.kind === 'markers') return `B${t.batch.no}`;
-  if (t.kind === 'away') return `the cards of ${t.repo}`;
-  return t.kind;
 }
 
 function nos(cards, n = 6) {
@@ -121,7 +113,6 @@ export function tickAsk(ctx, t, look = '') {
 
 function thingAsk(ctx, t) {
   if (t.kind === 'tick') return tickAsk(ctx, t, ' [--look <card>/<exhibit>]');
-  if (t.kind === 'refs' || t.kind === 'away') return askLine(ctx, `--blocks ${t.cards.map((c) => c.no).join(',')}`);
   return askLine(ctx, `--blocks ${t.cards.map((c) => c.no).join(',') || '<cards>'}`);
 }
 

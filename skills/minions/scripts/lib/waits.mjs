@@ -173,11 +173,6 @@ function timed(b, all, nowMs) {
   return all.sort((x, y) => y.ms - x.ms);
 }
 
-export function mentions(e, id) {
-  if (e.id === id) return true;
-  return Object.entries(e).some(([k, v]) => k !== 'id' && (v === id || (Array.isArray(v) && v.includes(id))));
-}
-
 // a silent agent still runs: the lead may leave it as it is
 function mayStay(w) {
   return w.kind === 'silent';
