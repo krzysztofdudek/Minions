@@ -1,4 +1,4 @@
-import { git } from './git.mjs';
+import { git, scopeFrom } from './git.mjs';
 import { checkGroup } from './named.mjs';
 import { coversNames, namedOutcomes } from './outcomes.mjs';
 import { runCommand, notRunOf, notRunReason, CUT_OFF } from './runs.mjs';
@@ -18,7 +18,7 @@ const keyOf = (f) => JSON.stringify([f.check ?? null, f.test ?? f.cmd]);
 
 // a batch owes the criteria of the cards it hands in: what breaks one of those is its own to mend, also when the target lacks it too
 function owed(b, batch, f, probe) {
-  if (probe && b.cardsOf(batch.active).some((c) => c.probes.includes(probe.id))) return true;
+  if (probe && b.cardsOf(batch.active).some((c) => c.id !== f.about && c.probes.includes(probe.id))) return true;
   return f.breaks?.test == null && (!f.about || batch.active.includes(f.about));
 }
 
@@ -146,30 +146,29 @@ function servedEver(reports) {
   return out;
 }
 
-// The findings whose work the branch does not hold any more, by their keys: nothing on it changes a file that the commits of the finding changed. A file the reviewer did not
-// see may be one of them under another name, so with such a file on the branch the finding stands. While its card is handed in, its work is on the branch by that word.
-export function untouchedFindings(batch, dir, { range, handed, said }) {
+// The findings whose work the branch does not hold any more, by their keys: it changes no file that the commits of the finding changed, and nothing on it is new to who judged the
+// finding, since what is new can be the same fault in another place. New is every file that does not stand as the judged tip had it, with what the target brought since put aside.
+// While its card is handed in, its work is on the branch by that word.
+export function untouchedFindings(batch, dir, { range, tip, target, handed, said, judgedAt }) {
   const open = batch.tally.mends.filter((x) => !x.judged && !x.ended && !(x.finding.about && handed.includes(x.finding.about)));
-  const diff = open.length && range ? git(dir, ['diff', '--no-renames', '--name-only', range], { allowFail: true }) : null;
-  if (!diff?.ok) return new Set();
-  const touched = diff.out.split('\n').filter(Boolean);
-  const files = new Map();
+  const names = (args) => {
+    const r = git(dir, ['diff', '--no-renames', '--name-only', ...args], { allowFail: true });
+    return r.ok ? r.out.split('\n').filter(Boolean) : null;
+  };
+  const touched = open.length && range ? names([range]) : null;
+  if (!touched) return new Set();
   const changed = (shas) => {
-    const out = new Set();
-    for (const sha of shas) {
-      if (!files.has(sha)) files.set(sha, filesOf(dir, sha));
-      if (!files.get(sha)) return null;
-      files.get(sha).forEach((f) => out.add(f));
-    }
-    return out;
+    const lists = [...shas].map((sha) => filesOf(dir, sha));
+    return lists.every(Boolean) ? new Set(lists.flat()) : null;
   };
   const serves = servedEver([...batch.reports.map((r) => r.commits), said]);
-  return new Set(open.filter(({ n, taken, finding: f }) => {
+  return new Set(open.filter(({ key, taken, finding: f }) => {
     const mine = [...serves.keys()].filter((sha) => f.about && serves.get(sha).has(f.about));
     // it came with its card, and no commit here ever served that card
     if (taken && !mine.length) return true;
     const its = changed(mine.length ? mine : serves.keys());
-    const seen = changed(servedEver(batch.reports.filter((r) => r.n < n).map((r) => r.commits)).keys());
-    return !!its && !!seen && touched.every((x) => !its.has(x) && seen.has(x));
+    const judged = judgedAt(key);
+    const fresh = its && judged ? names([scopeFrom(dir, judged, tip, target).from, tip]) : null;
+    return !!fresh && touched.every((x) => !its.has(x) && !fresh.includes(x));
   }).map((x) => x.key));
 }

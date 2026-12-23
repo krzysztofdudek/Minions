@@ -182,13 +182,15 @@ export function findingArg(ctx, label, batch = null) {
 
 // who ended a finding and why, as show gives it
 export function endText(b, x) {
-  if (x.how === 'landed') return `mended: ${b.label(x.batch)} landed with what shows it passing (${x.at})`;
-  if (x.how === 'lead') return `ended by ${x.by}: ${x.why} (${x.at})`;
-  const v = b.label(x.review);
-  if (x.says === 'approved') return `mended: ${x.by} approved the work in ${v} (${x.at})`;
-  if (x.says === 'not given again') return `mended: ${x.by} did not give it again in ${v} (${x.at})`;
-  return `${x.says}: ${x.by} judged it in ${v}: ${x.why} (${x.at})`;
+  const when = x.at ? ` (${x.at})` : '';
+  if (x.how === 'landed' || x.how === 'gone') return `${x.how === 'gone' ? 'gone with its work' : 'mended'} by ${x.by} in ${b.label(x.batch)}: ${x.why}${when}`;
+  if (x.how === 'lead') return `ended by ${x.by}${x.words ? `, on his words "${cut(x.words, 200)}"` : ''}: ${x.why}${when}`;
+  if (x.how === 'dropped' || x.how === 'card') return `ended with card ${b.cards.get(x.card)?.no}, ${x.how === 'card' ? 'finished' : 'dropped'} by ${x.by}: ${x.why}${when}`;
+  if (x.says === 'approved' || x.says === 'not given again') return `mended by the word of ${x.by} in ${b.label(x.review)}: ${x.why}${when}`;
+  return `${x.says}: ${x.by} judged it in ${b.label(x.review)}: ${x.why}${when}`;
 }
+
+export const endedLine = (b, { key, end, finding }) => `${b.findingLabel(key)} "${cut(finding.title, 80)}" ${endText(b, end)}`;
 
 // Ends a finding on every batch it stands on. The command that showed it goes with it: it is retired when it was filed for this finding, else it only leaves the card.
 export function endFindingEvents(ctx, key, how) {
@@ -203,11 +205,12 @@ export function endFindingEvents(ctx, key, how) {
   return out;
 }
 
-// The defect that holds a fault the target has by itself: the finding's own card while it is open and out of the batch, the card filed for it before, an open one shown the same way, or a new finding.
-export function faultCard(ctx, mend, run, target) {
+// The defect that holds a fault the target has by itself: the finding's own card, the card filed for it before, an open one shown the same way, or a new finding on the list. A card this
+// batch hands in is no home, since it is finished by the same landing; a command that stood on such a card moves to the home with the finding.
+export function faultCard(ctx, mend, run, target, batch) {
   const b = ctx.board();
   const f = mend.finding;
-  const open = (c) => !!c && !c.landed && !c.done && !['done', 'dropped'].includes(b.column(c));
+  const open = (c) => !!c && !batch.active.includes(c.id) && !c.landed && !c.done && !['done', 'dropped'].includes(b.column(c));
   const own = f.about ? b.cards.get(f.about) : null;
   const before = b.cards.get(b.faultCards.get(mend.key));
   const cmd = f.shown?.cmd ?? b.probes.get(f.probe)?.cmd ?? null;
@@ -220,8 +223,11 @@ export function faultCard(ctx, mend, run, target) {
     title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null, `it fails on ${target} by itself (R${run.no})`].filter(Boolean).join(' · '), plain: f.plain, criteria: [], fallback: cmd == null, probe: null, class: null, difficulty: f.difficulty ?? null, kind: 'defect',
     area: own?.area ?? null, tags: b.findingTagsOf(['blocker']), after: [], caused_by: own ? [String(own.no)] : [], from: `V${review.no}`, related: [], repo: review.repo ?? null, top: true, done: false, by: review.reviewer, breaks: f.breaks, finding: true,
   }], { silent: true });
-  if (cmd != null) guardProbe(ctx, review, { cmd, run: run.id }, res[0].card.id, who);
-  return { card: ctx.board().cards.get(res[0].card.id), filed: true };
+  if (cmd == null) return { card: ctx.board().cards.get(res[0].card.id), filed: true };
+  const stood = b.standingProbe(f.probe);
+  if (stood && own && batch.active.includes(own.id) && stood.card === own.id) ctx.append([{ do: 'probe.retire', probe: stood.id, why: `the fault it shows is not card ${own.no}'s: ${target} has it by itself, and card ${res[0].card.no} holds it now` }], who);
+  const probe = guardProbe(ctx, review, { cmd, run: run.id }, res[0].card.id, who);
+  return { card: ctx.board().cards.get(res[0].card.id), filed: true, probe: f.probe ? probe : undefined };
 }
 
 const SAYS = ['wrong', 'mended', 'stands'];

@@ -55,9 +55,11 @@ test('a finding only described ends when the branch leaves the files of its work
   board(e);
   const x = pair(e, { shared: false, by: 'text' });
   git(x.wt, 'revert', '--no-edit', faultyOf(x));
-  commitFile(x.wt, 'blue.txt', 'bluer\n', 'more blue');
+  // what main brought since is nothing new of the branch
+  commitFile(e.dir, 'news.txt', 'news\n', 'main brings news');
+  git(x.wt, 'merge', '-q', '--no-edit', 'main');
   const said = handIn(x, [x.second]);
-  assert.match(said, new RegExp(`^"the page is open" \\(V1\\.1\\) is not this batch's: nothing on the branch changes the files of its work: it stays with card ${x.card}, and the batch that takes the card next starts with it$`, 'm'));
+  assert.match(said, new RegExp(`^"the page is open" \\(V1\\.1\\) is not this batch's: the branch holds nothing of its work, and nothing new to who judged it: it stays with card ${x.card}, and the batch that takes the card next starts with it$`, 'm'));
   assert.match(said, /^B1 reported: ready to land/m);
   assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
   assert.match(e.ok(['show', String(x.card)]), /^stands from V1, /m);
@@ -166,24 +168,88 @@ test('a review of a finding that finds it right leaves it standing with what it 
   assert.equal(state(x), 'back');
 }));
 
+// the owner agreed the criterion this finding says the work breaks; one about a broken test breaks none of his words
+const BROKEN = { test: 'the page is safe' };
+const holdsTheTest = (e) => commitFile(e.dir, 'tests.txt', 'the page is safe\n', 'the test');
+
 for (const [by, name] of [
   ['result', 'whoever leads the board ends a finding shown by a result with a reason, which show gives, and the batch lands'],
   ['command', 'whoever leads the board ends a finding shown by a command with a reason, which show gives, and the batch lands'],
 ]) {
   test(name, withEnv({}, (e) => {
     board(e);
+    holdsTheTest(e);
     const x = reported(e);
-    verdict(x, [finding(x, by)]);
+    verdict(x, [{ ...finding(x, by), breaks: BROKEN }]);
     mend(x, FAILS);
     assert.match(e.run(['finding', 'V1.1', '--end']).err, /needs --note/);
     assert.match(e.run(['finding', 'V1.2', '--end', '--note', 'no such thing']).err, /V1\.2 names no confirmed finding/);
-    assert.match(e.ok(['finding', 'V1.1', '--end', '--note', 'nobody promised a closed page']), /^V1\.1 ended: nobody promised a closed page · it holds B1 no more, whose worker reports again$/m);
-    assert.match(e.ok(['show', 'V1']), /V1\.1 ended by \S+: nobody promised a closed page \(/);
+    assert.match(e.ok(['finding', 'V1.1', '--end', '--note', 'the test asks for nothing']), /^V1\.1 ended: the test asks for nothing · it holds B1 no more, whose worker reports again$/m);
+    assert.match(e.ok(['show', 'V1']), /V1\.1 ended by \S+: the test asks for nothing \(/);
     assert.match(e.run(['finding', 'V1.1', '--end', '--note', 'again']).err, /V1\.1 has ended: ended by/);
     assert.match(report(x), /^B1 reported: ready to land/m);
-    assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
+    // said wherever the work is read: the answer of the landing, the batch, the card and the list he reads at the release
+    const said = /V1\.1 "the page is open" ended by \S+: the test asks for nothing \(/;
+    for (const out of [e.ok(['land', 'B1']), e.ok(['show', 'B1']), e.ok(['show', String(x.card)]), e.ok(['list', 'findings']), e.ok(['release', '1.0.0'])]) assert.match(out, said);
+    assert.deepEqual(e.json(['list', 'findings']).ended.map((y) => [y.finding, y.why]), [['V1.1', 'the test asks for nothing']]);
   }));
 }
+
+for (const [breaks, name] of [
+  ['criterion', 'a finding that breaks a criterion the owner agreed ends only with his words: the lead\'s reason alone is refused'],
+  ['boundary', 'a finding that breaks a boundary of the owner ends only with his words: the lead\'s reason alone is refused'],
+]) {
+  test(name, withEnv({}, (e) => {
+    board(e);
+    const x = reported(e);
+    if (breaks === 'boundary') e.ok(['decide', 'no page is ever open', '--scope', 'all', '--boundary', '--words', 'no page is ever open']);
+    verdict(x, [{ ...finding(x, 'result'), ...(breaks === 'boundary' ? { breaks: { owner: 'D1', quote: 'no page is ever open' } } : {}) }]);
+    mend(x, FAILS);
+    const refused = e.run(['finding', 'V1.1', '--end', '--note', 'I do not agree']);
+    assert.equal(refused.code, 1);
+    assert.match(refused.err, breaks === 'boundary' ? /V1\.1 says the work breaks the owner's words in D1: it ends only with his words/ : /V1\.1 says the work breaks criterion 1 of requirement \d+, which the owner agreed: it ends only with his words/);
+    assert.match(refused.err, /nothing is recorded/);
+    assert.match(e.ok(['show', 'V1']), /V1\.1 stands on B1/);
+    e.ok(['finding', 'V1.1', '--end', '--note', 'he wants it open', '--words', 'leave the page open']);
+    report(x);
+    assert.match(e.ok(['land', 'B1']), /V1\.1 "the page is open" ended by owner, on his words "leave the page open": he wants it open/);
+    assert.deepEqual(e.json(['list', 'findings']).ended, [], 'he said it himself');
+  }));
+}
+
+for (const [by, name] of [
+  ['result', 'a finding let off because main fails it too goes to the list of findings when its card lands with the batch, shown by a result, and holds the release'],
+  ['command', 'a finding let off because main fails it too goes to the list of findings when its card lands with the batch, shown by a command, and holds the release'],
+]) {
+  test(name, withEnv({}, (e) => {
+    board(e);
+    holdsTheTest(e);
+    const x = reported(e);
+    verdict(x, [{ ...finding(x, by), breaks: BROKEN }]);
+    commitFile(e.dir, 'main.txt', 'open\n', 'main fails it by itself');
+    git(x.wt, 'merge', '-q', '--no-edit', 'main');
+    const said = mend(x, FAILS);
+    const [{ no }] = e.json(['list', 'findings']).findings;
+    assert.match(said, new RegExp(`is not this batch's: it fails on main without this branch too \\(R\\d+\\): filed as card ${no}, on the list of findings$`, 'm'));
+    assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
+    assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [no]);
+    assert.match(e.ok(['show', 'V1']), new RegExp(`V1\\.1 stands on the list of findings as card ${no}`));
+    assert.match(e.ok(['show', String(no)]), by === 'command' ? /probe P2/ : /the page is open/);
+    assert.match(e.run(['gate']).all, new RegExp(`held in ideas: ${no} \\(blocker of V1\\)`));
+  }));
+}
+
+test('a finding only described stands while the branch holds what its reviewer did not see, also in a file they did see', withEnv({}, (e) => {
+  board(e);
+  const x = pair(e, { shared: false, by: 'text' });
+  git(x.wt, 'revert', '--no-edit', faultyOf(x));
+  commitFile(x.wt, 'blue.txt', 'blue\nopen, taken over from the page\n', 'the colour needs the page');
+  assert.match(handIn(x, [x.second]), /^B1 reported: waits for a review/m);
+  assert.notEqual(e.run(['land', 'B1']).code, 0);
+  assert.match(verdict(x).said, /^V2 approve: B1/m);
+  assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
+  assert.match(e.ok(['show', 'V1']), /V1\.1 mended by the word of r2 in V2: it approved the work/);
+}));
 
 test('what ended a finding is said on it: a landing, a review that approved, one that did not give it again', withEnv({}, (e) => {
   board(e);
@@ -192,5 +258,5 @@ test('what ended a finding is said on it: a landing, a review that approved, one
   assert.match(e.ok(['show', 'V1']), /V1\.1 stands on B1/);
   mend(x, PASSES);
   e.ok(['land', 'B1']);
-  assert.match(e.ok(['show', 'V1']), /V1\.1 mended: B1 landed with what shows it passing/);
+  assert.match(e.ok(['show', 'V1']), /V1\.1 mended by w1 in B1: what shows it passed on what landed/);
 }));

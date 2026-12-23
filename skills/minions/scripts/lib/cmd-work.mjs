@@ -18,7 +18,7 @@ import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, wr
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
-import { Refusal, UsageError, cut, short, plural, pidAlive, readJson, readText, samePath, hasWords } from './util.mjs';
+import { Refusal, UsageError, cut, short, pidAlive, readJson, readText, samePath, hasWords } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, markPaused, askToStop, agentThread, resumeStopped, isT3Runner } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
@@ -425,15 +425,22 @@ function settleEntry(ctx, kind) {
 // a confirmed finding that is itself wrong, or wanted no more, ended by whoever leads the board
 export function cmdFinding(ctx) {
   ctx.requireConsole('ending a finding of a review');
-  const usage = 'finding V<n>.<n> --end --note "<why, one line>"';
+  const usage = 'finding V<n>.<n> --end --note "<why, one line>" [--words "<his exact words>"]';
   const label = ctx.args.pos[0];
   if (!label || !ctx.args.bool('end')) throw new UsageError(label ? 'finding takes --end, which ends it' : 'which finding?', ctx.cmd(usage));
   const { key } = findingArg(ctx, label);
   const note = ctx.args.get('note')?.trim();
   if (!note || !hasWords(note)) throw new UsageError('finding --end needs --note: why it holds the work no more, in one line', ctx.retry('--note "<why, one line>"', { drop: ['note'] }));
   const b = ctx.board();
+  const f = b.reviews.get(key.slice(0, key.lastIndexOf(':'))).verdict.findings[Number(key.slice(key.lastIndexOf(':') + 1))];
+  const his = b.ownersWords(f);
+  const words = ctx.args.get('words')?.trim() || null;
+  if (his && !words) {
+    const what = his.decision ? `the owner's words in ${b.label(his.decision)}` : `${his.criterion ? `criterion ${his.criterion} of ` : ''}${his.card.kind === 'requirement' ? 'requirement' : 'card'} ${his.card.no}, which the owner agreed`;
+    throw new Refusal(`${b.findingLabel(key)} says the work breaks ${what}: it ends only with his words, or by a review of the finding; nothing is recorded`, `do: ask him, then ${ctx.retry('--words "<his exact words>"', { drop: ['words'] })}, or open a review of it: ${ctx.cmd(`review <B> --finding ${b.findingLabel(key)} --why "…"`)}`);
+  }
   const on = b.openBatches().filter((x) => x.tally.mends.some((y) => y.key === key && !y.judged && !y.ended));
-  ctx.append(endFindingEvents(ctx, key, { how: 'lead', why: note }));
+  ctx.append(endFindingEvents(ctx, key, { how: 'lead', why: note, words: words ?? undefined }));
   const name = b.findingLabel(key);
   if (ctx.json) return { finding: name, ended: true, note, batches: on.map((x) => `B${x.no}`) };
   ctx.out(`${name} ended: ${cut(note, 120)}${on.length ? ` · it holds ${on.map((x) => `B${x.no}`).join(' ')} no more${on.some((x) => x.state === 'back') ? ', whose worker reports again' : ''}` : ''}`);
@@ -493,7 +500,7 @@ export function cmdDoctor(ctx) {
 }
 
 export function cmdStop(ctx) {
-  if (!ctx.args.pos.length) return ctx.args.bool('hard') ? hardStop(ctx) : softStop(ctx);
+  if (!ctx.args.pos.length) return ctx.args.bool('hard') && !ctx.args.bool('soft') ? hardStop(ctx) : softStop(ctx);
   const a = ctx.resolve(ctx.args.pos[0] ?? '', ['agent']);
   ctx.requireConsole(`stopping A${a.no}`);
   if (a.state !== 'running') throw new Refusal(`A${a.no} is not running (${a.state})`, ctx.cmd(`show A${a.no}`));

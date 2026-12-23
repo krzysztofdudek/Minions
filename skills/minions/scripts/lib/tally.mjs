@@ -139,11 +139,12 @@ const KEEP = {
   },
   // nothing lands on a finding that stands, so what lands has mended those that were still this batch's
   'batch.land'(b, batch, e) {
-    for (const x of batch.tally.mends) if (stands(x)) endFinding(b, x.key, { how: 'landed', by: batch.worker, batch: batch.id, why: null, n: e.n, at: e.at });
+    for (const x of batch.tally.mends) if (stands(x)) endFinding(b, x.key, { how: 'landed', by: batch.worker, batch: batch.id, why: 'what shows it passed on what landed', n: e.n, at: e.at });
+    for (const x of batch.tally.mends) if (x.off?.how === 'files' && !x.finding.about && !x.judged && !x.ended) endFinding(b, x.key, { how: 'gone', by: batch.worker, batch: batch.id, why: x.off.why, n: e.n, at: e.at });
   },
   'finding.off'(b, batch, e) {
     const off = new Map((e.findings ?? []).map((x) => [x.key, x]));
-    batch.tally.mends = batch.tally.mends.map((x) => (off.has(x.key) ? { ...x, off: { ...off.get(x.key), n: e.n, at: e.at } } : x));
+    batch.tally.mends = batch.tally.mends.map((x) => (off.has(x.key) ? { ...x, ...(off.get(x.key).probe ? { finding: { ...x.finding, probe: off.get(x.key).probe } } : {}), off: { ...off.get(x.key), n: e.n, at: e.at } } : x));
     for (const x of off.values()) if (x.card) b.faultCards.set(x.key, x.card);
   },
   'batch.report'(b, batch, e) {
@@ -172,7 +173,7 @@ const KEEP = {
 
 // a finding a review of it or the lead has ended is ended on every batch it stands on
 function endEverywhere(b, e) {
-  endFinding(b, e.finding, { how: e.how, by: e.by, says: e.says ?? null, review: e.review ?? null, why: e.why ?? null, n: e.n, at: e.at });
+  endFinding(b, e.finding, { how: e.how, by: e.by, says: e.says ?? null, review: e.review ?? null, why: e.why ?? null, words: e.words ?? null, n: e.n, at: e.at });
   for (const batch of b.batches.values()) {
     const t = batch.tally;
     if (t.mends.some((x) => x.key === e.finding)) t.mends = t.mends.map((x) => (x.key === e.finding ? { ...x, ended: b.endedFindings.get(e.finding) } : x));
@@ -195,7 +196,7 @@ function keepVerdict(b, e, freeKinds) {
   const findings = r.verdict.findings.filter((f) => f.confirmed);
   if (e.verdict === 'approve') {
     t.rounds.delete(r.id);
-    judge(b, t, () => true, { how: 'review', says: 'approved', by: e.by, review: r.id, why: null, n: e.n, at: e.at });
+    judge(b, t, () => true, { how: 'review', says: 'approved', by: e.by, review: r.id, why: 'it approved the work', n: e.n, at: e.at });
     for (const twin of batch.reports.filter((x) => x.n < r.n).at(-1)?.probe_twins ?? []) t.approvedTwins.add(twinKey(twin));
   }
   if (!t.verdict || batch.reviews.indexOf(r.id) >= batch.reviews.indexOf(t.verdict.id)) {
@@ -207,7 +208,7 @@ function keepVerdict(b, e, freeKinds) {
     const f = batch.lastBack;
     f.v = { label: b.label(r.id), no: r.no, findings };
     // a delta round lists every finding that stands: one its verdict does not give again is mended by its word
-    if (!r.passed) judge(b, t, (x) => x.n < r.n, { how: 'review', says: 'not given again', by: e.by, review: r.id, why: null, n: e.n, at: e.at });
+    if (!r.passed) judge(b, t, (x) => x.n < r.n, { how: 'review', says: 'not given again', by: e.by, review: r.id, why: 'it read the finding and did not give it again', n: e.n, at: e.at });
     r.verdict.findings.forEach((finding, i) => {
       if (!finding.confirmed) return;
       const x = { key: `${r.id}:${i}`, n: e.n, no: r.no, finding };

@@ -68,7 +68,7 @@ import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
-import { endText } from './reviews.mjs';
+import { endText, endedLine } from './reviews.mjs';
 import { shownText } from './faultshown.mjs';
 import { bringsText, bringsJson } from './bring.mjs';
 import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText, decidedWithout, decidedWithoutLines, PERIODS, offerLines, offersOf } from './sift.mjs';
@@ -565,15 +565,20 @@ export function requirementLines(ctx, c) {
   return out;
 }
 
-// where a confirmed finding stands: who ended it and why, or the batches it still keeps out and those it was taken off
-function findingState(b, key, f) {
+// where a confirmed finding stands, as findingState reads it
+function findingLines(b, key, f) {
   if (!f.confirmed || f.card) return [];
   const label = b.findingLabel(key);
-  const ended = b.endedFindings.get(key);
-  if (ended) return [`  ${label} ${endText(b, ended)}`];
-  const on = [...b.batches.values()].filter((x) => b.isOpenBatch(x)).flatMap((x) => x.tally.mends.filter((y) => y.key === key && !y.judged).map((y) => ({ x, y })));
-  const card = f.about && b.findingsOn(f.about).some((y) => y.key === key) && !on.length ? b.cards.get(f.about) : null;
-  return [...on.map(({ x, y }) => (y.off ? `  ${label} is not ${b.label(x)}'s: ${y.off.why}${y.off.card ? `; card ${b.cards.get(y.off.card)?.no} holds it` : ''}` : `  ${label} stands on ${b.label(x)}${y.upheld ? `; ${b.label(y.upheld.review)} judged it and it stands: ${y.upheld.why}` : ''}`)), ...(card ? [`  ${label} stays with card ${card.no}`] : [])];
+  const x = b.findingState(key, f);
+  if (x.state === 'ended') return [`  ${label} ${endText(b, x.end)}`];
+  const on = (x.on ?? []).map(({ batch, mend: y }) => (y.off ? `  ${label} is not ${b.label(batch)}'s: ${y.off.why}` : `  ${label} stands on ${b.label(batch)}${y.upheld ? `; ${b.label(y.upheld.review)} judged it and it stands: ${y.upheld.why}` : ''}`));
+  if (x.state === 'list') return [...on, `  ${label} stands on the list of findings as card ${x.card.no}`];
+  return x.state === 'card' ? [...on, `  ${label} stands with card ${x.card.no}`] : on;
+}
+
+function findingJson(b, key, f) {
+  const x = b.findingState(key, f);
+  return { finding: b.findingLabel(key), title: f.title, state: x.state, card: x.card?.no ?? undefined, by: x.end?.by ?? undefined, why: x.end?.why ?? undefined, batches: x.state === 'batch' ? x.on.map((y) => b.label(y.batch)) : undefined };
 }
 
 const showsText = (b, f) => (f.shown ? `${shownText(f.shown)} fails (${b.label(f.shown.run ?? f.shown.cmdRun)})` : f.probe ? `${b.label(f.probe)} shows it` : `only described${f.why ? `: ${cut(f.why, 300)}` : ''}`);
@@ -871,7 +876,7 @@ export function cmdShow(ctx) {
       if (c.carried) out.push(`in work: ${carriedText(c)}, since ${c.carried.at}`);
       if (twoCarriers(b, c)) out.push(`${twoCarriersText(b, c)}: no further batch is given it; one of them lets it go: ${ctx.cmd(`carry ${c.no} --off --why "…"`)} or ${ctx.cmd(`cancel B${twoCarriers(b, c).batch.no} --why "…"`)}`);
       if (c.stuck && !b.inOpenBatch(c)) out.push(`came back from B${b.batches.get(c.stuck.batch)?.no}: ${c.stuck.state}${c.stuck.note ? `: ${c.stuck.note}` : ''}`);
-      out.push(...sentBackLines(b, c));
+      out.push(...sentBackLines(b, c), ...b.endedOf(({ finding }) => finding.about === c.id).map((y) => `finding ${endedLine(b, y)}`));
       if (c.proof) out.push(`proof: ${c.proof}`);
       if (c.from) out.push(`from: ${b.label(c.from)}`);
       if (c.remark) out.push(`from the remark ${c.remark.url} on the pull request of ${b.label(c.remark.batch)}`);
@@ -908,7 +913,7 @@ export function cmdShow(ctx) {
           out.push(cutTail(r.tail, 1200));
         }
       }
-      out.push(...batchFindings(b, x));
+      out.push(...batchFindings(b, x), ...b.endedOf(({ key }) => x.tally.mends.some((y) => y.key === key)).map((y) => `finding ${endedLine(b, y)}`));
       for (const r of b.batchReviews(x)) out.push(`V${r.no} round ${r.round} by ${r.reviewer}: ${r.verdict ? r.verdict.verdict : 'open'}`);
       if (x.green && x.green.tip === x.tip && x.state === 'reported') out.push(`green ${x.green.at} at ${short(x.green.commit)}: ${short(x.tip)} merged into ${b.config.get('deliver.remote')}/${b.branchOf(x.repo ?? null)} at ${short(x.green.target)}`);
       if (x.pr) out.push(`pull request ${x.pr.url} · recorded ${x.pr.at} by ${x.pr.by}`);
@@ -961,7 +966,7 @@ export function cmdShow(ctx) {
     case 'review': {
       out.push(`V${ent.no} ${ent.kind === 'batch' ? `of ${b.label(ent.batch)}` : 'of the debt'} · round ${ent.round} · reviewer ${ent.reviewer} · ${short(ent.from)}..${short(ent.to)} · ${ent.verdict ? ent.verdict.verdict : 'open'}`);
       if (ent.finding) out.push(`of finding ${b.findingLabel(ent.finding)}, because: ${ent.why}`, ...(ent.verdict ? [`${ent.verdict.says}: ${ent.verdict.because}`] : []));
-      (ent.verdict?.findings ?? []).forEach((f, i) => out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.shown ? ` (${shownText(f.shown)}, ${b.label(f.shown.run ?? f.shown.cmdRun)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}${f.adds_to ? ` → added to card ${b.label(f.adds_to)}` : ''}`, ...findingState(b, `${ent.id}:${i}`, f)));
+      (ent.verdict?.findings ?? []).forEach((f, i) => out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.shown ? ` (${shownText(f.shown)}, ${b.label(f.shown.run ?? f.shown.cmdRun)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}${f.adds_to ? ` → added to card ${b.label(f.adds_to)}` : ''}`, ...findingLines(b, `${ent.id}:${i}`, f)));
       const drift = driftOf(b, ent);
       for (const d of drift) out.push(`drift: ${d.question} → ${d.became}`);
       const judged = (ent.verdict?.flags ?? []).map((j, i) => {
@@ -976,7 +981,7 @@ export function cmdShow(ctx) {
         if (log.file) out.push('log:', readText(log.file).replace(/\n$/, ''));
         else out.push(logLine(log));
       }
-      json = { ...json, kind: ent.kind, verdict: ent.verdict, drift: drift.map(({ question, became }) => ({ question, became })), flags: judged };
+      json = { ...json, kind: ent.kind, verdict: ent.verdict, confirmed: (ent.verdict?.findings ?? []).map((f, i) => [f, i]).filter(([f]) => f.confirmed && !f.card).map(([f, i]) => findingJson(b, `${ent.id}:${i}`, f)), drift: drift.map(({ question, became }) => ({ question, became })), flags: judged };
       break;
     }
     case 'decision':
@@ -1261,9 +1266,12 @@ export function cmdList(ctx) {
   } else {
     throw new Refusal(`list takes cards, findings, batches, runs, probes, reviews, decisions, prunings, changes, questions, agents, tags, areas, refs or sources, got ${what}`, `${ctx.m} list cards`);
   }
-  if (ctx.json) return { [what]: rows.map((r) => r.json) };
+  // what the lead ended without his words since the last release: he reads it beside what waits for him
+  const ended = what === 'findings' ? b.endedByLead() : [];
+  if (ctx.json) return { [what]: rows.map((r) => r.json), ...(what === 'findings' ? { ended: ended.map((x) => ({ finding: b.findingLabel(x.key), title: x.finding.title, plain: x.finding.plain, by: x.end.by, why: x.end.why, at: x.end.at })) } : {}) };
   if (!rows.length) ctx.out(`no ${what}`);
   rows.forEach((r) => ctx.out(r.line));
+  for (const x of ended) ctx.out(`ended without his words, not waiting: ${endedLine(b, x)}${x.finding.plain ? ` · ${x.finding.plain}` : ''}`);
 }
 
 export function cmdProbes(ctx) {
@@ -1841,7 +1849,7 @@ export function gate(ctx, tag) {
   };
   if (kept.changes.holding.length) {
     reasons.push(`${plural(kept.changes.holding.length, 'change')} partly landed`);
-    lines.push(`partly landed: the release would ship behaviour no text in force describes. The earlier text stays in force with its mark, and the note lists what of each is in the product:`);
+    lines.push(`partly landed: the release would ship behaviour no text in force describes. The earlier text stays in force with its mark, and what of each is in the product is listed here:`);
     for (const x of kept.changes.holding) {
       const e = entry(x);
       lines.push(`  ${e.head}`, ...e.criteria.map((l) => `  ${l}`));

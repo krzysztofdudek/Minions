@@ -758,6 +758,55 @@ export class Board {
     return r?.verdict?.findings[Number(m[2]) - 1]?.confirmed ? `${r.id}:${Number(m[2]) - 1}` : null;
   }
 
+  // the owner's own words a finding says the work breaks: a rule or a boundary of his, or a criterion he agreed; null for a broken test and for what an agent alone wrote
+  ownersWords(f) {
+    const x = f.breaks;
+    if (!x || x.test != null) return null;
+    const d = this.decisions.get(x.ref);
+    if (d) return d.boundary || d.words || d.by === 'owner' ? { decision: d } : null;
+    const c = this.cards.get(x.ref);
+    const k = c && Number.isInteger(x.criterion) ? x.criterion : null;
+    const at = c?.kind !== 'requirement' && k != null ? this.leafAt(c, k - 1) : null;
+    const held = at?.req ?? c;
+    return held?.accepted?.by === 'owner' ? { card: held, criterion: at ? at.index + 1 : k } : null;
+  }
+
+  // Where a confirmed finding stands: `batch` it still has to be mended on, an open `card` that takes it along, the `list` the owner reads at the release, or `ended`, with who and why
+  findingState(key, finding) {
+    const end = this.endedFindings.get(key);
+    if (end) return { state: 'ended', end };
+    const on = [...this.batches.values()].filter((x) => this.isOpenBatch(x)).flatMap((x) => x.tally.mends.filter((y) => y.key === key && !y.judged).map((y) => ({ batch: x, mend: y })));
+    if (on.some((x) => !x.mend.off)) return { state: 'batch', on };
+    const open = (c) => !!c && !['done', 'dropped'].includes(this.column(c));
+    const home = this.cards.get(this.faultCards.get(key)) ?? null;
+    const about = this.cards.get(finding.about) ?? null;
+    const card = [home, about].find(open);
+    if (card) return { state: card.finding && this.column(card) === 'ideas' ? 'list' : 'card', card, on };
+    // the card that held it was finished or put away, by whom and why the card itself says
+    const last = home ?? about;
+    if (last?.mark === 'dropped') return { state: 'ended', end: { how: 'dropped', by: last.markBy, card: last.id, why: last.markWhy ?? last.markWords ?? 'the card was dropped', n: last.markN, at: last.markAt } };
+    if (last && home) return { state: 'ended', end: { how: 'card', by: last.done?.by ?? this.batches.get(last.landed?.batch)?.worker ?? null, card: last.id, why: 'the card that held it is done', at: (last.landed ?? last.done)?.at ?? null } };
+    return { state: 'batch', on };
+  }
+
+  // the findings of a batch or about a card that a review of the finding or whoever leads the board ended, each to be said wherever that work is read
+  endedOf(pick) {
+    const out = [];
+    for (const [key, end] of this.endedFindings) {
+      if (end.how !== 'lead' && !(end.how === 'review' && end.why && ['wrong', 'mended'].includes(end.says))) continue;
+      const at = key.lastIndexOf(':');
+      const review = this.reviews.get(key.slice(0, at));
+      const finding = review?.verdict?.findings[Number(key.slice(at + 1))];
+      if (finding && pick({ key, end, review, finding })) out.push({ key, end, finding });
+    }
+    return out;
+  }
+
+  endedByLead() {
+    const last = Math.max(0, ...[...this.releases.values()].map((x) => x.n));
+    return this.endedOf(({ end }) => end.how === 'lead' && !end.words && end.n > last);
+  }
+
   // the review of one finding, which judges whether the finding itself holds
   findingReview(b, key) {
     return this.batchReviews(b).find((r) => r.finding === key && !r.verdict) ?? null;

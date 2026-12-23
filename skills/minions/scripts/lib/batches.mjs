@@ -11,7 +11,7 @@ import { runCommand, notRunOf } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, showsFault, unrunText } from './probes.mjs';
 import { findingLooks, looksNow, sortLooks, backKind, keysOf, unmendedText, mendedText, settleLooks, untouchedFindings, heldProbe, notRunWhy } from './mended.mjs';
-import { faultCard } from './reviews.mjs';
+import { faultCard, endedLine } from './reviews.mjs';
 import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitText, ofCard } from './named.mjs';
 import { twinEntries, withdrawnTwins, reportTwinLines, proveTwins, keptTwins, runTwin, settleTwins, twinKey, afterLanding } from './twins.mjs';
 import { fileCards, addExhibit, acceptCmd, cardLine, refuseNewTag, refuseClosedTags, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
@@ -805,11 +805,11 @@ function letOff(ctx, off) {
     const target = ctx.board().branchOf(batch.repo ?? null);
     const entries = mine.map((x) => {
       const mend = batch.tally.mends.find((y) => y.key === x.key);
-      if (x.how === 'files') return { x, mend, why: 'nothing on the branch changes the files of its work' };
-      const { card, filed } = faultCard(ctx, mend, x.run, target);
-      return { x, mend, card, filed, why: `it fails on ${target} without this branch too (R${x.run.no})` };
+      if (x.how === 'files') return { x, mend, why: 'the branch holds nothing of its work, and nothing new to who judged it' };
+      const { card, filed, probe } = faultCard(ctx, mend, x.run, target, batch);
+      return { x, mend, card, filed, probe, why: `it fails on ${target} without this branch too (R${x.run.no})` };
     });
-    ctx.append([{ do: 'finding.off', batch: id, findings: entries.map(({ x, why, card }) => ({ key: x.key, how: x.how, why, run: x.run?.id, card: card?.id })) }]);
+    ctx.append([{ do: 'finding.off', batch: id, findings: entries.map(({ x, why, card, probe }) => ({ key: x.key, how: x.how, why, run: x.run?.id, card: card?.id, probe })) }]);
     const b = ctx.board();
     for (const { mend, card, filed, why } of entries) {
       const home = card ?? (mend.finding.about ? b.cards.get(mend.finding.about) : null);
@@ -1082,7 +1082,7 @@ function reportBatch(ctx, batch, data) {
   const went = looksNow(ctx, looks, { cwd: wt, where: 'batch', batch: batch.id, repo: batch.repo ?? null, whole: wholeRuns });
   const from = inGit ? withoutBatch(b, batch, wt, tip) : null;
   const handed = batch.active.filter((id) => cards[id]?.state === 'done');
-  const untouched = untouchedFindings(batch, wt, { range: from ? `${from}...${tip}` : null, handed, said });
+  const untouched = untouchedFindings(batch, wt, { range: from ? `${from}...${tip}` : null, tip, target: b.target ? targetOf(b, batch.repo ?? null) : null, handed, said, judgedAt: (key) => ctx.board().reviews.get(key.slice(0, key.lastIndexOf(':')))?.to });
   const { left, off } = settleFindings(ctx, batch.repo, went, { commit: from, untouched });
   const { bad, blind } = sortLooks(left);
   if (bad.length) {
@@ -2022,6 +2022,7 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   const tipLines = landedTipProbes(ctx, batch, later);
   const nb = ctx.board().batches.get(batch.id);
   lines.unshift(`B${batch.no} landed at ${short(commit)} · ${checksLine(v)}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''} · ${doneLine(ctx, nb)}`, ...knownLines(ctx.board(), v));
+  for (const x of ctx.board().endedOf(({ key }) => nb.tally.mends.some((y) => y.key === key))) lines.push(`finding ${endedLine(ctx.board(), x)}`);
   if (protect.length) lines.push(`protection changes: ${protect.join('; ')}`);
   lines.push(...forceLines(ctx.board(), nb));
   lines.push(...tipLines);

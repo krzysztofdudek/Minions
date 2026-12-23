@@ -75,7 +75,7 @@ export function mend(x, how, more = 'mended\n') {
 }
 
 // two critical cards in one batch, sent back for one finding about the first: one commit serves both, or each has a commit of its own
-export function pair(e, { shared, by, about = true, name = 'page' }) {
+export function pair(e, { shared, by, about = true, name = 'page', breaks = null }) {
   const card = (title, criterion) => e.card(title, `[see] ${criterion}`, ['--class', 'critical', '--area', name]);
   const first = card('the page is safe', `nobody sees another one's ${name}`);
   const second = card('the page is blue', 'it is blue');
@@ -88,7 +88,7 @@ export function pair(e, { shared, by, about = true, name = 'page' }) {
   }
   const x = { e, name, card: first, second, wt, label: 'B1', shared };
   assert.match(handIn(x, [first, second], commits), /^B1 reported: waits for a review/m);
-  const { about: named, ...rest } = finding(x, by);
+  const { about: named, ...rest } = { ...finding(x, by), ...(breaks ? { breaks } : {}) };
   assert.match(verdict(x, [about ? { about: named, ...rest } : rest]).said, /^V1 changes: B1 back to w1 · 1 confirmed finding/m);
   return x;
 }
@@ -100,3 +100,57 @@ export function handIn({ e, label, wt }, cards, commits) {
 
 // both the finding's page as given and, for the second card, a commit that has nothing to do with it
 export const page = (x, how) => commitFile(x.wt, 'page.txt', `${how}\n${x.shared ? 'blue\n' : ''}once more\n`, `the page is ${how}`);
+
+// Every order of what may become of a confirmed finding: how it is shown and what it breaks, what becomes of its card, and where it fails
+const FATES = {
+  'handed in': () => {},
+  'left out': () => {},
+  dropped: (x) => {
+    handIn(x, [x.second]);
+    x.e.ok(['drop', String(x.card), '--why', 'not wanted', '--words', 'drop it']);
+  },
+  'taken by another batch': (x) => {
+    handIn(x, [x.second]);
+    x.e.ok(['dispatch', String(x.card), '--force']);
+  },
+};
+const FAILING = ['on the branch', 'on the target', 'on both'];
+const WAYS = [['result', 'criterion'], ['result', 'test'], ['command', 'criterion'], ['command', 'test'], ['text', 'criterion']];
+
+export function orders(fates) {
+  return fates.flatMap((fate) => WAYS.flatMap(([by, breaks]) => FAILING.filter((where) => by !== 'text' || where === 'on the branch').map((where) => ({ by, breaks, fate, where }))));
+}
+
+// brings the batch to its landing however the tool sends it back on the way: the page is mended, then main is, and a review speaks where one is asked for
+export function landThrough(e, { by, breaks, fate, where }) {
+  commitFile(e.dir, 'tests.txt', `${TEST}\n`, 'the test');
+  const x = pair(e, { shared: true, by, breaks: breaks === 'test' ? { test: TEST } : null });
+  const main = (how) => commitFile(e.dir, 'main.txt', `${how}\n`, `main is ${how}`);
+  const mergeMain = () => git(x.wt, 'merge', '-q', '--no-edit', 'main');
+  if (where === 'on both') {
+    main(FAILS);
+    mergeMain();
+  }
+  FATES[fate](x);
+  const cards = fate === 'handed in' ? [x.card, x.second] : [x.second];
+  if (where === 'on the target') page(x, PASSES);
+  const ways = [() => page(x, PASSES), () => {
+    main(PASSES);
+    mergeMain();
+  }];
+  let opened = false;
+  for (let i = 0; i < 6; i++) {
+    if (e.thing('B1').state === 'back') handIn(x, cards);
+    if (e.thing('B1').state === 'back') {
+      ways.shift()?.();
+      continue;
+    }
+    if (where === 'on the target' && !opened) {
+      main(FAILS);
+      opened = true;
+    }
+    if (/needs a review/.test(e.run(['land', 'B1']).all)) verdict(x);
+    if (e.thing('B1').state === 'landed') return x;
+  }
+  return x;
+}
