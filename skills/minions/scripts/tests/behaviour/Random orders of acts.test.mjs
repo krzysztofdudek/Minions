@@ -6,8 +6,8 @@ import { parseArgs } from '../../lib/args.mjs';
 
 // Random orders of acts on two cards that bring the same two criteria, one proven by a named test and one by a look. After each act the board has to read
 // as the plain rule does, which the class Rule keeps beside it. The seeds are fixed, so a failure names an order that fails again; they were picked for orders
-// in which the criteria are met and lost often, and a result turns while the test is named elsewhere.
-const SEEDS = [7, 10, 11, 12, 22, 40];
+// in which the criteria are met and lost often, a result turns while the test is named elsewhere, and a command of the check is put back after a change.
+const SEEDS = [7, 10, 11, 12, 22, 36, 40, 50, 52];
 const ACTS = 24;
 
 const words = ['--words', 'yes'];
@@ -28,7 +28,7 @@ function dice(seed) {
   };
 }
 
-// The rule: the newest result, or a look, meets a criterion when it was given after the last act that took back what met it, while no card the owner
+// The rule: the newest result of the check as it is set now, or a look, meets a criterion when it was given after the last act that took back what met it, while no card the owner
 // returned is still out. Returning a card, reverting a landing, landing a returned card again, dropping it and opening it again are such acts.
 class Rule {
   constructor() {
@@ -39,13 +39,18 @@ class Rule {
     this.away = null;
     this.back = 0;
     this.worded = 0;
-    this.result = null;
+    // what the last run said, for each command the check has had
+    this.command = 'first';
+    this.results = {};
     this.look = 0;
   }
 
   waits(c) { return c.returned && !c.in && !c.dropped; }
   get held() { return Object.values(this.cards).some((c) => this.waits(c)); }
-  get run() { return !this.away && !this.held && !!this.result?.passed && this.result.at > Math.max(this.back, this.worded); }
+  get run() {
+    const last = this.results[this.command];
+    return !this.away && !this.held && !!last?.passed && last.at > Math.max(this.back, this.worded);
+  }
   get see() { return !this.held && this.look > this.back; }
 
   // the acts that can come next, the likelier ones more than once: results and landings are common, so that what is taken back had been met
@@ -55,6 +60,8 @@ class Rule {
     add(this.standing.length ? 6 : 1, 'proof');
     add(2, 'look');
     add(this.hidden ? 4 : 1, this.hidden ? 'show' : 'hide');
+    if (this.command === 'first') add(1, 'command second');
+    else add(3, 'command first');
     if (this.away) add(3, 'name back', this.hidden ? 'show' : 'hide');
     else {
       add(2, 'other check');
@@ -78,9 +85,10 @@ class Rule {
     this.now++;
     const [what, who] = act.split(' ');
     const c = this.cards[who];
-    if (act === 'proof') this.result = { at: this.now, passed: this.standing.length > 0 && !this.hidden };
+    if (act === 'proof') this.results[this.command] = { at: this.now, passed: this.standing.length > 0 && !this.hidden };
     else if (act === 'look') this.look = this.now;
     else if (act === 'hide' || act === 'show') this.hidden = act === 'hide';
+    else if (what === 'command') this.command = who;
     else if (what === 'other') this.away = act;
     else if (act === 'name back') {
       if (this.away === 'other words') this.worded = this.now;
@@ -105,7 +113,8 @@ class Rule {
 
 function board(e) {
   const owner = (...args) => e.ok([...args, ...words]);
-  owner('init', 'a shop', '--check', `fast=${script(e, 'ok.mjs', '')}`, '--check', `slow=${script(e, 'suite.mjs', SUITE)}`);
+  const suite = script(e, 'suite.mjs', SUITE);
+  owner('init', 'a shop', '--check', `fast=${script(e, 'ok.mjs', '')}`, '--check', `slow=${suite}`);
   owner('set', 'checks.slow.outcomes', 'junit out/junit.xml');
   commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
   owner('add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.');
@@ -125,7 +134,8 @@ function board(e) {
     else if (act === 'show') {
       git(e.dir, 'rm', '-q', 'hidden.txt');
       commit('the export shows');
-    } else if (act === 'other check') reword('[run:fast] the export passes');
+    } else if (what === 'command') owner('set', 'checks.slow.cmd', who === 'first' ? suite : `${suite} again`);
+    else if (act === 'other check') reword('[run:fast] the export passes');
     else if (act === 'other words') reword('[run:slow] the export is quick');
     else if (act === 'name back') reword('[run:slow] the export passes');
     else if (what === 'land') {

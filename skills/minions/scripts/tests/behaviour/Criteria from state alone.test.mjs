@@ -418,3 +418,23 @@ test('naming the product anew takes nothing from what was proven before, however
   assert.equal(asking(e).criteriaMet(asking(e).cardOf(String(run)))[0].since.n, since);
   assert.equal(e.json(['show', String(look)]).column, 'delivered');
 }));
+
+for (const [which, key] of [['whole check', 'cmd'], ['chosen tests', 'only']]) {
+  test(`putting back the command of the ${which} brings back what its results had proven, and a result under another command never counts for it`, withEnv({}, (e) => {
+    board(e);
+    const suite = script(e, 'suite.mjs', SUITE);
+    if (key === 'only') owner(e, 'set', 'checks.slow.only', `${suite} {tests}`);
+    const no = leaf(e, 'the list exports', '[run:slow] the export passes');
+    e.ok(['probe', String(no), '--test', 'export', '--criterion', '1']);
+    // with a command for chosen tests, the landing runs them and nothing else lists the export
+    prove(e);
+    land(e, card(e, `${no}.1`), 'export.txt');
+    if (key === 'cmd') prove(e);
+    assert.deepEqual(met(e, no), [true]);
+    const [was, other] = key === 'cmd' ? [suite, `${suite} again`] : [`${suite} {tests}`, `${suite} again {tests}`];
+    owner(e, 'set', `checks.slow.${key}`, other);
+    assert.deepEqual(met(e, no), [false], 'the result is of another command');
+    owner(e, 'set', `checks.slow.${key}`, was);
+    assert.deepEqual(met(e, no), [true]);
+  }));
+}

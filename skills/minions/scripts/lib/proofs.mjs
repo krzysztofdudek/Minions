@@ -1,5 +1,5 @@
 // What a criterion of a requirement holds as values: whether it is met, since when, on which commit and by which results, or what broke it, and when it
-// last turned either way. No reader searches past runs, landings or reverts for them. A result belongs to the tests it is of: what the last runs on the target
+// last turned either way. No reader searches past runs, landings or reverts for them. A result belongs to the tests it is of and to the command that gave it: what the last runs on the target
 // said of them is kept whoever names them, and a criterion reads it there, so tests named elsewhere for a time are heard all the same. What a criterion holds
 // itself is which results count for it: the act that takes work off the target, or takes a card back, says there and then that only a result given after it, on
 // a commit that holds what the criterion waits for, counts again.
@@ -14,7 +14,7 @@ import { changeParts, newCriteria } from './state.mjs';
 const KEPT = 20;
 
 export function newProofs() {
-  return { settings: 0, landCheck: null, recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), requirements: [], changed: new Set(), parents: new Set() };
+  return { landCheck: null, recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), requirements: [], changed: new Set(), parents: new Set() };
 }
 
 const workIn = (c) => !!(c.landed || c.done);
@@ -115,7 +115,7 @@ function counts(b, slot, r, { named = false, since = slot.n } = {}) {
 // such run says which failed, which it does not list and which it skipped. A later run that lists one failed or not at all takes the proof away until a run lists
 // them all as passed again; kept is the green that run broke, and broken the run that broke it.
 function takeNamed(b, x, r) {
-  if (!b.outcomeRun(r, x.check) || !speaksFor(r, x)) return;
+  if (r.cmd !== (r.asked ? x.only : x.cmd) || !speaksFor(r, x)) return;
   const against = (x.green ?? x.broken ?? x.last)?.run;
   if (against && behind(b, r, against)) return;
   const run = kept(r);
@@ -134,12 +134,6 @@ function takeNamed(b, x, r) {
   }
 }
 
-// whether the runs these values stand on are still runs of the check as it is set now
-function stillSet(b, x) {
-  const chk = b.config.check(x.check);
-  return [x.green?.run, x.broken?.run, x.last?.run, x.first, x.once].every((r) => !r || (!!chk && r.cmd === (r.asked ? chk.only : chk.cmd)));
-}
-
 const listed = new WeakMap();
 function listOf(named) {
   if (named.every) return 'every';
@@ -149,19 +143,16 @@ function listOf(named) {
 
 const within = (map, key) => map.get(key) ?? map.set(key, new Map()).get(key);
 
-// The values of the tests a criterion names. Tests first named together now begin with the results the board keeps, and so do those that stand on a run
-// that is no longer one of the check as it is set.
+// The values of the tests a criterion names, of the check as it is set now: what they said under its command before is kept beside it, and is read again when that
+// command is put back. Tests first named together now, or first asked for under these commands, begin with the results the board keeps.
 function valuesOf(b, req, named) {
-  const { tests, settings, recent } = b.proofs;
-  const repo = b.repoKey(req.repoGiven);
+  const { tests, recent } = b.proofs;
+  const { cmd = null, only = null } = b.config.check(named.check) ?? {};
   const list = listOf(named);
-  const known = within(within(tests, named.check), repo);
+  const known = within(within(within(tests, named.check), b.repoKey(req.repoGiven)), `${cmd}\0${only}`);
   const had = known.get(list);
-  if (had && (had.settings === settings || stillSet(b, had))) {
-    had.settings = settings;
-    return had;
-  }
-  const x = { key: `${named.check}\0${list}`, check: named.check, tests: named.tests, every: !!named.every, settings, last: null, green: null, first: null, once: null, kept: null, broken: null };
+  if (had) return had;
+  const x = { key: `${named.check}\0${cmd}\0${only}\0${list}`, check: named.check, cmd, only, tests: named.tests, every: !!named.every, last: null, green: null, first: null, once: null, kept: null, broken: null };
   known.set(list, x);
   for (const r of recent.get(named.check) ?? []) if (b.sameRepo(r.repo, req.repoGiven)) takeNamed(b, x, r);
   return x;
@@ -185,7 +176,7 @@ function namedFor(b, req, slot, named) {
   const at = (y) => (y && ok(y.run) ? y : null);
   const green = at(x.green);
   const oldest = () => {
-    const passed = (r) => r.n >= x.first.n && sameRepo(b, req, r) && ok(r) && b.outcomeRun(r, x.check) && speaksFor(r, x) && namedVerdict(outcomesFor(r, x)) === 'green';
+    const passed = (r) => r.n >= x.first.n && sameRepo(b, req, r) && ok(r) && r.cmd === (r.asked ? x.only : x.cmd) && speaksFor(r, x) && namedVerdict(outcomesFor(r, x)) === 'green';
     const r = (b.proofs.recent.get(x.check) ?? []).filter(passed).sort((y, z) => y.n - z.n)[0];
     return r ? kept(r) : green.run;
   };
@@ -218,7 +209,7 @@ function greenFor(b, slot, key, x) {
 function takeCheck(b, r) {
   const { landCheck, touched, tests, whole, recent } = b.proofs;
   const repo = b.repoKey(r.repo);
-  for (const x of tests.get(r.check)?.get(repo)?.values() ?? []) takeNamed(b, x, r);
+  for (const lists of tests.get(r.check)?.get(repo)?.values() ?? []) for (const x of lists.values()) takeNamed(b, x, r);
   const proves = provesWhole(r);
   if (proves) whole.set(wholeKey(b, repo, r.check), greenAfter(b, whole.get(wholeKey(b, repo, r.check)), r));
   const list = [...(recent.get(r.check) ?? []), r];
@@ -526,8 +517,8 @@ function nameProduct(b) {
   p.whole = new Map([...p.whole].map(([key, x]) => [wholeKey(b, x.green.repo, x.green.check), x]));
   for (const [check, repos] of p.tests) {
     const now = new Map();
-    for (const [repo, lists] of repos) {
-      const into = within(now, b.repoKey(repo || null));
+    for (const [repo, commands] of repos) for (const [set, lists] of commands) {
+      const into = within(within(now, b.repoKey(repo || null)), set);
       for (const [list, x] of lists) if (!(into.get(list)?.last?.run.n > (x.last?.run.n ?? 0))) into.set(list, x);
     }
     p.tests.set(check, now);
@@ -550,7 +541,6 @@ const TAKE = {
     if (!/^(checks\.|land\.|product$)/.test(String(e.key))) return;
     if (e.key === 'product') nameProduct(b);
     b.proofs.landCheck = b.landCheckName();
-    b.proofs.settings++;
     for (const req of b.proofs.requirements) b.proofs.touched.add(req.id);
   },
   'probe.add': relabelled,
