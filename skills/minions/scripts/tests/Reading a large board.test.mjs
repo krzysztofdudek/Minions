@@ -10,6 +10,17 @@ const THINGS = 8000;
 const ACTS = 25000;
 const TEST_NAMES = Array.from({ length: 400 }, (_, i) => `a test of the suite number ${i + 1}`);
 
+// The bound is on seconds of processor, which a busy machine stretches far less than seconds on the clock. It still stretches them, so they are
+// counted against this fixed work of the kind a command spends its time on, which takes REFERENCE_SECS of them on a machine at rest.
+const REFERENCE = "const s = JSON.stringify(Array.from({ length: 20000 }, (_, i) => ({ id: i, text: 'x'.repeat(100) }))); for (let i = 0; i < 20; i++) JSON.parse(s);";
+const REFERENCE_SECS = 0.15;
+const METER = "data:text/javascript,process.on('exit',()=>{const u=process.cpuUsage();process.stderr.write('\\nprocessor '+(u.user+u.system)/1e6)})";
+
+function processor(args, cwd) {
+  const r = spawnSync(process.execPath, ['--import', METER, ...args], { cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
+  return { r, secs: Number(r.stderr.match(/processor ([\d.]+)$/)[1]) };
+}
+
 // The mix follows a board worked for three weeks: four checks, one of them with a result for each test and a command for chosen tests,
 // runs that are most of the acts, named tests on many criteria, and cards, requirements, batches, decisions, questions and agents as things.
 function largeBoard(dir, commit) {
@@ -73,10 +84,10 @@ test('on a generated board of 8,000 things and 25,000 acts each command that onl
   assert.ok(board.things >= THINGS && board.acts >= ACTS, `${board.things} things and ${board.acts} acts`);
   const slow = [];
   for (const command of [['show', `${board.card}`], ['show', `${board.requirement}`], ['next'], ['list'], ['list', 'runs'], ['brief', `B1`], ['health'], ['board'], ['requirements'], ['plan'], ['owner'], ['stats'], ['runs'], ['config']]) {
-    const t0 = process.hrtime.bigint();
-    const r = spawnSync(process.execPath, [SCRIPT, ...command, '--root', e.dir], { cwd: e.dir, encoding: 'utf8', maxBuffer: 1 << 28 });
-    const secs = Number(process.hrtime.bigint() - t0) / 1e9;
-    console.log(`${command.join(' ')}: ${secs.toFixed(2)} s, exit ${r.status}`);
+    const { r, secs: took } = processor([SCRIPT, ...command, '--root', e.dir], e.dir);
+    const busy = Math.max(1, processor(['-e', REFERENCE], e.dir).secs / REFERENCE_SECS);
+    const secs = took / busy;
+    console.log(`${command.join(' ')}: ${took.toFixed(2)} s of processor on a machine ${busy.toFixed(1)} times slower, exit ${r.status}`);
     assert.equal(r.status, 0, `${command.join(' ')}: ${r.stderr}`);
     if (secs >= 5) slow.push(`${command.join(' ')} ${secs.toFixed(1)} s`);
   }
