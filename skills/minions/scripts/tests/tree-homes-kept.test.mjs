@@ -34,3 +34,11 @@ test('a card put under a requirement before its text is built builds a change on
   assert.match(e.ok(['show', '6']), /^place in the tree: requirement 3 \(receipts come out\), .* · it came from it, linked by owner · builds a change on its way$/m);
   assert.deepEqual(e.json(['show', '3']).links.to, [6, 7, 8], 'each card put under it is among its cards');
 }));
+
+test('the first mend for a card with no requirement behind it names one it can stand under, and the printed command puts it there', withEnv({}, (e) => {
+  tree(e);
+  const filed = e.older(['add', 'the receipt prints the date', '--plain', 'The receipt prints the date.']);
+  assert.match(filed, /^ {2}1\. put it under a requirement that already promises it: .* edit 6 --from 2$/m);
+  e.ok(['edit', '6', '--from', '2']);
+  assert.match(e.ok(['show', '6']), /^place in the tree: requirement 2 \(invoices add up\)/m);
+}));
