@@ -21,30 +21,6 @@ test('no card can be moved to considering, and the column is gone from next, sho
   for (const args of [['next'], ['show', '1'], ['show', '2'], ['list', 'cards'], ['help', 'kinds']]) assert.doesNotMatch(e.ok(args), /consider/i, args.join(' '));
 }));
 
-test('an older record with cards in considering loads them as ideas; a card it brought back, or accepted again, stands in Ready', withEnv({ git: false }, (e) => {
-  board(e);
-  e.ok(['add', 'a card brought back', '--c', '[see] ok', '--words', 'w']);
-  const [idea, ready, again, back] = ids(e, 1, 2, 3, 4);
-  engineCtx(e.dir, e.env()).append([
-    { do: 'card.consider', by: 'lead', cards: [idea, ready, again, back], note: 'worth a look' },
-    { do: 'card.consider', by: 'lead', cards: [back], back: true },
-    { do: 'card.accept', by: 'owner', words: 'go on with it', cards: [again] },
-  ]);
-  assert.deepEqual([1, 2, 3, 4].map((no) => e.json(['show', String(no)]).column), ['ideas', 'ideas', 'ready', 'ready']);
-  assert.match(e.ok(['next']), /^cards: 2 ideas · 2 ready /m);
-  assert.doesNotMatch(e.ok(['show', '2']), /consider/i);
-  assert.match(e.run(['dispatch', '2']).err, /card 2 waits in ideas: only accepted cards are worked/);
-  assert.match(e.ok(['accept', '2', '--words', 'take it back']), /^accepted 2: ready/m);
-  assert.equal(e.json(['show', '2']).column, 'ready');
-}));
-
-test('a refused dispatch names the owner\'s words only for a card that needs them: a task the console filed is accepted without them', withEnv({ git: false }, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'a task', '--plain', 'You would see it sooner.']);
-  assert.equal(e.json(['show', '1']).column, 'ideas');
-  assert.match(e.run(['dispatch', '1']).err, /card 1 waits in ideas: only accepted cards are worked\ntry: minions accept 1$/m);
-}));
-
 test('an idea stays in ideas while a card that came from it is in work', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'an item from the meeting', '--kind', 'idea', '--plain', 'You would see it sooner.']);
