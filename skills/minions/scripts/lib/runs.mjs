@@ -207,7 +207,7 @@ export const CONTAINER_FAILED = 'the dev container of this checkout could not be
 export const CONTAINER_DOWN = 69;
 const RAN_RED = 171;
 // the code of a command that shows a defect once the tool refused it a write on its own board: sysexits' EX_NOPERM
-export const WRITE_REFUSED = 77;
+const WRITE_REFUSED = 77;
 
 // the command a probe runs, and what the run that started it ends once the probe has ended. Called by the process that runs the command:
 // the dev container is noted as used by it. A probe whose dev container cannot be had does not run: exit 69

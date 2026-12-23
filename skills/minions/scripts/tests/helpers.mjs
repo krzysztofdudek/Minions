@@ -104,7 +104,7 @@ export function runInside(args, { cwd, env, input }) {
   return { code, out: out.text, err: err.text, all: out.text + err.text };
 }
 
-export function startsProcess(args) {
+function startsProcess(args) {
   const { name } = findCommand(args);
   // the engine's loop keeps running, while one pass of it ends by itself
   if (name === '_engine' && !args.includes('--once')) return true;
@@ -868,7 +868,7 @@ export function trackEvents(repo, recordDir) {
 }
 
 // a record written before tracing began: the tracing record of its init is taken out, so the board starts with no tree and no answer
-export function beforeTracing(e) {
+function beforeTracing(e) {
   const dir = path.join(e.dir, '.minions', 'events');
   for (const name of fs.readdirSync(dir)) {
     const file = path.join(dir, name);
@@ -993,5 +993,5 @@ export function olderRecordCard(e, no, fields) {
 }
 
 // a report that hands in the cards of a batch, with the reason a fix of a defect shown by a command gives when no test can show it
-export const NO_TEST = 'no test of the suite can show this fault';
+const NO_TEST = 'no test of the suite can show this fault';
 export const handedIn = (cards, proof) => JSON.stringify({ cards: Object.fromEntries(cards.map((no) => [no, { state: 'done', proof, no_test: NO_TEST }])) });

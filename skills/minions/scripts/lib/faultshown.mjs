@@ -14,7 +14,7 @@ import { isTestFile } from './served.mjs';
 
 // What shows a fault: a named result of a check, or a command, which stands whole as text and reaches no further than the checkout it runs in. A reviewer's finding is read at the commit the review judges.
 
-export const COMMAND_FORM = 'one command, whole, as text: it names only files of the checkout it runs in, exits 1 while the fault is there and with another code when it cannot look; a longer check is a program written inside it (node -e "…"), with no file beside it; {dir} in it becomes the path of the checkout, inside a program too (there { dir } stays as it is), and {root} names no place for it';
+const COMMAND_FORM = 'one command, whole, as text: it names only files of the checkout it runs in, exits 1 while the fault is there and with another code when it cannot look; a longer check is a program written inside it (node -e "…"), with no file beside it; {dir} in it becomes the path of the checkout, inside a program too (there { dir } stays as it is), and {root} names no place for it';
 
 export const SHOWN_FORM = `"probe": "<${COMMAND_FORM}>", or "test": "<a result of a check that fails now, by its exact name>" (a check\'s own name is its own result; "check": "<name>" says whose result it is)`;
 

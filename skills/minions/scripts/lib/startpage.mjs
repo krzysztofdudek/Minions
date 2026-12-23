@@ -12,7 +12,7 @@ import { ensureDir, nowIso, pidAlive, plural, readJson, writeJson } from './util
 const KEPT = 16;
 const BUILD_STALE_MS = 10 * 60 * 1000;
 
-export function pagesDir(root) {
+function pagesDir(root) {
   return localDir(root, 'pages');
 }
 
@@ -58,7 +58,7 @@ export function keepPage(root, key, { text, mark, code }) {
 }
 
 // the events written after the page was made: the lines appended to each file since, all of a file that is new or was replaced
-export function eventsAfter(root, page) {
+function eventsAfter(root, page) {
   let count = 0;
   for (const s of eventFileStats(root)) {
     const kept = page.mark.find((k) => k.file === path.relative(root, s.file));

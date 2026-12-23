@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, git, codeOf, wtOf } from './helpers.mjs';
+import { withEnv, script, commitFile, codeOf, wtOf } from './helpers.mjs';
 
 function okCheck(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);

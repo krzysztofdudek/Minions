@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { fold } from '../lib/state.mjs';
 import { readEvents } from '../lib/store.mjs';
 

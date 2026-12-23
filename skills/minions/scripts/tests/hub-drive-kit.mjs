@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { makeRepo, script, git, SCRIPT, PATIENCE, stopByCommand, track, until as untilHolds } from './helpers.mjs';
+import { makeRepo, script, SCRIPT, PATIENCE, stopByCommand, track, until as untilHolds } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 export const S = JSON.stringify(SCRIPT);

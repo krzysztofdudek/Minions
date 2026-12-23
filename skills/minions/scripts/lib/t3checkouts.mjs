@@ -83,7 +83,7 @@ function dropT3Checkout(ctx, a, threadId, seen = null) {
 // a checkout that an open batch or review names is theirs: they remove it when they end
 function dropCheckout(ctx, a, wt) {
   const b = ctx.board();
-  const ent = b.batches.get(a.ref) ?? b.reviews.get(a.ref) ?? b.leads.get(a.ref) ?? null;
+  const ent = b.batches.get(a.ref) ?? b.reviews.get(a.ref) ?? null;
   const repoDir = ctx.repoDir(ent?.repo ?? null, { quiet: true });
   if (!repoDir) return { state: 'unknown' };
   if (!wt || !T3_CHECKOUT.test(path.basename(wt)) || !fs.existsSync(wt)) return { state: 'none' };

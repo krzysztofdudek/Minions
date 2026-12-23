@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, parts } from '../board.mjs';
+import { withEnv } from '../board.mjs';
 
 const SENTENCE = 'go on with what you recommend';
 const KEPT = 'keep the old form';

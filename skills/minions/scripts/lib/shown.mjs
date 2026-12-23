@@ -159,7 +159,7 @@ const kindOf = (b, it) => {
   return b.prunings.has(it.ref) ? 'pruning' : it.kind;
 };
 
-export function shownOf(b, it) {
+function shownOf(b, it) {
   if (it.kind === 'question') return questionShown(b, b.questions.get(it.ref));
   if (it.kind === 'text') {
     const d = b.duties.get(it.ref);

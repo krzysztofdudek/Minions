@@ -61,7 +61,7 @@ function touched(t) {
 }
 
 // a requirement at the two top levels of the tree that holds others: a new one is a new branch, and only his words agree it
-export function topHolder(b, c) {
+function topHolder(b, c) {
   if (c?.kind !== 'requirement' || c.mark === 'dropped') return false;
   const above = [...b.lineage(c)].filter((id) => id !== c.id && b.cards.get(id)?.kind === 'requirement').length;
   return above <= 1 && b.ledTo(c).some((x) => x.kind === 'requirement' && x.mark !== 'dropped');

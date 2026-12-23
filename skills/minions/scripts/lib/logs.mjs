@@ -11,7 +11,7 @@ const DAY = /^\d{4}-\d\d-\d\d$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const today = () => clockNow().toISOString().slice(0, 10);
-export const goesOn = (at, days) => new Date(Date.parse(at.slice(0, 10)) + days * DAY_MS).toISOString().slice(0, 10);
+const goesOn = (at, days) => new Date(Date.parse(at.slice(0, 10)) + days * DAY_MS).toISOString().slice(0, 10);
 
 const logRoot = (root) => localDir(root, 'log');
 
@@ -77,14 +77,13 @@ function distil(text) {
   return lines.length ? `${lines.join('\n')}\n` : '';
 }
 
-// an agent is still asked for its thread while its batch, review or lead is open, and for its checkout until the sweep is done with it
+// an agent is still asked for its thread while its batch or review is open, and for its checkout until the sweep is done with it
 function stillNeeded(root, b, a, text) {
   const batch = b.batches.get(a.ref);
   const review = b.reviews.get(a.ref);
-  const lead = b.leads.get(a.ref);
-  if (batch ? b.isOpenBatch(batch) : review ? b.isOpenReview(review) : lead?.state === 'open') return true;
+  if (batch ? b.isOpenBatch(batch) : review && b.isOpenReview(review)) return true;
   // the checkout of a repository the board no longer names is one no sweep can reach
-  const repo = (batch ?? review ?? lead)?.repo;
+  const repo = (batch ?? review)?.repo;
   const aroundBoard = b.sameRepo(repo, null) && samePath(topLevel(root) ?? '', root);
   if (repo && !aroundBoard && !readJson(localDir(root, 'repos.json'), {})[repo]) return false;
   return !a.checkout && /"(threadId|runId)":"/.test(text) && !/"minions":"checkout"[^\n]*"state":"(removed|none)"/.test(text);

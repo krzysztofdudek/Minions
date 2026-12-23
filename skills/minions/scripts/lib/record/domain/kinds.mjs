@@ -27,7 +27,6 @@ export const KINDS = Object.freeze([
   kind('changes', 'changes', NUMBERED, SHARED),
   kind('prunings', 'prunings', NUMBERED, SHARED),
   kind('agents', 'work/agents', LINES, OWN),
-  kind('leads', 'work/leads', LINES, OWN),
   kind('ownerActs', 'said', LIST, SHARED),
   kind('sifts', 'log/sifts', LIST, OWN),
 
@@ -56,7 +55,6 @@ export const KINDS = Object.freeze([
   kind('nos.review', 'work/numbers.json', FIELD, OWN),
   kind('nos.run', 'work/numbers.json', FIELD, OWN),
   kind('nos.agent', 'work/numbers.json', FIELD, OWN),
-  kind('nos.lead', 'work/numbers.json', FIELD, OWN),
 
   kind('writers', 'clones.json', FIELD, SHARED),
   kind('machinesOf', 'clones.json', FIELD, SHARED),
@@ -74,11 +72,7 @@ export const KINDS = Object.freeze([
   kind('loopedParents', 'tags.json', FIELD, SHARED),
   kind('travelling', 'changes.json', FIELD, SHARED),
   kind('bringing', 'changes.json', FIELD, SHARED),
-  kind('outsideOpen', 'outside.json', FIELD, SHARED),
-  kind('outsideRepo', 'outside.json', FIELD, SHARED),
   kind('outsideHeld', 'outside.json', FIELD, SHARED),
-  kind('outsideTaken', 'outside.json', FIELD, SHARED),
-  kind('outsideBranches', 'outside.json', FIELD, SHARED),
 
   kind('cardFindings', 'work/findings.json', FIELD, OWN),
   kind('fine', 'flags.json', FIELD, SHARED),

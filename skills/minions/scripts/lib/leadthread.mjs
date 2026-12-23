@@ -12,19 +12,19 @@ import { readJson, writeJson, nowIso, cut, randomBase36 } from './util.mjs';
 // the record is read again when it changed, at most every lookMs, and in any case every idleLookMs, for what comes due with time; a failed send is tried again after retryMs
 export const LEAD_SEND = { lookMs: 15000, idleLookMs: 60000, retryMs: 60000 };
 
-export function eventMessage(it) {
+function eventMessage(it) {
   const body = it.owned ? ownerItemLines(it).join('\n') : `${it.line}   → ${it.cmd}`;
   return `Minions here, from the board's watch: ${it.event}\n${body}`;
 }
 
 // several things in one message: one line each, with the command that settles it
-export function batchMessage(items) {
+function batchMessage(items) {
   const one = (s) => s.replace(/\s*\n\s*/g, ' ');
   const lines = items.map((it) => `${it.event} · ${one(it.owned ? ownerItemLines(it)[0] : `${it.line}   → ${it.cmd}`)}`);
   return [`Minions here, from the board's watch: ${items.length} new things`, ...lines].join('\n');
 }
 
-export const messageOf = (items) => (items.length === 1 ? eventMessage(items[0]) : batchMessage(items));
+const messageOf = (items) => (items.length === 1 ? eventMessage(items[0]) : batchMessage(items));
 
 // T3 takes a message to a busy thread as its next turn: nothing is interrupted
 export function sendToThread(env, thread, message) {
@@ -79,7 +79,7 @@ const known = (t) => ({ title: t.title, project: t.projectId });
 // The thread the message goes to. The owner rotates long-lived threads, so an open thread with the learnt title comes first, the kept one among
 // several, else the newest. With none, the kept thread is still the lead while it is open: it was renamed. A thread T3 says nothing about is sent
 // to by its id, and the send says what is wrong
-export async function findLeadThread(env, root, lead) {
+async function findLeadThread(env, root, lead) {
   const shown = (await askT3(env, ['thread', 'show', lead.thread])).data?.thread;
   const kept = shown && isOpen(shown) ? { thread: lead.thread, ...known(shown) } : null;
   if (kept && (!lead.title || shown.title === lead.title)) return kept;

@@ -4,7 +4,6 @@ import { withEnv } from '../board.mjs';
 import { engineCtx } from '../../lib/engine.mjs';
 import { proposals } from '../../lib/moves.mjs';
 
-const PLAIN = 'The owner would lose time.';
 const NIGHTS = '23:00-07:00';
 const MORNING = '06:00-12:00';
 

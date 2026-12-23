@@ -5,7 +5,7 @@ import { tagArg } from './tags.mjs';
 import { parseLabel } from './ids.mjs';
 import { Refusal } from './util.mjs';
 import * as B from './cmd-board.mjs';
-import { hasSeries, gone, actInPlace, cardLine, lineOf } from './inplace.mjs';
+import { hasSeries, gone, cardLine, lineOf } from './inplace.mjs';
 
 const NAMES = [
   ['put away', 'park'], ['bring back', 'unpark'],
@@ -15,7 +15,7 @@ const NAMES = [
 ];
 const SPOKEN = Object.fromEntries(NAMES.map(([n, d]) => [d, n]));
 
-export const ACTS_HOW = 'accept <cards>, tick <card> [<criterion>] or tick <tag>, return <card>, put away <cards or tag:<tag>>, bring back <cards or tag:<tag>>, drop <cards>, fine <batch or probe>, restore <batch or probe>, retire <probes>, overturn <decision>, rule <lead, all, worker, reviewer, area:<a> or tag:<t>> (the option\'s choice is recorded as a rule for them), wait for <card> (the cards the question holds wait until that card is done), or done <card of the owner\'s own task>; every act changes the board and nothing else, so what does something to a computer, such as turning the engine on or running a check, is an option with no act, and the lead does it after the answer';
+const ACTS_HOW = 'accept <cards>, tick <card> [<criterion>] or tick <tag>, return <card>, put away <cards or tag:<tag>>, bring back <cards or tag:<tag>>, drop <cards>, fine <batch or probe>, restore <batch or probe>, retire <probes>, overturn <decision>, rule <lead, all, worker, reviewer, area:<a> or tag:<t>> (the option\'s choice is recorded as a rule for them), wait for <card> (the cards the question holds wait until that card is done), or done <card of the owner\'s own task>; every act changes the board and nothing else, so what does something to a computer, such as turning the engine on or running a check, is an option with no act, and the lead does it after the answer';
 
 const nos = (b, ids) => ids.map((id) => b.cards.get(id)?.no).filter((n) => n != null);
 const cardsOf = (b, ids) => ids.map((id) => b.cards.get(id)).filter(Boolean);
@@ -182,7 +182,7 @@ export function parseActs(ctx, specs, count, choices = [], held = []) {
   return acts;
 }
 
-export function actSpec(b, act) {
+function actSpec(b, act) {
   const what = act.after ? nos(b, act.after).join(' ') : act.cards ? nos(b, act.cards).join(' ') : act.tag ? `tag:${act.tag}` : act.ref ? b.label(act.ref) : act.rule ? b.label(act.rule) : act.probes ? act.probes.map((id) => b.label(id)).join(' ') : act.scope ? act.scope.join(' ') : '';
   return [SPOKEN[act.do], what, act.index != null ? String(act.index + 1) : ''].filter(Boolean).join(' ');
 }
@@ -216,11 +216,11 @@ export function actDoing(b, act) {
   return phrase(b, act, 'going');
 }
 
-export function actDone(b, act) {
+function actDone(b, act) {
   return phrase(b, act, 'past');
 }
 
-export function actWeight(b, act) {
+function actWeight(b, act) {
   if (!act) return null;
   if (act.tag) return `the whole tag ${act.tag}`;
   if ((act.cards?.length ?? 0) > 1) return cardsWord(cardsOf(b, act.cards));

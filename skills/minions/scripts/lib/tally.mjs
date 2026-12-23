@@ -1,5 +1,4 @@
 // What a batch's past adds up to, as values the board keeps: no reader of them searches past entries, runs or agents.
-import { resultKey } from './lasts.mjs';
 
 export function newTally() {
   return {

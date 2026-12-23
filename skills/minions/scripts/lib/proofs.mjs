@@ -666,7 +666,6 @@ const TAKE = {
     }
   },
   'probe.add': relabelled,
-  'probe.attach': relabelled,
 };
 
 // a run made before its command was kept on a card is a run of that command
@@ -676,9 +675,9 @@ function relabelled(b, e) {
 }
 
 // the writes of cards after which a criterion they name may read otherwise
-const CARDS = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.demote', 'card.mark', 'card.done', 'card.see', 'card.return', 'card.under', 'tick', 'probe.add', 'probe.retire', 'probe.unretire', 'criterion.tests', 'batch.open', 'batch.join', 'batch.cancel', 'batch.takeover', 'batch.land', 'batch.revert', 'review.verdict', 'prune.knock']);
+const CARDS = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.mark', 'card.done', 'card.see', 'card.return', 'card.under', 'tick', 'probe.add', 'probe.retire', 'probe.unretire', 'criterion.tests', 'batch.open', 'batch.join', 'batch.cancel', 'batch.takeover', 'batch.land', 'batch.revert', 'review.verdict', 'prune.knock']);
 // those after which the product may do another thing under a requirement, also when no criterion turned
-const DOES = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.demote', 'card.mark', 'card.done', 'card.return', 'batch.land', 'batch.revert', 'prune.knock']);
+const DOES = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.mark', 'card.done', 'card.return', 'batch.land', 'batch.revert', 'prune.knock']);
 
 function cardsOf(b, e) {
   const ids = [e.card, ...(Array.isArray(e.cards) ? e.cards : []), ...(Array.isArray(e.renames) ? e.renames : []).map((r) => r.card), b.probes.get(e.probe)?.card];

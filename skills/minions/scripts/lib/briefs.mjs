@@ -2,11 +2,10 @@ import { isAbout } from './about.mjs';
 import { notedBack } from './tally.mjs';
 import fs from 'node:fs';
 import { ruleless, rulelessLines } from './news.mjs';
-import path from 'node:path';
 import { git, dirtyFiles, revParse, isAncestor, topLevel, deadlineOf } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { breaksText } from './breaks.mjs';
-import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText, deliversPr } from './batches.mjs';
+import { targetOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText, deliversPr } from './batches.mjs';
 import { runLine, substitute, verdictWord, probeBox, probeContainer, commandInContainer } from './runs.mjs';
 import { showsFault } from './probes.mjs';
 import { findingText, batchFindingTexts, checkoutOfBatch } from './faultshown.mjs';
@@ -168,7 +167,7 @@ function lookLines(b, batches, looks) {
   ];
 }
 
-export const BRIEF_DOCS = 8000;
+const BRIEF_DOCS = 8000;
 const DOC_PART = 600;
 
 // one that does not fit in what is left of the brief's budget is given as its first part and the command that shows the rest
@@ -360,7 +359,7 @@ export function cmdRules(ctx) {
   out.forEach((line) => ctx.out(line));
 }
 
-export function inboxFile(ctx, lbl) {
+function inboxFile(ctx, lbl) {
   return inboxPath(ctx, lbl);
 }
 
@@ -840,7 +839,7 @@ function findingBrief(ctx, review, { code, fromEnv }) {
   return out.join('\n');
 }
 
-export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
+function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (review.finding) return findingBrief(ctx, review, { code, fromEnv });
   const b = ctx.board();
   const debt = review.kind === 'debt';

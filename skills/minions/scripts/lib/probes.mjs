@@ -16,9 +16,6 @@ const SAID = 600;
 // the command and what it printed, for whoever is told it keeps work out
 export const saidBy = (cmd, run) => `\n  command: \`${cmd}\`\n  it printed: ${String(run.tail ?? '').trim().slice(-SAID) || 'nothing'}`;
 
-// exit 1 is the probe's word that the fault is there; any other failure (a setup that broke, a missing option, a crash it caught, an error it did not catch, a timeout) says it could not look
-export const FAULT_EXIT = 1;
-
 export function showsFault(run) {
   return readShown(run) === 'fault';
 }

@@ -62,7 +62,6 @@ function cardChanges(b, e) {
   switch (e.do) {
     case 'card.edit': return one(e.card, editText(b, e.set));
     case 'card.accept': return each('accepted');
-    case 'card.consider': return each(e.back ? 'taken out of consideration' : `taken into consideration${note}`);
     case 'card.mark': return each(`${{ dropped: 'dropped', deferred: 'put away', open: 'reopened' }[e.state] ?? e.state}${why}`);
     case 'card.rank': return one(e.card, 'moved in the order');
     case 'card.priority': return one(e.card, e.priority == null ? 'priority cleared' : `priority ${e.priority}`);
@@ -81,14 +80,6 @@ function cardChanges(b, e) {
       const p = b.probes.get(e.probe);
       return p ? one(p.card, `probe P${p.no} guards again${why}`) : [];
     }
-    case 'probe.attach': {
-      const p = b.probes.get(e.probe);
-      return p ? each(`probe P${p.no} guards this card too`) : [];
-    }
-    case 'probe.detach': {
-      const p = b.probes.get(e.probe);
-      return p ? each(`probe P${p.no} no longer guards this card${why}`) : [];
-    }
     case 'exhibit': return one(e.card, `exhibit ${e.file}`);
     default: return [];
   }
@@ -101,7 +92,7 @@ function otherAct(b, e) {
     case 'goal': return `goal: ${e.goal}`;
     case 'config': return `setting ${e.key} = ${e.value}`;
     case 'tag':
-    case 'series': return `tag ${e.tag} ${tagEventText(e, b.loopedParents.has(e.id))}`;
+    return `tag ${e.tag} ${tagEventText(e, b.loopedParents.has(e.id))}`;
     case 'tick': return `tag ${tickedTag(e)} ticked`;
     case 'engine': return `engine ${e.on ? 'on' : 'off'}`;
     case 'question': return `Q${b.questions.get(e.id)?.no} asked: ${e.text}`;

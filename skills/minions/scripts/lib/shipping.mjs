@@ -186,7 +186,7 @@ export function partlyLanded(b, inScope = () => true) {
 const cardsUnder = (b, r, there) => b.ledTo(r).filter((c) => c.kind !== 'requirement' && !isProposal(c) && !isMatter(c) && (c.mark !== 'dropped' || there.has(c.id)));
 
 // The requirements of a release: each agreed one the scope reaches by its own tags or by a card's, one that only holds others standing for those under it.
-export function releaseRequirements(b, inScope = () => true) {
+function releaseRequirements(b, inScope = () => true) {
   const out = new Map();
   const there = inProduct(b);
   const add = (r) => {
@@ -219,7 +219,7 @@ function lacks(b, r, state, i, cards) {
 }
 
 // each requirement with work in the product and a criterion that is not proven, with what each such criterion lacks
-export function unprovenWork(b, rows) {
+function unprovenWork(b, rows) {
   const out = [];
   for (const { req, state, cards, landed } of rows) {
     if (!landed.length || !state.lacks?.length) continue;
@@ -262,27 +262,6 @@ export function landedUnbackedWork(b, inScope = () => true) {
   if (!b.doorStart || !doorOn(b)) return [];
   const partly = new Set(partlyLanded(b, inScope).flatMap((x) => x.live.map((c) => c.id)));
   return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && !exempt(c) && c.landed && c.landed.n > b.doorStart.n && !c.released && inScope(c) && !partly.has(c.id) && unbacked(b, c, { light: true })).sort(compareNos);
-}
-
-// the entries of the two lists split by the ratchet: those a landing opened after the rule took hold hold the release, the older ones refuse nothing
-export function splitOutside(b, entries) {
-  const start = b.doorStart;
-  const taken = b.outsideTaken;
-  const fresh = (e) => {
-    if (!start) return false;
-    if (e.opened === null) return false;
-    if (e.opened === undefined) return !!taken && (taken.n ?? 0) > start.n;
-    return (e.opened.n ?? 0) > start.n;
-  };
-  return { fresh: entries.filter(fresh), older: entries.filter((e) => !fresh(e)) };
-}
-
-export function olderTrend(b, count) {
-  const parts = [`${count} now`];
-  const rel = lastRelease(b);
-  if (rel?.outsideOld != null) parts.push(`${rel.outsideOld} at ${rel.version}`);
-  if (b.doorStart?.outsideOld != null) parts.push(`${b.doorStart.outsideOld} when the rule took hold on ${b.doorStart.at.slice(0, 10)}`);
-  return parts.join(' · ');
 }
 
 export function unprovenLines(b, x) {

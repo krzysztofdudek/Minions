@@ -102,7 +102,7 @@ function touchedSince(dir, since) {
   return false;
 }
 
-export function tempLeftovers(env, now = realMs()) {
+function tempLeftovers(env, now = realMs()) {
   const base = tempDir(env);
   let names;
   try {
@@ -168,7 +168,7 @@ function stopLeft(pids) {
 }
 
 // a check's command whose starter is gone, found by what it inherited; only Linux shows another process's environment
-export function processLeftovers(root) {
+function processLeftovers(root) {
   if (process.platform !== 'linux') return [];
   const found = orphanedCommands(root);
   const pids = new Set(found.map((p) => p.pid));
@@ -397,7 +397,7 @@ function keptSaidOf(root) {
 }
 
 // The engine's pass: the first one of an engine process and then one every ten minutes; T3's checkouts once an hour, as T3 is asked about each agent.
-export function sweepDue(root, now = realMs()) {
+function sweepDue(root, now = realMs()) {
   const last = lastSweep.get(root);
   return last == null || now - last >= SWEEP_EVERY_MS;
 }

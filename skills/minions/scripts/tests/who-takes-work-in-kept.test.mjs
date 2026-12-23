@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv } from './helpers.mjs';
-import { setup, tick, of, settle, runner } from './engine-kit.mjs';
+import { setup, tick, of, settle } from './engine-kit.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { NEXT } from '../lib/store.mjs';

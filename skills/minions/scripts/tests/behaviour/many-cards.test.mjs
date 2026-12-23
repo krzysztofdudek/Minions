@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, inlineScript, handedIn } from '../board.mjs';
+import { withEnv, commitFile, codeOf, inlineScript, handedIn } from '../board.mjs';
 
 const CARDS = [
   { title: 'sign in', area: 'auth', class: 'critical' },

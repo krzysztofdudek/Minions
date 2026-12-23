@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, wtOf } from '../board.mjs';
+import { withEnv, script, git, commitFile, wtOf } from '../board.mjs';
 import { prBoard, forgeTakes, forgeMoves, oneBatch } from '../deliver-pr-board-kit.mjs';
 
 test('local landing stays the default and deliver pr is the owner\'s to set', withEnv({}, (e) => {

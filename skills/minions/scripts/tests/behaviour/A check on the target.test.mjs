@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, git, inlineScript } from '../board.mjs';
+import { withEnv, commitFile, git, inlineScript } from '../board.mjs';
 
 const CHECK = inlineScript(`import fs from 'node:fs';
 fs.writeFileSync('junit-left.xml', 'a report');
