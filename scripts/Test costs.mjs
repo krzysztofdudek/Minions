@@ -8,10 +8,35 @@ import { fileURLToPath } from 'node:url';
 
 // Starts one test file may make, with everything it starts. A count depends on the test alone: not on the computer, not on how the set is cut into jobs,
 // not on how many test files there are.
-export const COMMON = { git: 0, node: 0, docker: 0 };
+export const COMMON = { git: 2_500, node: 200, docker: 20 };
 // The files that make more, each with its own numbers. A file is named without its folder, so it keeps its place here when it moves. The numbers may
-// only fall.
+// only fall. Set on 23 December 2026 from a run of the whole set.
 export const COSTLY = {
+  'CI command.test.mjs': { node: 300 },
+  'git.test.mjs': { git: 2500 },
+  'inner-docker.test.mjs': { node: 800 },
+  'landing-guard.test.mjs': { git: 3700 },
+  'left-by-finished-batches.test.mjs': { git: 5100 },
+  'leftovers.test.mjs': { docker: 100 },
+  'no-run-came.test.mjs': { git: 15_600, node: 1400 },
+  'places-recorded.test.mjs': { git: 7700, node: 300 },
+  'Plant faults.test.mjs': { node: 400 },
+  'probe-shared-box.test.mjs': { node: 400 },
+  'probe-twin-own-card.test.mjs': { node: 300 },
+  'push-ci-runs.test.mjs': { git: 5100, node: 1000 },
+  'push-defects.test.mjs': { node: 300 },
+  'push-groups.test.mjs': { git: 4400, node: 1000 },
+  'question-about.test.mjs': { git: 5800 },
+  'question-waits.test.mjs': { git: 2700 },
+  'remote.test.mjs': { git: 2600 },
+  'shared-box.test.mjs': { node: 1500 },
+  'shared-record-acts.test.mjs': { git: 8400 },
+  'spawns.test.mjs': { node: 600 },
+  'stacked-pr.test.mjs': { git: 2800 },
+  'sync-labels.test.mjs': { git: 4600 },
+  'sync.test.mjs': { git: 2600 },
+  't3-workflow-checkouts.test.mjs': { node: 600 },
+  't3-workflow-runs.test.mjs': { node: 300 },
 };
 
 const PROGRAMS = ['git', 'node', 'docker'];
