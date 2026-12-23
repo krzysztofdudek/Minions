@@ -106,7 +106,7 @@ export function matterNames(what, reqs) {
 
 // the rule of the owner's own words that lets a matter filed by an agent into work
 export function matterRule(b, card) {
-  if (card.kind === 'idea' || card.beyond || card.argues || b.config.get('intake') === 'closed') return null;
+  if (card.kind === 'idea' || card.beyond || card.argues) return null;
   return b.findingRule(card, card.by);
 }
 
@@ -188,7 +188,7 @@ export function ideaStep(b, card) {
   const owner = { lead: false, args: `accept ${n} --words "…"` };
   if (isMatter(card)) return matterRule(b, card) ? { lead: true, args: `accept ${n}` } : owner;
   const take = { lead: true, args: `accept ${n} --note "…"` };
-  if (card.finding) return card.remark ? take : owner;
+  if (card.finding) return owner;
   if (!b.aboutCommissioned(card)) return owner;
   const why = changesProduct(b) ? unbacked(b, card) : null;
   if (!why) return take;

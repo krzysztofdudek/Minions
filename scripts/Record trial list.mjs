@@ -21,18 +21,8 @@ export const REASONS = {
 
 export const LIST = {
   cards: {
-    'Intake line dropped cards.test.mjs': {
-      'owner prints no intake line on a day when the lead has dropped no card, and none once its acts are older than a day': 'past',
-      'owner prints the lead\'s intake of the last day with the count of the cards it dropped and their numbers, in one line': 'past',
-    },
     'behaviour/cold-build.test.mjs': {
       'each build after a change compares with the board as it stood at the moment, also when the moment moves': 'past',
-    },
-    'behaviour/intake-day.test.mjs': {
-      'a card the lead put away and the owner then dropped himself keeps no undo: the drop is his': 'past',
-      'a card the lead took and the owner then changed has no undo left to offer': 'past',
-      'owner prints the lead\'s intake of the last day as one line, with the sentences he wrote under it': 'past',
-      'the day line carries the sentence the lead wrote with each decision, as written, and the cards with their undo': 'past',
     },
     'behaviour/plan-changes.test.mjs': {
       'a card brought back or done is marked only for what changes the plan': 'past',

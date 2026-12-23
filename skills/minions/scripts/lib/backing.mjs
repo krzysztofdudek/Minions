@@ -98,7 +98,7 @@ export function letHeldIn(ctx, { test, card }, common) {
   const b = ctx.board();
   const now = b.cards.get(card.id);
   const backer = test.backers?.find((x) => x.card.kind === 'requirement');
-  if (!backer || !waitsAsFinding(b, now) || b.config.get('intake') === 'closed') return;
+  if (!backer || !waitsAsFinding(b, now)) return;
   const broken = Number.isInteger(now.breaks?.criterion) ? [] : [{ do: 'card.under', card: now.id, on: backer.card.id, criterion: backer.index + 1, quote: backer.card.criteria[backer.index].text }];
   ctx.append([
     ...broken,

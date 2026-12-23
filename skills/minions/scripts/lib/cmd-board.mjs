@@ -4,7 +4,7 @@ import path from 'node:path';
 import { NEXT, writerId, loopFile, makeRecord, lookThere } from './store.mjs';
 import { isPresent } from './trial.mjs';
 import { machineName } from './machine.mjs';
-import { notMetJson, notMetText, outcomesFor, namedVerdict, speaksFor, itemsMet, itemsText, namesCheck } from './outcomes.mjs';
+import { notMetJson, notMetText, itemsMet, itemsText, namesCheck } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { nameLeadThread, leadThread } from './watch.mjs';
@@ -73,11 +73,8 @@ export function cmdInit(ctx) {
   }
   if (isRecord(root)) throw new Refusal(`a record exists at ${path.join(root, REC)}`, ctx.cmd('next'));
   if (a.bool('shared') && a.bool('local')) throw new Refusal('--shared and --local contradict each other; nothing is written', ctx.retry());
-  const intake = a.get('intake');
   const mode = a.get('mode');
-  for (const [k, v] of [['intake', intake], ['mode', mode]]) {
-    if (v != null && parseValue(k, v).error) throw new Refusal(parseValue(k, v).error, ctx.retry());
-  }
+  if (mode != null && parseValue('mode', mode).error) throw new Refusal(parseValue('mode', mode).error, ctx.retry());
   const checks = [];
   for (const c of a.all('check')) {
     const i = String(c).indexOf('=');
@@ -112,7 +109,6 @@ export function cmdInit(ctx) {
   if (product) writeJson(ctx.local('repos.json'), { [product]: top });
   const evs = [{ do: 'init', goal, target, mode: shared ? 'shared' : 'local', loop, commit, standing: true }];
   if (product) evs.push({ do: 'config', key: 'product', value: product });
-  if (intake) evs.push({ do: 'config', key: 'intake', value: intake });
   if (mode) evs.push({ do: 'config', key: 'mode', value: mode });
   for (const [name, cmd] of checks) evs.push({ do: 'config', key: `checks.${name}.cmd`, value: cmd });
   for (const [key, value] of Object.entries(ready ?? {})) evs.push({ do: 'config', key, value });
@@ -127,7 +123,7 @@ export function cmdInit(ctx) {
   if (!product) ctx.out(`${NO_PRODUCT}: a card is filed with words of its own and finished by its report; to change a product, name its repository: ${ctx.cmd('repo add <name> <its folder>')}, then ${nameProduct(ctx)}`);
   else ctx.out(productLine(ctx, `, the repository it lies in, ${top}`));
   ctx.out(thread ? `lead thread: ${thread}, the T3 thread of this session, which leads the board: the hub sends it each event of the watch, what waits for the lead among them` : `no lead thread: this session runs in no T3 thread, so the watch's events reach no session until the one that leads the board sets its own (${ctx.cmd('watch thread here')})`);
-  ctx.out(`target ${target ?? 'none'}${top ? '' : ' (for named repositories: this folder is in none)'} · intake ${cfg.get('intake')} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
+  ctx.out(`target ${target ?? 'none'}${top ? '' : ' (for named repositories: this folder is in none)'} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
   const checkList = cfg.checks().map((c) => `${c.name} (${whenText(cfg.gateWhen(c.name))})`).join(', ') || 'none';
   ctx.out(`checks ${checkList} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
   if (ready) ctx.out(`ready scripts of this repository's host set: ${Object.keys(ready).join(', ')}`);
@@ -600,7 +596,7 @@ export function acceptReason(ctx, card) {
     return `defect caused by ${b.cardsOf(card.caused_by).map((c) => c.no).join(' ')}`;
   }
   if (a.rule === 'decision') return `rule ${b.label(a.decision)}`;
-  if (a.rule === 'open') return 'open intake';
+  if (a.rule === 'under' && card.kind !== 'defect') return 'under the criteria it names, which the owner agreed';
   if (a.rule === 'under') return `defect under criterion ${card.breaks?.criterion} of requirement ${b.cards.get(card.breaks?.ref)?.no}, which the owner agreed`;
   return `accepted by ${a.by}`;
 }
@@ -1280,7 +1276,7 @@ export function addCards(ctx, shape = () => {}) {
   const filed = ctx.board();
   res.forEach((r, i) => {
     const c = filed.cards.get(r.card.id);
-    if (inputs[i].brings && inputs[i].under) ctx.out(underAddLine(filed, c, inputs[i].under));
+    if (inputs[i].brings && inputs[i].under?.req) ctx.out(underAddLine(filed, c, inputs[i].under));
     const waits = unnamedLine(ctx, c);
     if (waits) ctx.out(waits);
   });
@@ -1807,13 +1803,6 @@ function leadNote(ctx) {
   if (!ctx.args.has('note') || !hasWords(ctx.args.get('note'))) throw new UsageError('accept by the lead needs --note: why the idea goes into Ready', ctx.retry('--note "<why it goes into Ready>"', { drop: ['note'] }));
 }
 
-function dayLine(ctx, leadIntake) {
-  if (!ctx.args.has('line')) return {};
-  if (!leadIntake) throw new UsageError('--line goes with the lead\'s intake: taking, putting away or dropping a card; the owner\'s own acts and a reopening have no line', ctx.retry('', { drop: ['line'] }));
-  if (!hasWords(ctx.args.get('line'))) throw new UsageError('--line holds no words: one plain sentence for the owner\'s daily line, in the language he writes in', ctx.retry('--line "<one plain sentence for him, in his language>"', { drop: ['line'] }));
-  return { line: ctx.args.get('line') };
-}
-
 // the cards the door lets in, and those it holds with why: a board that changes no product holds none
 function sortAtDoor(ctx, cards, { words = false } = {}) {
   const b = ctx.board();
@@ -1870,22 +1859,6 @@ function refuseUnworded(ctx, cards) {
       : `do: leave it proposed; when work he ordered cannot be finished without it, ask him: ${ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks <cards>`)}`);
 }
 
-// a finding whose named test fails in a run at the target's tip is shown by the target itself, which is proof enough for the console to take it in
-function redAtTip(ctx, card) {
-  const b = ctx.board();
-  const repo = card.repo ?? null;
-  const named = card.criteria.map((c, i) => (c.by === 'run' ? b.namedTests(card, i) : null)).filter(Boolean);
-  if (card.redTest?.check) named.push({ check: card.redTest.check, tests: [card.redTest.test] });
-  if (!named.length || !b.branchOf(repo)) return false;
-  const dir = ctx.repoDir(repo, { quiet: true });
-  const tip = dir ? revParse(dir, `refs/heads/${b.branchOf(repo)}`) : null;
-  if (!tip) return false;
-  return named.some((n) => {
-    const run = b.runsOfCheck(n.check).filter((r) => b.outcomeRun(r, n.check) && speaksFor(r, n) && b.onTarget(r) && r.commit === tip && b.sameRepo(r.repo, repo)).pop();
-    return !!run && namedVerdict(outcomesFor(run, n)) === 'red';
-  });
-}
-
 export function cmdAccept(ctx) {
   const b = ctx.board();
   const select = ctx.args.has('select') ? selectCards(ctx, ctx.args.get('select')).cards : [];
@@ -1893,19 +1866,18 @@ export function cmdAccept(ctx) {
   const cards = [...listed, ...select.filter((c) => !listed.includes(c))];
   refuseOpenNew(ctx, cards);
   refuseUnworded(ctx, cards);
-  // the session that leads the board takes in what a person asked on a pull request, and a finding whose named test fails at the tip of the target
   const ruled = new Map(ctx.isOwner ? [] : cards.filter((c) => isMatter(c) && !c.accepted).map((c) => [c.id, matterRule(b, c)]).filter(([, rule]) => rule));
-  const findings = ctx.isOwner ? [] : cards.filter((c) => c.finding && !c.accepted && !ruled.has(c.id) && !(ctx.isSession && (c.remark || redAtTip(ctx, c))));
-  if (findings.length) throw new Refusal(`${findings.length > 1 ? 'cards' : 'card'} ${findings.map((c) => c.no).join(' ')} ${findings.length > 1 ? 'are findings' : 'is a finding'} an agent filed: ${FINDING_WAITS}; only the owner's words take ${findings.length > 1 ? 'them' : 'it'} in, or the lead when a named test of ${findings.length > 1 ? 'each' : 'it'} fails at the tip of the target; nothing is recorded`, `do: leave ${findings.length > 1 ? 'them' : 'it'} on that list (${ctx.cmd('list findings')}); with his yes: ${ctx.cmd(`accept ${findings.map((c) => c.no).join(' ')} --words "<his exact words>"`)}`);
+  const findings = ctx.isOwner ? [] : cards.filter((c) => c.finding && !c.accepted && !ruled.has(c.id));
+  if (findings.length) throw new Refusal(`${findings.length > 1 ? 'cards' : 'card'} ${findings.map((c) => c.no).join(' ')} ${findings.length > 1 ? 'are findings' : 'is a finding'} an agent filed: ${FINDING_WAITS}; only the owner's words take ${findings.length > 1 ? 'them' : 'it'} in; nothing is recorded`, `do: leave ${findings.length > 1 ? 'them' : 'it'} on that list (${ctx.cmd('list findings')}); with his yes: ${ctx.cmd(`accept ${findings.map((c) => c.no).join(' ')} --words "<his exact words>"`)}`);
   const matters = ctx.isOwner ? [] : cards.filter((c) => isMatter(c) && !c.accepted && !ruled.has(c.id));
   if (matters.length) {
     const many = matters.length > 1;
     const nos = matters.map((c) => c.no).join(' ');
     throw new Refusal(`${many ? 'cards' : 'card'} ${nos} ${many ? 'are matters' : 'is a matter'}, work that does not change the product, filed by an agent: only the owner's yes, or a rule of his own words that selects ${many ? 'them' : 'it'}, takes ${many ? 'them' : 'it'} in; nothing is recorded`, ctx.cmd(`accept ${nos} --words "<his exact words>"`));
   }
-  // the session that leads the board takes in what is about work he commissioned, with its note and his daily line; a call takes nothing in
-  const intake = ctx.isSession && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
-  if (intake) leadNote(ctx);
+  // the session that leads the board takes in what is about work he commissioned, with its note; a call takes nothing in
+  const takeIn = ctx.isSession && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
+  if (takeIn) leadNote(ctx);
   else {
     const ideas = cards.filter((c) => !c.accepted && c.kind === 'idea');
     if (ideas.length) ctx.requireOwner('idea', `taking in the idea${ideas.length > 1 ? 's' : ''} ${ideas.map((c) => c.no).join(' ')}`);
@@ -1935,14 +1907,14 @@ export function cmdAccept(ctx) {
   const tests = todo.some((c) => c.kind === 'requirement') ? { tests: OWN_TESTS } : {};
   const tasks = todo.filter((c) => c.kind === 'idea').map((c) => c.id);
   const letIn = todo.filter((c) => ruled.has(c.id)).map((c) => [c.id, ruled.get(c.id).id]);
-  if (!intake) refuseDropped(ctx, ['note'], "the lead's intake of an idea about work the owner commissioned");
+  if (!takeIn) refuseDropped(ctx, ['note'], "the lead's taking in of an idea about work the owner commissioned");
   // the act records what it judged, so the board reads the record from here on
   ctx.ahead = null;
   ctx.append([
     ...brought.changes.map((ch) => ({ do: 'change.agree', change: ch.id })),
     ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []),
     ...workTags,
-    ...(todo.length ? [{ do: 'card.accept', cards: todo.map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...(tasks.length ? { tasks } : {}), ...(letIn.length ? { let_in: Object.fromEntries(letIn) } : {}), ...tests, ...dayLine(ctx, intake) }] : []),
+    ...(todo.length ? [{ do: 'card.accept', cards: todo.map((c) => c.id), ...(takeIn ? { note: ctx.args.get('note') } : {}), ...(tasks.length ? { tasks } : {}), ...(letIn.length ? { let_in: Object.fromEntries(letIn) } : {}), ...tests }] : []),
   ]);
   const joined = todo.length ? joinRemarks(ctx, todo) : [];
   const nb = ctx.board();
@@ -2003,7 +1975,7 @@ export function cmdMark(ctx, forced) {
   const settle = state === 'dropped' ? settleOnDrop(ctx, cards) : null;
   const before = state === 'dropped' ? new Map(cards.flatMap((c) => changesOfCard(b, c)).map((ch) => [ch.id, ch])) : new Map();
   const reading = readingAgainKeys(b);
-  ctx.append([{ do: 'card.mark', cards: cards.map((c) => c.id), state, why: a.get('why'), ...(settle ? { settle } : {}), ...dayLine(ctx, ctx.who.by === 'lead' && state !== 'open') }]);
+  ctx.append([{ do: 'card.mark', cards: cards.map((c) => c.id), state, why: a.get('why'), ...(settle ? { settle } : {}) }]);
   const nb = ctx.board();
   ctx.out(`${cards.map((c) => c.no).join(' ')} ${state === 'open' ? 'reopened' : state}: ${[...new Set(cards.map((c) => nb.column(nb.cards.get(c.id))))].join(', ')}`);
   for (const id of before.keys()) {
