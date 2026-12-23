@@ -18,6 +18,10 @@ const DECLARATION = /\b(?:test|it)(?:\.only|\.skip|\.todo)?\s*\(\s*(?:(['"])((?:
 // a call whose name is a variable or a property of one, as a table of names in a loop brings it
 const VARIABLE_CALL = /(?<![\w$.])(?:test|it)(?:\.only|\.skip|\.todo)?\s*\(\s*[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\s*[,)]/;
 
+// a slash after one of these starts a pattern, whose quotes start no string; after anything else it divides
+const BEFORE_PATTERN = /(?:^|[(,=:[!&|?{;>]|\breturn)\s*$/;
+const PATTERN = /\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[a-z]*/y;
+
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
 const fail = (line, code = 1) => {
@@ -65,12 +69,17 @@ export function declaredTests(text) {
   return { written, built };
 }
 
-// a file read apart: its code, with each comment dropped and each string left as its quotes, and the strings it writes out whole, outside comments
+// a file read apart: its code, with each comment dropped, each string left as its quotes and each pattern as two slashes, and the strings it writes out whole, outside comments
 export function scanFile(text) {
   const src = String(text);
   const code = [];
   const strings = [];
+  const patternAt = (i) => {
+    PATTERN.lastIndex = i;
+    return src[i] === '/' && BEFORE_PATTERN.test(code.slice(-40).join('')) ? PATTERN.exec(src)?.[0] : null;
+  };
   for (let i = 0; i < src.length; i++) {
+    const pattern = patternAt(i);
     if (src.startsWith('//', i)) {
       const end = src.indexOf('\n', i);
       if (end < 0) break;
@@ -91,6 +100,9 @@ export function scanFile(text) {
       if (texts.length === 1) strings.push(texts[0]);
       code.push('``');
       i = end - 1;
+    } else if (pattern) {
+      code.push('//');
+      i += pattern.length - 1;
     } else code.push(src[i]);
   }
   return { code: code.join(''), strings };
