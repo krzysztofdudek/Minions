@@ -157,7 +157,9 @@ test('whatever two acts the lead does without his words, nothing of his is put a
   // one act: whether it wrote, and whether it moved a thing or was refused as his
   const tried = (done, args) => {
     let r;
-    const wrote = e.wrote(() => { r = e.run(args); });
+    const act = () => { r = e.run(args); };
+    // what a second act wrote is not asked: telling it reads the whole record twice
+    const wrote = done.length ? (act(), r.code === 0) : e.wrote(act);
     if (r.code !== 0 || !wrote) return { wrote, closes: /(putting away|dropping|bringing back) .* is the owner's: /.test(r.err) };
     const now = places(e);
     for (const [name, { id, may = [first[id]] }] of Object.entries(things)) if (!may.includes(now[id])) moved.push(`${[...done, args].map((x) => x.join(' ')).join(', then ')}: ${name} went from ${first[id]} to ${now[id]}`);
