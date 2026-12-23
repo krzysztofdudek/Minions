@@ -10,6 +10,7 @@ import { oneRef } from './refs.mjs';
 import { candidatesOf, candidateCriteria } from './candidates.mjs';
 import { targetOf } from './batches.mjs';
 import { placesOf } from './places.mjs';
+import { nearestRequirements } from './door.mjs';
 import { unreadText } from './history.mjs';
 import { changedSinceAgreed } from './state.mjs';
 import { treeIndex } from './tree.mjs';
@@ -69,15 +70,16 @@ const TOP = 3;
 const SIZE_REFUSAL = /token limit|too (long|large)|context (length|window)/i;
 
 // it runs in the board's folder, so a board kept outside its repository names its own files by a relative path
-function call(ctx, request) {
+function call(ctx, request, left) {
   const b = ctx.board();
   const cmd = b.config.get('sift.cmd');
   const limit = (b.config.get('sift.timeout') ?? 120) * 1000;
   const grouped = process.platform !== 'win32';
+  const timeout = left === undefined ? limit : Math.ceil(left);
   const started = realMs();
   const r = spawnSync(cmd, {
     cwd: ctx.root, env: { ...process.env, ...ctx.env }, input: JSON.stringify(request),
-    shell: b.config.get('shell') || true, encoding: 'utf8', timeout: limit, windowsHide: true, detached: grouped, maxBuffer: 16 * 1024 * 1024,
+    shell: b.config.get('shell') || true, encoding: 'utf8', timeout, windowsHide: true, detached: grouped, maxBuffer: 16 * 1024 * 1024,
   });
   const secs = Math.round((realMs() - started) / 100) / 10;
   const timedOut = r.error?.code === 'ETIMEDOUT';
@@ -97,9 +99,9 @@ function call(ctx, request) {
 }
 
 // One call to the decision model, recorded with its token count whatever it answered.
-export function ask(ctx, { task, on, state, questions, extra = {} }, who) {
+export function ask(ctx, { task, on, state, questions, extra = {} }, who, left) {
   const asked = Object.keys(questions).length;
-  const got = call(ctx, { state, questions });
+  const got = call(ctx, { state, questions }, left);
   const [e] = ctx.append([{ do: 'sift', task, on, ...extra, asked, answers: got.answers ?? {}, tokens: got.tokens ?? null, secs: got.secs, ...(got.failed ? { failed: got.failed } : {}), ...(got.refused ? { refused: got.refused } : {}) }], who);
   writeLog(ctx.root, siftLog(e), JSON.stringify({ asked: { state, questions }, got }, null, 2));
   return e;
@@ -151,11 +153,6 @@ export function siftFindings(ctx, items, who) {
     lines.push(`sifted, card ${ctx.board().cards.get(card)?.no}: ${findingText(ctx.board(), e)} (${tokensText(e)}; ${NOT_PROOF})`);
   }
   return lines;
-}
-
-export function siftCard(ctx, card) {
-  const f = { title: card.title, plain: card.plain ?? null, why: card.why ?? null, breaks: card.breaks ?? null, argues: card.argues ?? null, beyond: !!card.beyond };
-  return siftFindings(ctx, [{ card: card.id, finding: f }]);
 }
 
 function requirementText(c) {
@@ -347,12 +344,20 @@ export function siftCode(ctx, r) {
   }]));
   const run = randomUUID().slice(0, 8);
   const events = [];
+  // sift.timeout bounds the calls of one command together: a file left when it runs out is not asked about
+  const until = realMs() + (b.config.get('sift.timeout') ?? 120) * 1000;
+  let unreached = 0;
   for (const file of places) {
     const shown = git(dir, ['show', `${target.ref}:${file}`], { allowFail: true, raw: true });
     if (!shown.ok || !shown.out || shown.out.length > FILE_BYTES || shown.out.includes('\0')) continue;
-    events.push(ask(ctx, { task: 'code', on: r.id, state: `The file ${file} of the project's code, as the branch ${target.name} holds it:\n${shown.out}`, questions, extra: { file, run } }));
+    const left = until - realMs();
+    if (left <= 0) {
+      unreached++;
+      continue;
+    }
+    events.push(ask(ctx, { task: 'code', on: r.id, state: `The file ${file} of the project's code, as the branch ${target.name} holds it:\n${shown.out}`, questions, extra: { file, run } }, undefined, left));
   }
-  return { read: events.length, places: places.length, doubt, events };
+  return { read: events.length, unreached, places: places.length, doubt, events };
 }
 
 const HOME_BRANCHES = 80;
@@ -903,10 +908,10 @@ export function offText(ctx) {
   return new Refusal(`the decision model is off on this board: the owner turns it on by naming the command that reaches it; ${NONE}`, ctx.cmd('set sift.cmd "<command>" --words "<the owner\'s exact words>"'));
 }
 
-// sift <card | C<n> | <system>:<key>>: asks the decision model again, or reads a requirement against its places in code
+// sift <requirement | C<n> | <system>:<key>>: reads a requirement against its places in code, or asks the decision model again
 export function cmdSift(ctx) {
   const raw = ctx.args.pos[0];
-  if (!raw) throw new UsageError('sift needs what the decision model looks at: a requirement, a card, a change C<n> or a source <system>:<key>', `${ctx.m} sift <card | C<n> | <system>:<key>>`);
+  if (!raw) throw new UsageError('sift needs what the decision model looks at: a requirement, a change C<n> or a source <system>:<key>', `${ctx.m} sift <requirement | C<n> | <system>:<key>>`);
   const b = ctx.board();
   if (!siftOn(b)) throw offText(ctx);
   const p = parseLabel(raw);
@@ -920,22 +925,22 @@ export function cmdSift(ctx) {
   }
   if (p?.kind === 'card') {
     const c = ctx.resolve(raw, ['card']);
-    if (c.kind === 'requirement' && !c.beyond && !c.argues) {
-      const got = siftCode(ctx, c);
-      if (got.unread) throw new Refusal(`requirement ${c.no} has places in code that are ${unreadText(got.unread, ' of its cards')}; ${NONE}`, ctx.cmd(`show ${c.no}`));
-      if (!got.places && got.doubt) throw new Refusal(`requirement ${c.no} has places in code that are ${unreadText(got.doubt)}; ${NONE}`, ctx.cmd(`show ${c.no}`));
-      if (!got.places) throw new Refusal(`requirement ${c.no} has no places in code yet: no card that delivered it has landed; ${NONE}`, ctx.cmd(`show ${c.no}`));
-      if (!got.read) throw new Refusal(`none of the ${plural(got.places, 'file')} of requirement ${c.no} could be read on ${targetOf(b, c.repo ?? null).name}; ${NONE}`, ctx.cmd(`show ${c.no}`));
-      const nb = ctx.board();
-      ctx.out(`sifted, requirement ${c.no}: read against ${plural(got.read, 'file')} of its ${plural(got.places, 'place')} in code (${tokensText({ tokens: sumTokens(got.events) })} in ${plural(got.read, 'call')}; ${NOT_PROOF})`);
-      if (got.doubt) ctx.out(`  its places may be incomplete: ${got.doubt}`);
-      for (const t of codeTexts(nb, c, got.events)) ctx.out(`  ${t}`);
-      return { sifted: siftedJson(nb, c.id) };
+    if (c.kind !== 'requirement') {
+      const reqs = [...new Set([...b.cardsOf((c.brings ?? []).map((x) => x.ref)), ...nearestRequirements(b, c)])].filter((x) => x.kind === 'requirement');
+      const brought = reqs.length ? `; card ${c.no} brings the code to requirement ${reqs.map((x) => x.no).join(' ')}` : '';
+      throw new Refusal(`card ${c.no} is no requirement: sift reads a requirement against the code, and is asked about a change C<n> or a source <system>:<key>${brought}; ${NONE}`, ctx.cmd(reqs.length ? `sift ${reqs[0].no}` : 'requirements'));
     }
-    const lines = siftCard(ctx, c);
-    if (!lines.length) throw new Refusal(`card ${c.no} quotes nothing and no pruning is in force: there is nothing to ask; ${NONE}`, ctx.cmd(`show ${c.no}`));
-    lines.forEach((l) => ctx.out(l));
-    return { sifted: siftedJson(ctx.board(), c.id) };
+    const got = siftCode(ctx, c);
+    if (got.unread) throw new Refusal(`requirement ${c.no} has places in code that are ${unreadText(got.unread, ' of its cards')}; ${NONE}`, ctx.cmd(`show ${c.no}`));
+    if (!got.places && got.doubt) throw new Refusal(`requirement ${c.no} has places in code that are ${unreadText(got.doubt)}; ${NONE}`, ctx.cmd(`show ${c.no}`));
+    if (!got.places) throw new Refusal(`requirement ${c.no} has no places in code yet: no card that delivered it has landed; ${NONE}`, ctx.cmd(`show ${c.no}`));
+    if (!got.read) throw new Refusal(`none of the ${plural(got.places, 'file')} of requirement ${c.no} could be read on ${targetOf(b, c.repo ?? null).name}; ${NONE}`, ctx.cmd(`show ${c.no}`));
+    const nb = ctx.board();
+    ctx.out(`sifted, requirement ${c.no}: read against ${plural(got.read, 'file')} of its ${plural(got.places, 'place')} in code (${tokensText({ tokens: sumTokens(got.events) })} in ${plural(got.read, 'call')}; ${NOT_PROOF})`);
+    if (got.doubt) ctx.out(`  its places may be incomplete: ${got.doubt}`);
+    for (const t of codeTexts(nb, c, got.events)) ctx.out(`  ${t}`);
+    if (got.unreached) ctx.out(`  ${plural(got.unreached, 'file')} of it not read: the time of sift.timeout (${b.config.get('sift.timeout') ?? 120} s) ran out`);
+    return { sifted: siftedJson(nb, c.id) };
   }
   const ref = oneRef(ctx, raw, 'sift <system>:<key>');
   if (!b.sources.get(ref)) throw new Refusal(`no copy of ${ref} is kept: the session brings its text first; ${NONE}`, ctx.cmd(`source ${ref} --file <path>`));
