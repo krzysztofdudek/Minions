@@ -38,7 +38,7 @@ test('on a board with a requirement tree each found entry is filed from its batc
   const wt = shop(e);
   const r = report(e, wt, [
     { ...BROKEN, difficulty: 'hard' },
-    { ...BROKEN, under: ['2.1'], area: 'books' },
+    { ...BROKEN, under: ['2.2'], area: 'books' },
     { ...PROPOSED, requirement: 2, why: 'customers ask for it', area: 'mail' },
     { ...PROPOSED, title: 'a receipt shows the shop' },
     { ...PROPOSED, title: 'a total leaves out the tax', argues: { requirement: 2, quote: 'every total adds up' } },

@@ -31,6 +31,8 @@ function waysToName(ctx) {
   ].join('; ');
 }
 
+const MOST_CRITERIA = 2;
+
 // --under <requirement>.<n>, one or more; a requirement alone waits for the criteria a change the card travels with brings to it
 export function leavesNamed(ctx, value, { card = null, where = '', fix = () => ctx.retry('--under <requirement>.<n>', { drop: ['under'] }) } = {}) {
   const b = ctx.board();
@@ -55,7 +57,15 @@ export function leavesNamed(ctx, value, { card = null, where = '', fix = () => c
     }
     if (!ns.includes(n)) ns.push(n);
   }
-  return [...out].map(([ref, criteria]) => ({ ref, criteria: criteria.sort((x, y) => x - y) }));
+  const named = [...out].map(([ref, criteria]) => ({ ref, criteria: criteria.sort((x, y) => x - y) }));
+  const reads = b.readsAs({ id: card?.id ?? null, kind: 'task', redTest: null, about: [] }, named);
+  const leaves = reads.brings.flatMap((x) => x.points.filter((p) => p.n != null).map((p) => `${b.cards.get(x.ref).no}.${p.n}`));
+  if (leaves.length > MOST_CRITERIA) {
+    const parts = [];
+    for (let i = 0; i < leaves.length; i += MOST_CRITERIA) parts.push(leaves.slice(i, i + MOST_CRITERIA).join(' and '));
+    throw new Refusal(`${where}a card names at most two criteria, and this one would name ${leaves.length}. Split it by criteria, into one card for ${parts.join(', one for ')}; ${NONE}`, fix());
+  }
+  return named;
 }
 
 // the check whose runs say how the test went: the one the criterion asks for, else the landing check, else the first that reads each test's outcome

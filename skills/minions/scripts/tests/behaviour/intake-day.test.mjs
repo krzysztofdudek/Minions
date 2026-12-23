@@ -15,7 +15,7 @@ function setUp(e) {
   e.ok(['set', 'checks.fast.outcomes', `command ${failing}`, '--words', 'go']);
   const first = e.card('the first card', '[see] it works', ['--area', 'a']);
   const leaf = e.thing(first).brings[0].requirement;
-  const defect = numberOf(e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'the first card finds things', '--caused-by', String(first), '--by', 'agentA']));
+  const defect = numberOf(e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'the first card finds things', '--caused-by', String(first), '--by', 'agentA', '--again']));
   const idea = numberOf(e.ok(['add', 'a search box', '--kind', 'idea', '--result', 'record', '--plain', 'You would wait less.']));
   e.run(['run', 'fast']);
   return { first, defect, idea };
