@@ -220,3 +220,30 @@ test('a matter worked in a folder too big to compare is reported by the file its
   fs.writeFileSync(path.join(place, 'Bank rates.md'), 'rates\n');
   assert.match(reported(e, 'B1', { [matter]: { state: 'done', proof: 'Bank rates.md holds the rates.' } }, { cwd: place }), new RegExp(`cards ${matter} done`));
 }));
+
+test('work done before the board named its product keeps its places in the code, and a release after the naming follows the one before it', withEnv({}, (e) => {
+  e.board('a shop', e.passing());
+  const land = (card, title, batch) => {
+    const wt = wtOf(e.ok(['dispatch', String(card)]));
+    commitFile(wt, `${title}.txt`, 'x\n', 'the work');
+    e.ok(['report', batch, '--done', 'all'], { cwd: wt });
+    e.ok(['run', 'fast']);
+    return e.thing(card).brings[0].requirement;
+  };
+  const product = (name) => e.ok(['set', 'product', name, '--words', 'w']);
+  const built = (version) => e.json(['release', version]).leaves.map((x) => x.no);
+  const first = e.card('till', '[run] it opens');
+  product('none');
+  const till = land(first, 'till', 'B1');
+  assert.deepEqual(built('0.1.0'), [till]);
+  e.ok(['release', '0.1.0', '--write', '--words', 'w']);
+  git(e.dir, 'add', 'CHANGELOG.md');
+  git(e.dir, 'commit', '-q', '-m', 'the version');
+
+  product('repo');
+  const served = (file) => e.json(['impact', `file:${file}`]).served.map((x) => x.requirement);
+  assert.deepEqual(served('till.txt'), [till]);
+  const door = land(e.card('door', '[run] it opens'), 'door', 'B2');
+  assert.deepEqual([served('till.txt'), served('door.txt')], [[till], [door]]);
+  assert.deepEqual(built('0.2.0'), [door]);
+}));

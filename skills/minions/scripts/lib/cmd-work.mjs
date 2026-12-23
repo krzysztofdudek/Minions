@@ -217,11 +217,12 @@ export function cmdLog(ctx) {
   const a = ctx.args;
   const ent = ctx.resolve(a.pos[0] ?? '', ['run', 'agent']);
   const file = ent.kind_ === 'run' ? runLogFile(ctx.root, ent) : agentLogPath(ctx.root, ent);
+  const at = logOf(ctx, ent, `${ent.kind_ === 'run' ? 'R' : 'A'}${ent.first}.log`);
   let text;
   try {
-    text = readText(file);
-  } catch {
-    const at = logOf(ctx, ent, `${ent.kind_ === 'run' ? 'R' : 'A'}${ent.first}.log`);
+    if (!at.gone) text = readText(file);
+  } catch {}
+  if (text === undefined) {
     throw new Refusal(`no log for ${ctx.board().label(ent)} on this machine${at.gone ? `: ${goneText(at.days)}` : at.there ? `: it is on ${at.there} until ${at.goes}` : ''}`, ctx.cmd(`show ${ctx.board().label(ent)}`));
   }
   const narrow = (list, textOf) => {
@@ -352,8 +353,8 @@ export function cmdVerdict(ctx) {
   const review = ctx.resolve(t, ['review']);
   const code = reviewCode(ctx);
   checkCode(ctx, review, code);
-  const { data, inbox } = readJsonInput(ctx, `V${review.first}`);
-  const r = verdict(ctx, review, data ?? {}, code);
+  const { data, inbox, text } = readJsonInput(ctx, `V${review.first}`);
+  const r = verdict(ctx, review, data, code, text);
   removeInbox(inbox);
   r.lines.forEach((l) => ctx.out(l));
 }
@@ -466,8 +467,6 @@ export function cmdDoctor(ctx) {
       if (ours && !live) lines.push(`worktree of no open batch: ${w.path}${w.branch ? ` (${w.branch})` : ''}`);
     }
   }
-  const server = readJson(ctx.local('server.json'), null);
-  if (server && !pidAlive(server.pid)) lines.push(`a server is recorded as running (pid ${server.pid}) but its process is gone`);
   for (const a of b.agents.values()) if (a.state === 'running' && !pidAlive(a.pid)) lines.push(`A${a.no} is recorded as running but its process is gone`);
   for (const r of b.runs.values()) if (r.state === 'running' && !pidAlive(r.pid)) lines.push(`R${r.no} is recorded as running but its process is gone`);
   for (const c of b.cards.values()) if (twoCarriers(b, c)) lines.push(`${twoCarriersText(b, c)}: one of them lets it go (${ctx.cmd(`carry ${c.no} --off --why "…"`)} or ${ctx.cmd(`cancel B${twoCarriers(b, c).batch.no} --why "…"`)})`);

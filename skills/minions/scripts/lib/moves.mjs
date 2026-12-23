@@ -8,7 +8,7 @@ import { actInPlace } from './inplace.mjs';
 import { numberingWriter, splitId } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
-import { CUT_OFF } from './runs.mjs';
+import { notRunOf, notRunReason } from './runs.mjs';
 import { pickKey } from './agents.mjs';
 import { commitInfo, uncommittedPaths, revParse } from './git.mjs';
 import { reviewStalled, engineStarts } from './engine.mjs';
@@ -278,10 +278,6 @@ export function computeMoves(ctx, { engineOn } = {}) {
   // the hub sends the watch's events to the lead's thread: with none set, nothing that waits for the lead reaches it
   if (!leadThread(ctx)) add('this board has no lead thread, so the watch\'s events reach no session: set the T3 thread of the session that leads the board', ctx.cmd('watch thread here'), { engine: false, thread: true });
   for (const q of b.questions.values()) {
-    const read = b.defaultRead(q);
-    if (read === 'unread') add(`Q${q.no} was answered in words the tool does not read against its default ("${cut(q.answer.text, 40)}" to "${cut(q.default, 40)}"): read whether they keep it; until then it stays in force`, `${m} answer Q${q.no} --read keeps|against --note "…"`, { engine: false });
-  }
-  for (const q of b.questions.values()) {
     const ans = q.answer;
     if (!ans || !['open', 'refused'].includes(ans.act)) continue;
     const words = `--words ${JSON.stringify(cut(String(ans.words ?? ans.text), 120))}`;
@@ -389,7 +385,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (!r.detached || r.state === 'running' || r.state === 'gap' || r.state === 'cut') continue;
     const later = [...b.runs.values()].some((o) => o.n > r.n && o.check === r.check && o.commit === r.commit);
     if (later) continue;
-    if (r.state === 'lost' || r.exit !== 0) add(`R${r.no} ${r.check} ${r.state === 'lost' ? 'was lost' : r.exit === CUT_OFF ? 'not run, stopped at its time limit' : 'ended RED'} (detached)`, `${m} log R${r.no}`, { engine: false });
+    if (r.state === 'lost' || r.exit !== 0) add(`R${r.no} ${r.check} ${r.state === 'lost' ? 'was lost' : notRunOf(r) ? `not run, ${notRunReason(r)}` : 'ended RED'} (detached)`, `${m} log R${r.no}`, { engine: false });
   }
   for (const x of b.openBatches().filter((y) => b.orphanOf(y))) {
     const lower = b.orphanOf(x);

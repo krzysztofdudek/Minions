@@ -1,3 +1,4 @@
+import { asOne } from './about.mjs';
 import { cut, localDay } from './util.mjs';
 
 export const ORIGINS = ['source', 'owner', 'exists'];
@@ -13,9 +14,9 @@ export function shortYes(words) {
 
 const scopeCards = (scope) => (scope ?? []).flatMap((s) => (String(s).startsWith('card:') ? String(s).slice(5).split(',') : []));
 
-function questionCards(q) {
+function questionCards(b, q) {
   const pick = q.answer.pick ? q.acts[q.answer.pick - 1] : null;
-  return new Set([...(pick?.cards ?? []), ...scopeCards(q.answer.scope), ...q.blocks, ...(q.card ? [q.card] : [])]);
+  return new Set([...(pick?.cards ?? []), ...scopeCards(q.answer.scope), ...asOne(b, q).flatMap((x) => [...x.blocks, ...(x.card ? [x.card] : [])])]);
 }
 
 // the questions the owner answered, by every card each one names
@@ -24,7 +25,7 @@ function answeredIndex(b) {
     const by = new Map();
     for (const q of b.questions.values()) {
       if (!q.answer || q.answer.by !== 'owner' || q.answer.rewritten) continue;
-      for (const id of questionCards(q)) {
+      for (const id of questionCards(b, q)) {
         const list = by.get(id) ?? [];
         list.push(q);
         by.set(id, list);

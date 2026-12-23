@@ -1,14 +1,15 @@
 import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
-import { drained, localDay, startOfDay } from './util.mjs';
+import { localDay, startOfDay } from './util.mjs';
 import { tickedTag, tagAncestors, sortTags, familyOf } from './tags.mjs';
 import { splitOption } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
-import { inEnglish } from './english.mjs';
+import * as about from './about.mjs';
+import { selfWaits } from './later.mjs';
 import { clockMs, clockNow } from './clock.mjs';
 import { windowOpen, opensAt } from './windows.mjs';
-import { outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet } from './outcomes.mjs';
+import { outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet, couldNotStart, ownOutcome } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './rebase.mjs';
 import { productText } from './shipping.mjs';
@@ -123,16 +124,8 @@ function ownCopy(v) {
 }
 
 export function fold(events) {
-  return drained(folding(events));
-}
-
-// the fold pauses after every event, so that a thread that must keep answering can fold between the steps; some events take a tenth of a millisecond
-export function* folding(events) {
   const b = new Board();
-  for (const e of events) {
-    b.apply(e);
-    yield;
-  }
+  for (const e of events) b.apply(e);
   b.folding = false;
   settleRepos(b);
   return b;
@@ -326,7 +319,7 @@ export class Board {
     return (scope ?? []).map((s) => (s.startsWith('card:') ? `card:${this.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s));
   }
 
-  // The moment what changed counts from (4.1): the start of today on the machine's clock, or the moment a page gives.
+  // The moment what changed counts from (4.1): the start of today on the machine's clock.
   get since() {
     if (!this._since) this._since = this.sinceAt(startOfDay(clockMs()));
     return this._since;
@@ -335,12 +328,6 @@ export class Board {
   // a board kept for a later round counts its day again, from that round
   reused() {
     this._since = null;
-    this.memo.clear();
-    return this;
-  }
-
-  lookFrom(ms) {
-    this._since = this.sinceAt(ms);
     this.memo.clear();
     return this;
   }
@@ -767,9 +754,13 @@ export class Board {
     return this.batchReviews(b).find((r) => !r.verdict) ?? null;
   }
 
+  isOpenReview(r) {
+    const batch = this.batches.get(r.batch);
+    return !r.verdict && (r.kind !== 'batch' || (!!batch && this.isOpenBatch(batch)));
+  }
+
   openReviews() {
-    const open = new Set(this.openBatches().map((x) => x.id));
-    return [...this.reviews.values()].filter((r) => !r.verdict && (r.kind !== 'batch' || open.has(r.batch)));
+    return [...this.reviews.values()].filter((r) => this.isOpenReview(r));
   }
 
   landCheckName() {
@@ -1148,9 +1139,8 @@ export class Board {
     const under = this.heldUnder(card, cut);
     const states = under.map((c) => ({ card: c, state: this.requirementState(c) }));
     const openUnder = states.filter((x) => !x.state.delivered).map((x) => x.card);
-    const works = cut.filter((c) => c.kind !== 'requirement');
-    const delivered = !!card.accepted && !changed && under.length > 0 && !openUnder.length && works.every((c) => this.isDone(c));
-    const moments = [...states.map((x) => x.state.deliveredAt), ...works.map((c) => this.momentOf(card, c.landed ?? c.done))].filter(Boolean).sort((x, y) => x.n - y.n);
+    const delivered = !!card.accepted && !changed && under.length > 0 && !openUnder.length;
+    const moments = states.map((x) => x.state.deliveredAt).filter(Boolean).sort((x, y) => x.n - y.n);
     const deliveredAt = delivered ? (moments.at(-1) ?? null) : null;
     return { cut, done, seen, changed, own, lacks: [], holds: true, under, openUnder, delivered, by: delivered ? 'under' : null, deliveredAt };
   }
@@ -1245,7 +1235,7 @@ export class Board {
         if (card.kind === 'requirement') {
           const tests = this.testsOf(card, i);
           const named = this.namedTests(card, i);
-          if (named) return { c, index: i, check: named.check, tests, ...this.ownTestsProof(card, tests, named, counts) };
+          if (named) return { c, index: i, check: named.check, tests, ...this.ownTestsProof(card, tests, named, counts, this.countsAtLanding(card, i, since, counts)) };
           if (tests.length) return { c, index: i, check, tests, ...this.testsProof(card, tests, counts) };
           const earlier = namedEarlier(this, card, i);
           if (isNamed(earlier)) return { c, index: i, ok: false, run: null, check, tests, first: null, untested: true, earlier };
@@ -1275,6 +1265,15 @@ export class Board {
       return { ...x, ok: false, first: null, once: null, held: since.held, ...(x.named ? { named: { ...x.named, kept: null } } : {}) };
     });
     return { items, ok: items.length > 0 && items.every((x) => x.ok) };
+  }
+
+  // the check that lands the card which brings a criterion's text into force runs before the write that brings it in, at the very commit that landed
+  countsAtLanding(card, index, since, counts) {
+    const change = card.said?.[index]?.change ? this.changes.get(card.said[index].change) : null;
+    if (change?.inForce?.do !== 'batch.land') return counts;
+    const move = landingMove(this, change.inForce.batch, change.inForce.n);
+    const atLanding = (r) => r.n > since.back && !!r.commit && (r.commit === move.commit || r.commit === move.checked) && since.moves.every((m) => this.heldBy(m, r));
+    return (r) => counts(r) || atLanding(r);
   }
 
   // since when a criterion of a requirement reads as it does: a proof given before proved another text
@@ -1358,9 +1357,9 @@ export class Board {
     return c;
   }
 
-  // a run that recorded the outcome of each test, of the check run as configured: the whole check, or its command for chosen tests
+  // a run that recorded results, of the check run as configured: the whole check, with its own result and those its reader lists, or its command for chosen tests
   outcomeRun(r, check) {
-    if (r.probe || r.check !== check || r.state !== 'done' || r.dirty || r.tampered || !r.tests?.length) return false;
+    if (r.probe || r.check !== check || r.state !== 'done' || r.dirty || r.tampered || (!r.tests?.length && !ownOutcome(r))) return false;
     const chk = this.config.check(check);
     if (!chk) return false;
     return r.asked ? !!chk.only && r.cmd === chk.only : r.cmd === chk.cmd;
@@ -1411,8 +1410,8 @@ export class Board {
   }
 
   // a criterion with named tests and tests by command needs both proven
-  ownTestsProof(card, tests, named, counts) {
-    const byName = this.namedProof(card, named, counts);
+  ownTestsProof(card, tests, named, counts, countsNamed = counts) {
+    const byName = this.namedProof(card, named, countsNamed);
     const byCmd = tests.length ? this.testsProof(card, tests, counts) : null;
     const parts = [byName, byCmd].filter(Boolean);
     const ok = parts.every((x) => x.ok);
@@ -1491,14 +1490,7 @@ export class Board {
   }
 
   holdsOn(card) {
-    return this.questionsOpen().filter((q) => q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r)));
-  }
-
-  heldCards(q) {
-    const byRef = q.refs.length
-      ? [...this.cards.values()].filter((c) => !c.landed && !c.done && c.mark !== 'dropped' && !q.blocks.includes(c.id) && q.refs.some((r) => c.refs.includes(r))).sort(byNo)
-      : [];
-    return [...this.cardsOf(q.blocks), ...byRef];
+    return this.questionsOpen().filter((q) => about.holds(this, q, card));
   }
 
   answerWait(batch) {
@@ -1708,6 +1700,17 @@ export class Board {
     return true;
   }
 
+  // the rules in force now that closing this tag would end
+  rulesEndingWith(tag) {
+    const was = this.decisionsInForce();
+    const had = this.series.get(tag);
+    this.series.set(tag, { ...had, tag, state: 'closed' });
+    const ended = was.filter((d) => !this.decisionInForce(d));
+    if (had) this.series.set(tag, had);
+    else this.series.delete(tag);
+    return ended;
+  }
+
   // Jarl ends 'until issue <n> closes' on any closed status, dropped and deferred too.
   closedAsIssue(c) {
     return c.mark === 'dropped' || c.mark === 'deferred' || this.seriesParked(c) || (c.kind === 'requirement' && !!c.done);
@@ -1809,6 +1812,7 @@ export class Board {
     const w = g.slice(i + 1);
     if (k === 'area') return v === w || v.startsWith(w + '/');
     if (k === 'tag') return v === w || this.tagAncestors(v).includes(w);
+    if (k === 'ref') return v === w;
     if (k === 'card') {
       const wide = w.split(',');
       return v.split(',').every((id) => {
@@ -1826,6 +1830,7 @@ export class Board {
     if (k === 'area') return card.area === v || (card.area ?? '').startsWith(v + '/');
     if (k === 'tag') return this.hangsUnderTag(card, v);
     if (k === 'card') return v.split(',').some((id) => this.lineage(card).has(id));
+    if (k === 'ref') return card.refs.includes(v) || [...this.lineage(card)].some((id) => this.cards.get(id)?.kind === 'requirement' && this.cards.get(id).refs.includes(v));
     return false;
   }
 
@@ -2063,7 +2068,7 @@ export class Board {
     const pick = (depths) => (!depths.length ? 0 : d.meets ? Math.min(...depths) : Math.max(...depths));
     const tag = pick(of('tag').map((t) => this.tagAncestors(t).length + 1));
     const area = pick(of('area').map((a) => a.split('/').length));
-    return [of('card').length ? 1 : 0, tag, area, d.n];
+    return [of('card').length || of('ref').length ? 1 : 0, tag, area, d.n];
   }
 
   reachedCards(d) {
@@ -2162,11 +2167,10 @@ export class Board {
     return this.decisionsInForce().filter((x) => x.id !== d.id && !gone.has(x.id) && this.overlaps(d, x));
   }
 
+  // the questions whose default these cards, or a card they came from, are worked under
   defaultsFor(cards) {
-    const lines = cards.map((c) => this.lineage(c));
-    const about = (ids) => ids.some((id) => lines.some((l) => l.has(id)));
-    const byRef = (q) => q.refs.some((r) => cards.some((c) => c.refs.includes(r)));
-    return [...this.questions.values()].filter((q) => !q.answer && q.default && (about([q.card, ...q.blocks].filter(Boolean)) || byRef(q)));
+    const lines = [...new Set(cards.flatMap((c) => [...this.lineage(c)]))].map((id) => this.cards.get(id)).filter(Boolean);
+    return [...this.questions.values()].filter((q) => about.runsOnDefault(this, q) && lines.some((c) => about.names(this, q, c)));
   }
 
   builtUnder(id) {
@@ -2345,43 +2349,46 @@ export class Board {
   withdrawnOf(q) {
     return this.m(`withdrawn:${q.id}`, () => {
       if (q.answer) return null;
-      const held = this.heldAll(q);
-      if (q.withdrawn) return { cards: held.map((c) => c.no), why: q.withdrawn.why, final: true };
-      if (this.allFinished(held)) return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
-      return this.decidedOnCard(q) ?? this.decidedOnTag(q);
+      if (q.withdrawn) return { why: q.withdrawn.why, final: true };
+      const decided = this.decidedByTick(q);
+      if (decided) return decided;
+      const over = about.overSince(this, q);
+      return over ? { why: `every card it holds (${over.map((c) => c.no).join(' ')}) is dropped or done` } : null;
     });
   }
 
-  decidedOnTag(q) {
-    const s = q.waits === 'nothing' && q.series ? this.series.get(q.series) : null;
-    if (!s) return null;
-    const whenOf = (i) => Math.max(s.tickN?.[i] ?? 0, s.tickN?.all ?? 0);
-    const owed = s.criteria.flatMap((x, i) => (x.by === 'owner' ? [i] : []));
-    const whole = (s.tickN?.all ?? 0) > q.n;
-    const each = owed.length > 0 && owed.every((i) => s.ticks.has(i) || s.ticks.has('all')) && Math.max(...owed.map(whenOf)) > q.n;
-    return whole || each ? { cards: [], why: `the tag ${s.tag} was ticked after the question was asked` } : null;
+  tagTickOwed(tag) {
+    const s = this.series.get(tag);
+    return !!s && !s.ticks.has('all') && s.criteria.some((x, i) => x.by === 'owner' && !s.ticks.has(i));
   }
 
-  // a question about one card that nothing waits on leaves the owner's list once he ticks that card, sends it back or drops it after it was asked
-  decidedOnCard(q) {
-    const c = q.waits === 'nothing' && q.card && !q.blocks.length && !q.refs.length ? this.cards.get(q.card) : null;
-    if (!c) return null;
-    if (c.mark === 'dropped') return { cards: [c.no], why: `card ${c.no} was dropped` };
-    if (c.returns.some((r) => r.n > q.n)) return { cards: [c.no], why: `card ${c.no} was sent back after the question was asked` };
-    if (c.tickN?.all > q.n) return { cards: [c.no], why: `card ${c.no} was ticked after the question was asked` };
-    const owed = this.cardStatus(c).items.filter((x) => x.type === 'criterion' && x.c.by === 'owner');
-    if (!owed.length || !owed.every((x) => x.ok)) return null;
-    const last = Math.max(...owed.map((x) => c.tickN?.[x.index] ?? 0));
-    return last > q.n ? { cards: [c.no], why: `card ${c.no} was ticked after the question was asked` } : null;
+  tagTickedAfter(tag, n) {
+    const s = this.series.get(tag);
+    if (!s) return false;
+    const whenOf = (i) => Math.max(s.tickN?.[i] ?? 0, s.tickN?.all ?? 0);
+    const owed = s.criteria.flatMap((x, i) => (x.by === 'owner' ? [i] : []));
+    return (s.tickN?.all ?? 0) > n || (owed.length > 0 && !this.tagTickOwed(tag) && Math.max(...owed.map(whenOf)) > n);
+  }
+
+  cardTickedAfter(card, criteria, n) {
+    if (card.tickN?.all > n) return true;
+    const owed = this.cardStatus(card).items.filter((x) => x.type === 'criterion' && x.c.by === 'owner' && (!criteria || criteria.includes(x.index)));
+    return owed.length > 0 && owed.every((x) => x.ok) && Math.max(...owed.map((x) => card.tickN?.[x.index] ?? 0)) > n;
+  }
+
+  // his tick, or his sending the card back, decides a question that asks for that tick and nothing else, once every tick it asks for is given
+  decidedByTick(q) {
+    const asked = about.asksTick(this, q);
+    if (!asked) return null;
+    const cards = this.cardsOf(asked.cards.map((x) => x.id));
+    const how = cards.map((c, i) => (asked.cards[i].back && c.returns.some((r) => r.n > q.n) ? 'sent back' : this.cardTickedAfter(c, asked.cards[i].criteria, q.n) ? 'ticked' : null));
+    if (!how.every(Boolean) || !asked.tags.every((t) => this.tagTickedAfter(t, q.n))) return null;
+    const why = [...cards.map((c, i) => `card ${c.no} was ${how[i]}`), ...asked.tags.map((t) => `the tag ${t} was ticked`)].join(' and ');
+    return { why: `${why} after the question was asked`, final: true };
   }
 
   allFinished(cards) {
     return cards.length > 0 && cards.every((c) => ['done', 'delivered', 'dropped'].includes(this.column(c)));
-  }
-
-  heldAll(q) {
-    const byRef = q.refs.length ? [...this.cards.values()].filter((c) => !q.blocks.includes(c.id) && q.refs.some((r) => c.refs.includes(r))).sort(byNo) : [];
-    return [...this.cardsOf(q.blocks), ...byRef];
   }
 
   originOf(q) {
@@ -2396,20 +2403,16 @@ export class Board {
     return at;
   }
 
-  defaultRead(q) {
-    if (!q?.default || !q.answer || q.answer.rewritten || q.answer.by === 'engine') return null;
-    if (q.answer.ruled) return q.answer.ruled.keeps ? 'keeps' : 'against';
-    const choice = q.answer.pick ? q.options[q.answer.pick - 1] : null;
-    return readsDefault(q.default, q.answer.text, choice, q.options.filter((c) => c !== q.default)) ?? 'unread';
-  }
-
   ownerQuestions() {
     return this.questionsOpen().filter((q) => q.to === 'owner' && !this.laterOf(`q:${q.id}`));
   }
 
+  // a question put off until a card that waits for its answer would never come back, so it is not off
   laterOf(key) {
     const l = this.laters.get(key);
-    return l && !this.laterOver(l.until) ? l : null;
+    if (!l || this.laterOver(l.until)) return null;
+    const q = key.startsWith('q:') ? this.questions.get(key.slice(2)) : null;
+    return q && selfWaits(this, l.until, about.cardsHeld(this, q).map((c) => c.id)) ? null : l;
   }
 
   laterOver(until) {
@@ -2720,7 +2723,7 @@ export function byRank(a, b) {
 
 export function redOnTarget(b, run) {
   if (run.state !== 'done' || run.where !== 'target' || run.dirty || run.failedLanding) return false;
-  if (!(run.exit !== 0 || run.tampered || run.flaky)) return false;
+  if (!(run.exit !== 0 || run.tampered || run.flaky) || couldNotStart(run)) return false;
   if (run.probe) {
     const p = b.probes.get(run.probe);
     const c = p ? b.cards.get(p.card) : null;
@@ -2954,63 +2957,10 @@ function workBuildsUnder(b, at) {
   for (const x of work) buildsUnder(b, x, at, near);
 }
 
-const KEEP_WORDS = /(?<!\p{L})(?:(?:do not|don'?t|should not|must not|not|never|no) (?:change|touch)\p{L}*|(?:not|un)changed|without changes?|leave\p{L}*|keep\p{L}*|stay\p{L}*|let it be|as (?:it is|they are|is))(?!\p{L})/giu;
-const ASKS_OTHER = /(?<!\p{L})(?:but|except|instead|only|however|though|although|rather|not|no|don'?t|switch|swap|pick|choose|revert\p{L}*|restore\p{L}*|undo|back|again|was|were|before|earlier|old|original|former|previous\p{L}*|change\p{L}*|remove\p{L}*|delete\p{L}*|add|fix\p{L}*|rename\p{L}*|rewrite\p{L}*|move\p{L}*|drop\p{L}*|put|make|replace\p{L}*|update\p{L}*|edit\p{L}*|correct\p{L}*|redo)(?!\p{L})/iu;
-
-function saysKeep(s) {
-  const left = s.replace(KEEP_WORDS, ' ');
-  return left !== s && !ASKS_OTHER.test(left);
-}
-
-const plainWords = (s) => String(s ?? '').toLowerCase().replace(/’/g, '\'').replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
-const CLAUSE = /\s*[,;:–—]\s*|\.\s+|\s+-\s+/;
-
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const sayingRe = (s, flags) => new RegExp(`(?<!\\p{L})${escapeRe(s)}(?!\\p{L})`, flags);
-const withoutSaid = (s, said) => (said ? s.replace(sayingRe(said, 'giu'), ' ') : s);
 const nameWords = (s) => String(s ?? '').toLowerCase().replace(/[:_-]+/g, ' ').replace(/\s+/g, ' ').trim();
 const mentionedIn = (words, name) => (/^\d+$/.test(name) ? new RegExp(`(?<![\\p{L}\\d.])${name}(?![\\p{L}\\d]|\\.\\d)`, 'u') : sayingRe(name, 'iu')).test(words);
-
-// one clause in another language may hold the change he asks for
-function addsNothing(rest, said, others) {
-  const left = withoutSaid(rest, said);
-  return !ASKS_OTHER.test(left) && !namesOther(left, others) && left.split(CLAUSE).every((c) => !c.trim() || inEnglish(c, true));
-}
-
-function namesOther(s, others) {
-  return others.map(plainWords).some((o) => !!o && sayingRe(o, 'iu').test(s));
-}
-
-export function keepsDefault(fallback, answer, choice = null, others = []) {
-  if (choice != null) return plainWords(choice) === plainWords(fallback);
-  const text = plainWords(answer);
-  const said = plainWords(fallback);
-  if (said && text === said) return true;
-  const yes = /^(yes|ok)(?!\p{L})[\s,;:.–—-]*(.*)$/u.exec(text);
-  if (yes) return addsNothing(yes[2], said, others) || (yes[1] === 'yes' && addsNothing(`yes ${yes[2]}`, said, others));
-  const no = /^no(?!\p{L})[\s,;:.–—-]*(.*)$/u.exec(text);
-  if (no && said && withoutSaid(no[1], said) !== no[1] && addsNothing(no[1], said, others)) return true;
-  if (said && text.startsWith(said)) {
-    const rest = text.slice(said.length);
-    if (/^\s*[,;:–—-]/.test(rest) || /^\.\s/.test(rest)) return addsNothing(rest.replace(/^[\s.-]+/, ''), said, others);
-  }
-  const clauses = text.split(CLAUSE);
-  const [head, ...more] = clauses[0] === 'no' && clauses.length > 1 ? clauses.slice(1) : clauses;
-  const [saidHead] = said.split(CLAUSE);
-  return saysKeep(head) && inEnglish(head, true) && saysKeep(saidHead) && addsNothing(more.join(', '), said, others);
-}
-
-const KEEP_WORD = new RegExp(KEEP_WORDS.source, 'iu');
-
-// words are weighed only when both the answer and the default are in English: "leave it" may be just what a default in another language says
-export function readsDefault(fallback, answer, choice = null, others = []) {
-  if (keepsDefault(fallback, answer, choice, others)) return 'keeps';
-  if (choice != null) return 'against';
-  const text = plainWords(answer);
-  if (others.some((o) => plainWords(o) === text)) return 'against';
-  if (!inEnglish([fallback, ...others].join(' ')) || !inEnglish(text, true)) return null;
-  return ASKS_OTHER.test(text) || KEEP_WORD.test(text) ? 'against' : null;
-}
 
 const AGREED_PARTS = ['title', 'plain', 'criteria', 'doc'];
 
@@ -3127,16 +3077,6 @@ function setCard(b, card, set) {
   card.kind ??= 'task';
   if ('repo' in set) card.repoGiven = set.repo ?? null;
   if ('from_cards' in set) b.treeMoved();
-}
-
-function holdFor(from, to) {
-  const addBlocks = from.blocks.filter((id) => !to.blocks.includes(id));
-  const addRefs = from.refs.filter((r) => !to.refs.includes(r));
-  if (!addBlocks.length && !addRefs.length) return;
-  to.blocks = [...to.blocks, ...addBlocks];
-  to.refs = [...to.refs, ...addRefs];
-  to.waits = 'held';
-  to.meanwhile = null;
 }
 
 // the text of a requirement a card brings the code to: what the change it builds leaves, else the text as it stands; brought: the criteria that change brings
@@ -4036,9 +3976,10 @@ const HANDLERS = {
   'door.start'(b, e) {
     b.doorStart ??= { n: e.n, at: e.at, commit: e.commit ?? null, outsideOld: b.outsideTaken ? olderOutside(b) : null };
   },
-  // the owner's words release over the changes partly landed as the gate showed them, each with the cards of it then in the product
+  // the owner's words release over what the gate showed them: each change or requirement with the cards of it then in the product and the criteria
+  // then not proven, and the commits no card brought
   'gate.over'(b, e) {
-    b.releasedOver.push({ tag: e.tag ?? null, changes: (e.changes ?? []).map((x) => ({ key: String(x.key), landed: [...(x.landed ?? [])] })), by: e.by, words: e.words ?? null, n: e.n, at: e.at });
+    b.releasedOver.push({ tag: e.tag ?? null, changes: (e.changes ?? []).map((x) => ({ key: String(x.key), landed: [...(x.landed ?? [])], unproven: [...(x.unproven ?? [])] })), commits: [...(e.commits ?? [])], by: e.by, words: e.words ?? null, n: e.n, at: e.at });
   },
   trace(b, e) {
     if (['start', 'out'].includes(e.state)) b.trace = { state: e.state, by: e.by, words: e.words ?? null, req: e.req ?? null, n: e.n, at: e.at };
@@ -4406,7 +4347,7 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.busy = null;
-    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: e.req ?? null, ownOnly: !e.req, result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null, from: e.from ?? null, commits: e.commits && typeof e.commits === 'object' ? e.commits : null, served: e.served && typeof e.served === 'object' ? e.served : null, files: Array.isArray(e.files) ? e.files : null };
+    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: e.req ?? null, ownOnly: !e.req, result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null, from: e.from ?? null, commits: e.commits && typeof e.commits === 'object' ? e.commits : null, stood: e.stood && typeof e.stood === 'object' ? e.stood : null, untold: e.untold && typeof e.untold === 'object' ? e.untold : null, unnamed: Array.isArray(e.unnamed) ? e.unnamed : [], served: e.served && typeof e.served === 'object' ? e.served : null, files: Array.isArray(e.files) ? e.files : null };
     batch.landing = null;
     if (!e.result) targetMoved(b, e);
     for (const r of Array.isArray(e.renames) ? e.renames : []) {
@@ -4497,7 +4438,8 @@ const HANDLERS = {
       if (!b.sameRepo(x.repo, e.repo)) continue;
       each(x, ['base', 'tip', 'onTip']);
       each(x.landed, ['commit', 'checked', 'tip', 'from']);
-      if (x.landed?.commits) x.landed.commits = lists(x.landed.commits);
+      for (const k of ['commits', 'stood']) if (x.landed?.[k]) x.landed[k] = lists(x.landed[k]);
+      if (x.landed) x.landed.unnamed = x.landed.unnamed.map(to);
       each(x.reverted, ['commit', 'checked']);
       each(x.green, ['commit', 'target', 'tip']);
       for (const r of x.reports) {
@@ -4674,7 +4616,7 @@ const HANDLERS = {
   question(b, e) {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(lookEntry) : [];
-    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], scope: Array.isArray(e.scope) && e.scope.length ? e.scope : null, to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, told: toldOf(e.told), answer: null });
+    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, allowed: e.allowed ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], scope: Array.isArray(e.scope) && e.scope.length ? e.scope : null, to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, tags: Array.isArray(e.tags) ? e.tags : [], finished: !!e.finished, passed: [], lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, told: toldOf(e.told), answer: null });
     if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
     if (e.default) workBuildsUnder(b, e.at);
   },
@@ -4702,12 +4644,12 @@ const HANDLERS = {
       for (const x of b.batches.values()) if (x.built?.defaults.includes(q.id) && !x.built.defaults.includes(next.id)) x.built.defaults.push(next.id);
     }
     const aimed = e.points ? b.questions.get(e.points) : null;
-    if (aimed && !aimed.answer) holdFor(q, aimed);
+    if (aimed && !aimed.answer) aimed.passed.push({ id: q.id, same: e.same ?? null });
     for (const x of b.questions.values()) {
       if (x.answer?.points !== q.id) continue;
       if (e.rewritten) {
         x.answer = { ...x.answer, points: e.rewritten };
-        if (next && !next.answer) holdFor(x, next);
+        if (next && !next.answer) next.passed.push({ id: x.id, same: null });
       } else x.answer = { ...q.answer, relayed: q.id };
     }
     const l = q.lead && !e.rewritten ? b.leads.get(q.lead) : null;
@@ -4719,18 +4661,6 @@ const HANDLERS = {
     if (l && e.by !== 'engine') {
       const orig = l.situation === 'stuck' ? b.questions.get(l.ref) : null;
       if (orig && !orig.answer) orig.answer = { ...q.answer, via: q.answer.via, relayed: q.id };
-    }
-  },
-  'answer.read'(b, e) {
-    const q = b.questions.get(e.question);
-    if (!q?.answer || q.answer.ruled) return;
-    q.answer.ruled = { keeps: !!e.keeps, by: e.by, words: e.words, note: e.note ?? null, n: e.n, at: e.at };
-    for (const l of b.leads.values()) {
-      if (l.state !== 'open' || l.situation !== 'keeps' || l.ref !== q.id) continue;
-      l.state = 'closed';
-      l.note = e.note ?? `Q${q.no}'s answer ${e.keeps ? 'keeps' : 'goes against'} its default`;
-      l.closedAt = e.at;
-      l.closedN = e.n;
     }
   },
   'answer.act'(b, e) {

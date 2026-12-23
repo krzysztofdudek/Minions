@@ -27,7 +27,6 @@ if [ -z "$program" ] && [ "${GITHUB_ACTIONS:-}" != true ]; then
 fi
 # every process the suite starts inherits SUITE_RUN, so a process of this run is told from one an earlier run left; not a MINIONS_ name, because some tests drop those
 run="$(date +%s)-$$"
-shared=
 note=
 if [ -z "${MINIONS_DEV_CONTAINER:-}" ]; then
   # the base images are the Dockerfile's FROMs; the dev container CLI tries a missing one five times, about a second apart, and does not show the registry's answer, so the pull is made here with tries of its own
@@ -42,19 +41,16 @@ if [ -z "${MINIONS_DEV_CONTAINER:-}" ]; then
       done
     fi
   done
-  # an image named by the content of .devcontainer serves every checkout of that content, a clone too; GitHub builds with devcontainer up
-  image=
-  if [ "${GITHUB_ACTIONS:-}" != true ]; then
-    image=$(node scripts/dev-image.mjs) || exit 1
-  fi
-  # the main checkout and its working copies share one dev container for each content of .devcontainer; a clone, or a copy in a folder that is not shared, has its own
-  shared=$(node --input-type=module -e "
+  # the dev container of this checkout, found or made as the tool does it for its own commands: from the image named by the content of
+  # .devcontainer, shared by the main checkout and its working copies at the paths they have on the machine; GitHub builds with devcontainer up
+  entered=$(node --input-type=module -e "
 import { locateRoot } from './skills/minions/scripts/lib/root.mjs';
-import { enterSharedBox } from './skills/minions/scripts/lib/shared-box.mjs';
+import { enterBox } from './skills/minions/scripts/lib/shared-box.mjs';
 const dir = process.cwd();
 try {
-  const box = enterSharedBox({ dir, root: locateRoot({ cwd: dir, env: process.env })?.root ?? null, pid: Number(process.argv[1]), run: process.argv[2] });
-  if (box) console.log([box.id, box.here, box.note].join('\n'));
+  const [shell, parent] = [Number(process.argv[1]), process.ppid];
+  const box = await enterBox({ dir, root: locateRoot({ cwd: dir, env: process.env })?.root ?? null, pid: shell, run: process.argv[2], image: process.env.GITHUB_ACTIONS !== 'true', gone: () => process.ppid !== parent });
+  console.log([box.id, box.here, box.note].join('\n'));
 } catch (e) {
   console.error(e.message);
   process.exitCode = 1;
@@ -64,81 +60,16 @@ fi
 # inside the dev container (its Dockerfile sets MINIONS_DEV_CONTAINER) the suite and its checks run where they are; outside, through devcontainer exec
 if [ -n "${MINIONS_DEV_CONTAINER:-}" ]; then
   in_container() { shift 2; "$@"; }
-elif [ -n "$shared" ]; then
-  box=$(printf '%s\n' "$shared" | sed -n 1p)
-  here=$(printf '%s\n' "$shared" | sed -n 2p)
-  note=$(printf '%s\n' "$shared" | sed -n 3p)
+else
+  box=$(printf '%s\n' "$entered" | sed -n 1p)
+  here=$(printf '%s\n' "$entered" | sed -n 2p)
+  note=$(printf '%s\n' "$entered" | sed -n 3p)
   trap 'rm -f "$note"' EXIT
   # a checkout has the path it has on the machine, and each command goes there first
   in_container() {
     shift 2
     devcontainer exec --container-id "$box" sh -c 'cd "$0" && exec "$@"' "$here" "$@"
   }
-else
-  # the board's folders and a worktree's git folder lie outside the checkout: the dev container sees each only when it is mounted there at the same path, and the tool makes a container again that lacks one only when no process of its user runs in it, so this run makes it with all of them
-  folders=$(node --input-type=module -e "
-import { locateRoot } from './skills/minions/scripts/lib/root.mjs';
-import { outsideFolders } from './skills/minions/scripts/lib/runs.mjs';
-const cwd = process.cwd();
-console.log(outsideFolders(locateRoot({ cwd, env: process.env })?.root ?? null, cwd).join('\n'));
-") || { echo "cannot read the board's folders of this checkout" >&2; exit 1; }
-  up() {
-    set -- --workspace-folder .
-    [ -z "$image" ] || set -- "$@" --override-config "$config/devcontainer.json"
-    while IFS= read -r f; do
-      [ -n "$f" ] || continue
-      set -- "$@" --mount "type=bind,source=$f,target=$f"
-    done <<EOF
-$folders
-EOF
-    MINIONS_RUN="$run" devcontainer up "$@" >/dev/null
-    node --input-type=module -e "import { endClients } from './skills/minions/scripts/lib/shared-box.mjs'; endClients(process.argv[1]);" "$run"
-  }
-  config=
-  if [ -n "$image" ]; then
-    config=$(mktemp -d)
-    trap 'rm -rf "$config"' EXIT
-    printf '{"image":"%s"}\n' "$image" > "$config/devcontainer.json"
-  fi
-  here=$(pwd -P)
-  # devcontainer exec looks its container up again on every call, and nothing in that lookup reads which folder the container holds: the run picks the running container that holds this folder once, and every later call goes to it, so its result is of this checkout's code
-  holding() {
-    for id in $(docker ps -q --filter "label=devcontainer.local_folder=$here"); do
-      if docker inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}{{"\n"}}{{end}}{{end}}' "$id" | grep -qxF -- "$here"; then
-        echo "$id"
-        return
-      fi
-    done
-  }
-  up
-  # devcontainer up starts the container it finds for the folder, however old: one made before the dev container's files last changed is made again
-  cid=$(holding)
-  created=$(docker inspect -f '{{.Created}}' "$cid" 2>/dev/null | sed -n 's/^\([0-9]\{4\}\)-\([0-9][0-9]\)-\([0-9][0-9]\)T\([0-9][0-9]\):\([0-9][0-9]\):\([0-9][0-9]\).*/\1\2\3\4\5.\6/p')
-  if [ -n "$created" ]; then
-    made=$(mktemp)
-    TZ=UTC touch -t "$created" "$made"
-    newer=$(find .devcontainer -type f -newer "$made" | head -n 1)
-    rm -f "$made"
-    if [ -n "$newer" ]; then
-      # not while a process of its user runs in it: removing the container would stop that process, such as another run's tests
-      if [ "$(node --input-type=module -e "import { userRunning } from './skills/minions/scripts/lib/containers.mjs'; console.log(userRunning(process.argv[1]) ? 'busy' : 'free')" "$cid")" != free ]; then
-        echo "the dev container was made before $newer changed, but a process of the dev container's user runs in it: it is not made again while that process runs" >&2
-        exit 1
-      fi
-      echo "the dev container was made before $newer changed: making it again" >&2
-      # with its unnamed volumes, which hold the images of its own Docker; devcontainer up --remove-existing-container would leave them
-      docker rm -f -v "$cid" >/dev/null
-      up
-    fi
-  fi
-  box=$(holding)
-  if [ -z "$box" ]; then
-    echo "no running dev container holds this checkout, $here: its tests would run on another folder's copy of the code, so they do not run" >&2
-    exit 1
-  fi
-  [ -z "$config" ] || rm -rf "$config"
-  trap - EXIT
-  in_container() { devcontainer exec --container-id "$box" "$@"; }
 fi
 # the dev container's own Docker starts with it; what the tests start there must be gone when they end
 inner='i=0; until docker info >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 60 ] || { echo "the end of /tmp/dockerd.log, the log of the dev container'"'"'s Docker:" >&2; tail -n 60 /tmp/dockerd.log >&2 || :; exit 1; }; sleep 1; done;docker ps -a --no-trunc --format "container {{.ID}} {{.Image}} {{.Names}}" && docker images -a --no-trunc --format "image {{.ID}} {{.Repository}}:{{.Tag}}"'
@@ -173,14 +104,14 @@ if [ -n "$program" ]; then set -- node "$program" "$@"; else set -- node --test 
 in_container --workspace-folder . sh -c 'PATH="$0:$PATH"; export PATH; exec "$@"' "$wrappers" env SUITE_RUN="$run" TMPDIR="$suite" MACHINE_TMP_FILE="$machine" MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" "$@" || status=$?
 in_container --workspace-folder . node -e 'require("fs").rmSync(process.argv[1], { recursive: true, force: true })' "$suite" || { echo "cannot remove the folder $suite of this run in the dev container" >&2; status=1; }
 if [ -z "${MINIONS_DEV_CONTAINER:-}" ] && [ -z "$(docker ps -q --filter "id=$box")" ]; then
-  echo "the dev container of this checkout no longer runs, so its engines, servers and agents cannot be checked" >&2
+  echo "the dev container of this checkout no longer runs, so its engines, hubs and agents cannot be checked" >&2
   exit 1
 fi
 tagged='for f in /proc/[0-9]*/environ; do grep -qazx "SUITE_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; p=${p%/environ}; c=$(tr "\000" " " 2>/dev/null < "/proc/$p/cmdline"); printf "%s %s\n" "$p" "${c% }"; done'
 listed=$(in_container --workspace-folder . sh -c "$tagged" sh "$run") || { echo "cannot list the processes of the dev container" >&2; exit 1; }
-alive=$(printf '%s\n' "$listed" | grep -E '[_]engine( |$)|[m]inions[.]mjs (serve|hub)( |$)' || true)
+alive=$(printf '%s\n' "$listed" | grep -E '[_]engine( |$)|[m]inions[.]mjs hub( |$)' || true)
 if [ -n "$alive" ]; then
-  echo "engines or servers started by this run are still alive in the dev container:" >&2
+  echo "engines or hubs started by this run are still alive in the dev container:" >&2
   echo "$alive" >&2
   status=1
 fi

@@ -14,7 +14,7 @@ export function realMs() {
   return Date.now();
 }
 
-// the moved part of the clock, so that a worker thread of this process can move its own clock the same way
+// how far a test has moved the clock, so that it can show it gave the time back
 export function clockShift() {
   return shift;
 }

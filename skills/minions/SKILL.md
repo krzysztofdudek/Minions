@@ -50,7 +50,7 @@ Each term is defined here once; where its rules are kept is named in brackets.
 - **Question.** A question to the owner in five parts: the question, what he needs to know, two to four options, the one recommended and why, what happens meanwhile. Until he answers, the work goes on with its default, or the cards it names wait.
 - **The owner's words.** His exact sentence about that very act, passed as `--words`. No agent writes them.
 - **Plain line.** A card's sentences for the owner, which a card filed without his words needs (`--plain`, item 2 of Shaping the board).
-- **His views.** The tool has no page of its own: he sees the board through you and through what `minions` prints. `minions serve` and `minions hub` give the state of the board as data and drive the engine. His daily line is one line a day of what the lead took in, put away or dropped, and of each rule of his an agent narrowed.
+- **His views.** The tool has no page of its own: he sees the board through you and through what `minions` prints. `minions hub` drives the engine and serves nothing to look at. His daily line is one line a day of what the lead took in, put away or dropped, and of each rule of his an agent narrowed.
 - **Labels.** A card is its number; `B` batch, `Q` question and the rest: The commands, under Labels.
 - **Safe point.** A moment when an agent has committed all it has; an agent asked to stop commits there and ends.
 
@@ -147,7 +147,7 @@ He may tell the agents to stop or go on in any language: act on what he means, w
 - **Before you propose, say what exists already and from which branch you read it.** The branch is the git branch.
 - **A proposal beyond what he asked is filed as an idea** (a proposed requirement: `minions add … --kind requirement`, without his words) and not argued in the conversation.
 - **Small points that can be undone you decide.** None of them becomes a rule: decide within the rules and list them to him; do not ask.
-- **A small point that changes what he sees or gets (the test: Changing what is agreed, in Keeping the requirements) runs on your choice, and is asked**: a question whose `--meanwhile <n>` is your choice, with `--card <card>`. The choice holds at once, and an answer against it sends back what was built under it.
+- **A small point that changes what he sees or gets (the test: Changing what is agreed, in Keeping the requirements) is asked**: a question with `--blocks <card>`, and the card waits. Only when a sentence of his lets such work go on does it run on your choice: `--meanwhile <n> --allowed-by "<his sentence>"`, and an answer against it sends back what was built under it.
 - **Not yet.** When he cannot answer yet or says "not yet": Not yet, in Recording his answers.
 
 ## What never bends

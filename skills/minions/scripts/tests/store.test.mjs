@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { withEnv, git, script, commitFile, codeOf, trackEvents, SCRIPT, cloneRepo } from './helpers.mjs';
-import { tamperedFile } from '../lib/probes.mjs';
+import { withEnv, git, script, commitFile, codeOf, trackEvents, SCRIPT, cloneRepo, inlineScript } from './helpers.mjs';
 import { maxNumbers, parseLabel, label } from '../lib/ids.mjs';
 import { fold } from '../lib/state.mjs';
 
@@ -60,7 +59,7 @@ test('a stale lock is taken over; a held lock is waited for', withEnv({}, async 
   assert.equal(e.json(['list', 'cards']).cards.length, 2);
 }));
 
-test('a record lock whose writer was killed is taken over at once, as on Windows when serve --stop ends a server mid-write', withEnv({}, (e) => {
+test('a record lock whose writer was killed is taken over at once, as on Windows when a hub is ended mid-write', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const lock = path.join(e.dir, '.minions', 'local', 'lock');
@@ -132,28 +131,20 @@ test("two writers each open a review: the one that does not number takes a label
     const opened = e.ok(['review', '--debt'], { cwd });
     const label = opened.match(/^(V[\w-]+) open: /m)?.[1];
     assert.match(label, who === 'A' ? /^V1$/ : /^V[a-z][\w-]*-v1$/);
-    const brief = e.ok(['brief', label], { cwd });
-    const folder = brief.match(new RegExp(`\\{probes\\}/(${label}-[a-z0-9]{8})/<file>`))?.[1];
-    assert.ok(folder, brief);
-    const dir = path.join(cwd, '.minions', 'probes', folder);
-    assert.ok(brief.includes(`${dir}${path.sep}`), brief);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'pin.mjs'), `// ${who}\nprocess.exit(1);\n`);
-    const findings = [{ breaks: { card: 1, quote: 'works' }, plain: 'The owner would lose time.', title: `found by ${who}`, why: 'x', blocks: true, about: 1, probe: `node {probes}/${folder}/pin.mjs` }];
+    const probe = inlineScript(`// ${who}\nprocess.exit(1);\n`);
+    const findings = [{ breaks: { card: 1, quote: 'works' }, plain: 'The owner would lose time.', title: `found by ${who}`, why: 'x', blocks: true, about: 1, probe }];
     e.ok(['verdict', label, '-', '--code', codeOf(opened)], { cwd, input: JSON.stringify({ findings, covered: 'csv.txt' }) });
     git(cwd, 'add', '-A');
     git(cwd, 'commit', '-q', '-m', `review of ${who}`);
-    return folder;
+    return probe;
   };
 
-  const folderA = review(e.dir, 'A');
-  const folderB = review(b, 'B');
-  assert.notEqual(folderA, folderB);
+  const shown = [review(e.dir, 'A'), review(b, 'B')];
   git(e.dir, 'pull', '-q', '--no-rebase', '--no-edit', b, 'main');
   assert.doesNotMatch(e.ok(['next']), /duplicate numbers/);
   const probes = e.events().filter((x) => x.do === 'probe.add');
-  assert.deepEqual(probes.map((p) => p.files[0].path).sort(), [`${folderA}/pin.mjs`, `${folderB}/pin.mjs`].sort());
-  for (const p of probes) assert.equal(tamperedFile(e.dir, p), null);
+  assert.deepEqual(probes.map((p) => p.cmd).sort(), shown.sort());
+  assert.deepEqual(probes.map((p) => p.files), [[], []], 'a command stands whole in the record and names no file of the board');
 }));
 
 test('configuration folds over the defaults; owner-only keys and loosening need words', withEnv({}, (e) => {

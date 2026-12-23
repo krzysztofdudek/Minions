@@ -1,4 +1,6 @@
 // The last push, CI result and result of each check, as values the board keeps: no reader of them searches past events or runs.
+import { couldNotStart } from './outcomes.mjs';
+
 const KEPT_RESULTS = 20;
 const deliveryKey = (b, repo, branch) => `${b.repoKey(repo)}\0${branch}`;
 
@@ -6,7 +8,7 @@ export function newLasts() {
   return { deliveries: new Map(), carriers: new Map(), redCi: new Map(), results: new Map(), greens: new Map(), ran: new Map(), known: new Map(), workedN: 0 };
 }
 
-const NOTHING = { pushes: [], commits: new Map(), green: 0, concluded: null };
+const NOTHING = { pushes: [], commits: new Map(), seen: new Set(), green: 0, concluded: null };
 
 export function delivery(b, repo, branch) {
   return b.lasts.deliveries.get(deliveryKey(b, repo, branch)) ?? NOTHING;
@@ -15,7 +17,7 @@ export function delivery(b, repo, branch) {
 function ownDelivery(b, repo, branch) {
   const l = b.lasts;
   const key = deliveryKey(b, repo, branch);
-  if (!l.deliveries.has(key)) l.deliveries.set(key, { repo: b.repoKey(repo), pushes: [], commits: new Map(), green: 0, concluded: null });
+  if (!l.deliveries.has(key)) l.deliveries.set(key, { repo: b.repoKey(repo), pushes: [], commits: new Map(), seen: new Set(), green: 0, concluded: null });
   return l.deliveries.get(key);
 }
 
@@ -25,7 +27,10 @@ export const concludedCi = (state) => state === 'green' || state === 'red';
 function prune(d) {
   const end = d.pushes.findIndex((p, i) => i > 0 && concludedCi(d.commits.get(p.commit)?.state));
   if (end < 0) return;
-  for (const p of d.pushes.splice(end + 1)) d.commits.delete(p.commit);
+  for (const p of d.pushes.splice(end + 1)) {
+    d.commits.delete(p.commit);
+    d.seen.delete(p.commit);
+  }
 }
 
 function keepPush(b, e) {
@@ -39,6 +44,7 @@ function keepCi(b, e) {
   const l = b.lasts;
   const d = ownDelivery(b, e.repo, e.branch);
   d.commits.set(e.commit, { state: e.state, said: e.said ?? null, absent: !!e.absent, none: !!e.none, first: !!e.first, card: e.card ?? null, asks: Math.max(d.commits.get(e.commit)?.asks ?? 0, e.asks ?? 0) });
+  if (concludedCi(e.state)) d.seen.add(e.commit);
   if (e.state === 'green') d.green = e.n;
   if (concludedCi(e.state)) d.concluded = { commit: e.commit, branch: e.branch, state: e.state, tests: e.tests ?? [], n: e.n, read: new Set() };
   if (e.state === 'red' && e.card) {
@@ -67,7 +73,7 @@ function keepRun(b, r) {
   if (r.state === 'running') return;
   if (!r.probe && r.n >= (l.ran.get(r.check)?.n ?? 0)) l.ran.set(r.check, r);
   if (r.state !== 'done' || r.tampered || r.dirty || !['target', 'landing'].includes(r.where)) return;
-  if (!r.probe && !r.configured) return;
+  if ((!r.probe && !r.configured) || couldNotStart(r)) return;
   const key = resultKey(r.check, r.probe);
   keepNewest(b, l.results, key, r);
   if (r.exit === 0) keepNewest(b, l.greens, key, r);
@@ -84,6 +90,9 @@ const KEEP = {
   },
   ci(b, e) {
     keepCi(b, e);
+  },
+  'ci.seen'(b, e) {
+    ownDelivery(b, e.repo, e.branch).seen.add(e.commit);
   },
   run(b, e) {
     const r = b.runs.get(e.id);

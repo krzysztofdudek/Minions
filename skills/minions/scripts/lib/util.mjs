@@ -301,7 +301,13 @@ function markReleased(dir, token) {
   } catch {}
 }
 
-export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false, lost = null, onWait } = {}) {
+// a holder that lives this long without letting go is stopped, or its number belongs to another process since a restart: no write takes so long, also on a machine under heavy load
+export const HOLDER_LOST_MS = 10 * 60 * 1000;
+const SAY_WAIT_MS = 5000;
+
+// The rule for a lock taken to write what a command has done: it waits as long as a live process holds the lock, and says so once.
+// A command that has done nothing yet, or that comes back to look again, gives waitMs and gets LockHeld.
+export function dirLock(dir, { waitMs = null, staleMs = HOLDER_LOST_MS, pidCheck = true, lost = null, onWait } = {}) {
   ensureDir(path.dirname(dir));
   const start = realMs();
   let delay = 10;
@@ -354,9 +360,11 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
     if (waitMs != null && realMs() - start > waitMs) {
       throw new LockHeld(dir);
     }
-    if (onWait && !told) {
+    if (!told && (onWait || realMs() - start > SAY_WAIT_MS)) {
       told = true;
-      onWait((seen ?? '').split('\n')[0]);
+      const holder = (seen ?? '').split('\n')[0];
+      if (onWait) onWait(holder);
+      else process.stderr.write(`waiting for the lock ${dir}${holder ? ` (held by pid ${holder})` : ''}\n`);
     }
     sleepSync(delay);
     delay = Math.min(delay * 2, 500);
@@ -459,11 +467,4 @@ export function lineDiff(was, now) {
     else out.push(`+ ${b[j++]}`);
   }
   return out;
-}
-
-export function drained(steps) {
-  for (;;) {
-    const r = steps.next();
-    if (r.done) return r.value;
-  }
 }

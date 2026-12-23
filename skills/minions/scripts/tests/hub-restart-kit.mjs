@@ -3,7 +3,7 @@ import path from 'node:path';
 import { engineDriver } from '../lib/engine.mjs';
 import { CODE_DIR } from '../lib/hub.mjs';
 import { readJson } from '../lib/util.mjs';
-import { raw, startHub, until, home, board } from './hub-drive-kit.mjs';
+import { startHub, until, home, board } from './hub-drive-kit.mjs';
 
 export const codeDir = (e) => path.join(e.base, 'code', 'scripts');
 
@@ -17,7 +17,7 @@ export function codeCopy(e) {
 export const hubPid = (h) => readJson(path.join(h, 'hub.json'), null)?.pid ?? null;
 export const pinged = async (url) => {
   try {
-    return JSON.parse((await raw(url, '/ping')).body).pid;
+    return (await (await fetch(new URL('/ping', url))).json()).pid;
   } catch {
     return null;
   }

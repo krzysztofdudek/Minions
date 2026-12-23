@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, probeScript, commitFile, wtOf } from './helpers.mjs';
+import { withEnv, script, commitFile, wtOf } from './helpers.mjs';
 
 // a suite that writes a JUnit report: each line of results.txt in the folder it runs in is a test and its outcome; given names, it runs only those it has
 function suite(e) {
@@ -109,19 +109,18 @@ test('naming tests is refused for a check that reads no outcomes, a check the cr
   assert.equal(e.events().filter((x) => x.do === 'criterion.tests').length, 0);
 }));
 
-test('a requirement whose test is a command works as before beside one that names tests', withEnv({}, (e) => {
+test('a requirement may name the result of the check itself on one criterion and a test of it on another', withEnv({}, (e) => {
   board(e);
   results(e, ['rounding passed']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax test passes', '--c', '[run] the rounding test passes', '--words', 'agreed']);
-  assert.match(e.ok(['probe', '1', probeScript(e, 'tax.test.mjs', 'process.exit(0)\n'), '--criterion', '1']), /^P1 is the test of \[run\] 1 of requirement 1: green on the target now \(R\d+\)$/m);
+  assert.match(e.ok(['probe', '1', '--test', 'fast', '--criterion', '1']), /^\[run\] 1 of requirement 1 is proven by the result of check fast itself: a whole run of it that ends green proves it, a red one makes it red$/m);
   e.ok(['probe', '1', '--test', 'rounding']);
-  assert.equal(e.events().find((x) => x.do === 'criterion.tests').criterion, 1, 'left out, --criterion takes the one without a test');
+  assert.equal(e.events().filter((x) => x.do === 'criterion.tests').at(-1).criterion, 1, 'left out, --criterion takes the one without a test');
   cutAndFinish(e, 1, 2);
-  e.run(['gate']);
   e.ok(['run', 'fast']);
   const show = e.json(['show', '1']);
   assert.equal(show.column, 'delivered');
-  assert.deepEqual(show.delivery.tests.map((t) => [t.tests, t.named?.tests ?? null, t.proven]), [[['P1'], null, true], [[], ['rounding'], true]]);
+  assert.deepEqual(show.delivery.tests.map((t) => [t.tests, t.named?.tests ?? null, t.proven]), [[[], ['fast'], true], [[], ['rounding'], true]]);
 }));
 
 function cardBoard(e, { landCheck = 'fast' } = {}) {
@@ -175,7 +174,7 @@ test('a landing whose own check is another runs only the named tests of the card
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
 
-test('a landing leaves a delivered requirement whose criterion names tests delivered with no mark to prove again, and the release gate reads its check run at the tip, holding nothing for a failed named test', withEnv({}, (e) => {
+test('a landing leaves a delivered requirement whose criterion names tests delivered with no mark to prove again, and the release gate reads its check run at the tip and holds for a failed named test', withEnv({}, (e) => {
   cardBoard(e, { landCheck: 'land' });
   results(e, ['tax passed']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax test passes', '--words', 'agreed']);
@@ -195,7 +194,9 @@ test('a landing leaves a delivered requirement whose criterion names tests deliv
 
   results(e, ['tax failed']);
   const gate = e.run(['gate']);
-  assert.match(gate.out, /^no longer proven at [0-9a-f]{7}, holding nothing: 1, a test or check of their own red there$/m);
+  assert.match(gate.out, /^no longer proven at [0-9a-f]{7}: 1, a test or check of their own red there$/m);
+  assert.match(gate.out, /^ {4}criterion 1 "the tax test passes" · lacks the proof: its result fails on the target$/m);
+  assert.match(gate.out, /^not ready: .*1 requirement built and not proven/m);
   assert.match(gate.out, /^ {2}1 · invoices show the tax · \[run\] 1: "tax" failed \(R\d+\)$/m, 'the release gate settles it from its own run of the check');
 }));
 

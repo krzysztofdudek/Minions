@@ -107,7 +107,6 @@ export class Ctx {
     return this._board;
   }
 
-  // a board folded by its caller, in steps between the requests it answers
   take(b) {
     b.oracle = (repo, a, c) => {
       const dir = this.repoDir(repo, { quiet: true });
@@ -115,7 +114,6 @@ export class Ctx {
     };
     b.ender = this.endsAgents ? writerId(this.root) : null;
     b.landing = landingIds(this.root);
-    if (this.since != null) b.lookFrom(this.since);
     this._board = b;
     return b;
   }

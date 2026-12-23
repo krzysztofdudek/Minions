@@ -138,7 +138,7 @@ export function linesAfter(file, from = 0) {
 }
 
 // A long-running process reads the record again on every change, and a board of tens of thousands of check runs holds
-// 50 MB of events: parsing all of it each time kept the engine and the board server at gigabytes. A process keeps what it
+// 50 MB of events: parsing all of it each time kept the engine and the hub at gigabytes. A process keeps what it
 // parsed and reads only what was appended since; the events are frozen because every board this process folds shares them.
 // Equal texts are held once: tens of thousands of check runs repeat the same command, commit and batch, and a text parsed
 // anew for each of them doubled the memory the record takes.
@@ -293,13 +293,6 @@ function caughtUp(held, files) {
   return held;
 }
 
-// a thread that hands the builds of a board to a thread of their own reads that record seldom, and keeping it would hold it twice
-const keptElsewhere = new Set();
-export function keepEventsElsewhere(root) {
-  keptElsewhere.add(root);
-  parsed.delete(root);
-}
-
 // a thread that reads the record only now and then lets go of it in between
 export function forgetEvents(root) {
   parsed.delete(root);
@@ -307,7 +300,6 @@ export function forgetEvents(root) {
 
 export function readEvents(root) {
   const files = eventFiles(root);
-  if (keptElsewhere.has(root)) return readAll(root, files).events;
   let held = parsed.get(root);
   if (held) held = caughtUp(held, files);
   if (!held) {
@@ -315,23 +307,6 @@ export function readEvents(root) {
     parsed.set(root, held);
   }
   return held.events.slice();
-}
-
-// every event of the record, in no set order, without holding them all at once when this thread does not keep the record
-export function eachEvent(root, take) {
-  if (!keptElsewhere.has(root)) {
-    for (const e of readEvents(root)) take(e);
-    return;
-  }
-  for (const file of eventFiles(root)) {
-    const st = fs.statSync(file);
-    if (!st.isFile()) throw new Error(`the record cannot be read: ${file} is not a file`);
-    readLines(file, 0, (line) => {
-      if (!line.trim()) return;
-      const e = parseEvent(line);
-      if (e) take(e);
-    });
-  }
 }
 
 function endsOpen(file) {
@@ -348,49 +323,6 @@ function endsOpen(file) {
   } finally {
     if (fd != null) fs.closeSync(fd);
   }
-}
-
-// The highest number among the events, read from what was appended to each file since the last call: `seen` keeps how far each file was read.
-export function newestEventN(root, seen) {
-  let best = 0;
-  for (const d of eventDirs(root)) {
-    let files = [];
-    try {
-      files = fs.readdirSync(d).filter((f) => f.endsWith('.jsonl'));
-    } catch {
-      continue;
-    }
-    for (const f of files) {
-      const file = path.join(d, f);
-      let st;
-      try {
-        st = fs.statSync(file);
-      } catch {
-        continue;
-      }
-      let at = seen.get(file);
-      if (!at || at.ino !== st.ino || st.size < at.size) {
-        at = { ino: st.ino, size: 0, n: 0 };
-        seen.set(file, at);
-      }
-      if (st.size > at.size) {
-        // a line still being written has no end yet: it is read by the next call
-        let last = null;
-        const see = (line) => {
-          const e = parseEvent(line);
-          if (e && e.n > at.n) at.n = e.n;
-        };
-        const got = readLines(file, at.size, (line) => {
-          if (last != null) see(last);
-          last = line;
-        });
-        if (last != null && got.done === got.size) see(last);
-        at.size = got.done;
-      }
-      best = Math.max(best, at.n);
-    }
-  }
-  return best;
 }
 
 export function damagedLines(root) {
@@ -459,7 +391,7 @@ function damagedOf(file) {
 }
 
 export function withRecordLock(root, fn) {
-  const release = dirLock(localDir(root, 'lock'), { waitMs: 10000, staleMs: 60000, pidCheck: true });
+  const release = dirLock(localDir(root, 'lock'));
   try {
     return fn();
   } finally {

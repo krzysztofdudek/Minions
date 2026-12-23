@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadavg } from 'node:os';
-import { withEnv, git, script, PATIENCE, until, explainFailure } from './helpers.mjs';
+import { withEnv, git, script, PATIENCE, PROCESSES, until, explainFailure } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { setup, of, settle } from './engine-kit.mjs';
 import { createHash } from 'node:crypto';
@@ -389,7 +389,7 @@ test('t3-workflow: a batch that comes back on a red check goes on in the own thr
 
 const DAY = 24 * 60 * 60 * 1000;
 
-test('t3-workflow: a question answered after log.days reaches the worker in its own thread though the log of its day is gone, and no other worker starts', withEnv({}, async (e) => {
+test('t3-workflow: a question answered after log.days reaches the worker in its own thread though the log of its day is gone, and no other worker starts', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, async (e) => {
   const t = fakeT3(e);
   const first = await asked(e, t, 'ask');
   testClock.shift(15 * DAY);
@@ -401,7 +401,7 @@ test('t3-workflow: a question answered after log.days reaches the worker in its 
   assert.equal(t.starts().filter((x) => /brief B1\b/.test(x.payload.prompt)).length, 1, 'T3 started one thread for B1');
 }));
 
-test('t3-workflow: a T3 checkout that stayed for uncommitted changes is removed once it is clean, also after the log of its agent went', withEnv({}, async (e) => {
+async function removedOnceClean(e, before = () => {}) {
   const t = fakeT3(e);
   fakeDocker(e);
   setup(e);
@@ -411,14 +411,19 @@ test('t3-workflow: a T3 checkout that stayed for uncommitted changes is removed 
   const wt = checkoutOf(e, `minions-${writerOf(e)}-A1`);
   await untilFirstEnd(e);
   e.ok(['engine', 'off', '--words', 'by hand']);
+  before();
   testClock.shift(15 * DAY);
   assert.match(e.ok(['show', 'A1']), /^its log went after 14 days$/m);
   fs.rmSync(path.join(wt, 'notes.txt'));
   e.ok(['engine', 'on', '--words', 'go on']);
   assert.equal(fs.existsSync(wt), false);
-}));
+}
 
-test('t3-workflow: the log of an agent still at work stays past log.days, with the run it works in', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
+test('t3-workflow: a T3 checkout that stayed for uncommitted changes is removed once it is clean, also after the log of its agent went', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => removedOnceClean(e)));
+
+test('t3-workflow: a checkout in the product of a board at the top of its repository is removed once it is clean after the log of its agent went, also where the folder of the product was never recorded', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => removedOnceClean(e, () => fs.rmSync(path.join(e.dir, '.minions', 'local', 'repos.json')))));
+
+test('t3-workflow: the log of an agent still at work stays past log.days, with the run it works in', { skip: (PROCESSES && 'the clock lives in the memory of the test process') || process.platform === 'win32' }, withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
   presetTests(e);

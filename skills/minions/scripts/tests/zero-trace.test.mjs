@@ -5,7 +5,7 @@ import path from 'node:path';
 import { withEnv, script, git, commitFile, wtOf, SCRIPT, skillPart } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
-import { placesOf } from '../lib/requirements.mjs';
+import { placesOf } from '../lib/places.mjs';
 
 function setup(e, extra = []) {
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('BROKEN') ? 1 : 0);\n");

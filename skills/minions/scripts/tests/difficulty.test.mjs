@@ -125,7 +125,7 @@ test('difficulty: a finding of a review takes it; another value is refused befor
   const rv = e.ok(['review', 'B1']);
   const inbox = path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json');
   fs.mkdirSync(path.dirname(inbox), { recursive: true });
-  const verdict = (difficulty) => JSON.stringify({ findings: [{ done: ['[see] it is settled'], beyond: true, plain: 'The owner would lose time.', title: 'seen later', difficulty }], covered: 'a.txt', not_covered: 'nothing else' });
+  const verdict = (difficulty) => JSON.stringify({ findings: [{ done: ['[see] it is settled'], beyond: true, plain: 'The owner would lose time.', blocks: false, title: 'seen later', difficulty }], covered: 'a.txt', not_covered: 'nothing else' });
   fs.writeFileSync(inbox, verdict('easy'));
   assert.match(e.run(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt }).err, /finding 1 \("seen later"\): difficulty is mechanical, ordinary, hard or hardest, got easy/);
   assert.equal(e.events().filter((x) => x.do === 'review.verdict').length, 0);

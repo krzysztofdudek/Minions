@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, parts, git } from './helpers.mjs';
-import { act } from '../lib/server.mjs';
-import { hubState } from '../lib/hub.mjs';
 import { localDay } from '../lib/util.mjs';
 import { tomorrow } from '../lib/later.mjs';
 
@@ -118,7 +116,7 @@ test("a lead's choice asked as a question is in force at once, and an answer aga
   board(e);
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
-  const asked = e.ok(['ask', 'which end date?', ...parts({ meanwhile: 'end of June' }), '--card', '1'], { env: { MINIONS_BY: 'lead' } });
+  const asked = e.ok(['ask', 'which end date?', ...parts({ meanwhile: 'end of June' }), '--blocks', '1'], { env: { MINIONS_BY: 'lead' } });
   assert.match(asked, /holds nothing; meanwhile: end of June/);
   assert.match(e.ok(['show', 'B1']), /^built under: Q1$/m);
   assert.match(e.ok(['brief', 'B1']), /## Choices that run until the owner answers\n- Q1: .* → end of June/);
@@ -173,9 +171,6 @@ test('what he put off is listed to him, and he can bring any of it back at once'
   e.ok(['later', 'Q1', '--words', 'w']);
   assert.deepEqual(putOff(e), [['Q1', `until ${tomorrow()}`, 'w'], ['1', 'until 2999-01-01', 'next century']]);
   assert.match(e.ok(['owner']), /^put off by you:\n- Q1 which way\? · until .*later Q1 --back --words "…" \(he says Q1: now\)\n- 1 sign the paper · until 2999-01-01 .*later 1 --back --words "…" \(he says 1: now\)$/m);
-  const hub = hubState([e.dir]);
-  assert.deepEqual(hub.later.map((x) => [x.item, x.kind, x.text, x.tags]), [['Q1', 'question', `until ${tomorrow()}`, []], ['1', 'task', 'until 2999-01-01', ['rel']]]);
-  assert.ok(hub.boards.every((b) => !('later' in b)));
 
   const agent = e.run(['later', 'Q1', '--back']);
   assert.equal(agent.code, 1);
@@ -184,7 +179,6 @@ test('what he put off is listed to him, and he can bring any of it back at once'
   assert.match(e.ok(['later', 'Q1', '--back', '--words', 'now after all']), /^Q1 is back on your list$/m);
   assert.deepEqual(waiting(e), ['question:Q1']);
   assert.match(e.run(['later', 'Q1', '--back', '--words', 'w']).all, /Q1 is not put off/);
-  assert.equal((await act(e.dir, { do: 'later', item: '1', back: true })).ok, false, 'the page brings nothing back');
   e.ok(['later', '1', '--back', '--words', 'Bring back']);
   assert.deepEqual(waiting(e), ['question:Q1', 'task:1']);
   assert.deepEqual(putOff(e), []);
@@ -231,7 +225,7 @@ test('Not yet cannot wait for a card, or a tag, that itself waits for the item, 
 test('a question asked about one card is put off and brought back by the card number, and the put-off list names it by that number', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'the header reads like paper', '--c', '[owner] the header reads like the paper invoice', '--done', '--words', 'check the header']);
-  e.ok(['ask', 'does the header read like the paper invoice?', '--context', 'Only you can say.', '--option', 'it does => done', '--option', 'it does not => back', '--act', '1 tick 1', '--act', '2 return 1', '--recommend', '1', '--because', 'it matches', '--nothing-waits', '--card', '1']);
+  e.ok(['ask', 'does the header read like the paper invoice?', '--context', 'Only you can say.', '--option', 'it does => done', '--option', 'it does not => back', '--act', '1 tick 1', '--act', '2 return 1', '--recommend', '1', '--because', 'it matches', '--blocks', '1']);
   assert.match(e.ok(['later', '1', '--words', '1: later']), /^card 1 put off until .*: it leaves your list until then$/m);
   assert.deepEqual(putOff(e), [['1', `until ${tomorrow()}`, '1: later']]);
   assert.match(e.ok(['owner']), /^- 1 .* · until .*later 1 --back --words "…" \(he says 1: now\)$/m);

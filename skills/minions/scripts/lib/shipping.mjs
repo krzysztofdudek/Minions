@@ -1,4 +1,4 @@
-import { changeCards, changeParts, changedSinceAgreed, changeWaits, fold, namesCriterion, newCriteria, partOn } from './state.mjs';
+import { changeCards, changeParts, changedSinceAgreed, changeWaits, fold, isProposal, namesCriterion, newCriteria, partOn } from './state.mjs';
 import { sameWords } from './rebase.mjs';
 import { doorOn, exempt, isMatter, unbacked, nearestRequirements } from './door.mjs';
 import { tenseOf } from './tree.mjs';
@@ -6,10 +6,12 @@ import { canBack } from './backing.mjs';
 import { partText } from './changes.mjs';
 import { boardNumbers } from './description.mjs';
 import { cut, plural } from './util.mjs';
+import { git } from './git.mjs';
 
-// What a release would ship that no text in force describes, read from the record at the gate and at the release. A change is either one that
+// What a release would ship half built, unproven or unasked for, read from the record at the gate and at the release. A change is either one that
 // travels with cards (C<n>) or a requirement agreed with the cards cut to build it, which keeps its own number as its name. Only landings made
-// after the rule that work stands under a requirement took hold count, so the first release under it can go out.
+// after the rule that work stands under a requirement took hold make a change half built, so the first release under it can go out; a requirement
+// with work in the product and a criterion not proven holds whenever its work landed.
 
 const workIn = (c) => !!(c.landed || c.done);
 const workN = (c) => c.landed?.n ?? c.done?.n ?? 0;
@@ -22,7 +24,80 @@ export function lastRelease(b, repo = null, version = null) {
   return last;
 }
 
-const afterRule = (b, cards) => !!b.doorStart && cards.some((c) => workN(c) > b.doorStart.n);
+const VERSION = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
+
+export const isVersion = (text) => VERSION.test(text);
+
+const runs = (part) => part.match(/\d+|\D+/g) ?? [];
+const order = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+
+// by semantic versioning, except that digits inside an identifier count as a number too, so rc10 comes after rc9
+function compareIdentifiers(a, c) {
+  const x = runs(a);
+  const y = runs(c);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const n = /^\d/.test(x[i]);
+    const m = /^\d/.test(y[i]);
+    const by = n && m ? order(BigInt(x[i]), BigInt(y[i])) : n !== m ? (n ? -1 : 1) : order(x[i], y[i]);
+    if (by) return by;
+  }
+  return order(x.length, y.length);
+}
+
+function compareVersions(a, c) {
+  const x = VERSION.exec(a);
+  const y = VERSION.exec(c);
+  for (let i = 1; i < 4; i++) {
+    const by = order(BigInt(x[i]), BigInt(y[i]));
+    if (by) return by;
+  }
+  // a pre-release comes before its own release
+  if (!x[4] || !y[4]) return order(!x[4], !y[4]);
+  const p = x[4].split('.');
+  const q = y[4].split('.');
+  for (let i = 0; i < Math.min(p.length, q.length); i++) {
+    const by = compareIdentifiers(p[i], q[i]);
+    if (by) return by;
+  }
+  return order(p.length, q.length);
+}
+
+const olderVersion = (a, c) => compareVersions(a, c) < 0;
+
+// The moment of the record a version tag stands for: the work its commit holds is before it, the first landing it does not hold is after it, and
+// between the two the time of the tag decides.
+function tagMoment(b, events, dir, repo, tag) {
+  const held = new Set(git(dir, ['rev-list', `refs/tags/${tag.name}`], { allowFail: true }).out.split('\n'));
+  let inTag = 0;
+  let outside = Infinity;
+  for (const x of b.batches.values()) {
+    if (!x.landed?.commit || x.reverted || !b.sameRepo(x.repo, repo)) continue;
+    if (held.has(x.landed.commit)) inTag = Math.max(inTag, x.landed.n);
+    else outside = Math.min(outside, x.landed.n);
+  }
+  const inTime = events.findLast((e) => Date.parse(e.at) < tag.until)?.n ?? 0;
+  return Math.max(inTag, Math.min(inTime, outside - 1));
+}
+
+// The last version of a release: the newest version below the one being written, among the releases in the record and the version tags of the repository
+export function lastVersion(b, events, { repo = null, version = null, dir = null } = {}) {
+  const below = (v) => !version || olderVersion(v, version);
+  let recorded = null;
+  for (const r of b.releases.values()) {
+    if (!b.sameRepo(r.repo, repo) || !below(r.version)) continue;
+    if (!recorded || !olderVersion(r.version, recorded.version)) recorded = r;
+  }
+  const listed = dir ? git(dir, ['for-each-ref', '--format=%(refname:short) %(creatordate:unix)', 'refs/tags'], { allowFail: true }) : null;
+  let tag = null;
+  for (const line of listed?.ok ? listed.out.split('\n') : []) {
+    const [name, seconds] = line.split(' ');
+    // a tag of a pre-release does not count
+    if (!isVersion(name) || name.includes('-') || !below(name)) continue;
+    if (!tag || olderVersion(tag.name, name)) tag = { name, until: (Number(seconds) + 1) * 1000 };
+  }
+  if (!tag || (recorded && !olderVersion(recorded.version, tag.name))) return recorded ? { version: recorded.version, n: recorded.n } : null;
+  return { version: tag.name.replace(/^v/, ''), n: tagMoment(b, events, dir, repo, tag) };
+}
 
 // the cards a requirement agreed with its cards is built by, when no change that travels with cards brings it; a card of such a change builds that change
 function buildingCards(b, r, inChanges) {
@@ -86,7 +161,7 @@ function changes(b) {
     const cards = buildingCards(b, r, inChanges);
     if (!cards.length) continue;
     const { n, lacking } = entryOf(b, r, cards);
-    out.push({ key: `R:${r.id}`, label: `requirement ${r.no}`, ch: null, req: r, live: cards, landed: cards.filter(workIn), inForce: n, lacking: lacking.map((i) => `criterion ${i + 1}`) });
+    out.push({ key: `R:${r.id}`, label: `requirement ${r.no}`, ch: null, req: r, live: cards, landed: cards.filter(workIn), inForce: n, lacking: lacking.filter((i) => !cards.some((c) => !workIn(c) && namesCriterion(c, r, r.criteria[i]))).map((i) => `criterion ${i + 1}`) });
   }
   return out;
 }
@@ -95,18 +170,105 @@ const inScopeOf = (inScope) => (x) => x.live.some(inScope) || (!!x.req && inScop
 
 // a change with some of its cards in the product and its text not in force yet: the release would ship behaviour no text in force describes
 export function partlyLanded(b, inScope = () => true) {
-  return changes(b).filter((x) => x.inForce == null && x.landed.length && afterRule(b, x.landed) && inScopeOf(inScope)(x));
+  const there = inProduct(b);
+  const standing = (x) => {
+    const cards = x.ch ? b.cardsOf(x.ch.cards) : x.live;
+    const landed = cards.filter((c) => there.has(c.id)).sort(byNo);
+    return { ...x, landed, live: [...new Set([...x.live, ...landed])].sort(byNo) };
+  };
+  const after = (x) => !!b.doorStart && x.landed.some((c) => there.get(c.id) > b.doorStart.n);
+  return changes(b).map(standing).filter((x) => x.inForce == null && x.landed.length && after(x) && inScopeOf(inScope)(x));
 }
 
-// the owner's words since the last release that release over a change as it stands: none of its cards came into the product after them
-export function releasedOver(b, x) {
+// the owner's words since the last release, the latest first
+function* wordsSinceRelease(b) {
   const since = lastRelease(b)?.n ?? 0;
   for (const o of [...b.releasedOver].reverse()) {
-    if (o.n <= since) break;
+    if (o.n <= since) return;
+    yield o;
+  }
+}
+
+// Where the work of each card stands on the target, and the moment it last got there. Every way a card leaves "landed":
+// - the owner returns it: the card reads not landed, its commits stay;
+// - it is put away, deferred, dropped or pruned: the card changes, its commits stay;
+// - it is dispatched and lands again: the earlier commits stay under the new ones;
+// - its batch is reverted: the commits leave the target, the only way that takes work out.
+// So a batch that landed and was not reverted keeps the work of its cards in the product, whatever became of them since.
+export function inProduct(b) {
+  const out = new Map();
+  const put = (id, n) => out.set(id, Math.max(n, out.get(id) ?? 0));
+  for (const x of b.batches.values()) if (x.landed && !x.reverted && !b.broughtNothing(x)) for (const id of x.active) put(id, x.landed.n);
+  // finished with no batch: nothing but the card says it, so dropping it takes that word back
+  for (const c of b.cards.values()) if (c.done && !c.landed && c.mark !== 'dropped') put(c.id, c.done.n);
+  return out;
+}
+
+// words that release over a change or an unproven requirement as it stands: no card of it came into the product after them, and no other criterion lost its proof
+export function releasedOver(b, x) {
+  const there = inProduct(b);
+  const moment = (card) => there.get(card.id) ?? workN(card);
+  for (const o of wordsSinceRelease(b)) {
     const c = o.changes.find((y) => y.key === x.key);
-    if (c && x.landed.every((card) => c.landed.includes(card.id))) return o;
+    if (c && x.landed.every((card) => c.landed.includes(card.id) && moment(card) <= o.n) && (x.unproven ?? []).every((u) => c.unproven.includes(u.text))) return o;
   }
   return null;
+}
+
+export function commitsReleasedOver(b, commits) {
+  if (!commits.length) return null;
+  for (const o of wordsSinceRelease(b)) if (commits.every((h) => o.commits.includes(h))) return o;
+  return null;
+}
+
+const cardsUnder = (b, r, there) => b.ledTo(r).filter((c) => c.kind !== 'requirement' && !isProposal(c) && !isMatter(c) && (c.mark !== 'dropped' || there.has(c.id)));
+
+// The requirements of a release: each agreed one the scope reaches by its own tags or by a card's, one that only holds others standing for those under it.
+export function releaseRequirements(b, inScope = () => true) {
+  const out = new Map();
+  const there = inProduct(b);
+  const add = (r) => {
+    if (out.has(r.id)) return;
+    const cards = cardsUnder(b, r, there);
+    out.set(r.id, { req: r, state: b.requirementState(r), cards, landed: cards.filter((c) => there.has(c.id)).sort(byNo) });
+  };
+  for (const r of [...b.cardsIn('agreed'), ...b.cardsIn('delivered')]) {
+    if (!inScope(r) && !cardsUnder(b, r, there).some(inScope)) continue;
+    if (!b.requirementState(r).holds) add(r);
+    else for (const under of b.leavesUnder(r)) add(under);
+  }
+  return [...out.values()].sort((x, y) => byNo(x.req, y.req));
+}
+
+export function requirementStanding(b, rows) {
+  const started = (x) => x.landed.length || x.cards.some((c) => ['doing', 'checking'].includes(b.column(c)));
+  const open = rows.filter((x) => !x.state.delivered);
+  return {
+    waiting: open.filter((x) => !started(x)),
+    inWork: open.filter((x) => started(x)),
+    delivered: rows.filter((x) => x.state.delivered),
+  };
+}
+
+function lacks(b, r, state, i, cards) {
+  const naming = cards.filter((c) => !workIn(c) && c.mark !== 'dropped' && namesCriterion(c, r, r.criteria[i]));
+  if (naming.length) return `waits for card ${naming.map((c) => (b.column(c) === 'parked' ? `${c.no}, put away` : c.no)).join(' ')}`;
+  const c = r.criteria[i];
+  if (c.by === 'see') return 'lacks the proof: a look by someone else';
+  if (c.by === 'owner') return 'lacks the proof: your tick';
+  const item = state.own.items[i];
+  if (state.notMet?.some((x) => x.index === i)) return 'lacks the proof: its result fails on the target';
+  return item?.untested ? 'lacks the proof: no result is named on it' : 'lacks the proof: no green result on the target';
+}
+
+// each requirement with work in the product and a criterion that is not proven, with what each such criterion lacks
+export function unprovenWork(b, rows) {
+  const out = [];
+  for (const { req, state, cards, landed } of rows) {
+    if (!landed.length || !state.lacks?.length) continue;
+    out.push({ key: `R:${req.id}`, req, landed, unproven: state.lacks.map((i) => ({ index: i, text: req.criteria[i].text, lacks: lacks(b, req, state, i, cards) })) });
+  }
+  return out;
 }
 
 const cardText = (c) => `${c.no} (${cut(c.title, 50)})`;
@@ -117,7 +279,7 @@ function changeTitle(b, x) {
 }
 
 export function partlyLine(b, x) {
-  const left = x.live.filter((c) => !workIn(c));
+  const left = x.live.filter((c) => !x.landed.includes(c) && c.mark !== 'dropped');
   return `${changeTitle(b, x)} · being changed, ${x.landed.length} of ${x.live.length} card${x.live.length === 1 ? '' : 's'} landed${x.lacking.length ? `, and no card names ${x.lacking.join(', ')}` : ''} · in the product: ${x.landed.map(cardText).join(', ')}${left.length ? ` · waits for ${left.map((c) => c.no).join(' ')}` : ''}`;
 }
 
@@ -150,14 +312,19 @@ export function olderTrend(b, count) {
   return parts.join(' · ');
 }
 
+const sameText = (was, r) => !!was && was.agreed?.text === r.agreed?.text && was.criteria.length === r.criteria.length && was.criteria.every((c, i) => c.text === r.criteria[i].text);
+
 // The note: the changes that came into force since the last release, each with the cards that brought it, and the parts of a change partly
 // landed that his words released over.
-export function releaseNote(b, { version = null, repo = null } = {}) {
-  const last = lastRelease(b, repo, version);
+export function releaseNote(b, events, { version = null, repo = null, last = lastRelease(b, repo, version) } = {}) {
   const since = last?.n ?? 0;
   const all = changes(b).filter((x) => b.sameRepo(x.req?.repo, repo));
   // defects alone repaired what the product did already
-  const inForce = all.filter((x) => x.inForce != null && x.inForce > since && (x.ch || x.live.some((c) => c.kind !== 'defect'))).sort((x, y) => x.inForce - y.inForce);
+  const past = since ? boardAt(b, events, since) : null;
+  const pastInForce = past && inForceTest(past);
+  // delivered at the last version and reading the same since: whatever came after repaired it
+  const repaired = (r) => !!past && sameText(past.cards.get(r.id), r) && productText(past, past.cards.get(r.id), pastInForce) != null;
+  const inForce = all.filter((x) => x.inForce != null && x.inForce > since && (x.ch || (x.live.some((c) => c.kind !== 'defect') && !repaired(x.req)))).sort((x, y) => x.inForce - y.inForce);
   const over = all.filter((x) => x.inForce == null && x.landed.length && releasedOver(b, x));
   // a requirement about the form of the code gives the note no line, and a release names it among those it left out
   const unmarked = (list) => list.filter((x) => !x.req?.form);
@@ -167,6 +334,13 @@ export function releaseNote(b, { version = null, repo = null } = {}) {
     partly: unmarked(over).map((x) => ({ x, cards: x.landed })),
     left: [...inForce, ...over].filter((x) => x.req?.form).map((x) => x.req),
   };
+}
+
+export function unprovenLines(b, x) {
+  return [
+    `requirement ${x.req.no} (${cut(x.req.title, 60)}) · in the product: ${x.landed.map(cardText).join(', ')}`,
+    ...x.unproven.map((u) => `  criterion ${u.index + 1} "${cut(u.text, 60)}" · ${u.lacks}`),
+  ];
 }
 
 export function noteLines(b, note) {
@@ -245,14 +419,14 @@ export function leafEntries(b, events, opts = {}) {
 }
 
 // the leaves about the form of the code that the section or the note would have given a line: the release names them as left out
-export function formLeftOut(b, events, { version = null, repo = null } = {}) {
-  const sections = allLeafEntries(b, events, { version, repo }).filter((x) => x.leaf.form).map((x) => x.leaf);
-  const notes = releaseNote(b, { version, repo }).left;
+export function formLeftOut(b, events, opts = {}) {
+  const sections = allLeafEntries(b, events, opts).filter((x) => x.leaf.form).map((x) => x.leaf);
+  const notes = releaseNote(b, events, opts).left;
   return [...new Map([...sections, ...notes].map((r) => [r.id, r])).values()].sort(byNo);
 }
 
-function allLeafEntries(b, events, { version = null, repo = null } = {}) {
-  const since = lastRelease(b, repo, version)?.n ?? 0;
+function allLeafEntries(b, events, { version = null, repo = null, last = lastRelease(b, repo, version) } = {}) {
+  const since = last?.n ?? 0;
   const past = since ? boardAt(b, events, since) : null;
   const here = (c) => b.sameRepo(c.repo, repo);
   const inForce = inForceTest(b);
@@ -305,8 +479,8 @@ export function firstWorked(b, events) {
 }
 
 // the cards a version takes with it: those of its repository that came into the product after the version before; a matter never comes into it
-export function shippedCards(b, { version = null, repo = null } = {}) {
-  const since = lastRelease(b, repo, version)?.n ?? 0;
+export function shippedCards(b, { version = null, repo = null, last = lastRelease(b, repo, version) } = {}) {
+  const since = last?.n ?? 0;
   return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && !c.mark && workIn(c) && workN(c) > since && b.sameRepo(c.repo, repo)).sort(byNo);
 }
 

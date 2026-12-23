@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, PATIENCE, parts, probeScript } from './helpers.mjs';
+import { withEnv, script, commitFile, codeOf, PATIENCE, parts, inlineScript, heldByHub } from './helpers.mjs';
 import { actsText } from '../lib/views.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { NEXT } from '../lib/store.mjs';
@@ -30,11 +30,6 @@ function land(e, no, batch) {
 const SAFE = { card: 1, quote: 'it is safe' };
 const OK = { card: 1, quote: 'ok' };
 
-const fakeServer = (e) => {
-  fs.mkdirSync(path.join(e.dir, '.minions', 'local'), { recursive: true });
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
-};
-
 test('a finding that does not block arrives shaped and waits in ideas; one that names what it breaks with a failing probe carries it and waits there too', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
@@ -42,8 +37,8 @@ test('a finding that does not block arrives shaped and waits in ideas; one that 
   assert.match(land(e, 1, 'B1'), /waits for a review/);
   const rv = e.ok(['review', 'B1']);
   assert.match(e.ok(['brief', 'V1']), /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. File only what a person using the product would plausibly hit\.$/m);
-  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
-  const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');
+  const fail = inlineScript('process.exit(1)\n');
+  const pass = inlineScript('process.exit(0)\n');
   inbox(e, 'V1', { findings: [{ breaks: SAFE, plain: 'The owner would lose time.', title: 'a vague worry', why: 'maybe', blocks: false }] });
   assert.match(e.run(['verdict', 'V1', '--code', codeOf(rv)]).all, /finding 1 \("a vague worry"\) has no \[run\] or \[see\] criterion; give it "done": .*, or a "probe" that fails now; nothing is recorded/);
   inbox(e, 'V1', { findings: [
@@ -51,10 +46,10 @@ test('a finding that does not block arrives shaped and waits in ideas; one that 
     { breaks: SAFE, plain: 'The owner would lose time.', title: 'with its own lines', blocks: false, done: ['[see] the wording is plain', '[owner] it reads right'] },
     { breaks: SAFE, plain: 'The owner would lose time.', title: 'shown by a command', blocks: false, probe: fail },
     { breaks: SAFE, plain: 'The owner would lose time.', title: 'shown by nothing', blocks: false, probe: pass },
-    { breaks: SAFE, plain: 'The owner would lose time.', title: 'a probe whose file is missing', blocks: false, probe: 'node {probes}/V1/none.mjs' },
+    { breaks: SAFE, plain: 'The owner would lose time.', title: 'a probe whose file is missing', blocks: false, probe: 'node checks/none.mjs' },
   ] });
   const v = e.ok(['verdict', 'V1', '--code', codeOf(rv)]);
-  assert.match(v, /"shown by nothing": its probe passes \(R\d+\): it becomes a card without it/);
+  assert.match(v, /"shown by nothing": its command passes \(R\d+\): it becomes a card without it/);
   assert.deepEqual(card(e, 2), { column: 'ideas', criteria: ['[see] the worry is answered'], unshaped: false });
   assert.deepEqual(card(e, 3), { column: 'ideas', criteria: ['[see] the wording is plain', '[owner] it reads right'], unshaped: false });
   assert.equal(card(e, 4).column, 'ideas');
@@ -71,8 +66,8 @@ test('a found entry of a report arrives shaped and waits in ideas, a failing pro
   const wt = wtOf(e.ok(['dispatch', '1']));
   assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /Something outside your cards goes into `found`\. Do not fix it: it is not work, and waits on the list the owner reads at the release\. Each needs a \[run\] or \[see\] criterion\.$/m);
   commitFile(wt, 'p.txt', 'p\n', '1: p');
-  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
-  const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');
+  const fail = inlineScript('process.exit(1)\n');
+  const pass = inlineScript('process.exit(0)\n');
   for (const [entry, said] of [
     [{ breaks: OK, plain: 'The owner would lose time.', title: 'seen by eye' }, /found entry 1 \("seen by eye"\) has no \[run\] or \[see\] criterion; give it "criteria": .*, or a "probe" that fails now; nothing is recorded/],
     [{ breaks: OK, plain: 'The owner would lose time.', title: 'has criteria', criteria: ['[owner] tick it'] }, /found entry 1 \("has criteria"\) has no \[run\] or \[see\] criterion: an \[owner\] criterion is ticked by the owner alone;/],
@@ -118,7 +113,7 @@ test('an idle engine says what waits on the owner: questions that hold cards; ti
   e.ok(['add', '--tag', 'feature:work', 'asked about', '--c', '[see] ok', '--words', 'w']);
   e.ok(['ask', 'which colour?', ...parts({ blocks: '1' })]);
   e.ok(['ask', '--scope', 'once', 'keep the old name?', ...parts({ meanwhile: 'keep it' })]);
-  fakeServer(e);
+  heldByHub(e.dir);
   const engine = () => e.json(['board']).board.engine;
   assert.deepEqual(engine(), { on: false, idle: false, why: 'the engine is off', waitsOnOwner: 1 });
   e.ok(['engine', 'on', '--words', 'drive']);
@@ -128,7 +123,7 @@ test('an idle engine says what waits on the owner: questions that hold cards; ti
   assert.equal(engine().why, 'waits on the owner: 1 question');
   e.ok(['add', '--tag', 'feature:work', 'to be ticked', '--c', '[owner] looks right', '--done', '--words', 'w']);
   assert.deepEqual(engine(), { on: true, idle: true, why: 'waits on the owner: 1 question', waitsOnOwner: 1 });
-  e.ok(['answer', 'Q2', 'keep it', '--words', 'keep it']);
+  e.ok(['answer', 'Q2', 'keep it', '--pick', '1', '--words', 'keep it']);
   e.ok(['drop', '1', '--why', 'not needed', '--words', 'not needed']);
   const refused = e.run(['answer', 'Q1', 'blue', '--words', 'blue']);
   assert.notEqual(refused.code, 0);
@@ -148,7 +143,7 @@ test('an engine with no reviewer runner and only a debt left does not claim to b
   land(e, 1, 'B1');
   e.ok(['ask', 'which colour?', ...parts({ blocks: '2' })]);
   e.ok(['engine', 'on', '--words', 'drive']);
-  fakeServer(e);
+  heldByHub(e.dir);
   const st = e.json(['board']);
   assert.equal(st.board.engine.why, 'waits on the owner: 1 question');
   assert.equal(st.next.find((x) => x.kind === 'review').waits, 'a reviewer runner');
@@ -165,7 +160,7 @@ test("the question an older record's lead call put to the owner counts as waitin
   const lead = e.events().find((x) => x.do === 'lead.open');
   const asked = partsEvent({ text: 'Which work should get its checks first?', context: 'One piece of work has none yet.', options: [{ choice: 'this one', leads: 'it gets its checks now' }, { choice: 'later', leads: 'it waits for them' }], recommend: 1, because: 'it is the only one', nothing: true });
   engineCtx(e.dir, e.env()).append([{ do: 'question', no: NEXT, ...asked, waits: 'nothing', blocks: [], to: 'owner', lead: lead.id }]);
-  fakeServer(e);
+  heldByHub(e.dir);
   assert.equal(e.json(['board']).board.engine.why, 'waits on the owner: 1 question');
 }));
 

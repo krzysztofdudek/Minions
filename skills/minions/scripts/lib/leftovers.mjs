@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { finishedCheckouts } from './batches.mjs';
 import { containersOf, devImageRefs, devImagesOf, notedDevBoxes, removeDevContainers, removeImages } from './containers.mjs';
+import { usedByRun } from './shared-box.mjs';
 import { worktreeList } from './git.mjs';
 import { killTree, STARTER } from './runs.mjs';
 import { endedRunProcesses } from './marks.mjs';
@@ -242,6 +243,7 @@ export function containerLeftovers(ctx) {
   for (const c of containersOf()) {
     if (c.folder) {
       if (fs.existsSync(c.folder) || !(parents.has(path.dirname(c.folder)) || noted.has(c.folder))) continue;
+      if (c.main && usedByRun(c.main, c.id)) continue;
       out.push({ id: c.id, folder: c.folder, gone: true, dev: true });
       continue;
     }
@@ -382,7 +384,8 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
 }
 
 const lastSweep = processCache();
-let t3Since = null;
+// T3 is one for every board an engine process looks at, so one time stands for all of them
+const t3Asked = processCache();
 
 // what the sweep last said about the checkouts it keeps, kept on this machine: a restarted engine repeats it only when the set changes
 const saidFile = (root) => localDir(root, 'sweep.json');
@@ -401,8 +404,9 @@ export function sweepDue(root, now = realMs()) {
 export function engineSweep(ctx, now = realMs()) {
   if (!sweepDue(ctx.root, now)) return [];
   lastSweep.set(ctx.root, now);
-  const t3 = t3Since == null || now - t3Since >= T3_EVERY_MS;
-  if (t3) t3Since = now;
+  const asked = t3Asked.get('at');
+  const t3 = asked == null || now - asked >= T3_EVERY_MS;
+  if (t3) t3Asked.set('at', now);
   const r = leftovers(ctx, { t3 });
   const said = [];
   if (r.found) said.push(r.line);

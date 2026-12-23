@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { splitId } from './ids.mjs';
-import { runCommand, runTogether, probesDir, probeBox, probeContainer, probeNotRun, containerNote, CONTAINER_WAITS } from './runs.mjs';
+import { runCommand, runTogether, probesDir, probeBox, probeContainer, probeNotRun, containerNote, CONTAINER_WAITS, CUT_OFF } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
 import { Refusal, sha256File, samePath, insidePath } from './util.mjs';
 import { probeRoot, holdsFile } from './carried.mjs';
@@ -28,12 +28,9 @@ export function cannotLook(run) {
 export function unrunText(run) {
   if (probeNotRun(run)) return containerNote(run);
   if (run.tampered) return `a file of it changed (${run.tampered})`;
+  if (run.exit === CUT_OFF) return 'it was cut off at its time limit, so it says nothing';
   if (run.uncaught) return 'it stops on an error it does not catch: only a probe\'s own exit 1 shows its fault, and an error it does not catch says it could not run';
   return `it exits ${run.exit}, not 1: a probe exits 1 to show its fault, and any other failure says it could not run`;
-}
-
-export function reviewProbeFolder(review) {
-  return `V${review.first}-${splitId(review.id)[0]}`;
 }
 
 const SCRIPT = /\.(mjs|cjs|js|ts|mts|cts)$/i;
@@ -325,40 +322,6 @@ function waitingTests(b, card) {
   return r.own.items.filter((x) => !x.ok && x.tests?.length).flatMap((x) => x.runs.filter((y) => !y.run).map((y) => y.probe));
 }
 
-// a requirement's test is a probe that runs only the test(s) standing for one of its [run] criteria; the whole suite, a configured check, stands for none of them
-export function registerTest(ctx, card, cmd, index, again = null) {
-  const b = ctx.board();
-  const check = b.config.checks().find((c) => String(c.cmd).trim() === String(cmd).trim());
-  if (check) throw new Refusal(`the command is the check ${check.name}, which runs the whole suite: a requirement's [run] criterion is proven only by its own test, a command that runs just the test file or the filtered test name standing for it; nothing is recorded`, `do: ${ctx.m} probe ${card.no} "<a command that runs only the test of [run] ${index + 1}>" --criterion ${index + 1}`);
-  const missing = missingProbeFiles(ctx.root, cmd);
-  if (missing.length) throw new Refusal(probeMissingText(missing), `do: write ${missing.map((f) => path.join(probesDir(ctx.root), ...f.split('/'))).join(', ')} first, then attach the test again`);
-  if (namesProbeFolder(ctx.root, cmd)) throw probeFolderRefusal(ctx.root);
-  if (namesBoardFolder(ctx.root, cmd)) throw boardFolderRefusal(ctx.root);
-  if (readsToolSource(ctx.root, cmd)) throw toolSourceRefusal();
-  if (namesMainCheckout(ctx.root, cmd)) throw mainCheckoutRefusal(ctx.root);
-  let dir;
-  try {
-    dir = ctx.targetCheckout(card.repo ?? null);
-  } catch {
-    dir = probeCheckout(ctx, card);
-  }
-  const writes = recordingOnBoard(ctx.root, cmd, probeCwd(ctx, cmd, dir));
-  if (writes) throw recordingRefusal(ctx.root, writes);
-  const outside = fileOutside(ctx.root, cmd, [dir]);
-  if (outside) throw fileOutsideRefusal(ctx.root, outside);
-  if (again) {
-    const run = runProbe(ctx, again.probe, dir, { expect: 'pass', where: 'target' });
-    if (run.exit !== 0 && !showsFault(run)) return { unrun: true, run };
-    ctx.append([{ do: 'criterion.tests', card: card.id, criterion: index, probes: [again.probe.id], why: again.why }]);
-    return { probe: again.probe, run, green: run.exit === 0 && !run.tampered };
-  }
-  const files = recordedFiles(ctx.root, cmd);
-  const run = runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: 'target', cwd: probeCwd(ctx, cmd, dir), timeout: PROBE_TIMEOUT, expect: 'pass' });
-  if (run.exit !== 0 && !showsFault(run)) return { unrun: true, run };
-  const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: card.id, cmd, files, run: run.id, criterion: index, green: run.exit === 0 && !run.tampered ? run.id : undefined }]);
-  return { probe: p, run, green: run.exit === 0 && !run.tampered };
-}
-
 const checkingOf = (b, repo) => (c) => c.kind !== 'requirement' && b.sameRepo(c.repo, repo);
 
 export function checkingPending(b, repo) {
@@ -413,8 +376,8 @@ export function toolSourceRefusal() {
   );
 }
 
-// The words a shell hands the tool, one list per command: quotes come off, and ; & | ( ) a backquote or a line end end a command. Backslashes stay as they are: the tool reads them as path separators in a probe command.
-function shellCommands(text) {
+// The words a shell hands the tool, one list per command: quotes come off, and ; & | ( ) a backquote or a line end end a command. A backslash before a space keeps the space in the word; any other stays as it is: the tool reads it as a path separator in a probe command.
+export function shellCommands(text) {
   const out = [];
   let words = [];
   let word = null;
@@ -428,7 +391,14 @@ function shellCommands(text) {
     if (words.length) out.push(words);
     words = [];
   };
-  for (const ch of String(text)) {
+  const chars = [...String(text)];
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    if (!quote && ch === '\\' && /\s/.test(chars[i + 1] ?? '')) {
+      i++;
+      if (chars[i] !== '\n') word = (word ?? '') + chars[i];
+      continue;
+    }
     if (quote) {
       if (ch === quote) quote = null;
       else word += ch;

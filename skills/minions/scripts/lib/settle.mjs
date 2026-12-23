@@ -1,3 +1,4 @@
+import { holds } from './about.mjs';
 import { markersHeld, noOneRefText } from './moves.mjs';
 import { awayCards } from './views.mjs';
 import { cut, plural } from './util.mjs';
@@ -35,14 +36,14 @@ function accepts(q, c) {
   return (q.acts ?? []).some((x) => x?.do === 'accept' && x.cards?.includes(c.id));
 }
 
-// a tick is written up as a question naming its card (--card) or its tag (--tag); everything else as one holding its cards (--blocks)
-function writes(q, t) {
+// a tick is written up as a question naming its card (--blocks) or its tag (--tag); everything else as one holding its cards (--blocks)
+function writes(b, q, t) {
   if (t.kind === 'tick') return t.tag ? q.series === t.tag : t.cards.some((c) => q.card === c.id);
-  return q.blocks.some((id) => t.about.some((c) => c.id === id)) || t.about.some((c) => accepts(q, c));
+  return t.about.some((c) => holds(b, q, c) || accepts(q, c));
 }
 
 function ownerQuestionsOn(b, t) {
-  return [...b.questions.values()].filter((q) => q.to === 'owner' && writes(q, t));
+  return [...b.questions.values()].filter((q) => q.to === 'owner' && writes(b, q, t));
 }
 
 function lastAnswer(b, t) {
@@ -60,9 +61,9 @@ function finished(c) {
 }
 
 function writtenUp(b, t) {
-  const open = [...b.questions.values()].filter((q) => q.to === 'owner' && writes(q, t) && b.awaitsAnswer(q));
+  const open = [...b.questions.values()].filter((q) => q.to === 'owner' && writes(b, q, t) && b.awaitsAnswer(q));
   if (t.kind === 'tick') return open.length > 0;
-  return t.about.length > 0 && t.about.every((c) => open.some((q) => q.blocks.includes(c.id) || accepts(q, c)));
+  return t.about.length > 0 && t.about.every((c) => open.some((q) => holds(b, q, c) || accepts(q, c)));
 }
 
 export { rawThings as settleThings };
@@ -115,7 +116,7 @@ export function askLine(ctx, waits, question = '<one question>?', extra = '', ac
 export function tickAsk(ctx, t, look = '') {
   const c = t.cards[0];
   const acts = c ? [`1 tick ${c.no}`, ...(c.kind === 'requirement' ? [] : [`2 return ${c.no}`])] : [`1 tick tag:${t.tag}`];
-  return askLine(ctx, '--nothing-waits', '<one question>?', `${c ? `--card ${c.no}` : `--tag ${t.tag}`}${look}`, acts);
+  return askLine(ctx, c ? `--blocks ${c.no}` : `--tag ${t.tag}`, '<one question>?', look.trim(), acts);
 }
 
 export function thingAsk(ctx, t) {

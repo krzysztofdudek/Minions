@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, withEnv, linkTool } from './helpers.mjs';
+import { SCRIPT, withEnv, linkTool, askTheRealDocker } from './helpers.mjs';
+import { containerStandIns } from './container-stand-ins.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { killTree } from '../lib/runs.mjs';
+
+askTheRealDocker();
 
 const SCRIPTS = path.resolve(path.dirname(SCRIPT), '..', '..', '..', 'scripts');
 
@@ -16,7 +19,9 @@ function standIn(dir, name, code) {
 
 const leftovers = (inside) => withEnv({ git: false }, (e) => {
   fs.mkdirSync(path.join(e.dir, 'scripts'));
-  for (const f of ['test.sh', 'left-agents.mjs', 'dev-image.mjs']) fs.copyFileSync(path.join(SCRIPTS, f), path.join(e.dir, 'scripts', f));
+  fs.mkdirSync(path.join(e.dir, '.devcontainer'));
+  fs.writeFileSync(path.join(e.dir, '.devcontainer', 'Dockerfile'), 'FROM registry.example/base:1\n');
+  for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(SCRIPTS, f), path.join(e.dir, 'scripts', f));
   linkTool(e.dir);
   const bin = path.join(e.base, 'stand-ins');
   const outside = path.join(e.base, 'outside');
@@ -24,16 +29,14 @@ const leftovers = (inside) => withEnv({ git: false }, (e) => {
     standIn(bin, 'devcontainer', `echo "devcontainer $*" >> ${JSON.stringify(outside)}; exit 1`);
     // inside, docker is the dev container's own: asked only what it holds, never the machine's questions
     standIn(bin, 'docker', `case "$1 $2" in "info "|"ps -a"|"images -a") exit 0 ;; esac; echo "docker $*" >> ${JSON.stringify(outside)}; exit 1`);
-  } else {
-    standIn(bin, 'devcontainer', 'what=$1; shift; while [ "${1#--}" != "$1" ]; do shift 2; done; [ "$what" = up ] || exec "$@"');
-    standIn(bin, 'docker', 'case "$1" in ps) echo c1 ;; inspect) case "$3" in *Source*) pwd -P ;; esac ;; esac');
   }
+  const PATH = inside ? [bin, process.env.PATH].join(path.delimiter) : containerStandIns(path.join(e.base, 'containers')).PATH;
   const pidsFile = path.join(e.base, 'pids');
   const pids = () => (fs.existsSync(pidsFile) ? fs.readFileSync(pidsFile, 'utf8').trim().split('\n').map(Number) : []);
   fs.writeFileSync(path.join(e.base, 'idle.mjs'), 'setInterval(() => {}, 1000);\n');
   const suite = (name, code) => {
     fs.writeFileSync(path.join(e.dir, name), code);
-    const env = e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_TEST_CONTEXT: undefined, MINIONS_DEV_CONTAINER: inside ? '1' : undefined });
+    const env = e.env({ PATH, NODE_TEST_CONTEXT: undefined, MINIONS_DEV_CONTAINER: inside ? '1' : undefined });
     const r = spawnSync('sh', [path.join(e.dir, 'scripts', 'test.sh'), name], { encoding: 'utf8', env });
     return { code: r.status, all: r.stdout + r.stderr };
   };
@@ -44,12 +47,12 @@ const leftovers = (inside) => withEnv({ git: false }, (e) => {
 }
 `;
   try {
-    const left = suite('leaves.test.mjs', `import fs from 'node:fs';\nimport { spawn } from 'node:child_process';\n${leave(['_exec', 'A2'], {})}${leave(['a worker whose wrapper is gone'], { MINIONS_AGENT: 'x-A2' })}${leave(['_engine', '--once'], {})}${leave(['minions.mjs', 'serve'], {})}`);
+    const left = suite('leaves.test.mjs', `import fs from 'node:fs';\nimport { spawn } from 'node:child_process';\n${leave(['_exec', 'A2'], {})}${leave(['a worker whose wrapper is gone'], { MINIONS_AGENT: 'x-A2' })}${leave(['_engine', '--once'], {})}${leave(['minions.mjs', 'hub'], {})}`);
     assert.equal(pids().length, 4, left.all);
     assert.equal(left.code, 1, left.all);
-    assert.match(left.all, /^engines or servers started by this run are still alive in the dev container:$/m);
+    assert.match(left.all, /^engines or hubs started by this run are still alive in the dev container:$/m);
     assert.match(left.all, new RegExp(`^${pids()[2]} .*idle\\.mjs _engine --once$`, 'm'));
-    assert.match(left.all, new RegExp(`^${pids()[3]} .*idle\\.mjs minions\\.mjs serve$`, 'm'));
+    assert.match(left.all, new RegExp(`^${pids()[3]} .*idle\\.mjs minions\\.mjs hub$`, 'm'));
     const [, listed] = left.all.split('agents started by this run are still alive in the dev container:\n');
     assert.ok(listed, left.all);
     assert.match(listed, new RegExp(`^${pids()[0]} .*idle\\.mjs _exec A2$`, 'm'));

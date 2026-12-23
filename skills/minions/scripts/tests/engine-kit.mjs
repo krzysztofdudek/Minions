@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { script, SCRIPT, git, PATIENCE, track } from './helpers.mjs';
+import { script, SCRIPT, git, PATIENCE, track, inlineScript } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
@@ -38,11 +38,9 @@ if (label === 'B1' && !fs.existsSync(once)) {
   m('report', 'B1');
 } else m('report', label, '--done', 'all');
 `;
+const FIXED = inlineScript("import fs from 'node:fs';\nprocess.exit(fs.readdirSync('.').some((f) => f.startsWith('fixed-')) ? 0 : 1);\n");
 export const REVIEWER = `${HEAD}const root = process.env.MINIONS_ROOT;
-const dir = path.join(root, '.minions', 'probes', label);
-fs.mkdirSync(dir, { recursive: true });
-fs.writeFileSync(path.join(dir, 'fixed.mjs'), "import fs from 'node:fs';\\nprocess.exit(fs.readdirSync('.').some((f) => f.startsWith('fixed-')) ? 0 : 1);\\n");
-fs.writeFileSync(path.join(root, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [{ breaks: { card: 1, quote: 'it is safe' }, plain: 'The owner would lose time.', title: 'the fix is missing', why: 'users hit it', blocks: true, probe: 'node {probes}/' + label + '/fixed.mjs', about: 1 }], covered: 'all' }));
+fs.writeFileSync(path.join(root, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [{ breaks: { card: 1, quote: 'it is safe' }, plain: 'The owner would lose time.', title: 'the fix is missing', why: 'users hit it', blocks: true, probe: ${JSON.stringify(FIXED)}, about: 1 }], covered: 'all' }));
 m('verdict', label);
 `;
 export const APPROVE = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [], covered: 'everything' }));
@@ -125,8 +123,10 @@ export const budgetOfOne = (e) => {
 export const openQuestions = (e) => e.json(['list', 'questions']).questions.filter((q) => !q.answered).map((q) => q.label);
 export const coming = (e) => e.json(['board']).next.map((x) => [x.kind, x.label, x.waits]);
 export const started = (e) => of(e, 'agent.start').map((a) => a.role);
-export function serveUntilUrl(e, extra = []) {
-  const child = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() }));
+// the hub of this test's machine, with this board under its patterns, once it says its address
+export function hubUntilUrl(e) {
+  e.ok(['hub', 'find', 'add', e.dir]);
+  const child = track(spawn(process.execPath, [SCRIPT, 'hub', '--port', '0'], { cwd: e.dir, env: e.env() }));
   child.said = '';
   child.stderr.on('data', (d) => {
     child.said += d;
@@ -138,7 +138,7 @@ export function serveUntilUrl(e, extra = []) {
       child.said += d;
       if (/^http:\/\/\S+\n/m.test(out)) resolve(child);
     });
-    child.on('close', (code) => reject(new Error(`serve ended with ${code}: ${out}`)));
+    child.on('close', (code) => reject(new Error(`the hub ended with ${code}: ${out}`)));
   });
 }
 export const PROMPT_SEEN = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'prompt-' + label + '.txt'), process.argv[2]);\n`;

@@ -15,6 +15,7 @@ import { forgetAnswers } from '../lib/git.mjs';
 import { killTree } from '../lib/runs.mjs';
 import { stopsFile } from '../lib/runners.mjs';
 import { testClock } from '../lib/clock.mjs';
+import { simulatedDocker, withoutSimulatedDocker } from './sim/docker/docker.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
@@ -55,7 +56,7 @@ export const PATIENCE = 180000;
 
 // MINIONS_TEST_PROCESSES=1 starts the tool as a process for every command: the check full and CI set it
 export const PROCESSES = !!process.env.MINIONS_TEST_PROCESSES;
-const KEEPS_RUNNING = new Set(['serve', 'hub', 'hook', '_engine', '_exec']);
+const KEEPS_RUNNING = new Set(['hub', 'hook', '_exec']);
 if (!PROCESSES) await prepareAll();
 
 function setEnv(next) {
@@ -92,6 +93,8 @@ export function runInside(args, { cwd, env, input }) {
   } finally {
     out.restore();
     err.restore();
+    // a process that ends takes its memory with it, and the test may call the tool's functions next in this one
+    forgetProcessCaches();
     setEnv(was.env);
     process.chdir(was.cwd);
   }
@@ -101,6 +104,8 @@ export function runInside(args, { cwd, env, input }) {
 
 export function startsProcess(args) {
   const { name } = findCommand(args);
+  // the engine's loop keeps running, while one pass of it ends by itself
+  if (name === '_engine' && !args.includes('--once')) return true;
   // the lines of a requirement are read by several git processes at once, and their answer is waited for
   return PROCESSES || KEEPS_RUNNING.has(name) || (name === 'impact' && args.includes('--lines'));
 }
@@ -211,7 +216,14 @@ export function git(cwd, ...args) {
 }
 
 const own = tmpDir('minions-tests-');
-process.once('exit', () => fs.rmSync(own, { recursive: true, force: true }));
+process.once('exit', () => {
+  const made = asksTheRealDocker ? [] : (docker?.made() ?? []);
+  if (made.length) {
+    process.exitCode = 1;
+    process.stderr.write(`this test file made a container or an image (docker ${made[0]}) while it was told that there are none: call askTheRealDocker() after its imports\n`);
+  }
+  fs.rmSync(own, { recursive: true, force: true });
+});
 process.env.SUITE_STOPS ||= own;
 
 // git in the tests and in every process they start reads no settings of the machine or the runner: identity, line endings and signing are the tests' own
@@ -229,6 +241,17 @@ function ownHome(dir) {
 Object.assign(process.env, ownHome(path.join(own, 'user')));
 delete process.env.CLAUDE_CONFIG_DIR;
 delete process.env.T3CODE_WORKFLOWS;
+
+// a removed checkout is asked after in Docker, and in a test that is not about containers the answer is always none
+const docker = simulatedDocker(path.join(own, 'docker'));
+if (docker) process.env.PATH = [docker.dir, process.env.PATH].join(path.delimiter);
+let asksTheRealDocker = false;
+
+// a test file about containers calls this before its first test: it and every process it starts then ask the machine's own Docker
+export function askTheRealDocker() {
+  asksTheRealDocker = true;
+  process.env.PATH = withoutSimulatedDocker();
+}
 
 let template = null;
 
@@ -779,6 +802,17 @@ export function probeScript(env, name, code, root = env.dir) {
   return `node {probes}/t/${name}`;
 }
 
+// a check then lists the results that results.txt of its folder holds, one on each line: passed, failed or skipped, then the name
+export function listsResults(env, check = 'fast') {
+  const read = script(env, 'results.mjs', "import fs from 'node:fs';\nif (fs.existsSync('results.txt')) process.stdout.write(fs.readFileSync('results.txt', 'utf8'));\n");
+  env.ok(['set', `checks.${check}.outcomes`, `command ${read}`, '--words', 'its results are read from a file']);
+}
+
+// a command that carries its whole script, as a finding of a review gives it: no file of the board or of this machine, and no quote inside that a shell would read
+export function inlineScript(code) {
+  return `node -e "import('data:text/javascript;base64,${Buffer.from(code).toString('base64')}')"`;
+}
+
 export function codeOf(out) {
   return out.match(/--code ([a-z0-9]+)/)?.[1];
 }
@@ -798,9 +832,18 @@ export async function stopByCommand(e, child, args, opts, ms = PATIENCE) {
   return r.out;
 }
 
+// the board as it stands while the hub drives it: a live process, this test's own, holds the engine's lock until the call it returns
+export function heldByHub(dir) {
+  const lock = path.join(dir, '.minions', 'local', 'engine.lock');
+  fs.mkdirSync(lock, { recursive: true });
+  fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\n`);
+  fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: process.pid, via: 'hub', url: null, parent: process.pid }));
+  return () => fs.rmSync(lock, { recursive: true });
+}
+
 export async function stopServer(e, child, ms) {
   if (child.exitCode != null || child.signalCode != null) return;
-  await stopByCommand(e, child, ['serve', '--stop'], undefined, ms);
+  await stopByCommand(e, child, ['hub', '--stop'], undefined, ms);
 }
 
 // A shared record started before its folder ignored events/: git still tracks its event files.
@@ -820,13 +863,15 @@ export function beforeTracing(e) {
   }
 }
 
-export function parts({ meanwhile, blocks, options, context = 'The work needs this settled to go on.', because = 'it keeps the work simple' } = {}) {
+export function parts({ meanwhile, blocks, tag, options, context = 'The work needs this settled to go on.', because = 'it keeps the work simple' } = {}) {
   const choices = options ?? [meanwhile ?? 'go on as planned', meanwhile === 'change course' ? 'go on as planned' : 'change course'];
   const flags = ['--context', context];
   for (const c of choices) flags.push('--option', `${c} => the work goes on that way`);
   flags.push('--recommend', '1', '--because', because);
-  if (meanwhile != null) flags.push('--meanwhile', String(choices.indexOf(meanwhile) + 1));
-  else if (blocks != null) flags.push('--blocks', String(blocks));
+  if (meanwhile != null) flags.push('--meanwhile', String(choices.indexOf(meanwhile) + 1), '--allowed-by', 'go on with what you recommend');
+  if (blocks != null) flags.push('--blocks', String(blocks));
+  else if (meanwhile != null) return flags;
+  else if (tag != null) flags.push('--tag', tag);
   else flags.push('--nothing-waits');
   return flags;
 }

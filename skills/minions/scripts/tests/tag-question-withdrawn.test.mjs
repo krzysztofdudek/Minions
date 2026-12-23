@@ -6,7 +6,7 @@ test('a question about a tag that nothing waits on leaves the owner\'s list once
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'Two', '--plain', 'Two is wanted.', '--tag', 'rel', '--words', 'w']);
   e.ok(['tag', 'rel', '--c', '[owner] the release reads well', '--c', '[owner] the notes read well', '--words', 'w']);
-  e.ok(['ask', 'Is the release right?', ...parts(), '--tag', 'rel']);
+  e.ok(['ask', 'Is the release right?', ...parts({ tag: 'rel' })]);
   assert.match(e.ok(['owner']), /Is the release right\?/);
 
   e.ok(['tick', 'rel', '1', '--words', 'ok']);
@@ -26,7 +26,7 @@ test('a question about a tag asked after he ticked the whole tag stays on the ow
   e.ok(['add', 'Two', '--plain', 'Two is wanted.', '--tag', 'rel', '--words', 'w']);
   e.ok(['tag', 'rel', '--c', '[owner] the release reads well', '--words', 'w']);
   e.ok(['tick', 'rel', '--words', 'ok']);
-  e.ok(['ask', 'Is the release right?', ...parts(), '--tag', 'rel']);
+  e.ok(['ask', 'Is the release right?', ...parts({ tag: 'rel' })]);
   assert.match(e.ok(['owner']), /Is the release right\?/);
 }));
 
@@ -34,7 +34,7 @@ test('a question about a tag that nothing waits on leaves the owner\'s list once
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'Two', '--plain', 'Two is wanted.', '--tag', 'rel', '--words', 'w']);
   e.ok(['tag', 'rel', '--c', '[owner] the release reads well', '--c', '[owner] the notes read well', '--words', 'w']);
-  e.ok(['ask', 'Is the release right?', ...parts(), '--tag', 'rel']);
+  e.ok(['ask', 'Is the release right?', ...parts({ tag: 'rel' })]);
   e.ok(['tick', 'rel', '1', '--words', 'ok']);
   assert.match(e.ok(['owner']), /Is the release right\?/, 'one criterion of his ticked is not the whole tag');
 

@@ -2,7 +2,7 @@
 // Prints the test files of one CI shard, NUL-separated:
 //   node "scripts/Shard tests.mjs" <linux|macos|windows> <shard>/<count>
 // The files are cut by the seconds each took on that system ("Test times per file.csv"): the slowest first, each to the shard with the least
-// time so far. A test file that moved to another folder keeps the time of its name, and one the list does not name takes the median of its system. Two test files run in jobs of their own and are not cut.
+// time so far. A test file that moved to another folder keeps the time of its name, and one the list does not name takes the median of its system. A test file that runs in a job of its own is not cut.
 // Exit codes: 0 when the shard is printed, 1 when the files cannot be cut, 2 on a wrong call.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SYSTEMS = ['linux', 'macos', 'windows'];
-export const SEPARATE_JOBS = ['skills/minions/scripts/tests/state-worker.test.mjs', 'skills/minions/scripts/tests/lawcheck-law.test.mjs'];
+export const SEPARATE_JOBS = ['skills/minions/scripts/tests/lawcheck-law.test.mjs'];
 const HEADER = 'file,linux,macos,windows';
 const USAGE = 'usage: node "scripts/Shard tests.mjs" <linux|macos|windows> <shard>/<count>';
 

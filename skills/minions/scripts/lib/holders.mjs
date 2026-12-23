@@ -1,3 +1,4 @@
+import { isAbout } from './about.mjs';
 import { isProposal, carriedText } from './state.mjs';
 import { isMatter } from './door.mjs';
 import { cutForm } from './bring.mjs';
@@ -13,6 +14,7 @@ import { ciHoldOf } from './pushes.mjs';
 import { ciCheckOwed } from './gates.mjs';
 import { short } from './util.mjs';
 import { shutText } from './windows.mjs';
+import { renameMove } from './rewording.mjs';
 
 export const HELD_COLUMNS = ['ideas', 'ready', 'doing', 'checking'];
 
@@ -40,7 +42,7 @@ export class Holders {
     return latest([
       card.at, card.accepted?.at, card.landed?.at, card.done?.at, card.markAt, card.unshownWork?.at,
       ...batches.map((x) => this.batchAt(x)),
-      ...[...b.questions.values()].filter((q) => q.answer && !q.answer.rewritten && (q.blocks.includes(card.id) || q.card === card.id)).map((q) => q.answer.at),
+      ...[...b.questions.values()].filter((q) => q.answer && !q.answer.rewritten && isAbout(b, q, card)).map((q) => q.answer.at),
       ...b.cardsOf(card.after).flatMap((c) => [c.landed?.at, c.done?.at, c.markAt]),
       ...b.reviewsCovering(card).map((x) => x.review.verdict.at),
     ]) || Date.parse(card.at);
@@ -122,27 +124,36 @@ export class Holders {
     return held('the owner, whose own task it is');
   }
 
+  // the cards that hold a requirement: for one that holds others the agreed requirements under it, else the open work that brings its criteria, never a requirement under it
+  holdingRequirement(card, st) {
+    if (st.holds) return st.openUnder;
+    const work = st.cut.filter((c) => c.kind !== 'requirement' && !this.b.isDone(c));
+    return work.length ? work : this.b.bringingChanges(card).flatMap((w) => w.live.filter((c) => !w.landed.includes(c)));
+  }
+
   in_agreed(card) {
     const st = this.b.requirementState(card);
-    const open = st.cut.filter((c) => !this.b.isDone(c));
     if (st.changed) return held('the owner, whose agreement it waits for');
-    const waits = open.length ? open : this.b.bringingChanges(card).flatMap((w) => w.live.filter((c) => !w.landed.includes(c)));
+    const waits = this.holdingRequirement(card, st);
     if (waits.length) return this.all(waits.map((c) => this.behindCard(c)));
     if (card.criteria.length) return this.proofWait(card, st);
     return none('a card that brings the code to it', { move: this.ctx.cmd(`${cutForm(this.b, card.no, '…')}`) });
   }
 
-  // no card waits on it: what waits is the requirement's own criteria, proven on the target
+  // no card waits on it: what waits is the requirement's own criteria, proven on the target; the owner only when his tick is all it lacks
   proofWait(card, st) {
-    const x = st.own.items.find((i) => !i.ok && i.c.by !== 'owner') ?? st.own.items.find((i) => !i.ok);
+    const open = st.own.items.filter((i) => st.lacks.includes(i.index));
+    const lacking = open.length ? open : st.own.items.filter((i) => !i.ok);
+    const x = lacking.find((i) => i.c.by !== 'owner') ?? lacking[0];
     if (!x || x.c.by === 'owner') return held('the owner, whose tick it waits for');
     if (x.c.by === 'see') return this.look(card);
-    if (x.named) return this.runWait(card, x.named.check, x.named.every ? null : x.named.tests);
-    if (x.tests?.length) {
-      const open = (x.runs ?? []).filter((y) => !y.run).map((y) => y.probe);
-      return this.due(`a green run of its test ${(open.length ? open : x.tests).map((p) => `P${p.no}`).join(' and ')} on ${this.b.branchOf(card.repo ?? null)}`, [this.iso(this.since(card))]);
-    }
-    return none('its own criteria proven on the target', { move: this.ctx.cmd(`probe ${card.no} --test "<test name>" --criterion ${x.index + 1}`) });
+    if (x.held) return this.behindCard(x.held);
+    const n = x.index + 1;
+    const run = (h) => ({ ...h, move: h.move ?? this.ctx.cmd(`run ${x.check}`) });
+    if (x.named) return run(this.runWait(card, x.named.check, x.named.every ? null : x.named.tests));
+    if (x.suite) return run(this.runWait(card, x.check));
+    if (x.earlier) return none(`a result named on the text of criterion ${n} as it reads now`, { move: renameMove(this.ctx.m, card, x.index) });
+    return none(`a test named on criterion ${n}`, { move: this.ctx.cmd(`probe ${card.no} --test "<test name>" --criterion ${n}`) });
   }
 
   in_ideas(card) {
@@ -200,7 +211,7 @@ export class Holders {
   in_checking(card) {
     const { b, ctx } = this;
     const st = b.cardStatus(card);
-    const asked = b.questionsOpen().find((q) => q.to === 'owner' && (q.blocks.includes(card.id) || q.card === card.id));
+    const asked = b.questionsOpen().find((q) => q.to === 'owner' && isAbout(b, q, card));
     if (asked) return this.question(asked);
     const waits = st.items.filter((x) => !x.ok).map((x) => {
       if (x.type === 'probe') return none(`probe P${x.probe.no} to pass on ${b.branchOf(card.repo ?? null)}`, { move: ctx.cmd(`show P${x.probe.no}`) });

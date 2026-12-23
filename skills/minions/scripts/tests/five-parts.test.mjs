@@ -30,7 +30,7 @@ function oldQuestion(e, text, extra = {}) {
 test('a question to the owner records its five parts, each as a field of its own', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'make the invoices nice']);
   e.ok(['add', 'invoice page', '--c', '[see] it has a colour', '--words', 'w']);
-  assert.match(e.ok(['ask', '--scope', 'once', ...FULL, '--meanwhile', '2']), /^Q1 asked to the owner: holds nothing; meanwhile: bone$/m);
+  assert.match(e.ok(['ask', '--scope', 'once', ...FULL, '--meanwhile', '2', '--allowed-by', 'go on with what you recommend']), /^Q1 asked to the owner: holds nothing; meanwhile: bone · the owner's sentence that lets it: "go on with what you recommend"$/m);
   assert.match(e.ok(['ask', 'Should the page wait for the new logo?', ...parts({ blocks: '1' })]), /^Q2 asked to the owner: holds card 1$/m);
   assert.match(e.ok(['ask', '--scope', 'once', 'Should the footer name the shop?', ...parts()]), /^Q3 asked to the owner: holds nothing$/m);
   const [q1, q2, q3] = e.events().filter((x) => x.do === 'question');
@@ -72,7 +72,7 @@ test('an agent\'s question to the owner that lacks a part, or has one that does 
     [ask({ because: null }), /the reason does not stand: it is missing/],
     [ask({ waits: [] }), /what happens meanwhile does not stand: it is not said/],
     [ask({ waits: ['--meanwhile', '1', '--nothing-waits'] }), /what happens meanwhile does not stand: it is said more than once/],
-    [ask({ waits: ['--meanwhile', '7'] }), /what happens meanwhile does not stand: --meanwhile is 7/],
+    [ask({ waits: ['--meanwhile', '7', '--allowed-by', 'go on with what you recommend'] }), /what happens meanwhile does not stand: --meanwhile is 7/],
     [ask({ text: 'Which colour should the invoice page use' }), /the question does not stand: it does not end with a question mark/],
     [ask({ text: 'Which colour? And which font?' }), /the question does not stand: it holds two questions/],
     [ask({ text: 'Card 62 lost its colour, keep it?' }), /the question does not stand: it holds a card or batch number/],
@@ -80,7 +80,7 @@ test('an agent\'s question to the owner that lacks a part, or has one that does 
     [ask({ options: [GOLD, 'what B12 did => the page is grey'] }), /option 2 does not stand: it holds a label such as B12/],
     [ask({ options: [GOLD, 'bone => run --fix first'] }), /option 2 does not stand: it holds a command flag/],
     [ask({ because: 'card 4 says so' }), /the reason does not stand: it holds a card or batch number/],
-    [ask({ waits: ['--default', 'gold'] }), /says what happens meanwhile with --meanwhile <n>/],
+    [ask({ waits: ['--default', 'gold'] }), /says what happens meanwhile with --blocks, --nothing-waits or --meanwhile <n>/],
   ];
   for (const [args, what] of cases) {
     const r = e.run(['ask', ...args]);
@@ -90,9 +90,9 @@ test('an agent\'s question to the owner that lacks a part, or has one that does 
     assert.match(tryLine(r), /^try: minions ask ".+" --context ".+" --option ".+ => .+" --option ".+ => .+" --recommend \S+ --because ".+" /, args.join(' '));
   }
   const missing = e.run(['ask', 'Which colour?']);
-  assert.equal(tryLine(missing), 'try: minions ask "Which colour?" --context "<what he needs to know to answer>" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "<why you advise it>" --meanwhile <n>|--blocks <cards or references>|--nothing-waits');
-  const half = e.run(['ask', ...ask({ options: [GOLD, 'bone'], waits: ['--meanwhile', '1'] })]);
-  assert.match(tryLine(half), /--option "gold => the page matches the logo and feels warm" --option "bone => <what it leads to>" --recommend 1 --because "it is the colour customers already know from the logo" --meanwhile 1$/);
+  assert.equal(tryLine(missing), 'try: minions ask "Which colour?" --context "<what he needs to know to answer>" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "<why you advise it>" --blocks <cards or references>|--nothing-waits');
+  const half = e.run(['ask', ...ask({ options: [GOLD, 'bone'], waits: ['--meanwhile', '1', '--allowed-by', 'go on with what you recommend'] })]);
+  assert.match(tryLine(half), /--option "gold => the page matches the logo and feels warm" --option "bone => <what it leads to>" --recommend 1 --because "it is the colour customers already know from the logo" --meanwhile 1 --allowed-by "go on with what you recommend"$/);
   assert.equal(e.events().length, before);
   e.ok(['ask', 'Is the part in views.mjs frozen?', '--to', 'lead']);
   e.ok(['ask', 'Does card 3 matter to the bank?', '--to', 'outside', '--who', 'Anna', '--default', 'no']);
@@ -102,7 +102,7 @@ test('an agent\'s question to the owner that lacks a part, or has one that does 
 test('show, list questions, owner, board json carry the five parts; an older question without them is shown to the owner as it stands', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'make the invoices nice']);
   e.ok(['add', 'invoice page', '--c', '[see] it has a colour', '--words', 'w']);
-  e.ok(['ask', '--scope', 'once', ...FULL, '--meanwhile', '1']);
+  e.ok(['ask', '--scope', 'once', ...FULL, '--meanwhile', '1', '--allowed-by', 'go on with what you recommend']);
   const show = e.ok(['show', 'Q1']);
   for (const line of [
     'Q1 to the owner: Which colour should the invoice page use?',
@@ -110,7 +110,7 @@ test('show, list questions, owner, board json carry the five parts; an older que
     'option 1: gold => the page matches the logo and feels warm',
     'option 2: bone => the page stays quiet and easy to print',
     'recommended: option 1, because it is the colour customers already know from the logo',
-    'meanwhile the work goes on with option 1: gold',
+    'meanwhile the work goes on with option 1: gold · the owner\'s sentence that lets it: "go on with what you recommend"',
   ]) assert.ok(show.split('\n').includes(line), `${line}\n${show}`);
   const p = e.json(['show', 'Q1']).parts;
   assert.equal(p.context, 'The invoice page is plain grey today, and customers say it looks unfinished.');
@@ -118,7 +118,7 @@ test('show, list questions, owner, board json carry the five parts; an older que
   assert.deepEqual([p.recommend, p.because, p.waits.kind, p.waits.option, p.complete], [1, 'it is the colour customers already know from the logo', 'meanwhile', 1, true]);
   assert.equal(e.json(['list', 'questions']).questions.find((q) => q.label === 'Q1').parts.recommend, 1);
   const owner = e.ok(['owner']);
-  assert.match(owner, /^1\. Q1: Which colour should the invoice page use\?   → minions answer Q1 "…" --pick <n> --words "…"\n   context: The invoice page is plain grey today/m);
+  assert.match(owner, /^1\. Q1: Which colour should the invoice page use\?   → minions answer Q1 "…" --pick <n>\|none --words "…"\n   context: The invoice page is plain grey today/m);
   assert.match(owner, /^   recommended: option 1, because it is the colour customers already know from the logo$/m);
   assert.equal(e.json(['owner']).waiting[0].parts.options[1].choice, 'bone');
   assert.equal(e.json(['board']).waiting[0].parts.because, 'it is the colour customers already know from the logo');
@@ -142,11 +142,15 @@ test('a question may name things to look at: an exhibit of a card or a web addre
   const shot = path.join(e.base, 'shot.png');
   fs.writeFileSync(shot, 'png');
   e.ok(['exhibit', '1', shot, '--caption', 'the page now']);
-  e.ok(['ask', '--scope', 'once', ...FULL, '--nothing-waits', '--look', '1/shot.png', '--look', 'https://example.com/logo']);
+  e.ok(['ask', '--scope', 'once', ...FULL, '--blocks', '1', '--look', '1/shot.png', '--look', 'https://example.com/logo']);
   assert.deepEqual(e.events().find((x) => x.do === 'question').look, ['1/shot.png', 'https://example.com/logo']);
   assert.deepEqual(e.json(['show', 'Q1']).parts.look, [{ exhibit: '1/shot.png' }, { url: 'https://example.com/logo' }]);
   assert.deepEqual(e.json(['board']).waiting[0].parts.look, [{ exhibit: '1/shot.png' }, { url: 'https://example.com/logo' }]);
-  assert.match(e.ok(['show', 'Q1']), /^to look at: exhibit 1\/shot\.png · https:\/\/example\.com\/logo$/m);
+  const [, at] = e.ok(['show', 'Q1']).match(/^to look at: exhibit 1\/shot\.png, at (.+) · https:\/\/example\.com\/logo$/m);
+  assert.equal(fs.readFileSync(at, 'utf8'), 'png', 'the question says where the picture lies on this machine');
+  assert.ok(e.ok(['owner']).includes(at));
+  fs.rmSync(at);
+  assert.match(e.ok(['show', 'Q1']), /^to look at: exhibit 1\/shot\.png, not on this machine · /m);
   const before = e.events().length;
   for (const [look, what] of [['1/none.png', /card 1 has no exhibit none\.png: it has 1\/shot\.png/], ['ftp://example.com/x', /--look takes an exhibit of a card/]]) {
     const r = e.run(['ask', ...FULL, '--nothing-waits', '--look', look]);

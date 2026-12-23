@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile } from './store.mjs';
 import { machineName } from './machine.mjs';
-import { notMetJson, notMetText, outcomesFor, namedVerdict, speaksFor, itemsMet, itemsText } from './outcomes.mjs';
+import { notMetJson, notMetText, outcomesFor, namedVerdict, speaksFor, itemsMet, itemsText, namesCheck } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { setLeadThread } from './watch.mjs';
@@ -12,7 +12,7 @@ import { clearsGround, ruleOfWords } from './flags.mjs';
 import { readySettings } from './ready.mjs';
 import { localText } from './sync.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
-import { registerProbe, registerTest, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, namesBoardFolder, boardFolderText, boardFolderRefusal, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
+import { registerProbe, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, namesBoardFolder, boardFolderText, boardFolderRefusal, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { probesDir, CONTAINER_WAITS, probeContainer } from './runs.mjs';
@@ -26,12 +26,13 @@ import { findingWorkTags } from './proposals.mjs';
 import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
-import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
+import { aboutFinished, aboutOf, answerArgs, cardsAbout, cardsHeld, namesNothing, ruleGrounds, saidOrShown, thingsOf, thingsText, wentOnWith } from './about.mjs';
+import { decisionLine, laterTarget, showTag, untaggedNote, endedRuleLines } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
-import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText, newCriteria, partOn, partBase } from './state.mjs';
-import { namedEarlier, earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText, newCriteria, partOn, partBase } from './state.mjs';
+import { earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, forceRule, lackText, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
 import { accountLines } from './account.mjs';
@@ -280,13 +281,7 @@ function closeTag(ctx, tag, before, said) {
   const nb = ctx.board();
   const ended = was.filter((d) => !nb.decisionInForce(nb.decisions.get(d.id)));
   ctx.out(`tag ${tag} closed`);
-  if (!ended.length) return;
-  ctx.out(`${plural(ended.length, 'rule')} ${ended.length === 1 ? 'ends' : 'end'} with it and no longer ${ended.length === 1 ? 'reaches' : 'reach'} any brief; one that should last moves to an area:`);
-  for (const d of ended) {
-    ctx.out(`  ${cut(decisionLine(nb, d).replace(/\s+/g, ' '), 200)}`);
-    const keep = (d.scope ?? []).filter((f) => !f.startsWith('tag:')).map((f) => ` --scope ${quote(f)}`).join('');
-    ctx.out(`    ${ctx.cmd(`decide ${quote(d.text)} --scope area:<area>${keep} --replaces D${d.no}${d.boundary ? ' --boundary' : ''} --words "<the owner's exact words>"`)}`);
-  }
+  for (const line of endedRuleLines(ctx, nb, ended)) ctx.out(line);
 }
 
 function heldAway(b, tag) {
@@ -389,25 +384,18 @@ export function cmdEngine(ctx) {
     ctx.out('engine off');
     return;
   }
-  const r = engineOnHere(ctx);
-  ctx.out(`engine on${r.moved ? `: moved here from ${r.moved}` : ''}${b.mode === 'shared' ? ` · driven on ${r.machine}` : ''}: it runs while ${ctx.m} hub or ${ctx.m} serve runs`);
-  if (r.sweptText) ctx.out(r.sweptText);
-  if (r.day) ctx.out(r.day);
+  const machine = machineName(ctx.env);
+  const moved = b.engine.on && b.engine.machine && b.engine.machine !== machine ? b.engine.machine : null;
+  if (!b.engine.on || b.engine.machine !== machine) ctx.append([{ do: 'engine', on: true, machine }]);
+  const day = markDoorStart(ctx);
+  const swept = sweepT3Checkouts(ctx);
+  ctx.out(`engine on${moved ? `: moved here from ${moved}` : ''}${b.mode === 'shared' ? ` · driven on ${machine}` : ''}: it runs while ${ctx.m} hub runs`);
+  if (swept && (swept.removed || swept.stays)) ctx.out(sweptText(swept));
+  if (day) ctx.out(day);
 }
 
 function sweptText(s) {
   return `removed ${plural(s.removed, 'T3 checkout')} that finished agents left on this machine${s.stays ? ` · ${plural(s.stays, 'checkout')} stay: uncommitted changes or commits that exist nowhere else` : ''}`;
-}
-
-export function engineOnHere(ctx) {
-  const b = ctx.board();
-  const machine = machineName(ctx.env);
-  const moved = b.engine.on && b.engine.machine && b.engine.machine !== machine ? b.engine.machine : null;
-  const was = b.engine.on && b.engine.machine === machine;
-  if (!was) ctx.append([{ do: 'engine', on: true, machine }]);
-  const day = markDoorStart(ctx);
-  const swept = sweepT3Checkouts(ctx);
-  return { machine, moved, was: b.engine.on && !moved, swept, sweptText: swept && (swept.removed || swept.stays) ? sweptText(swept) : null, day };
 }
 
 function normalizeInputCard(raw, defaults) {
@@ -681,7 +669,7 @@ export function testAsks(ctx, card) {
   const b = ctx.board();
   if (card.kind !== 'requirement' || !card.accepted || card.mark === 'dropped') return [];
   const untested = runItems(b.requirementState(card)).filter((x) => !ownTested(x));
-  return untested.map((x) => x.earlier ? `[run] ${x.index + 1} of requirement ${card.no}: ${renameText(ctx.m, card, x.index, x.earlier)}` : `[run] ${x.index + 1} of requirement ${card.no} has no test of its own: only a test that runs just what stands for it proves it, never the whole suite; attach it: ${ctx.m} probe ${card.no} "<a command that runs only that test file or test name>" --criterion ${x.index + 1}, or name a test of the project's run: ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${x.index + 1}`);
+  return untested.map((x) => x.earlier ? `[run] ${x.index + 1} of requirement ${card.no}: ${renameText(ctx.m, card, x.index, x.earlier)}` : `[run] ${x.index + 1} of requirement ${card.no} has no test of its own: only the results named on it prove it, and a green run proves no criterion that does not name it; name one: ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${x.index + 1}`);
 }
 
 // a change on its way says how far its cards are; a new requirement on its way holds no text in force until it comes in
@@ -722,7 +710,7 @@ export function requirementText(b, card) {
   if (r.delivered) parts.push(`${r.by === 'under' ? 'by the requirements under it' : 'its own criteria proven on the target'}${r.deliveredAt ? ` ${momentText(r.deliveredAt)}` : ''}`);
   if (r.holds) {
     parts.push(`holds ${plural(r.under.length, 'agreed requirement')}: ${r.under.length - r.openUnder.length} delivered`);
-    if (!r.delivered && card.accepted && !r.changed) parts.push(r.under.length ? `delivered when every requirement under it is: waits for ${r.openUnder.map((c) => c.no).join(' ') || 'the cards cut from it'}` : 'nothing agreed under it yet');
+    if (!r.delivered && card.accepted && !r.changed) parts.push(r.under.length ? `delivered when every requirement under it is: waits for ${r.openUnder.map((c) => c.no).join(' ')}` : 'nothing agreed under it yet');
     return parts.join(' · ');
   }
   const cutWay = b.bringingChanges(card);
@@ -2279,7 +2267,7 @@ export function cmdProbe(ctx) {
   }
   if (!cardText || !cmd) throw new UsageError('probe needs a card and a command', `${ctx.m} probe <card> "<command that fails now>"`);
   const card = parseCards(ctx, [cardText], { what: 'card' })[0];
-  if (card.kind === 'requirement' && (a.has('criterion') || card.criteria.some((c) => c.by === 'run'))) return probeRequirement(ctx, card, cmd);
+  if (card.kind === 'requirement') throw commandNoProof(ctx, card);
   if (a.has('at')) return probeAt(ctx, card, cmd, a.get('at'));
   const r = registerProbe(ctx, card, cmd);
   if (r.passes) throw new Refusal(`the probe passes already: it shows nothing (R${r.run.no}); when the fix of card ${card.no} is in already, show it red on a commit before the fix`, `${ctx.m} probe ${card.no} ${quote(cmd)} --at <a commit without the fix>`);
@@ -2310,45 +2298,24 @@ function needsWhy(ctx, what, card, index) {
   throw new Refusal(`${what} was named on the earlier text of [run] ${index + 1} of ${ofCard(card)}, which reads otherwise now: naming the same result again needs why it still covers it; nothing is recorded`, ctx.retry('--why "<why it still covers the text as it reads now>"', { drop: ['why'] }));
 }
 
-// on a requirement a probe is the test of one of its [run] criteria: it may pass already, and it proves that criterion once it is green on the target
-function probeRequirement(ctx, card, cmd) {
-  const a = ctx.args;
-  const usage = `${ctx.m} probe ${card.no} "<a command that runs only the test of the criterion>" --criterion <n>`;
-  if (a.has('at')) throw new UsageError(`a requirement's test runs on the target as it is: --at is for a card's probe`, usage);
-  const b = ctx.board();
+// what proves a requirement lies in the product with its code: a command kept in the board's record shows a defect and proves nothing
+function commandNoProof(ctx, card) {
   const runs = card.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'run');
-  if (!runs.length) throw new Refusal(`requirement ${card.no} has no [run] criterion of its own: a test proves only such a criterion; nothing is recorded`, ctx.cmd(`edit ${card.no} --c "[run] …" --words "…"`));
-  let index;
-  if (a.has('criterion')) {
-    const n = Number(a.get('criterion'));
-    const hit = runs.find((x) => x.i + 1 === n);
-    if (!hit) throw new Refusal(`criterion ${a.get('criterion')} of requirement ${card.no} is no [run] criterion: its [run] criteria are ${runs.map((x) => x.i + 1).join(', ')}; nothing is recorded`, ctx.retry('', { map: { criterion: () => String(runs[0].i + 1) } }));
-    index = hit.i;
-  } else {
-    const bare = runs.filter((x) => !b.testsOf(card, x.i).length && !b.namedTests(card, x.i));
-    if (runs.length > 1 && bare.length !== 1) throw new UsageError(`requirement ${card.no} has ${runs.length} [run] criteria (${runs.map((x) => x.i + 1).join(', ')}): name the one this test stands for`, usage.replace('<n>', String((bare[0] ?? runs[0]).i + 1)));
-    index = (bare[0] ?? runs[0]).i;
-  }
-  const same = namedEarlier(b, card, index).probes.find((p) => p.cmd === cmd);
-  if (same) needsWhy(ctx, `P${same.no}`, card, index);
-  const r = registerTest(ctx, card, cmd, index, same ? { probe: same, why: a.get('why') } : null);
-  if (r.unrun) throw new Refusal(`the test could not run (R${r.run.no}): ${unrunText(r.run)}; nothing is recorded`, `do: make the command exit 0 when the test passes and 1 when it fails, then ${usage.replace('<n>', String(index + 1))}`);
-  const nb = ctx.board();
-  const now = nb.cards.get(card.id);
-  ctx.out(`P${r.probe.no} is the test of [run] ${index + 1} of requirement ${card.no}: ${r.green ? 'green' : 'red'} on the target now (R${r.run.no})`);
-  ctx.out(`requirement ${card.no}: ${nb.column(now)} · ${requirementText(nb, now)}`);
+  const n = ctx.args.has('criterion') ? ctx.args.get('criterion') : runs.length ? runs[0].i + 1 : '<n>';
+  return new Refusal(`a command kept in the board's record proves no criterion of requirement ${card.no}: only a named result of a check of the product does, and the script that gives it lies in the product with the code; nothing is recorded`,
+    `do: ${ctx.m} probe ${card.no} --test "<a test, or the name of a check for its own result>" --criterion ${n}`);
 }
 
-// the check whose tests a criterion may name: the one asked for, the criterion's own, or the landing check
-function checkNamed(ctx, crit, at, usage) {
+// the check whose results a criterion may name: the one asked for, the criterion's own, the one it names itself, or the landing check
+function checkNamed(ctx, crit, at, usage, names) {
   const a = ctx.args;
   const b = ctx.board();
-  const check = a.get('check') ?? crit.check ?? b.config.landCheck();
+  const check = a.get('check') ?? crit.check ?? names.find((n) => b.config.check(n)) ?? b.config.landCheck();
   if (!check) throw new UsageError(`${at} names no check and no check lands work: say whose tests these are`, usage.replace('[--check <check>]', '--check <check>'));
   if (crit.check && crit.check !== check) throw new Refusal(`${at} asks for check ${crit.check}: its tests are tests of ${crit.check}, not of ${check}; nothing is recorded`, ctx.retry('', { map: { check: () => crit.check } }));
   const chk = b.config.check(check);
   if (!chk) throw new Refusal(`there is no check named ${check}: named tests are read from the runs of a configured check; nothing is recorded`, ctx.cmd('config'));
-  if (!chk.outcomes) throw new Refusal(`check ${check} names no way to read the outcome of each test (checks.${check}.outcomes): no run of it could say whether these tests passed; nothing is recorded`, `do: name in what you hand in, as waiting on the lead, that the lead sets checks.${check}.outcomes (junit <report file>, tap <report file> or command <a command that prints one line per test>), then ${ctx.retry()}`);
+  if (!chk.outcomes && !(names.length && names.every((n) => n === check))) throw new Refusal(`check ${check} names no way to read the outcome of each test (checks.${check}.outcomes): no run of it could say whether these tests passed; nothing is recorded`, `do: name in what you hand in, as waiting on the lead, that the lead sets checks.${check}.outcomes (junit <report file>, tap <report file> or command <a command that prints one line per test>), then ${ctx.retry()}`);
   return { check, chk };
 }
 
@@ -2382,7 +2349,7 @@ function probeNamed(ctx, card) {
   }
   const measure = every ? null : b.namedTests(b.leafAt(card, index)?.req ?? card, b.leafAt(card, index)?.index ?? index);
   if (measure?.every && card.kind !== 'requirement') throw new Refusal(`[run] ${index + 1} of ${what} is measured by check ${measure.check} over every item of its scope: a card says which of them it is about; nothing is recorded`, ctx.cmd(`edit ${card.no} --about "<item>"`));
-  const { check, chk } = checkNamed(ctx, card.criteria[index], `[run] ${index + 1} of ${what}`, usage);
+  const { check, chk } = checkNamed(ctx, card.criteria[index], `[run] ${index + 1} of ${what}`, usage, names);
   const before = earlierOf(b, card, index);
   const same = every ? before.every.filter((x) => x === check).map((x) => `every item ${x} lists`) : before.tests.filter((t) => names.includes(t)).map((t) => `"${t}"`);
   if (same.length) needsWhy(ctx, same.join(', '), card, index);
@@ -2395,13 +2362,14 @@ function probeNamed(ctx, card) {
     ctx.out(`requirement ${card.no}: ${ctx.board().column(now)} · ${requirementText(ctx.board(), now)}`);
     return;
   }
-  ctx.out(`[run] ${index + 1} of ${what} is proven by ${names.length > 1 ? 'the tests' : 'the test'} ${quotedNames(names)} of ${check}: every one passed in a run of ${check} proves it, one failed makes it red`);
+  if (names.length === 1 && namesCheck(check, names)) ctx.out(`[run] ${index + 1} of ${what} is proven by the result of check ${check} itself: a whole run of it that ends green proves it, a red one makes it red`);
+  else ctx.out(`[run] ${index + 1} of ${what} is proven by ${names.length > 1 ? 'the tests' : 'the test'} ${quotedNames(names)} of ${check}: every one passed in a run of ${check} proves it, one failed makes it red`);
   const nb = ctx.board();
   const now = nb.cards.get(card.id);
   const [g] = namedGroups(nb, [now]).filter((x) => x.items.some((y) => y.index === index)).map((x) => ({ ...x, names, items: x.items.filter((y) => y.index === index) }));
   const where = namedPlace(ctx, now);
   if (!where) ctx.out(`nothing runs now: card ${card.no} is not built yet; its tests run when it is reported or lands`);
-  else if (!chk.only) ctx.out(`nothing runs now: ${namedWaitText(g)}`);
+  else if (!chk.only || namesCheck(check, names)) ctx.out(`nothing runs now: ${namedWaitText(g)}`);
   else {
     const { run } = checkGroup(ctx, g, where);
     const [v] = groupVerdicts(ctx, g, run);
@@ -2428,13 +2396,13 @@ function probeAhead(ctx, req, names, usage) {
   const said = fresh.map((i) => `${i + 1}. ${cut(criteria[i].text, 60)}`).join('; ');
   if (!fresh.includes(index)) throw new Refusal(fresh.length ? `--criterion names a [run] criterion ${label} adds or rewords, by its number in the text it leaves: ${said}; ${none}` : `${label} adds or rewords no [run] criterion of requirement ${req.no}; ${none}`, fresh.length ? ctx.retry(`--criterion ${fresh[0] + 1}`, { drop: ['criterion'] }) : ctx.cmd(`show ${label}`));
   const at = `[run] ${index + 1} of requirement ${req.no}, as ${label} leaves it`;
-  const { check, chk } = checkNamed(ctx, criteria[index], at, usage);
+  const { check, chk } = checkNamed(ctx, criteria[index], at, usage, names);
   const same = namedBeforeChange(b, req, criteria, index).tests.filter((t) => names.includes(t));
   if (same.length) needsWhy(ctx, quotedNames(same), req, index);
   ctx.append([{ do: 'criterion.tests', card: req.id, criterion: index, change: ch.id, check, tests: names, ...(same.length ? { why: a.get('why') } : {}) }]);
   ctx.out(`${at}, is proven by ${names.length > 1 ? 'the tests' : 'the test'} ${quotedNames(names)} of ${check}`);
   const where = namedPlace(ctx, req);
-  if (where && chk.only) {
+  if (where && chk.only && !namesCheck(check, names)) {
     const g = { check, names, items: [{ card: req, index, tests: names, every: false }] };
     const { run } = checkGroup(ctx, g, where);
     ctx.out(`R${run.no} on the target: ${groupVerdicts(ctx, g, run)[0].text}`);
@@ -2550,6 +2518,7 @@ export function parseScopes(ctx, list) {
       if (SCOPE_WORDS.includes(part)) out.push(part);
       else if (/^area:.+/.test(part)) out.push(part);
       else if (/^tag:.+/.test(part)) out.push('tag:' + tagArg(ctx, part.slice(4)));
+      else if (/^ref:.+/.test(part)) out.push('ref:' + refsArg(ctx, [part.slice(4)])[0]);
       else if (/^card:.+/.test(part)) out.push('card:' + parseCards(ctx, [part.slice(5)]).map((c) => c.id).join(','));
       else {
         const fix = part.startsWith('role:') && SCOPE_WORDS.includes(part.slice(5)) ? part.slice(5) : null;
@@ -2569,9 +2538,9 @@ export function reachText(b, d) {
   const day = b.endDate(d);
   if (day && !d.ended && !b.decisionInForce(d)) return `reaches nobody (ended at the start of ${day})`;
   const roles = r.roles.includes('all') ? 'every brief' : r.roles.map((x) => (x === 'lead' ? 'the lead' : x + 's')).join(' and ');
-  const one = (f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.startsWith('tag:') ? `tag ${f.slice(4)} or a tag under it` : f.startsWith('area:') ? `area ${f.slice(5)} or an area under it` : f.replace(':', ' '));
+  const one = (f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.startsWith('tag:') ? `tag ${f.slice(4)} or a tag under it` : f.startsWith('area:') ? `area ${f.slice(5)} or an area under it` : f.startsWith('ref:') ? `the reference ${f.slice(4)}` : f.replace(':', ' '));
   // A card holds a tag and sits in an area; it is never said to hold another card, so each ground of a rule that meets on one card says what the card is.
-  const verb = { card: 'that is', tag: 'holding', area: 'in' };
+  const verb = { card: 'that is', tag: 'holding', area: 'in', ref: 'with' };
   const onOneCard = d.meets && r.filters.length > 1;
   const filters = b.clauses(d).map((cl) => {
     const text = cl.map(one).join(', or ');
@@ -2621,7 +2590,7 @@ export function heldUnder(ctx, ids, why) {
   const lines = [];
   const cards = (x) => b.cardsOf(x.active.length ? x.active : x.cards).map((c) => c.no).join(' ');
   for (const x of batches) {
-    if (x.state === 'landed') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and has landed: file what must be undone (${ctx.m} add … --kind defect --from B${x.no})`);
+    if (x.state === 'landed') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and has landed: file what must be undone (${ctx.cmd(`${namesRequirements(b) ? 'add --under <requirement>.<n>' : 'add … --kind defect'} --from B${x.no}`)})`);
     else if (x.state === 'open' || x.state === 'reported') {
       const at = (x.worktree && fs.existsSync(x.worktree) ? head(x.worktree) : null) ?? x.tip;
       events.push({ do: 'batch.fail', batch: x.id, kind: 'ruling', detail: why, commit: at ?? undefined });
@@ -2814,14 +2783,18 @@ export function cmdAsk(ctx) {
   const who = a.get('who')?.trim() || undefined;
   if (to === 'outside') {
     if (!who) throw new Refusal('a question to someone outside names who: --who "<who>"', ctx.retry('--who "<who>"', { drop: ['who'] }));
-    if (!a.get('default')?.trim() && !a.has('meanwhile')) throw new Refusal('a question to someone outside needs a default: what happens meanwhile', ctx.retry('--default "<what happens meanwhile>"', { drop: ['default'] }));
   } else if (a.has('who')) throw new Refusal(`--who goes with --to outside: this question is to the ${to}`, ctx.retry('', { drop: ['who'] }));
   const tokens = a.has('blocks') ? splitTokens(a.all('blocks')) : [];
-  const isRef = (t) => t.includes(':') && !/^#?tag:/i.test(t);
+  const isTag = (t) => /^#?tag:/i.test(t);
+  const isRef = (t) => t.includes(':') && !isTag(t);
   const refs = refsArg(ctx, tokens.filter(isRef));
-  const cardTokens = tokens.filter((t) => !isRef(t));
-  const blocks = cardTokens.length || (a.has('blocks') && !refs.length) ? parseCards(ctx, cardTokens) : [];
-  const card = a.has('card') ? parseCards(ctx, [a.get('card')], { what: 'card' })[0] : null;
+  const cardTokens = tokens.filter((t) => !t.includes(':'));
+  const blocks = cardTokens.length || (a.has('blocks') && !tokens.length) ? parseCards(ctx, cardTokens) : [];
+  // a tag among them stays a tag, so a card filed under it later waits too
+  const blockTags = [...new Set(tokens.filter(isTag).map((t) => tagArg(ctx, t.replace(/^#?tag:/i, ''))))];
+  const ofTags = blockTags.length ? parseCards(ctx, blockTags.map((t) => `tag:${t}`)) : [];
+  // a question over one card whose work is already in is about that card, such as one that asks for his tick
+  const card = blocks.length === 1 && !refs.length && !blockTags.length && (blocks[0].landed || blocks[0].done) ? blocks[0] : null;
   const tag = a.has('tag') ? tagArg(ctx, a.get('tag')) : null;
   if (tag && !b.series.has(tag)) throw new Refusal(`there is no tag ${a.get('tag')} with criteria: --tag names the tag whose tick the question is about; nothing is recorded`, ctx.cmd('list tags'));
   const look = lookArg(ctx, a.all('look'));
@@ -2831,6 +2804,7 @@ export function cmdAsk(ctx) {
     text, context: a.get('context')?.trim(), options: a.all('option').map((o) => String(o).trim()).filter(Boolean).map(splitOption),
     recommend: a.get('recommend'), because: a.get('because')?.trim(), meanwhile: a.has('meanwhile') ? a.get('meanwhile') : null,
     held: a.has('blocks') ? tokens.join(',') : null, nothing: a.bool('nothing-waits'), look, actSpecs: a.all('act').map(String),
+    tag, allowed: a.get('allowed-by')?.trim() || undefined,
   };
   if (parts.actSpecs.length && to !== 'owner') throw new Refusal(`--act lets the owner's pick do an act of his: this question is to the ${to}`, ctx.retry('', { drop: ['act'] }));
   const notBeforeRaw = a.has('not-before') ? String(a.get('not-before')).trim() : null;
@@ -2839,10 +2813,15 @@ export function cmdAsk(ctx) {
   const extra = [
     ...(notBeforeRaw != null ? ['--not-before', quote(notBeforeRaw)] : []),
     ...(scope ? a.all('scope').flatMap((s) => ['--scope', quote(s)]) : []),
-    ...(card ? ['--card', String(card.no)] : []), ...(tag ? ['--tag', tag] : []), ...(a.has('remark') ? ['--remark', quote(a.get('remark'))] : []), ...(a.has('from') ? ['--from', quote(a.get('from'))] : []),
+    ...(tag ? ['--tag', tag] : []), ...(a.has('remark') ? ['--remark', quote(a.get('remark'))] : []), ...(a.has('from') ? ['--from', quote(a.get('from'))] : []),
   ];
+  const goesOn = parts.meanwhile != null;
+  parts.acts = parts.actSpecs.length ? parseActs(ctx, parts.actSpecs, parts.options.length, parts.options.map((o) => o.choice), goesOn ? [] : [...blocks, ...ofTags].map((c) => c.id)) : undefined;
+  const about = card?.id ?? null;
+  const draft = { text, context: parts.context, options: parts.options.map((o) => o.choice), leads: parts.options.map((o) => o.leads), recommend: parts.recommend ?? undefined, because: parts.because, card: about, blocks: blocks.map((c) => c.id), refs: [...refs], series: tag, tags: [...blockTags], scope, acts: parts.acts ?? [], waits: goesOn ? 'option' : undefined, to };
+  parts.named = refuseUnnamed(ctx, b, parts, draft, extra);
   if (strict) {
-    if (a.has('default')) throw new Refusal('a question to the owner says what happens meanwhile with --meanwhile <n>, the option the work goes on with, not with --default; nothing is recorded', askCommand(ctx, parts, extra));
+    if (a.has('default')) throw new Refusal('a question to the owner says what happens meanwhile with --blocks, --nothing-waits or --meanwhile <n>, not with --default; nothing is recorded', askCommand(ctx, parts, extra));
     const problem = partsProblem(parts);
     if (problem) throw partsRefusal(ctx, parts, problem, extra);
   } else if (parts.meanwhile != null) {
@@ -2850,7 +2829,9 @@ export function cmdAsk(ctx) {
     if (!Number.isInteger(m) || m < 1 || m > parts.options.length) throw new Refusal(`--meanwhile names the option the work goes on with: give one from 1 to ${parts.options.length}${parts.options.length ? '' : ' (there is no --option)'}`, ctx.retry());
     if (a.has('default')) throw new Refusal('--meanwhile and --default both say what happens meanwhile: give one', ctx.retry('', { drop: ['default'] }));
   }
-  parts.acts = parts.actSpecs.length ? parseActs(ctx, parts.actSpecs, parts.options.length, parts.options.map((o) => o.choice), blocks.map((c) => c.id)) : undefined;
+  if (parts.meanwhile != null && !parts.allowed) throw new Refusal(`work goes on while a question is open only when a sentence of the owner lets such work go on: --meanwhile needs it in --allowed-by, word for word. Without one, give the cards the question is about with --blocks, and they wait; nothing is recorded`, ctx.retry('--allowed-by "<the owner\'s sentence that lets such work go on>"', { drop: ['allowed-by'] }));
+  if (parts.meanwhile == null && a.has('allowed-by')) throw new Refusal('--allowed-by goes with --meanwhile <n>, the option the work goes on with; nothing is recorded', ctx.retry('', { drop: ['allowed-by'] }));
+  if (to === 'outside' && !goesOn && !a.get('default')?.trim() && !parts.named && !parts.nothing) throw new Refusal('a question to someone outside that holds no card needs a default: what happens meanwhile', ctx.retry('--default "<what happens meanwhile>"', { drop: ['default'] }));
   let remark = null;
   if (a.has('remark')) {
     if (to !== 'owner') throw new Refusal(`a remark on a pull request is the owner's to answer: it goes --to owner, not to the ${to}`, ctx.retry('', { drop: ['to'] }));
@@ -2860,20 +2841,19 @@ export function cmdAsk(ctx) {
   } else if (a.has('from')) throw new Refusal('--from goes with --remark: it names the batch whose pull request holds the remark', ctx.retry('', { drop: ['from'] }));
   const ev = partsEvent(parts);
   const fallback = ev.default ?? a.get('default');
-  const holding = b.heldAll({ blocks: blocks.map((c) => c.id), refs });
-  if (b.allFinished(holding)) throw finishedHoldRefusal(ctx, to, who, holding);
-  if (notBefore) refuseSelfWait(ctx, notBefore, b.heldCards({ blocks: blocks.map((c) => c.id), refs }).map((c) => c.id), 'the question');
-  const about = card?.id ?? null;
-  if (to === 'owner' && !scope && !blocks.length && !refs.length && !about && !tag) throw new Refusal(`a question to the owner that holds no card says with --scope whom and what his answer will hold for, since the answer becomes a rule. Scopes:\n${scopeChoices(b).map((l) => `  ${l}`).join('\n')}\nnothing is recorded`, ctx.retry('--scope <scope>', { drop: ['scope'] }));
+  const finished = !goesOn && !!aboutFinished(b, draft);
+  const over = !goesOn && a.has('blocks') ? aboutFinished(b, draft, { landed: false }) : null;
+  if (over) throw finishedHoldRefusal(ctx, draft, who, over);
+  if (notBefore && !goesOn) refuseSelfWait(ctx, notBefore, cardsHeld(b, draft).map((c) => c.id), 'the question');
+  if (to === 'owner' && !scope && namesNothing(b, draft)) throw new Refusal(`a question to the owner that holds no card says with --scope whom and what his answer will hold for, since the answer becomes a rule. Scopes:\n${scopeChoices(b).map((l) => `  ${l}`).join('\n')}\nnothing is recorded`, ctx.retry('--scope <scope>', { drop: ['scope'] }));
   const told = toldArg(ctx, to !== 'lead' ? `this question is to ${to === 'outside' ? 'someone outside' : `the ${to}`}` : ctx.isOwner ? 'the owner asks this question himself' : null);
-  const draft = { text, context: parts.context, options: parts.options.map((o) => o.choice), leads: parts.options.map((o) => o.leads), recommend: ev.recommend, because: parts.because, card: about, blocks: blocks.map((c) => c.id), refs };
   const leadRead = to === 'lead' && !ctx.isOwner ? readLead(ctx, draft) : null;
   const leadReading = draftReading(b, leadRead, draft);
   if (fallback && !told && ownersReading(leadReading)) {
     const m = draftMatter(b, leadReading, draft, leadRead.got);
     if (!m?.owner && !m?.told) throw toldRefusal(ctx, 'this question to the lead, which the work goes on without an answer to,', { why: `${leadReading.kind}: ${leadReading.why}` });
   }
-  const reading = strict ? readDraft(ctx, { text, context: parts.context, options: parts.options.map((o) => o.choice), leads: parts.options.map((o) => o.leads), recommend: ev.recommend, because: parts.because, card: about, blocks: blocks.map((c) => c.id), refs }) : null;
+  const reading = strict ? readDraft(ctx, draft) : null;
   const read = reading?.read ? about ?? blocks[0]?.id ?? `asker:${ctx.who.by}` : null;
   const refused = read ? strangerStreak(b, read) : 0;
   if (read && reading.unclear.length && refused < STRANGER_TRIES - 1) {
@@ -2881,19 +2861,15 @@ export function cmdAsk(ctx) {
     throw strangerRefusal(ctx, b, { parts, extra, unclear: reading.unclear, refused, read });
   }
   const unclear = read && reading.unclear.length ? reading.unclear : null;
-  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, scope: scope ?? undefined, to, who, card: about ?? undefined, tag: tag ?? undefined, ...(remark ? { remark } : {}), not_before: notBefore, ...(read ? { read, refused: refused || undefined, unclear: unclear ?? undefined } : {}), ...(told ? { told } : {}) }]);
+  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: draft.blocks, refs: draft.refs.length ? draft.refs : undefined, tags: draft.tags.length ? draft.tags : undefined, finished: finished || undefined, scope: scope ?? undefined, to, who, card: about ?? undefined, tag: tag ?? undefined, ...(remark ? { remark } : {}), not_before: notBefore, ...(read ? { read, refused: refused || undefined, unclear: unclear ?? undefined } : {}), ...(told ? { told } : {}) }]);
   const nb = ctx.board();
-  const held = nb.heldCards(nb.questions.get(q.id));
-  const heldText = held.length ? `card${held.length > 1 ? 's' : ''} ${held.map((c) => c.no).join(' ')}` : '';
-  const refHeld = refs.length ? nb.heldAll(nb.questions.get(q.id)).filter((c) => !['done', 'delivered', 'dropped'].includes(nb.column(c))) : [];
-  const refText = refHeld.length ? `card${refHeld.length > 1 ? 's' : ''} ${refHeld.map((c) => c.no).join(' ')}` : '';
-  const hold = refs.length ? `holds ${refs.join(' ')} (${refText || 'no card yet'})` : blocks.length ? `holds ${heldText}` : fallback ? `holds nothing; meanwhile: ${fallback}` : 'holds nothing';
+  const hold = holdText(nb, nb.questions.get(q.id), { goesOn, finished });
   ctx.out(`Q${q.no} asked to ${askedTo(q)}: ${hold}${notBefore ? ` · not shown to him ${untilText(nb, notBefore)}` : ''}`);
   if (unclear) ctx.out(`filed marked as hard to follow: the decision model read ${unclear.join(', ')} as not understandable to a person who has read nothing, for the ${ordinal(STRANGER_TRIES)} time${read.startsWith('asker:') ? '' : ` on card ${nb.cards.get(read)?.no}`}; the owner sees the mark`);
   if (reading) readingLines(ctx, q, recordDraft(ctx, reading, { task: 'question', on: q.id, unclear })).forEach((l) => ctx.out(l));
   if (leadRead) {
     readingLines(ctx, q, recordDraft(ctx, leadRead, { task: 'question', on: q.id })).forEach((l) => ctx.out(l));
-    if (!fallback && writeUpOwed(ctx.board(), ctx.board().questions.get(q.id))) ctx.out(`it reads as the owner's: whoever answers it in his place writes it up for him, ${ctx.cmd(`answer Q${q.no} "…" ${TOLD_FLAGS}`)}, or passes it to him`);
+    if (!fallback && writeUpOwed(ctx.board(), ctx.board().questions.get(q.id))) ctx.out(`it reads as the owner's: whoever answers it in his place writes it up for him, ${ctx.cmd(`${answerArgs(nb, nb.questions.get(q.id))} ${TOLD_FLAGS}`)}, or passes it to him`);
   }
   return q;
 }
@@ -2906,6 +2882,53 @@ function askedScope(ctx, b, list) {
   return scope;
 }
 
+// Whether the parts of the question name cards, references or tags, which then wait. What it only shows him, only says in words or only names as the
+// reach of the answer is named too, but whoever asks says with --blocks that it waits; finished work has nothing to wait, so its --scope is enough.
+function refuseUnnamed(ctx, b, parts, draft, extra) {
+  const things = thingsText(b, thingsOf(b, draft));
+  const reachOnly = things.length > 0 && !thingsText(b, thingsOf(b, { ...draft, scope: null })).length;
+  const settled = !reachOnly || !!aboutFinished(b, draft);
+  const goesOn = parts.meanwhile != null;
+  // only the owner is asked about a card named in words alone; to the lead or outside such words name nothing unless --nothing-waits denies it
+  const words = parts.nothing || goesOn || draft.to === 'owner' ? parts : { options: [], look: parts.look };
+  const said = things.length ? null : saidOrShown(b, words);
+  const named = said ? thingsText(b, said) : things;
+  const blocks = `--blocks ${reachOnly ? scopeTokens(b, thingsOf(b, draft)) : '<cards or references>'}`;
+  const held = things.length > 0 && settled;
+  if (parts.nothing && named.length) throw new Refusal(`--nothing-waits is for a question about no card, and this one names ${named.join(' and ')}: the cards it is about wait for the answer, so ${held ? '' : 'give them with --blocks and '}leave --nothing-waits out; nothing is recorded`, ctx.retry(held ? '' : blocks, { drop: ['nothing-waits'] }));
+  if (!parts.nothing && !goesOn && !held && named.length) throw new Refusal(`the question names ${named.join(' and ')} and does not say what happens meanwhile: give what it is about with --blocks, and those cards wait, or the owner's sentence that lets the work go on, --meanwhile <n> --allowed-by "<his sentence>"; nothing is recorded`, draft.to === 'owner' && !ctx.isOwner ? askCommand(ctx, { ...parts, held: blocks.replace('--blocks ', '') }, extra) : ctx.retry(blocks));
+  // work that goes on goes on over what the words name too, so that an answer finds it
+  if (said) {
+    draft.blocks.push(...said.cards);
+    draft.refs.push(...said.refs);
+    draft.tags.push(...said.tags);
+  }
+  return things.length > 0;
+}
+
+const scopeTokens = (b, t) => [...b.cardsOf([...t.cards]).map((c) => c.no), ...t.refs, ...[...t.tags].map((x) => `tag:${x}`)].join(',') || '<cards or references>';
+
+// Work that is finished cannot wait, so --blocks is refused for it; a question to the owner about it names it as what his answer will hold for.
+function finishedHoldRefusal(ctx, draft, who, cards) {
+  const named = `${cards.length > 1 ? 'cards' : 'card'} ${cards.map((c) => c.no).join(' ')}`;
+  const scope = `--scope card:${cards.map((c) => c.no).join(',')}`;
+  const [how, flag] = draft.to === 'owner' ? [`without --blocks, with what it is about in ${scope}`, scope]
+    : draft.to === 'outside' && !ctx.args.has('default') ? ['without --blocks, with a default', '--default "<what happens meanwhile>"'] : ['without --blocks', ''];
+  return new Refusal(`the question would hold only finished work (${named}), and nothing of it can wait for ${askedTo({ to: draft.to, who })}: ask it ${how}; nothing is recorded`, ctx.retry(flag, { drop: ['blocks', ...(draft.to === 'owner' ? ['scope'] : [])] }));
+}
+
+function holdText(b, q, { goesOn, finished }) {
+  if (goesOn) return `holds nothing; meanwhile: ${q.default} · the owner's sentence that lets it: "${q.allowed}"`;
+  const nos = (cards) => `card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')}`;
+  const { refs, tags } = aboutOf(b, q);
+  const held = cardsHeld(b, q);
+  if (finished && !held.some((c) => !c.landed && !c.done && c.mark !== 'dropped')) return 'holds nothing: what it is about was finished before it was asked';
+  if (refs.size) return `holds ${[...refs].join(' ')} (${held.length ? nos(held) : 'no card yet'})`;
+  if (held.length) return `holds ${nos(held)}`;
+  if (tags.size) return `holds the cards of the tag ${[...tags].join(' ')}`;
+  return `holds nothing${q.default ? `; meanwhile: ${q.default}` : ''}`;
+}
+
 const STRANGER_TRIES = 3;
 const ordinal = (n) => ['first', 'second', 'third', 'fourth', 'fifth'][n - 1] ?? `${n}th`;
 
@@ -2913,13 +2936,6 @@ function strangerRefusal(ctx, b, { parts, extra, unclear, refused, read }) {
   const whose = read.startsWith('asker:') ? 'your questions to him that name no card' : `card ${b.cards.get(read)?.no}`;
   const them = unclear.length > 1 ? 'them' : 'it';
   return new Refusal(`the decision model read ${unclear.join(', ')} of this question to the owner as not understandable to a person who has read nothing of the project: say in ${them} what each thing is, why it has to be decided now and what each option gives him or costs him, so that the question alone is enough. This is refusal ${refused + 1} of ${STRANGER_TRIES - 1} for ${whose}: the ${ordinal(STRANGER_TRIES)} reading like this files the question marked as hard to follow for him; only the decision model's reading is recorded`, askCommand(ctx, parts, extra));
-}
-
-function finishedHoldRefusal(ctx, to, who, cards) {
-  const owner = to === 'owner';
-  const named = `${cards.length > 1 ? 'cards' : 'card'} ${cards.map((c) => c.no).join(' ')}`;
-  const instead = owner ? 'with --nothing-waits if nothing waits on the answer, or with --card <n> if it is about one card' : 'without --blocks';
-  return new Refusal(`the question would hold only finished work (${named}), so it would be withdrawn at once and ${askedTo({ to, who })} would never see it: ask it ${instead}; nothing is recorded`, ctx.retry(owner ? '--nothing-waits|--card <n>' : '', { drop: ['blocks'] }));
 }
 
 export function cmdLater(ctx) {
@@ -2933,7 +2949,7 @@ export function cmdLater(ctx) {
   const until = a.has('until') ? parseUntil(ctx, a.get('until'), 'until') : { day: tomorrow() };
   const item = laterTarget(ctx, target);
   const b = ctx.board();
-  if (item.question) refuseSelfWait(ctx, until, b.heldCards(item.question).map((c) => c.id), `Q${item.question.no}`);
+  if (item.question) refuseSelfWait(ctx, until, cardsHeld(b, item.question).map((c) => c.id), `Q${item.question.no}`);
   const own = waitingFor(b, until);
   const stuck = own.find((c) => item.cards.includes(c.id));
   if (stuck) throw new Refusal(`${item.name} waits on you about card ${stuck.no} itself${until.tag ? `, which is in ${until.tag}` : ''}, so it would never come back; nothing is recorded`, ctx.retry('--until <YYYY-MM-DD, another card or tag>', { drop: ['until'] }));
@@ -2951,10 +2967,10 @@ function bringBack(ctx, target) {
   ctx.out(`${item.name} is back on your list`);
 }
 
-function pickArg(ctx, q, raw, { none = false } = {}) {
+function pickArg(ctx, q, raw, { none = false, max = q.options.length } = {}) {
   if (none && /^none$/i.test(raw)) return 0;
   const n = Number(raw);
-  if (!Number.isInteger(n) || n < 1 || n > q.options.length) throw new Refusal(`--pick names the option the owner picked: give one from 1 to ${q.options.length}${q.options.length ? '' : ` (Q${q.no} has no options)`}${none ? ', or none' : ''}`, ctx.retry('', { drop: ['pick'] }));
+  if (!Number.isInteger(n) || n < 1 || n > max) throw new Refusal(`--pick names the option picked: ${max ? `give one from 1 to ${max}${none ? ', or none' : ''}` : `Q${q.no} has no options${none ? ', so give none' : ''}`}`, ctx.retry('', { drop: ['pick'] }));
   return n;
 }
 
@@ -2997,29 +3013,12 @@ function settlePick(ctx, q, raw) {
   r.lines.forEach((l) => ctx.out(l));
 }
 
-function againstLines(ctx, q, held) {
-  ctx.out(`the default was in force since ${ctx.board().originOf(q).at}: file what must be undone (${ctx.m} add … --kind defect --from Q${q.no})`);
-  held.lines.forEach((l) => ctx.out(l));
-}
-
-function settleRead(ctx, q, rest) {
-  const raw = String(ctx.args.get('read') ?? '').trim();
-  const usage = `${ctx.m} answer Q${q.no} --read keeps|against --note "<how his words say it>"`;
-  if (!['keeps', 'against'].includes(raw)) throw new UsageError(`--read is keeps or against, not "${raw}"`, usage);
-  if (rest.length) throw new Refusal(`--read rules on the answer Q${q.no} has; it takes no answer of its own`, usage);
-  if (!q.answer) throw new Refusal(`Q${q.no} is not answered yet: there are no words to read`, ctx.cmd(`show Q${q.no}`));
-  if (q.answer.by === 'engine') throw new Refusal(`Q${q.no} was withdrawn by the engine: there are no words of the owner to read`, ctx.cmd(`show Q${q.no}`));
+function againstLines(ctx, q, against, held) {
   const b = ctx.board();
-  const now = b.defaultRead(q);
-  if (now !== 'unread') throw new Refusal(`Q${q.no}'s answer is read already: ${now === 'keeps' ? 'it keeps its default' : now === 'against' ? 'it goes against its default' : 'it has no default to keep'}`, ctx.cmd(`show Q${q.no}`));
-  if (ctx.who.by !== 'owner' && ctx.who.by !== 'lead') throw new Refusal(`whether the owner's words keep a default is read by whoever leads the board, not by ${ctx.who.by}`, ctx.cmd(`show Q${q.no}`));
-  const note = ctx.args.get('note')?.trim();
-  if (!note) throw new Refusal(`say in --note how his words "${cut(q.answer.text, 60)}" keep or change the default`, ctx.retry('--note "<how his words say it>"', { drop: ['note'] }));
-  const keeps = raw === 'keeps';
-  const held = keeps ? { events: [], lines: [] } : heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`);
-  ctx.append([{ do: 'answer.read', question: q.id, keeps, note }, ...held.events]);
-  ctx.out(`Q${q.no}: "${cut(q.answer.text, 60)}" ${keeps ? `keeps its default ("${cut(q.default, 60)}"): nothing is sent back` : `goes against its default ("${cut(q.default, 60)}")`}`);
-  if (!keeps) againstLines(ctx, q, held);
+  const file = namesRequirements(b) ? 'add --under <requirement>.<n>' : 'add … --kind defect';
+  const [since] = against.map((w) => b.originOf(w.question).at).sort();
+  ctx.out(`the default was in force since ${since}: file what must be undone (${ctx.cmd(`${file} --from Q${q.no}`)})`);
+  held.lines.forEach((l) => ctx.out(l));
 }
 
 function refuseDoubtToOwner(ctx, q, pointed) {
@@ -3032,10 +3031,43 @@ function refuseDoubtToOwner(ctx, q, pointed) {
     `do: answer it yourself: keep the change, which keeps what exists (${ctx.cmd(`answer Q${q.no} "keep the change: <why, one line>"`)}), or file the card that restores what ${label} removed and answer with it`);
 }
 
-function ownerQuestionPointedAt(b, text) {
+// the open question to the owner that a lead's answer passes to: one he answered already is no question to wait on
+function ownerQuestionPointedAt(ctx, q, text) {
   const m = /^asked the owner:?\s*Q(\d+)\.?$/i.exec(String(text).trim());
-  const q = m ? [...b.questions.values()].find((x) => x.no === Number(m[1])) : null;
-  return q?.to === 'owner' && b.awaitsAnswer(q) ? q : null;
+  if (!m) return null;
+  const b = ctx.board();
+  const to = b.find('question', Number(m[1]));
+  if (to?.to === 'owner' && b.awaitsAnswer(to)) return to;
+  const why = !to ? `there is no Q${m[1]}` : to.to !== 'owner' ? `Q${to.no} is asked to ${askedTo(to)}` : to.answer ? `Q${to.no} is answered: "${cut(to.answer.text, 80)}"` : `Q${to.no} is withdrawn: ${b.withdrawnOf(to).why}`;
+  throw new Refusal(`Q${q.no} is passed only to an open question to the owner, and ${why}; nothing is recorded`, ctx.cmd(answerArgs(b, q, { text: to?.to === 'owner' && to.answer ? to.answer.text : '<your answer>' })));
+}
+
+function passOn(ctx, q, pointed, { text, scope, who }) {
+  const b = ctx.board();
+  refuseDoubtToOwner(ctx, q, pointed);
+  const off = b.laterOf(`q:${pointed.id}`);
+  const held = cardsHeld(b, q);
+  if (off) refuseSelfWait(ctx, off.until, held.map((c) => c.id), `Q${pointed.no}, put off ${untilText(b, off.until)}, would hide what Q${q.no} asks: Q${q.no}`, ctx.cmd(`later Q${pointed.no} --back --words "<the owner's exact words>"`));
+  const [went] = wentOnWith(b, q);
+  const same = went ? sameArg(ctx, q, pointed, went) : undefined;
+  if (!went && ctx.args.has('same-as')) throw new Refusal(`no work went on under Q${q.no}, so no option of Q${pointed.no} is the one it went on with; nothing is recorded`, ctx.retry('', { drop: ['same-as'] }));
+  ctx.append([{ do: 'answer', question: q.id, text, scope, who, points: pointed.id, same: same || undefined }]);
+  const nos = held.map((c) => c.no);
+  ctx.out(`Q${q.no} answered: asked the owner as Q${pointed.no}${nos.length ? `, so card${nos.length > 1 ? 's' : ''} ${nos.join(' ')} wait${nos.length > 1 ? '' : 's'} on Q${pointed.no} until he answers` : ''}`);
+  if (went) ctx.out(`the work goes on until he answers: ${choiceOf(q, went)} = ${same ? `option ${same} “${cut(pointed.options[same - 1], 80)}” of “${cut(pointed.text, 80)}” (Q${pointed.no}); any other pick of his sends it back` : `no option of “${cut(pointed.text, 80)}” (Q${pointed.no}); whatever he picks sends it back`}`);
+}
+
+const choiceOf = (q, went) => `${went.own && q.options.length ? `option ${went.own} ` : ''}“${cut(went.text, 80)}” of “${cut(q.text, 80)}” (Q${q.no})`;
+
+// which option of the owner's question is the choice the work went on with, as whoever passes the question on says it; 0 for none of them
+function sameArg(ctx, q, pointed, went) {
+  const max = pointed.options.length;
+  const raw = ctx.args.has('same-as') ? String(ctx.args.get('same-as')).trim() : null;
+  if (raw && /^none$/i.test(raw)) return 0;
+  const n = Number(raw);
+  if (raw && Number.isInteger(n) && n >= 1 && n <= max) return n;
+  const offered = max ? `offers ${pointed.options.map((o, i) => `${i + 1} “${cut(o, 80)}”`).join(', ')}` : 'offers no options';
+  throw new Refusal(`work went on with ${choiceOf(q, went)}, and “${cut(pointed.text, 80)}” (Q${pointed.no}) ${offered}: say which of them means the same, or none, in --same-as, since the same word can mean the opposite there; his pick of that one keeps the work, and any other answer sends it back; nothing is recorded`, ctx.retry(max ? '--same-as <n>|none' : '--same-as none', { drop: ['same-as'] }));
 }
 
 export function cmdWithdraw(ctx) {
@@ -3063,73 +3095,57 @@ export function cmdAnswer(ctx) {
   if (!qText) throw new UsageError('answer needs the question and the answer', `${ctx.m} answer <Q> "<answer>"`);
   const q = ctx.resolve(qText, ['question']);
   const pickRaw = a.has('pick') ? String(a.get('pick')).trim() : null;
-  if (a.has('read')) return settleRead(ctx, q, rest);
   if (q.answer && pickRaw != null && !rest.length) return settlePick(ctx, q, pickRaw);
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope … --words "<the owner's exact words>"`));
   const withdrawn = ctx.board().withdrawnOf(q);
-  if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so there is nothing to answer${!withdrawn.final && (q.blocks.length || q.refs.length) ? '; it comes back when a card it holds is reopened' : ''}`, ctx.cmd(`show Q${q.no}`));
+  if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so there is nothing to answer${!withdrawn.final ? '; it comes back when a card it holds is reopened' : ''}`, ctx.cmd(`show Q${q.no}`));
   if (q.to === 'owner') ctx.requireOwner('answer', `the answer to Q${q.no}`);
-  if (pickRaw != null && q.to !== 'owner') throw new Refusal(`--pick is the owner's pick of an option: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['pick'] }));
-  const pick = pickRaw != null ? pickArg(ctx, q, pickRaw) : null;
-  const text = rest.join(' ') || (pick ? q.options[pick - 1] : '');
+  const went = wentOnWith(ctx.board(), q);
+  if (pickRaw != null && q.to !== 'owner' && !went.length) throw new Refusal(`--pick is the owner's pick of an option: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['pick'] }));
+  const pick = pickRaw == null ? null : !went.length ? pickArg(ctx, q, pickRaw) : pickArg(ctx, q, pickRaw, { none: true, max: q.options.length || (q.default ? 1 : 0) });
+  const picked = pick ? q.options[pick - 1] ?? q.default : null;
+  const text = rest.join(' ') || (picked ?? '');
   if (!text) throw new UsageError('answer needs the question and the answer', `${ctx.m} answer <Q> "<answer>"`);
   const who = a.get('who')?.trim() || undefined;
   if (q.to === 'outside' && !who) throw new Refusal(`Q${q.no} is asked to someone outside: say who gave the answer`, ctx.retry('--who "<who gave it>"', { drop: ['who'] }));
   if (q.to !== 'outside' && a.has('who')) throw new Refusal(`--who goes with an answer from outside: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['who'] }));
   const told = toldArg(ctx, ctx.isOwner ? 'the owner answers this himself' : q.to !== 'lead' ? `Q${q.no} is asked to ${q.to === 'outside' ? 'someone outside' : `the ${q.to}`}` : null);
-  const heldBefore = ctx.board().heldCards(q).map((c) => c.id);
-  const about = [...new Set([...heldBefore, ...(q.card ? [q.card] : [])])];
+  const heldBefore = cardsHeld(ctx.board(), q).map((c) => c.id);
+  const about = cardsAbout(ctx.board(), q).map((c) => c.id);
   const rules = ctx.isOwner;
   if (!rules && a.has('scope')) throw new Refusal(`--scope names where a rule of the owner's holds, and this answer is not his: it reaches the cards Q${q.no} holds and records no rule`, ctx.retry('', { drop: ['scope'] }));
-  const scopes = !rules ? [] : a.has('scope') ? [parseScopes(ctx, a.all('scope'))] : ruleScopes(ctx.board(), q, about);
+  const scopes = !rules ? [] : a.has('scope') ? [parseScopes(ctx, a.all('scope'))] : ruleGrounds(ctx.board(), q);
   const scope = rules ? [...new Set(scopes.flat())] : undefined;
-  const pointed = q.to === 'lead' ? ownerQuestionPointedAt(ctx.board(), text) : null;
-  if (pointed) {
-    refuseDoubtToOwner(ctx, q, pointed);
-    ctx.append([{ do: 'answer', question: q.id, text, scope, who, points: pointed.id }]);
-    const waiting = ctx.board().cardsOf(heldBefore).map((c) => c.no);
-    ctx.out(`Q${q.no} answered: asked the owner as Q${pointed.no}${waiting.length ? `, so card${waiting.length > 1 ? 's' : ''} ${waiting.join(' ')} wait${waiting.length > 1 ? '' : 's'} on Q${pointed.no} until he answers` : ''}`);
-    return;
-  }
+  const pointed = q.to === 'lead' ? ownerQuestionPointedAt(ctx, q, text) : null;
+  if (pointed) return passOn(ctx, q, pointed, { text, scope, who });
+  if (a.has('same-as')) throw new Refusal('--same-as goes with passing a question on, "asked the owner: Q<m>"; nothing is recorded', ctx.retry('', { drop: ['same-as'] }));
+  if (went.length && pick == null) throw new Refusal(`the work went on while Q${q.no} was open, with ${went.map((w) => `"${cut(w.text, 80)}"${w.option ? ` (option ${w.option})` : ''}`).join(' and ')}: the answer names the option picked${!q.options.length && q.default ? ' (1 is that default)' : ''}, or none of them, in --pick; nothing is recorded`, ctx.retry('--pick <n>|none', { drop: ['pick'] }));
   const owed = q.to === 'lead' && !ctx.isOwner && !told ? writeUpOwed(ctx.board(), q) : null;
   if (owed) throw toldRefusal(ctx, `Q${q.no}`, owed);
-  const read = q.default ? readsDefault(q.default, text, pick ? q.options[pick - 1] : null, q.options.filter((c) => c !== q.default)) : 'keeps';
-  const against = read === 'against';
-  const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
+  const against = went.filter((w) => w.option !== pick);
+  const held = against.length ? heldUnder(ctx, against.map((w) => w.question.id), `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const written = ctx.append([
-    { do: 'answer', question: q.id, text, scope, who, pick: pick ?? undefined, ...(told ? { told } : {}) },
+    { do: 'answer', question: q.id, text, scope, who, pick: pick && q.options[pick - 1] != null ? pick : undefined, ...(told ? { told } : {}) },
     ...scopes.map((s) => ({ do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope: s, answers: q.id, meets: 'card' })),
     ...held.events,
   ]);
   const made = written.slice(1, 1 + scopes.length);
-  const r = tryAct(ctx, ctx.board().questions.get(q.id), pick);
-  if (r.refused) ctx.append([{ do: 'answer.act', question: q.id, pick, refused: r.refused }]);
-  const freed = ctx.board().cardsOf(heldBefore).filter((c) => !ctx.board().blockers(c).length).map((c) => c.no);
+  const option = pick && q.options[pick - 1] != null ? pick : null;
+  const r = tryAct(ctx, ctx.board().questions.get(q.id), option);
+  if (r.refused) ctx.append([{ do: 'answer.act', question: q.id, pick: option, refused: r.refused }]);
+  const freed = ctx.board().cardsOf(heldBefore).filter((c) => c.mark !== 'dropped' && !ctx.board().isDone(c) && !ctx.board().blockers(c).length).map((c) => c.no);
   const reached = ctx.board().cardsOf(about).map((c) => c.no);
   const acted = r.refused ? ` · not done: ${r.doing}, because ${r.refused}` : r.act ? ` · option ${pick} ${r.done}` : '';
-  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: “${cut(pick ? q.options[pick - 1] : text, 200)}” · ${made.length ? `recorded as ${made.map((d) => `D${d.no}`).join(' and ')}` : reached.length ? `no rule: the next brief of card${reached.length > 1 ? 's' : ''} ${reached.join(' ')} prints it` : 'no rule'}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
+  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${option ? ` with option ${option}` : ''}: “${cut(option ? q.options[option - 1] : text, 200)}” · ${made.length ? `recorded as ${made.map((d) => `D${d.no}`).join(' and ')}` : reached.length ? `no rule: the next brief of card${reached.length > 1 ? 's' : ''} ${reached.join(' ')} prints it` : 'no rule'}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
   if (r.refused) ctx.out(`the answer stands; what it asked for is left for the console: ${ctx.cmd(`next`)}`);
   if (q.to === 'lead') freedAgainLine(ctx, q, freed);
   (r.lines ?? []).forEach((l) => ctx.out(l));
   if (!pick && q.acts.some(Boolean)) ctx.out(`its options carry acts, and no option was picked: the console does the one the answer asks for (${ctx.m} answer Q${q.no} --pick <n>|none --words "…")`);
-  if (against) againstLines(ctx, q, held);
-  if (!read) ctx.out(`whether these words keep the default ("${cut(q.default, 60)}") is for whoever leads the board to read: until then the default stays in force and nothing is sent back (${ctx.m} answer Q${q.no} --read keeps|against --note "<how his words say it>")`);
+  if (against.length) againstLines(ctx, q, against, held);
   for (const d of made.filter((x) => !x.scope.includes('once'))) {
     const nb = ctx.board();
     overlapLines(nb, nb.decisions.get(d.id)).forEach((l) => ctx.out(l));
   }
-}
-
-// The scopes the rules of the owner's answer take when he names none at the answer. Grounds of different kinds in one rule narrow it, so a held card
-// the asked scope does not reach takes a rule of its own.
-function ruleScopes(b, q, about) {
-  const onCards = (ids) => [`card:${ids.join(',')}`];
-  if (!q.scope) return [about.length ? onCards(about) : q.series ? [`tag:${q.series}`] : ['once']];
-  if (!about.length) return [q.scope];
-  if (q.scope.includes('once')) return [onCards(about)];
-  const asked = { id: '', n: Infinity, scope: q.scope, boundary: false, meets: 'card' };
-  const left = about.filter((id) => !b.reaches(asked, 'worker', b.cardsOf([id])));
-  return left.length ? [q.scope, onCards(left)] : [q.scope];
 }
 
 function freedAgainLine(ctx, q, freed) {

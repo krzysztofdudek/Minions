@@ -28,7 +28,7 @@ import { Lander } from './lander.mjs';
 import { isAttempt } from './state.mjs';
 import { lookDue, lookPr, visitWhy } from './care.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
-import { machineName } from './machine.mjs';
+import { machineName, userDir } from './machine.mjs';
 import { markDoorStart } from './door.mjs';
 import { engineSweep } from './leftovers.mjs';
 import { takeSeat, fillSeat, freeSeat, leaveLine } from './seats.mjs';
@@ -78,7 +78,7 @@ export function engineCtx(root, env = process.env, { keep = false } = {}) {
 }
 
 // a removed runner is told once in an engine's life, not at every round
-const told = new Set();
+const told = processCache();
 
 function agentsOn(b, ref, role, sinceN = 0) {
   return [...b.agents.values()].filter((a) => a.ref === ref && (!role || a.role === role) && isAttempt(a) && a.n > sinceN);
@@ -849,7 +849,7 @@ export class Tick {
     const removed = removedRunnerLine(this.ctx);
     if (removed) {
       if (!told.has(removed)) this.say(removed);
-      told.add(removed);
+      told.set(removed, true);
       return this.result('removed runner');
     }
     if (!this.canStart()) return this.result(this.stopped === 'credit' ? 'credit' : 'budget');
@@ -944,13 +944,45 @@ export { BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 // Windows gives the number of an engine ended outright to a new process within seconds, so a live process with the lock's number
 // proves nothing: an engine that beats holds the lock only while its beat is fresh
 // the beat comes from a thread of its own, so a round that blocks the engine for minutes does not stop it
-function beating(dir) {
-  const file = beatFile(dir);
-  fs.writeFileSync(file, '');
+function beatInto(file) {
   const w = new Worker(new URL('./beat.mjs', import.meta.url), { workerData: { file, ms: BEAT_MS } });
   w.on('error', () => {});
   w.unref();
   return () => w.terminate();
+}
+
+// What the hub starts on a board, an engine or a pass that pushes landed work, has a file beside the hub's settings with its number and its board,
+// and beats into it for as long as it lives. The lock in the board does not say the same: the folder may be moved, or its pattern taken off the hub,
+// while the engine is still in a step.
+const startedDir = (env) => path.join(userDir(env), 'hub-started');
+export const startedFile = (env, id) => path.join(startedDir(env), `${id}.json`);
+
+export const noteStarted = (file, pid, root) => writeJson(file, { pid, root });
+
+const beats = (file) => {
+  try {
+    return realMs() - fs.statSync(file).mtimeMs <= BEAT_LOST_MS;
+  } catch {
+    return false;
+  }
+};
+
+export const startedLives = (x) => pidAlive(x.pid) && beats(x.file);
+
+// the file of one that ended while no hub was there to see it goes here
+export function startedList(env) {
+  let names = [];
+  try {
+    names = fs.readdirSync(startedDir(env)).filter((n) => n.endsWith('.json'));
+  } catch {}
+  const out = [];
+  for (const n of names) {
+    const file = path.join(startedDir(env), n);
+    const x = readJson(file, null);
+    if (x && !pidAlive(x.pid)) fs.rmSync(file, { force: true });
+    else if (x && beats(file)) out.push({ file, ...x });
+  }
+  return out;
 }
 
 export function engineDriver(root) {
@@ -967,13 +999,13 @@ export function orphaned(d) {
 }
 
 export function driverText(d) {
-  if (orphaned(d)) return `the engine of a stopped ${d.via === 'hub' ? 'hub' : 'server'} (pid ${d.pid})`;
-  const who = d.via === 'hub' ? 'the hub' : d.via === 'serve' ? 'a server' : 'an engine';
+  if (orphaned(d)) return `the engine of a stopped hub (pid ${d.pid})`;
+  const who = d.via === 'hub' ? 'the hub' : 'an engine';
   return `${who}${d.url ? ` at ${d.url}` : ''} (pid ${d.parent ?? d.pid})`;
 }
 
 // a lock with no live engine in it is one being taken or left by a process killed while taking it: wait until it can be taken
-// an engine whose server or hub is gone stops after its current step: wait for it too
+// an engine whose hub is gone stops after its current step: wait for it too
 function takeEngineLock(root, parent, log) {
   const end = realMs() + OWNERLESS_MS + 5000;
   let said = null;
@@ -987,7 +1019,7 @@ function takeEngineLock(root, parent, log) {
       if (d && !orphaned(d)) return null;
       if (d && said !== d.pid) {
         said = d.pid;
-        log(`waiting for the engine of a stopped ${d.via === 'hub' ? 'hub' : 'server'} (pid ${d.pid}) to end`);
+        log(`waiting for the engine of a stopped hub (pid ${d.pid}) to end`);
       }
       if (!d && realMs() > end) return null;
     }
@@ -995,13 +1027,18 @@ function takeEngineLock(root, parent, log) {
   }
 }
 
-export async function engineLoop(root, { once = false, log = () => {}, signal, parent, parentPipe = null, via = null, url = null } = {}) {
-  if (once) {
-    const r = engineTick(engineCtx(root));
-    r.done.forEach((l) => log(l));
-    if (r.stop === 'elsewhere') log(elsewhereText(r.machine));
-    return r;
-  }
+// One pass over the board, which ends by itself. It leaves the line for a seat: no engine stays behind to take one, and the process
+// that made the pass can live on, as a test's does.
+export function enginePass(root, { log = () => {} } = {}) {
+  const ctx = engineCtx(root);
+  const r = engineTick(ctx);
+  leaveLine(ctx.env, root);
+  r.done.forEach((l) => log(l));
+  if (r.stop === 'elsewhere') log(elsewhereText(r.machine));
+  return r;
+}
+
+export async function engineLoop(root, { log = () => {}, signal, parent, parentPipe = null, via = null, url = null } = {}) {
   let release;
   try {
     release = takeEngineLock(root, parent, log);
@@ -1014,7 +1051,8 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     log(`another engine runs for this record${d ? `: ${driverText(d)}` : ''}`);
     return null;
   }
-  const stopBeat = beating(engineLockDir(root));
+  fs.writeFileSync(beatFile(engineLockDir(root)), '');
+  const stopBeat = beatInto(beatFile(engineLockDir(root)));
   writeJson(path.join(engineLockDir(root), 'holder.json'), { pid: process.pid, via, url, parent: parent ?? null, machine: machineName(), started: nowIso(), beat: BEAT_MS, ...thisCopy() });
   let timer = null;
   let pending = false;
@@ -1136,31 +1174,25 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
   return null;
 }
 
-export async function cmdEngineLoop(ctx) {
+// A single pass answers at once, not with a promise, so a test can make one inside its own process.
+export function cmdEngineLoop(ctx) {
   // glibc read it when this process started; the checks and agents the engine starts do not get it
   delete process.env[ARENAS];
-  // the hub or server that reads this output may be gone: the engine still ends its step and lets go of its lock
-  for (const s of [process.stdout, process.stderr]) s.on('error', () => {});
+  if (ctx.args.has('started')) beatInto(ctx.args.get('started'));
   const root = ctx.root;
-  const once = ctx.args.bool('once');
+  ctx.quiet = true;
   const parent = ctx.args.has('parent') ? Number(ctx.args.get('parent')) : null;
   if (ctx.args.bool('carry')) {
-    ctx.quiet = true;
     if (carryPass(root, { parent, log: (l) => process.stdout.write(`${l}\n`) })) ctx.exitCode = CARRY_WAITS;
     return null;
   }
-  const r = await engineLoop(root, { once, parent, parentPipe: ctx.args.bool('parent-pipe') ? process.stdin : null, via: ctx.args.get('via') ?? null, url: ctx.args.get('url') ?? null, log: (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`) });
-  ctx.quiet = true;
-  return r;
+  const log = (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`);
+  if (ctx.args.bool('once')) return enginePass(root, { log });
+  return engineLoop(root, { parent, parentPipe: ctx.args.bool('parent-pipe') ? process.stdin : null, via: ctx.args.get('via') ?? null, url: ctx.args.get('url') ?? null, log });
 }
 
 export function elsewhereText(machine) {
   return `the engine of this shared board runs on ${machine}: this machine does not drive it; the session that leads the board moves it here (engine on)`;
-}
-
-export function serverRecord(ctx) {
-  const s = readJson(ctx.local('server.json'), null);
-  return s && pidAlive(s.pid) ? s : null;
 }
 
 function repoKeys(b) {

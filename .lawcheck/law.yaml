@@ -50,10 +50,10 @@ types:
             types:
               keeps-time:
                 about: The modules that hold a timer or make an id today; a name leaves this list and none joins it.
-                paths: ["skills/minions/scripts/lib/{beat,bounded,engine,hook,hub,keeper,peers,runs,server,sift,state-worker,suites,sync,use,util,watch}.mjs"]
+                paths: ["skills/minions/scripts/lib/{beat,bounded,engine,hook,hub,keeper,peers,runs,sift,suites,sync,use,util,watch}.mjs"]
               holds-no-timer:
                 about: Every other module.
-                paths: ["skills/minions/scripts/minions.mjs", "skills/minions/scripts/lib/*.mjs", "!skills/minions/scripts/lib/{clock,beat,bounded,engine,hook,hub,keeper,peers,runs,server,sift,state-worker,suites,sync,use,util,watch}.mjs"]
+                paths: ["skills/minions/scripts/minions.mjs", "skills/minions/scripts/lib/*.mjs", "!skills/minions/scripts/lib/{clock,beat,bounded,engine,hook,hub,keeper,peers,runs,sift,suites,sync,use,util,watch}.mjs"]
                 rules: [timers-in-one-place]
       area-domain:
         about: What an area of the tool knows and decides, with nothing from outside.
@@ -86,7 +86,7 @@ types:
             paths: ["skills/minions/scripts/tests/behaviour/**/*.test.mjs"]
             rules: [tests-ask-the-tool, tests-start-no-program, tests-never-wait]
           program-test:
-            about: A test that needs a second process - the engine, the hub, a server or a stand-in that calls the tool.
+            about: A test that needs a second process - the engine, the hub or a stand-in that calls the tool.
             paths: ["skills/minions/scripts/tests/programs/**/*.test.mjs"]
             rules: [tests-ask-the-tool]
           contract:
@@ -95,12 +95,12 @@ types:
             rules: [tests-never-wait, port-has-two-sides, invented-only]
           simulated-side:
             about: The simulated side of one thing outside the tool, which its contract holds to the real one.
-            paths: ["skills/minions/scripts/tests/sim/*/*.mjs", "!skills/minions/scripts/tests/sim/**/*.test.mjs", "!skills/minions/scripts/tests/sim/github/**"]
+            paths: ["skills/minions/scripts/tests/sim/*/*.mjs", "!skills/minions/scripts/tests/sim/**/*.test.mjs", "!skills/minions/scripts/tests/sim/github/**", "!skills/minions/scripts/tests/sim/docker/**"]
             rules: [nothing-from-outside, timers-in-one-place, invented-only]
             may_use: [area-domain, area-port, simulated-side]
           simulated-program:
             about: The simulated side of a program the tool starts, itself a program on a PATH of the test's own; the tool has no port for it, and its contract holds it to the real program.
-            paths: ["skills/minions/scripts/tests/sim/github/*.mjs", "!skills/minions/scripts/tests/sim/**/*.test.mjs"]
+            paths: ["skills/minions/scripts/tests/sim/github/*.mjs", "skills/minions/scripts/tests/sim/docker/*.mjs", "!skills/minions/scripts/tests/sim/**/*.test.mjs"]
             rules: [timers-in-one-place, port-has-two-sides, invented-only]
             may_use: [simulated-program]
           old-test:

@@ -8,8 +8,6 @@ import { breaksText, breaksJson } from './breaks.mjs';
 import { proposeChange, waitsAsProposal, replayArgv, touchOf, touchLines, countsText, inChange, addPart } from './changes.mjs';
 import { linesText, copyOf } from './sources.mjs';
 import { proposalSay } from './foryou.mjs';
-import { git } from './git.mjs';
-import { servesOf } from './traces.mjs';
 import { deliveryJson } from './cmd-board.mjs';
 import { cmdExport, cmdImport } from './reqfiles.mjs';
 import { orderedOf, unreasoned, NO_REASON } from './ordered.mjs';
@@ -508,126 +506,6 @@ function testsWords(d) {
   const nos = (xs) => xs.map((x) => `[run] ${x.criterion}`).join(', ');
   const suite = untested.filter((x) => x.wholeSuiteOnly);
   return ` · no test of its own: ${nos(untested)}${suite.length ? ` (proven by the whole suite only: ${nos(suite)})` : ''}`;
-}
-
-// The places of a requirement: the files changed by the commits of the cards that delivered it. A commit belongs to each card the record says it serves, and to each card whose number starts its subject or one of its "; " parts, as commits made before the record kept that say.
-export function placesOf(ctx, r, { subjects = true } = {}) {
-  const b = ctx.board();
-  const p = placesWith(b, r, deliverersOf(b).get(r.id) ?? [], logsOf(ctx, new Map(), null, subjects));
-  return { files: p.files, cards: p.cards };
-}
-
-// every file of a repository that a requirement has among its places, with the requirements that have it
-export function placesByFile(ctx, repo = null, at = null, { subjects = true } = {}) {
-  const b = ctx.board();
-  const logs = logsOf(ctx, at ? new Map([[repo ?? null, at]]) : new Map(), null, subjects);
-  const out = new Map();
-  for (const [id, delivered] of deliverersOf(b)) {
-    const r = b.cards.get(id);
-    if (!r || r.kind !== 'requirement' || !r.accepted || r.mark) continue;
-    const own = delivered.filter((c) => b.sameRepo(c.repo, repo));
-    if (!own.length) continue;
-    for (const f of placesWith(b, r, own, logs).files) {
-      if (!out.has(f)) out.set(f, new Set());
-      out.get(f).add(id);
-    }
-  }
-  return out;
-}
-
-function deliverersOf(b) {
-  const out = new Map();
-  for (const c of b.cards.values()) {
-    if (c.kind === 'requirement' || isMatter(c) || c.mark === 'dropped' || !b.isDone(c)) continue;
-    for (const id of b.lineage(c)) {
-      if (id === c.id) continue;
-      if (!out.has(id)) out.set(id, []);
-      out.get(id).push(c);
-    }
-  }
-  return out;
-}
-
-function logsOf(ctx, at = new Map(), landing = null, subjects = true) {
-  const b = ctx.board();
-  const kept = new Map();
-  return (repo) => {
-    const key = repo ?? null;
-    if (!kept.has(key)) {
-      const dir = ctx.repoDir(key, { quiet: true });
-      kept.set(key, dir ? filesByCard(b, key, dir, at.get(key) ?? b.branchOf(key), landing, subjects) : null);
-    }
-    return kept.get(key);
-  };
-}
-
-function placesWith(b, r, delivered, logs) {
-  const files = new Set();
-  const cards = [];
-  const byRepo = new Map();
-  for (const repo of new Set(delivered.map((c) => c.repo ?? b.product))) {
-    const byNo = logs(repo);
-    if (!byNo) continue;
-    const own = new Set();
-    for (const c of delivered) {
-      if (!b.sameRepo(c.repo, repo) || !byNo.has(Number(c.no))) continue;
-      cards.push(c.no);
-      for (const f of byNo.get(Number(c.no))) {
-        files.add(f);
-        own.add(f);
-      }
-    }
-    byRepo.set(repo, own);
-  }
-  return { files: [...files].sort(), cards: cards.sort((x, y) => x - y), byRepo };
-}
-
-// the files of each card's commits: those the record keeps for the batches that landed, and the one landing now; for a card with none kept, those whose subject starts with its number
-function filesByCard(b, repo, dir, branch, landing, subjects = true) {
-  const byNo = subjects ? filesByNumber(dir, branch) : new Map();
-  const shas = new Map();
-  for (const x of b.batches.values()) {
-    if (!b.sameRepo(x.repo, repo)) continue;
-    if (x.id !== landing?.id && (!x.landed?.commit || x.reverted)) continue;
-    for (const [sha, ids] of servesOf(x)) {
-      for (const id of ids) {
-        const c = b.cards.get(id);
-        if (!c) continue;
-        if (!shas.has(Number(c.no))) shas.set(Number(c.no), new Set());
-        shas.get(Number(c.no)).add(sha);
-      }
-    }
-  }
-  if (!shas.size) return byNo;
-  const all = [...new Set([...shas.values()].flatMap((x) => [...x]))];
-  const files = new Map();
-  for (let i = 0; i < all.length; i += 400) {
-    const r = git(dir, ['log', '--no-walk=unsorted', '--ignore-missing', '--format=%x1e%H', '--name-only', ...all.slice(i, i + 400), '--'], { allowFail: true });
-    if (!r.ok) continue;
-    for (const rec of r.out.split('\x1e').slice(1)) {
-      const [sha, ...names] = rec.split('\n');
-      files.set(sha.trim(), names.filter(Boolean));
-    }
-  }
-  for (const [no, set] of shas) byNo.set(no, new Set([...(byNo.get(no) ?? []), ...[...set].flatMap((sha) => files.get(sha) ?? [])]));
-  return byNo;
-}
-
-function filesByNumber(dir, branch) {
-  const byNo = new Map();
-  if (!branch) return byNo;
-  const r = git(dir, ['log', '--no-merges', '-E', '--grep=(^|; )[0-9]+:', '--format=%x1e%s', '--name-only', branch, '--'], { allowFail: true });
-  if (!r.ok) return byNo;
-  for (const rec of r.out.split('\x1e').slice(1)) {
-    const [subject, ...names] = rec.split('\n');
-    for (const [, digits] of subject.matchAll(/(?:^|; )(\d+):/g)) {
-      const no = Number(digits);
-      const set = byNo.get(no) ?? new Set();
-      for (const f of names) if (f) set.add(f);
-      byNo.set(no, set);
-    }
-  }
-  return byNo;
 }
 
 // What is agreed and not delivered: the requirements the session proposes cards for. A card that is its own requirement is work already, so it is not listed.

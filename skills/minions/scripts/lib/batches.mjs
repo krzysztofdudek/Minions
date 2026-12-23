@@ -6,8 +6,8 @@ import path from 'node:path';
 import { NEXT, markLanding, readEvents, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, keepRef, dropKeptRef, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents } from './git.mjs';
-import { containersHolding, dockerSync, removeDevContainers, removeDevImages } from './containers.mjs';
-import { runCommand, CUT_OFF, notRunOf, containerNote } from './runs.mjs';
+import { containersHolding, removeDevContainers, removeDevImages } from './containers.mjs';
+import { runCommand, CUT_OFF, notRunOf, notRunReason } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, showsFault, unrunText, cannotLook } from './probes.mjs';
 import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitText, ofCard } from './named.mjs';
@@ -28,7 +28,7 @@ import { notIntegratedLine } from './health.mjs';
 import { fold, isProposal, carriedText, twoCarriersText, takenSince, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, FIX_PRIORITY , changeParts } from './state.mjs';
 import { forceText, lackText, rewriteLines, tellReadAgain, readingAgainKeys, changesOfCard } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
-import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
+import { engineDriver, drivenElsewhere } from './engine.mjs';
 import { turnText } from './turns.mjs';
 import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingeringThreadOf } from './runners.mjs';
 import { SCRIPT } from './context.mjs';
@@ -40,8 +40,9 @@ import { checkMissing } from './input.mjs';
 import { siftFindings, readFiled } from './sift.mjs';
 import { holdsMatters, namesRequirements, unbackedText, mendLines, isMatter, matterNames, requirementsNamed } from './door.mjs';
 import { doorHold, needsReading, checkWithin, withinText, withinMend } from './within.mjs';
-import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, rebasedPairs, oldSubjectCards } from './traces.mjs';
+import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, remadeCommits, landedAccount, oldSubjectCards } from './traces.mjs';
 import { checkReport, servedRecord } from './served.mjs';
+import { askGit } from './history.mjs';
 import { shapeCmd, cutForm } from './bring.mjs';
 import { foundForm } from './found.mjs';
 import { worksInOwnFolder, folderSnapshot, folderChanges, namesFileIn, matterFolder, matterBatch } from './ownfolder.mjs';
@@ -510,7 +511,7 @@ function commitsByCard(ctx, batch, wt, tip, cards, listed) {
   const touching = changesIn(ctx, wt, from, tip) ?? [];
   const others = batch.here ? broughtByOthers(b, batch, wt, tip, touching) : new Set();
   const mine = new Set(touching.map((c) => c.hash).filter((h) => !others.has(h)));
-  const own = revList(wt, ['--no-merges', `${from}..${tip}`, ...below]).filter((h) => mine.has(h));
+  const own = [...revList(wt, ['--no-merges', `${from}..${tip}`, ...below]).filter((h) => mine.has(h)), ...mergedByHand(b, batch, wt, from, tip, below)];
   const since = new Set(batch.base ? revList(wt, [`${batch.base}..${tip}`]) : own);
   const out = {};
   const named = new Set();
@@ -531,6 +532,30 @@ function commitsByCard(ctx, batch, wt, tip, cards, listed) {
   const done = Object.entries(cards).filter(([, v]) => v.state === 'done').map(([id]) => id);
   for (const sha of own) if (!named.has(sha)) for (const id of done) put(id, sha);
   return out;
+}
+
+// The commits on a landed branch's own line that no record names for a card: they were on the target before any report. Git shows work that somebody fast-forwarded
+// into the target the same way as commits the branch took over from it, so whose they are stays open. With none of them, a card that names no commit brought none.
+function unnamedCommits(ctx, batch, dir) {
+  if (!dir || batch.here || !batch.base || !batch.tip) return { shas: [] };
+  const line = askGit(dir, ['rev-list', '--first-parent', '--no-merges', `${batch.base}..${batch.tip}`], { blank: true });
+  if (line.why) return line;
+  const named = new Set([...ctx.board().batches.values()].flatMap((x) => [...servesOf(x).keys()]));
+  const loose = line.out.split('\n').filter((h) => h && !named.has(h));
+  if (!loose.length) return { shas: [] };
+  const product = changesIn(ctx, dir, batch.base, batch.tip);
+  return { shas: product ? loose.filter((h) => product.some((c) => c.hash === h)) : loose };
+}
+
+// The commits of a branch that somebody merged into the target before a report named them. Only a merge commit tells them from what the branch took over from the
+// target: they stand on the branch's own line and not on the target's.
+function mergedByHand(b, batch, wt, from, tip, below) {
+  if (batch.here || !batch.base) return [];
+  const held = revList(wt, ['--first-parent', '--no-merges', `${batch.base}..${tip}`, ...below]).filter((h) => isAncestor(wt, h, from));
+  if (!held.length) return [];
+  const line = new Set(revList(wt, ['--first-parent', `${batch.base}..${from}`]));
+  const named = new Set([...b.batches.values()].flatMap((x) => [...servesOf(x).keys()]));
+  return held.filter((h) => !line.has(h) && !named.has(h));
 }
 
 // the cards whose criteria someone changed since the batch's last report, each with the latest change
@@ -981,6 +1006,10 @@ function reportBatch(ctx, batch, data) {
       lines.push(namedWaitText(g));
       continue;
     }
+    if (got.run && notRunOf(got.run)) {
+      lines.push(`${g.check} not run, ${notRunWhy(got.run)} (R${got.run.no}): it says nothing of the work, and the landing runs it again`);
+      continue;
+    }
     const vs = groupVerdicts(ctx, g, got.run);
     const red = vs.filter((v) => v.verdict === 'red');
     if (red.length) {
@@ -1051,9 +1080,9 @@ function verifyLanding(ctx, batch, dir, how = {}) {
 
 // a probe that should pass did not run when its time limit stopped it twice, its dev container kept it from running, or it could not look: the work waits on it, and nothing is sent back
 const heldProbe = (r) => notRunOf(r) || cannotLook(r);
-const notRunWhy = (r) => containerNote(r) ?? (r.exit === CUT_OFF ? 'stopped at its time limit twice' : unrunText(r));
+const notRunWhy = (r) => r.exit === CUT_OFF ? 'stopped at its time limit twice' : notRunOf(r) ? notRunReason(r) : unrunText(r);
 
-// a check its time limit stopped twice, or a probe held as not run, did not run: the landing waits on it, and nothing is sent back to the worker
+// a check its time limit stopped twice or whose command could not start, or a probe held as not run, did not run: the landing waits on it, and nothing is sent back to the worker
 function heldText(v, target) {
   return `${v.held.name} not run, ${notRunWhy(v.held.run)} (R${v.held.run.no}); ${target} was not touched`;
 }
@@ -1139,7 +1168,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
     const r = runCommand(ctx, { check: lc, cmd: chk.cmd, cwd: dir, where, ...of, repo, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
     out.check ??= r;
     out.checks.push(r);
-    if (r.exit === CUT_OFF) return holdOn(lc, r);
+    if (notRunOf(r)) return holdOn(lc, r);
     if (r.exit !== 0) {
       out.red = settle([{ key: `check:${lc}`, item: { check: lc }, red: { kind: 'red', run: r, text: `landing check ${lc} RED (R${r.no})` } }]) ?? undefined;
       if (out.red) return out;
@@ -1161,6 +1190,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
     for (const g of namedGroups(b, members.flatMap((x) => b.cardsOf(x.active)))) {
       const got = checkGroup(ctx, g, { cwd: dir, where, ...of, repo, whole: out.checks });
       if (!got.run) continue;
+      if (notRunOf(got.run)) return holdOn(g.check, got.run);
       const red = groupVerdicts(ctx, g, got.run).filter((v) => v.verdict === 'red');
       if (red.length) {
         out.red = { kind: 'tests', run: got.run, text: `${red.map(redText).join('; ')} after the merge (R${got.run.no})`, detail: red.map(redText).join('; ') };
@@ -1357,14 +1387,6 @@ export function conflictMarkers(dir, from, to) {
 
 // a dev container is found by the folder it was started for, and it keeps running after that folder is gone; a container a command started
 // with the folder mounted has no such label, so it is found by its mount too
-function devContainers(dirs) {
-  const ids = dirs.flatMap((dir) => {
-    const r = dockerSync(['ps', '-aq', '--filter', `label=devcontainer.local_folder=${dir}`], { encoding: 'utf8', timeout: 60000 });
-    return r.status === 0 ? r.stdout.split('\n').map((x) => x.trim()).filter(Boolean) : [];
-  });
-  return [...new Set([...ids, ...containersHolding(dirs)])];
-}
-
 export function removeWorktree(ctx, repoDir, wt, branch) {
   try {
     if (ctx.inside(wt)) process.chdir(repoDir);
@@ -1373,11 +1395,11 @@ export function removeWorktree(ctx, repoDir, wt, branch) {
   const dirs = dirsOf(wt);
   const r = git(repoDir, ['worktree', 'remove', '--force', wt], { allowFail: true });
   if (r.ok) {
-    removeDevContainers(devContainers(dirs));
+    removeDevContainers(containersHolding(dirs));
     removeDevImages(dirs);
   } else if (!samePath(wt, repoDir)) {
     // a checkout git cannot delete gives up its dev container too, as a group landing does; the main checkout keeps its own
-    removeDevContainers(devContainers(dirs));
+    removeDevContainers(containersHolding(dirs));
   }
   if (branch) git(repoDir, ['branch', '-D', branch], { allowFail: true });
   return r.ok ? null : [`the worktree ${wt} stays: ${r.err}`, ...containerLines(dirs, wt)].join('\n');
@@ -1394,7 +1416,7 @@ export function releaseBatchEnvironment(ctx, batch) {
   if (b.openBatches().some((x) => x.id !== batch.id && x.worktree && samePath(x.worktree, batch.worktree))) return;
   if ([...b.agents.values()].some((a) => a.ref === batch.id && a.state === 'running')) return;
   const dirs = dirsOf(batch.worktree);
-  removeDevContainers(devContainers(dirs));
+  removeDevContainers(containersHolding(dirs));
   removeDevImages(dirs);
 }
 
@@ -1714,11 +1736,7 @@ function joinBatch(ctx, batch, wt, tip, reported) {
     return files.length ? { conflict: files } : { refused: hookSaid(r) };
   }
   const commit = head(wt);
-  const pairs = rebasedPairs(wt, `${tip}..${reported}`, `${tip}..${commit}`);
-  const before = servesOf(batch);
-  const commits = {};
-  for (const [old, made] of pairs) for (const id of before.get(old) ?? []) (commits[id] ??= []).push(made);
-  return { commit, commits };
+  return { commit, commits: remadeCommits(batch, wt, `${tip}..${reported}`, `${tip}..${commit}`) };
 }
 
 // git exits 1 when a commit hook refuses the commit, and 128 when git itself fails (a signature, an identity)
@@ -1863,7 +1881,10 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   const later = afterLanding(ctx.root, b, batch);
   const nowBatch = b.batches.get(batch.id);
   const renames = nowBatch.reports.at(-1)?.renames ?? [];
-  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(nowBatch), from: from && from !== commit ? from : undefined, commits: commits ?? undefined, served: commit ? servedRecord(b, nowBatch) : undefined, renames: commit && renames.length ? renames : undefined, files: commit ? (files ?? changed ?? undefined) : undefined }]);
+  const account = landedAccount(b, nowBatch, repoDir, { commit, from, made: commits });
+  const unnamed = commit ? unnamedCommits(ctx, nowBatch, repoDir) : { shas: [] };
+  const untold = unnamed.why ? { ...Object.fromEntries(nowBatch.active.map((id) => [id, unnamed.why])), ...account.untold } : account.untold;
+  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(nowBatch), from: from && from !== commit ? from : undefined, commits: account.commits ?? undefined, stood: account.stood, untold, unnamed: unnamed.shas?.length ? unnamed.shas : undefined, served: commit ? servedRecord(b, nowBatch, account) : undefined, renames: commit && renames.length ? renames : undefined, files: commit ? (files ?? changed ?? undefined) : undefined }]);
   releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);
@@ -2445,7 +2466,7 @@ function endSweepFolder(ctx, repoDir, wt) {
 // an engine driven on another machine lands no batch whose checkout is here, so the report lands it
 export function engineLands(ctx, repo = null) {
   const b = ctx.board();
-  return !!b.engine.on && !!b.config.get('land.auto') && !deliversPr(b, repo) && !!(serverRecord(ctx) || engineDriver(ctx.root)) && !drivenElsewhere(b, ctx.env);
+  return !!b.engine.on && !!b.config.get('land.auto') && !deliversPr(b, repo) && !!engineDriver(ctx.root) && !drivenElsewhere(b, ctx.env);
 }
 
 // while the landing runs, its area stays held: a card of that area must not start from the code without this landing
@@ -2528,7 +2549,7 @@ function recordedCheckouts(repoDir) {
 
 // the record is read and written under a lock that nothing holds while it waits for another, so the folders of checks that run side by side are all recorded
 function recordCheckout(repoDir, wt, add) {
-  const release = dirLock(path.join(commonDir(repoDir), 'minions-landing-checkouts.lock'), { waitMs: 10000, pidCheck: true });
+  const release = dirLock(path.join(commonDir(repoDir), 'minions-landing-checkouts.lock'));
   try {
     const list = [...recordedCheckouts(repoDir).filter((x) => x !== wt), ...(add ? [wt] : [])];
     if (list.length) writeJson(checkoutRecord(repoDir), list);
@@ -2543,13 +2564,13 @@ function dirsOf(wt) {
 }
 
 function containerLines(dirs, wt) {
-  const ids = devContainers(dirs);
+  const ids = containersHolding(dirs);
   return ids.length ? [`the dev container ${ids.join(', ')} of the checkout ${wt} could not be removed: docker rm -f -v ${ids.join(' ')} removes it`] : [];
 }
 
 // nobody works in a landing or revert folder, so its containers go even when git could not remove the folder
 function removeFolderContainers(dirs) {
-  removeDevContainers(devContainers(dirs));
+  removeDevContainers(containersHolding(dirs));
   removeDevImages(dirs);
 }
 
@@ -3018,6 +3039,20 @@ function landedRange(b, repoDir, batch, commit, green) {
   return [batch.base, commit];
 }
 
+// the commits a squash or a rebase of the pull request put on the target in the place of the reported ones, by the cards they serve: the one that completed the
+// batch's work, and those right below it that hold nothing but that work; null when the target holds the reported ones
+function madeByForge(repoDir, batch, commit) {
+  if (isAncestor(repoDir, batch.tip, commit)) return null;
+  const whole = treeOf(repoDir, commit);
+  let from = commitInfo(repoDir, commit)?.parents[0] ?? null;
+  for (let info = from && commitInfo(repoDir, from); info?.parents.length === 1 && !isAncestor(repoDir, from, batch.tip) && mergedTree(repoDir, info.parents[0], batch.tip) === whole; info = commitInfo(repoDir, from)) from = info.parents[0];
+  const base = git(repoDir, ['merge-base', batch.tip, commit], { allowFail: true }).out || batch.base;
+  if (!from) return null;
+  const count = (range) => revList(repoDir, ['--no-merges', range]).length;
+  if (count(`${from}..${commit}`) === 1 && count(`${base}..${batch.tip}`) > 1) return Object.fromEntries(batch.active.map((id) => [id, [commit]]));
+  return remadeCommits(batch, repoDir, `${base}..${batch.tip}`, `${from}..${commit}`);
+}
+
 function landPr(ctx, batch, opts) {
   const lines = [];
   try {
@@ -3100,7 +3135,7 @@ function landPrSteps(ctx, batch, { repoDir, auto, named, away }, lines) {
   if (back) return back;
   const [from, to] = landedRange(ctx.board(), repoDir, batch, commit, greenHere);
   const prot = withMarkers(protection(repoDir, from, to, landSize, protectRules(ctx.board().config)), conflictMarkers(repoDir, from, to), batch);
-  const res = finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirty, away, changed: filesIn(repoDir, [[from, to]]) });
+  const res = finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirty, away, commits: madeByForge(repoDir, batch, commit), changed: filesIn(repoDir, [[from, to]]) });
   res.lines.splice(1, 0, `found in ${t.name}: ${how}`);
   res.lines.push(...stackedLines(ctx, batch));
   return { ...res, lines: [...lines, ...res.lines] };
@@ -3331,7 +3366,8 @@ export function landHere(ctx, cards, { since } = {}) {
   const tip = repoDir ? head(tc) : null;
   const rep = {};
   for (const c of cards) rep[c.id] = { state: 'done', note: undefined, proof: undefined };
-  ctx.append([{ do: 'batch.report', batch: ev.id, tip, cards: rep, notes: {} }]);
+  const commits = repoDir ? commitsByCard(ctx, ctx.board().batches.get(ev.id), tc, tip, rep, []) : null;
+  ctx.append([{ do: 'batch.report', batch: ev.id, tip, cards: rep, notes: {}, commits: commits ?? undefined }]);
   const batch = ctx.board().batches.get(ev.id);
   if (ctx.board().needsReview(batch)) return { lines: [`B${batch.no} opened in place over ${short(base)}..${short(tip)}: waits for a review (${ctx.cmd(`review B${batch.no}`)})`], batch };
   return land(ctx, batch, { auto: false });
@@ -3635,8 +3671,8 @@ export function takeover(ctx, batch, { worker, model, why, hand = false, carrier
   const head = `B${x.no} taken over by ${w} · cards ${cardsNos(b.cardsOf(x.active))} · ${waitsForCheckout(x) ? "waits for its worker's checkout" : x.worktree}`;
   const told = (lines) => (remade ? [lines[0], remade, ...lines.slice(1)] : lines);
   if (nb.engine.on && !hand) {
-    const driven = serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(nb, ctx.env);
-    const starts = driven ? `the engine starts its worker ${w} on its next round` : `the engine is on, but no server or hub drives it now: its worker ${w} starts only once one does (${ctx.m} serve, or ${ctx.m} hub)`;
+    const driven = engineDriver(ctx.root) || drivenElsewhere(nb, ctx.env);
+    const starts = driven ? `the engine starts its worker ${w} on its next round` : `the engine is on, but no hub drives it now: its worker ${w} starts only once one does (${ctx.m} hub)`;
     return told([head, `${starts}: raise no agent for it yourself; to have a helper this session raises carry it, take it over with --hand instead`]);
   }
   return told(spawnLines(ctx, {

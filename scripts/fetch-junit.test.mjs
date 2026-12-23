@@ -65,7 +65,7 @@ test('a push to next and a pull request are tested on Linux with Node 22 only; a
     for (const { name, runner } of startedJobs(workflow, event, ref)) {
       assert.equal(runner, 'ubuntu-latest', name);
       // Lawcheck needs Node 24, so the job of the repository's law is the one exception
-      assert.match(name, /^test \(ubuntu-latest, (dev container, (\d+\/\d+|state)|22, contracts|24, law)\)$/);
+      assert.match(name, /^test \(ubuntu-latest, (dev container, \d+\/\d+|22, contracts|24, law)\)$/);
     }
   }
   for (const [event, ref] of [['workflow_dispatch', 'refs/heads/next'], ['push', 'refs/heads/main']]) {

@@ -51,23 +51,6 @@ jobs:
         with:
           name: junit-dev-container-${{ strategy.job-index }}
           path: test-results/
-  # The state tests time each answer against 200 ms, so they run alone on a runner of their own, as on the other systems.
-  dev-container-state:
-    name: test (ubuntu-latest, dev container, state)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install -g @devcontainers/cli@0.90.0
-      - run: mkdir test-results
-      - run: scripts/test.sh --test-concurrency=1 --test-timeout=900000 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-state.xml skills/minions/scripts/tests/state-worker.test.mjs
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: junit-dev-container-state
-          path: test-results/
   # Lawcheck needs Node 24, so the test of the repository's law runs here and in no other job. The base is the commit before the push, or the
   # target of a pull request; a first push of a branch, whose commit before is all zeros, is judged by its last commit.
   law:
@@ -212,31 +195,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: junit-test-windows-latest-node-${{ matrix.node }}-${{ strategy.job-index }}
-          path: test-results/
-  # The state tests time each answer against 200 ms, so they run on a runner of their own: on the runner that has just run its share of the
-  # suite, other work there takes all three cores of a macOS runner while the test process idles, and holds its one thread for 200 ms and more.
-  # Only the release run on main and a run started by hand run them here, on all three systems with Node 20 and 22; every run runs them on Linux in dev-container-state.
-  state:
-    name: test (${{ matrix.os }}, ${{ matrix.node }}, state)
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    strategy:
-      fail-fast: false
-      matrix:
-        node: [20, 22]
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ matrix.node }}
-      - run: git config --global user.name ci && git config --global user.email ci@example.com
-      - run: mkdir test-results
-        shell: bash
-      - run: node --test --test-concurrency=1 --test-timeout=900000 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-state.xml skills/minions/scripts/tests/state-worker.test.mjs
-        shell: bash
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: junit-state-${{ matrix.os }}-node-${{ matrix.node }}
           path: test-results/

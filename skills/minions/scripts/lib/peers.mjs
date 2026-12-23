@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import { userDir, readSettings, settingsFile, machineName } from './machine.mjs';
 import { RESOURCE_RE, SUITES, resourcesOf, keeperOf } from './resources.mjs';
-import { locked, makeWatch, standIn, placesOf, beatMs, useView, resourcesFile, suitesFile, entryText } from './use.mjs';
+import { locked, makeWatch, standIn, placesOf, beatMs, useView, resourcesFile, suitesFile, look } from './use.mjs';
 import { realMs } from './clock.mjs';
 import { writeJson, VERSION, cut, UsageError } from './util.mjs';
 
@@ -86,26 +86,6 @@ export function keptResources(env) {
   return Object.keys(all).filter((n) => !keeperOf(env, n));
 }
 
-// each resource of the machine with what uses it and what waits, each with its machine, and one line that says it
-export function resourceLines(env) {
-  const all = resourcesOf(env);
-  const view = useView(env);
-  return Object.keys(all).map((name) => {
-    const x = view[name] ?? { using: [], waiting: [] };
-    const using = x.using.filter((e) => !e.keeper);
-    const waiting = x.waiting.filter((e) => !e.keeper);
-    const there = [...x.using, ...x.waiting].filter((e) => e.keeper);
-    const keeper = keeperOf(env, name);
-    const parts = [
-      using.length ? `used by ${using.map(entryText).join(', ')}` : keeper ? null : 'free',
-      waiting.length ? `waits: ${waiting.map(entryText).join(', ')}` : null,
-      keeper ? `kept by ${keeper}` : null,
-      there.length ? `at the keeper: ${there.map((e) => `${e.held ? 'holds' : 'waits'}: ${entryText(e)}`).join(', ')}` : null,
-    ].filter(Boolean);
-    return { name, what: all[name], keeper, using: using.map(shown), waiting: waiting.map(shown), line: `${name}: ${parts.join(' · ')}` };
-  });
-}
-
 function answer(res, status, body) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
   res.end(JSON.stringify(body));
@@ -157,9 +137,9 @@ function peerEntry(body) {
 }
 
 // a take puts the entry in the line or finds it there by its id, and is also its beat; one that says it holds, for an entry gone from the
-// table, is lost and takes no place
+// table, is lost and takes no place. When the table's lock is busy the door saw nothing: the other machine goes on as it was and asks again
 function take(env, name, entry, holds, watch) {
-  return locked(env, (t) => {
+  return look(env, (t) => {
     watch(t);
     const held = t[name]?.using.some((e) => e.id === entry.id);
     if (holds && !held) {
@@ -168,7 +148,7 @@ function take(env, name, entry, holds, watch) {
     }
     const r = standIn(t, name, entry.id, entry, placesOf(env, name));
     return r.took ? { state: 'granted' } : { state: 'waiting', ahead: r.ahead, using: r.using.map(shown) };
-  });
+  }) ?? (holds ? { state: 'granted' } : { state: 'waiting', ahead: 0, using: (useView(env)[name]?.using ?? []).map(shown) });
 }
 
 function free(env, name, id) {

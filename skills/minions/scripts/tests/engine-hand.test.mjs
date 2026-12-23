@@ -11,7 +11,7 @@ const drifts = async (e) => {
   await stallReview(e);
   const code = codeOf(e.ok(['review', 'B1']));
   fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'inbox'), { recursive: true });
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [], drift: [{ question: 'A page changed: keep it?', context: 'The work needs this settled.', options: ['leave it => it stays', 'undo it => it goes back'], recommend: 1, because: 'nothing broke', meanwhile: 1 }] }));
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [], drift: [{ question: 'A page changed: keep it?', context: 'The work needs this settled.', options: ['leave it => it stays', 'undo it => it goes back'], recommend: 1, because: 'nothing broke' }] }));
   e.ok(['verdict', 'V1', '--code', code]);
 };
 
