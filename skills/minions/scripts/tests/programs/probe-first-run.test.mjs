@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { withEnv, script, commitFile, probeScript, SCRIPT, askTheRealDocker } from './helpers.mjs';
-import { containerStandIns } from './container-stand-ins.mjs';
+import { withEnv, script, commitFile, probeScript, SCRIPT, askTheRealDocker } from '../board.mjs';
+import { containerStandIns } from '../container-stand-ins.mjs';
 
 askTheRealDocker();
 
@@ -14,7 +14,7 @@ const PASSES = 'process.exit(0)\n';
 
 function setup(e) {
   const chk = script(e, 'check.mjs', 'process.exit(0)\n');
-  e.ok(['init', 'the goal of the board', '--words', 'go', '--check', `fast=${chk}`]);
+  e.board('the goal of the board', ['--check', `fast=${chk}`]);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
 }
 
@@ -33,45 +33,46 @@ function tool(e, args, stub) {
 
 const containerCalls = (stub) => stub.stand.calls();
 
-function probeEvents(e) {
-  return e.events().filter((x) => x.do === 'probe.add');
+// files the guarded card with its probe, in a process that sees the stand-ins
+function guarded(e, cmd, stub) {
+  const leaf = e.leaf('guarded', 'works');
+  const r = tool(e, ['add', '--under', `${leaf}.1`, '--area', 'g', '--probe', cmd, '--words', 'w'], stub);
+  return { ...r, card: Number(r.stdout.match(/^(\d+) /m)?.[1]) };
 }
 
-function runsOf(e, probeId) {
-  return e.events().filter((x) => x.do === 'run' && x.probe === probeId);
-}
+const probes = (e) => e.json(['list', 'probes']).probes;
+const runs = (e) => e.json(['list', 'runs']).runs;
 
 test('add --probe in a checkout with a dev container files the card with its probe and no run, and starts no container', { skip: SKIP }, withEnv({}, (e) => {
   commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "first run" }\n', 'a dev container for the checkout');
   setup(e);
   const stub = stubs(e);
   const pr = probeScript(e, 'p.mjs', FAULT);
-  const r = tool(e, ['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', pr, '--words', 'w'], stub);
+  const r = guarded(e, pr, stub);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /^P1 registered with no run yet: its first run, in its dev container, happens at dispatch or with .*probe 1, and it must show the fault$/m);
+  assert.match(r.stdout, new RegExp(`^P1 registered with no run yet: its first run, in its dev container, happens at dispatch or with .*probe ${r.card}, and it must show the fault$`, 'm'));
   assert.deepEqual(containerCalls(stub), [], 'filing started no container and no Docker process');
-  const [filed] = probeEvents(e);
-  assert.equal(filed.card, e.events().find((x) => x.do === 'card.add').id);
-  assert.equal(filed.run, undefined, 'the probe has no run yet');
+  const [filed] = probes(e);
+  assert.equal(filed.card, r.card);
+  assert.equal(filed.last, null, 'the probe has no run yet');
   assert.equal(filed.cmd, pr);
-  assert.equal(runsOf(e, filed.id).length, 0);
+  assert.deepEqual(runs(e), []);
 }));
 
 test('probe <card> runs the first run of a probe filed in a dev container, in that container, and it shows the fault', { skip: SKIP }, withEnv({}, (e) => {
   commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "first run" }\n', 'a dev container for the checkout');
   setup(e);
   const stub = stubs(e);
-  tool(e, ['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', probeScript(e, 'p.mjs', FAULT), '--words', 'w'], stub);
-  const r = tool(e, ['probe', '1'], stub);
+  const { card } = guarded(e, probeScript(e, 'p.mjs', FAULT), stub);
+  const r = tool(e, ['probe', `${card}`], stub);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /^P1 guards card 1: red now \(R\d+, exit 1\)$/m);
+  assert.match(r.stdout, new RegExp(`^P1 guards card ${card}: red now \\(R\\d+, exit 1\\)$`, 'm'));
   assert.ok(containerCalls(stub).some((c) => c.startsWith('devcontainer exec ')), 'the first run went through the dev container');
-  const [filed] = probeEvents(e);
-  const [run] = runsOf(e, filed.id);
-  assert.equal(run.exit, 1);
-  assert.equal(run.expect, 'fail');
+  const [filed] = probes(e);
+  assert.equal(filed.last.exit, 1);
+  assert.match(e.ok(['show', filed.last.run]), / · expect fail · /);
   // once it has shown its fault, the probe is no longer waiting for a first run
-  const again = tool(e, ['probe', '1'], stub);
+  const again = tool(e, ['probe', `${card}`], stub);
   assert.notEqual(again.status, 0);
   assert.match(again.stdout + again.stderr, /probe needs a card and a command/);
 }));
@@ -80,42 +81,40 @@ test('dispatch runs the first run of a probe filed in a dev container, in the ch
   commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "first run" }\n', 'a dev container for the checkout');
   setup(e);
   const stub = stubs(e);
-  tool(e, ['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', probeScript(e, 'p.mjs', FAULT), '--words', 'w'], stub);
+  const { card } = guarded(e, probeScript(e, 'p.mjs', FAULT), stub);
   assert.deepEqual(containerCalls(stub), [], 'filing started no container');
-  const r = tool(e, ['dispatch', '1'], stub);
+  const r = tool(e, ['dispatch', `${card}`], stub);
   assert.equal(r.status, 0, r.stderr);
   assert.doesNotMatch(r.stdout, /before any work/);
   assert.ok(containerCalls(stub).some((c) => c.startsWith('devcontainer exec ')), 'the first run went through the dev container');
-  const [filed] = probeEvents(e);
-  const [run] = runsOf(e, filed.id);
-  assert.ok(run, 'the first run is recorded for the probe');
-  assert.equal(run.exit, 1);
+  const [filed] = probes(e);
+  assert.ok(filed.last, 'the first run is recorded for the probe');
+  assert.equal(filed.last.exit, 1);
 }));
 
 test('a first run that passes is refused by probe <card>, and the probe stays recorded without a run of its own', { skip: SKIP }, withEnv({}, (e) => {
   commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "first run" }\n', 'a dev container for the checkout');
   setup(e);
   const stub = stubs(e);
-  tool(e, ['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', probeScript(e, 'p.mjs', PASSES), '--words', 'w'], stub);
-  const r = tool(e, ['probe', '1'], stub);
+  const { card } = guarded(e, probeScript(e, 'p.mjs', PASSES), stub);
+  const r = tool(e, ['probe', `${card}`], stub);
   assert.equal(r.status, 1);
-  assert.match(r.stdout + r.stderr, /P1 of card 1: the probe passes already: it shows nothing \(R\d+\)/);
-  const [filed] = probeEvents(e);
-  assert.equal(filed.run, undefined);
-  const [run] = runsOf(e, filed.id);
-  assert.equal(run.exit, 0);
+  const passes = new RegExp(`P1 of card ${card}: the probe passes already: it shows nothing \\(R\\d+\\)`);
+  assert.match(r.stdout + r.stderr, passes);
+  assert.equal(probes(e)[0].last.exit, 0);
+  // it still has no first run of its own, so the same command tries one again
+  const again = tool(e, ['probe', `${card}`], stub);
+  assert.match(again.stdout + again.stderr, passes);
 }));
 
 test('add --probe in a checkout with no dev container runs the probe at once, as before', { skip: SKIP }, withEnv({}, (e) => {
   setup(e);
   const stub = stubs(e);
-  const r = tool(e, ['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', probeScript(e, 'p.mjs', FAULT), '--words', 'w'], stub);
+  const r = guarded(e, probeScript(e, 'p.mjs', FAULT), stub);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^P1 registered: red now \(R\d+\)$/m);
   assert.deepEqual(containerCalls(stub), [], 'no dev container is involved');
-  const [filed] = probeEvents(e);
-  const run = e.events().find((x) => x.do === 'run' && x.id === filed.run);
-  assert.equal(run?.exit, 1, 'the probe was run at once and showed its fault');
+  assert.equal(probes(e)[0].last?.exit, 1, 'the probe was run at once and showed its fault');
 }));
 
 test('a check that is not a probe, in a checkout with a dev container, starts no dev container, and its command runs as before', { skip: SKIP }, withEnv({}, (e) => {
@@ -123,7 +122,7 @@ test('a check that is not a probe, in a checkout with a dev container, starts no
   const board = path.join(e.base, 'board');
   const mark = path.join(e.base, 'check-ran.txt');
   const chk = script(e, 'mark.mjs', `import fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(mark)}, "ran\\n");\n`);
-  e.ok(['init', 'the goal of the board', '--words', 'go', '--root', board, '--check', `fast=${chk}`]);
+  e.board('the goal of the board', ['--root', board, '--check', `fast=${chk}`]);
   const stub = stubs(e);
   const r = tool(e, ['run', 'fast', '--root', board], stub);
   assert.equal(r.status, 0, r.stderr);
@@ -139,11 +138,11 @@ test('the first probe in a checkout whose check ran brings its dev container up,
   assert.equal(checked.status, 0, checked.stderr);
   const started = () => containerCalls(stub).filter((c) => !/^docker (ps -aq|images --format .*)$/.test(c));
   assert.deepEqual(started(), [], 'the check started no dev container');
-  const added = tool(e, ['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', probeScript(e, 'p.mjs', FAULT), '--words', 'w'], stub);
+  const added = guarded(e, probeScript(e, 'p.mjs', FAULT), stub);
   assert.equal(added.status, 0, added.stderr);
   assert.match(added.stdout, /^P1 registered with no run yet: /m);
   assert.deepEqual(started(), [], 'filing the probe started no dev container');
-  const r = tool(e, ['probe', '1'], stub);
+  const r = tool(e, ['probe', `${added.card}`], stub);
   assert.equal(r.status, 0, r.stderr);
   assert.ok(containerCalls(stub).some((c) => c.startsWith(`devcontainer up --workspace-folder ${fs.realpathSync(e.dir)} `)), containerCalls(stub).join('\n'));
 }));
