@@ -57,6 +57,7 @@ test('what he said to a tick in his own words stays until the card for what is m
   assert.doesNotMatch(e.ok(['next']), /the owner's tick/, 'the tick waits for that card');
   assert.deepEqual(questions(e), Q1);
   e.ok(['done', fix, '--note', 'made', ...YES]);
+  e.ok(['see', fix, '--note', 'it is bigger']);
   assert.deepEqual(questions(e), []);
   const next = e.ok(['next']);
   assert.match(next, /the tag spring waits for the owner's tick/);
