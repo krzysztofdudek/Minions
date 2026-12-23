@@ -421,7 +421,10 @@ async function removedOnceClean(e, before = () => {}) {
 
 test('t3-workflow: a T3 checkout that stayed for uncommitted changes is removed once it is clean, also after the log of its agent went', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => removedOnceClean(e)));
 
-test('t3-workflow: a checkout in the product of a board at the top of its repository is removed once it is clean after the log of its agent went, also where the folder of the product was never recorded', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => removedOnceClean(e, () => fs.rmSync(path.join(e.dir, '.minions', 'local', 'repos.json')))));
+test('t3-workflow: a checkout in the product of a board at the top of its repository is removed once it is clean after the log of its agent went, also where the folder of the product was never recorded', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => removedOnceClean(e, () => {
+  e.ok(['cancel', 'B1', '--why', 'another way']);
+  fs.rmSync(path.join(e.dir, '.minions', 'local', 'repos.json'));
+})));
 
 test('t3-workflow: the log of an agent still at work stays past log.days, with the run it works in', { skip: (PROCESSES && 'the clock lives in the memory of the test process') || process.platform === 'win32' }, withEnv({}, async (e) => {
   const t = fakeT3(e);
