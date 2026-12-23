@@ -139,9 +139,12 @@ function main() {
     const newer = listed.some((r) => r.headSha !== commit && Date.parse(r.createdAt) > pushedAt);
     const taken = (r) => newer && r.headSha === commit && r.status !== 'in_progress';
     const going = listed.filter((r) => r.status !== 'completed' && !taken(r));
-    if (going.length) return answer({ state: 'not answering', ended: false, said: going.some((r) => r.headSha === commit) ? 'the CI run of this commit is still going' : 'a CI run of the branch is still going' });
+    const mine = going.filter((r) => r.headSha === commit);
+    const listedOfIt = own.length ? own : mine;
+    const ofIt = listedOfIt.length ? { runs: shownRuns(listedOfIt) } : {};
+    if (going.length) return answer({ state: 'not answering', ended: false, said: mine.length ? 'the CI run of this commit is still going' : 'a CI run of the branch is still going', ...ofIt });
     if (!runs.length) {
-      if (newer) return answer({ state: 'not answering', ended: true, said: 'a newer push took its place before GitHub started this commit' });
+      if (newer) return answer({ state: 'not answering', ended: true, said: 'a newer push took its place before GitHub started this commit', ...ofIt });
       if (Date.now() - pushedAt < LISTED_MS && listed.length && !listed.some((r) => r.headSha === commit)) return answer({ state: 'not answering', ended: false, said: 'GitHub has not listed the run of this commit yet' });
       // the run is listed here, so the engine does not take it for no CI run: this answer only stops the wait, and the result comes on a later answer
       return answer(own.length ? { state: 'not answering', ended: true, runs: shownRuns(own) } : { state: 'not answering', ended: true });
@@ -166,7 +169,7 @@ function main() {
     if (asked.length) return answer({ state: 'not answering', ended: false, said: `GitHub is asked to run again: ${cut(asked.map((j) => j.name).join(', '), 160)}`, asked: asked.map((j) => j.name), runs: shown });
     return answer({ state: 'not answering', ended: true, refused: refused.map((j) => j.name), runs: shown });
   }
-  return answer({ state: 'not answering', ended: true, said: endedAs(runs, failed, stopped), ...(notRun.length ? { notRun: notRun.map((j) => j.name) } : {}), runs: shown });
+  return answer({ state: 'not answering', ended: true, said: endedAs(runs, failed, stopped), ...(notRun.length ? { notRun: notRun.map((j) => j.name) } : {}), ...(stopped.length ? { stopped: stopped.map((j) => j.name) } : {}), runs: shown });
 }
 
 try {

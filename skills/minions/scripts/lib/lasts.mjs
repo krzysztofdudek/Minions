@@ -39,7 +39,7 @@ function keepPush(l, e) {
 
 function keepCi(l, e) {
   const d = ownDelivery(l, e.repo, e.branch);
-  d.commits.set(e.commit, { state: e.state, said: e.said ?? null, absent: !!e.absent, none: !!e.none, first: !!e.first, card: e.card ?? null, asks: Math.max(d.commits.get(e.commit)?.asks ?? 0, e.asks ?? 0) });
+  d.commits.set(e.commit, { state: e.state, said: e.said ?? null, absent: !!e.absent, none: !!e.none, seen: !!(d.commits.get(e.commit)?.seen || e.seen || concludedCi(e.state)), first: !!e.first, card: e.card ?? null, asks: Math.max(d.commits.get(e.commit)?.asks ?? 0, e.asks ?? 0) });
   if (e.state === 'green') d.green = e.n;
   if (concludedCi(e.state)) d.concluded = { commit: e.commit, branch: e.branch, state: e.state, tests: e.tests ?? [], n: e.n, read: new Set() };
   if (e.state === 'red' && e.card) {
