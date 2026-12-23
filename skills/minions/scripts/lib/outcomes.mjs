@@ -254,23 +254,36 @@ export function testsJson(r) {
 
 // A criterion names its tests as the project names them; a report may put a test's suite or class before its name ("board > pin"), so a name meets a recorded
 // test of that name or one whose name ends with it after " > ". A name that meets several takes the worst of them.
-export function namedOutcomes(run, names) {
+export function namedOutcomes(run, names, byName = byNameOf(run)) {
+  return names.map((name) => ({ name, outcome: (name === run?.check ? ownOutcome(run) : byName.get(name)) ?? 'missing' }));
+}
+
+export function allPassed(run, names, byName = byNameOf(run)) {
+  return names.every((name) => (name === run.check ? ownOutcome(run) : byName.get(name)) === 'passed');
+}
+
+function byNameOf(run) {
   const tests = run?.tests ?? [];
   let byName = outcomesOf.get(tests);
   if (!byName) outcomesOf.set(tests, byName = outcomesByName(tests));
-  return names.map((name) => ({ name, outcome: (name === run?.check ? ownOutcome(run) : byName.get(name)) ?? 'missing' }));
+  return byName;
 }
 
 // a board asks thousands of names of the same few runs, so a run's list is gone through once
 const outcomesOf = new WeakMap();
-function outcomesByName(tests) {
+// only: the names that will be asked for, when nobody asks for another
+export function outcomesByName(tests, only = null) {
   const out = new Map();
   for (const { name, outcome } of tests) {
     const one = outcome === 'failed' || outcome === 'passed' ? outcome : 'skipped';
+    if (!name.includes(' > ') && !out.has(name)) {
+      if (!only || only.has(name)) out.set(name, one);
+      continue;
+    }
     for (let at = 0; at >= 0;) {
       const part = name.slice(at);
       const was = out.get(part);
-      if (was !== 'failed' && was !== one) out.set(part, was === undefined || one === 'failed' ? one : 'skipped');
+      if ((!only || only.has(part)) && was !== 'failed' && was !== one) out.set(part, was === undefined || one === 'failed' ? one : 'skipped');
       const next = name.indexOf(' > ', Math.max(0, at - 2));
       at = next < 0 ? -1 : next + 3;
     }
@@ -289,7 +302,7 @@ const breaksNamed = (outcomes) => (outcomes ?? []).some((x) => x.outcome === 'fa
 // What a criterion names in a run: its tests by name, or, for one measured over a whole scope, every result of its check, one for each item of the scope.
 // A run of chosen tests says nothing of the items it was not asked for, so only a whole run speaks for a scope.
 export const speaksFor = (run, named) => (named.every ? !run.asked && !!run.tests?.length : coversNames(run, named.tests));
-export const outcomesFor = (run, named) => (named.every ? everyOutcome(run) : namedOutcomes(run, named.tests));
+export const outcomesFor = (run, named, byName) => (named.every ? everyOutcome(run) : namedOutcomes(run, named.tests, byName));
 
 // an item listed twice takes the worse of its results, and one whose name ends with another's is still an item of its own
 function everyOutcome(run) {

@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { readEvents } from './store.mjs';
 import { probesDir } from './runs.mjs';
 import { firstWorked } from './shipping.mjs';
 import { parseArgs } from './args.mjs';
@@ -258,7 +257,6 @@ export function cmdExport(ctx) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.copyFileSync(from, to);
   }
-  const worked = firstWorked(b, readEvents(ctx.root));
   const onWay = [...new Set(cards.flatMap((c) => b.onItsWay(c).filter((w) => w.agreed).map((w) => `C${w.ch.no}`)))];
   let written = 0;
   let same = 0;
@@ -280,7 +278,7 @@ export function cmdExport(ctx) {
   }
   for (const [name, c] of names) {
     const file = path.join(dir, name);
-    const text = fileText(b, c, c.firstVersion ?? worked.get(c.id));
+    const text = fileText(b, c, firstWorked(b, c));
     if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) {
       same++;
       continue;
@@ -664,8 +662,7 @@ export function cmdImport(ctx) {
     return;
   }
   const done = [];
-  const worked = firstWorked(b, readEvents(ctx.root));
-  const textOf = (board, card) => fileText(board, card, card.firstVersion ?? worked.get(card.id));
+  const textOf = (board, card) => fileText(board, card, firstWorked(board, card));
   const texts = new Map(plans.filter((p) => p.card).map((p) => [p.card.no, textOf(b, p.card)]));
   const ran = new Set();
   // a rename goes first, and a file read after it is read against the board again: the files that name the requirement by its title follow it
