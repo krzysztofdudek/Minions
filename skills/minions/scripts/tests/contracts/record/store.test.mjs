@@ -207,6 +207,26 @@ const LINES = [
     fault: (make) => wrong(make, (store) => ({ versions: (path, most) => store.versions(path).reverse().slice(0, most) })),
   },
   {
+    name: 'gives the past of a file as it was at a tip, whatever the line holds after it',
+    holds(make) {
+      const store = make(OLD).open();
+      const [met, broken, aside] = [line('meets it'), line('breaks it'), line('meets it here', { person: 'Olek' })];
+      const path = 'requirements/0/7.json';
+      const before = put(store, { 'board.json': '1' });
+      const first = put(store, { [path]: 'met' }, met);
+      const second = put(store, { 'board.json': '2' });
+      const third = put(store, { [path]: 'not met' }, broken);
+      const outside = store.make({ from: second, changes: new Map([[path, 'met there']]), lines: [aside] });
+      const was = { tip: first, text: 'met', lines: [met] };
+      assert.deepEqual(store.versions(path, 1, second), [was]);
+      assert.deepEqual(store.versions(path, undefined, third), [{ tip: third, text: 'not met', lines: [broken] }, was]);
+      assert.deepEqual(store.versions(path, undefined, outside), [{ tip: outside, text: 'met there', lines: [aside] }, was], 'a write outside the line has a past too');
+      assert.deepEqual(store.versions(path, 1, outside).map((one) => one.text), ['met there']);
+      assert.deepEqual([store.versions(path, 1, before), store.versions(path, 1, null), store.versions(path, 1, 'f'.repeat(40))], [[], [], null]);
+    },
+    fault: (make) => wrong(make, (store) => ({ versions: (path, most) => store.versions(path, most) })),
+  },
+  {
     name: 'names what changed between two tips',
     holds(make) {
       const store = make(OLD).open();
