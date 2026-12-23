@@ -213,10 +213,19 @@ function fromLeaf(b, c, i) {
   return at < 0 ? ` — requirement ${req.no}` : ` — requirement ${req.no} criterion ${at + 1}`;
 }
 
-function testsToPass(b, c, i) {
-  const named = b.namedTests(c, i);
+// one criterion may name hundreds of tests: the brief lists those that fit and the card's own view has them all
+const NAMED_CHARS = 1500;
+
+function testsToPass(ctx, c, i) {
+  const named = ctx.board().namedTests(c, i);
   if (!named || named.every) return '';
-  return ` · tests of check ${named.check}: ${named.tests.map((t) => `"${t}"`).join(', ')}`;
+  const listed = [];
+  for (const t of named.tests.map((x) => `"${x}"`)) {
+    if (listed.length && listed.join(', ').length + t.length > NAMED_CHARS) break;
+    listed.push(t);
+  }
+  const rest = named.tests.length - listed.length;
+  return ` · tests of check ${named.check}: ${listed.join(', ')}${rest ? ` and ${rest} more: ${ctx.cmd(`show ${c.no}`)}` : ''}`;
 }
 
 // a requirement measured over a scope written in words holds for every card whose work is in that scope
@@ -502,7 +511,7 @@ export function workerBrief(ctx, batch) {
     cl.push(...(c.brings ? leafLines(ctx, c, budget, reqShown) : requirementLines(ctx, c, budget, reqShown)));
     cl.push(...exhibitLines(ctx, c));
     cl.push(...addedLines(b, c));
-    const items = c.criteria.map((x, i) => `${critText(b, x)}${fromLeaf(b, c, i)}${testsToPass(b, c, i)}`);
+    const items = c.criteria.map((x, i) => `${critText(b, x)}${fromLeaf(b, c, i)}${testsToPass(ctx, c, i)}`);
     const vars = { probes: probesDir(ctx.root), dir: batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }), root: ctx.root };
     for (const p of [...c.probes.map((id) => b.probes.get(id)), ...c.criteria.flatMap((_, i) => b.leafTests(c, i))]) {
       if (p && !p.retired) {
