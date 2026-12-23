@@ -10,7 +10,7 @@ import { proposalSay } from './foryou.mjs';
 import { deliveryJson } from './cmd-board.mjs';
 import { cmdExport, cmdImport } from './reqfiles.mjs';
 import { orderedOf, unreasoned, NO_REASON } from './ordered.mjs';
-import { doorOn, workedUnbacked, isMatter } from './door.mjs';
+import { doorOn, workedUnbacked, isMatter, MATTER_PLACE } from './door.mjs';
 import { cutForm } from './bring.mjs';
 import { notMetText, itemsText } from './outcomes.mjs';
 
@@ -348,6 +348,11 @@ export function cmdRequirements(ctx) {
     const p = parseLabel(raw);
     if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
       const c = ctx.resolve(raw, ['card']);
+      if (isMatter(c)) {
+        if (ctx.json) return { card: c.no, matter: true, under: [] };
+        ctx.out(`card ${c.no}: ${MATTER_PLACE}`);
+        return;
+      }
       if (c.kind !== 'requirement') {
         const bound = b.boundaryOf(c);
         const under = bound.own ? [] : bound.requirements.map((r) => r.no);

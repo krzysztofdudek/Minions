@@ -59,7 +59,7 @@ test('hub drives every board whose engine is on, each in an engine process of it
     assert.match(status, /^- quiet: engine off · stands on the owner: the engine is off$/m);
     assert.match(status, /stands on nothing: 1 agent at work$/m);
 
-    e.ok(['engine', 'off'], { cwd: beta });
+    e.ok(['engine', 'off', '--why', 'by hand'], { cwd: beta });
     await until('the hub lets beta go', () => engineDriver(beta) === null);
     e.ok(['engine', 'on', '--words', 'again'], { cwd: beta });
     await until('the hub drives beta again', () => engineDriver(beta)?.parent === hub.child.pid);
@@ -132,7 +132,7 @@ test('the hub records the end of an agent that ends after the engine was turned 
   const hub = await startHub(e, h);
   try {
     await until('a worker starts', () => eventsOf(dir).some((x) => x.do === 'agent.start'));
-    e.ok(['engine', 'off'], { cwd: dir });
+    e.ok(['engine', 'off', '--why', 'by hand'], { cwd: dir });
     fs.writeFileSync(flag, '');
     await until('its end is recorded', () => eventsOf(dir).some((x) => x.do === 'agent.end'));
     await until('the engine is stopped', () => engineDriver(dir) === null);

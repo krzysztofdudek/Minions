@@ -47,7 +47,7 @@ test('each board and the machine say in one line what the work stands on now, an
   git(e.base, 'clone', '-q', '--bare', gates, origin);
   git(gates, 'remote', 'add', 'origin', origin);
   git(gates, 'fetch', '-q', 'origin');
-  e.ok(['engine', 'off'], { cwd: gates });
+  e.ok(['engine', 'off', '--why', 'by hand'], { cwd: gates });
   e.ok(['set', 'deliver', 'pr', '--words', 'pull requests'], { cwd: gates });
   e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w'], { cwd: gates });
   const wt = e.ok(['dispatch', '1', '--by', 'w1'], { cwd: gates }).match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -145,7 +145,7 @@ test('a pull request still in care is no thing waiting on the owner: his list, t
   git(e.base, 'clone', '-q', '--bare', care, origin);
   git(care, 'remote', 'add', 'origin', origin);
   git(care, 'fetch', '-q', 'origin');
-  e.ok(['engine', 'off'], { cwd: care });
+  e.ok(['engine', 'off', '--why', 'by hand'], { cwd: care });
   e.ok(['set', 'deliver', 'pr', '--words', 'pull requests'], { cwd: care });
   e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w'], { cwd: care });
   const wt = e.ok(['dispatch', '1', '--by', 'w1'], { cwd: care }).match(/^B\d+ open: .* · (.+)$/m)[1];

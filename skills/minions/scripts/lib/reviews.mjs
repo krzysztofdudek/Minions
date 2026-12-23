@@ -49,7 +49,7 @@ function ownCheckoutAt(ctx, repoDir, commit) {
   return head(top) === commit ? top : null;
 }
 
-export const DRIFT_HOW = 'Each drift entry goes to the lead as a question the owner could be asked, with five parts written for him: {"question": "<one question>?", "context": "<what he needs to know>", "options": ["<choice> => <what it leads to>", …two to four], "recommend": <n>, "because": "<why>"}. It says nothing about what waits: no "meanwhile" and no "nothing_waits"';
+const DRIFT_HOW = 'Each drift entry goes to the lead as a question the owner could be asked, with five parts written for him: {"question": "<one question>?", "context": "<what he needs to know>", "options": ["<choice> => <what it leads to>", …two to four], "recommend": <n>, "because": "<why>"}. It says nothing about what waits: no "meanwhile" and no "nothing_waits"';
 
 function driftParts(d) {
   const str = (v) => (v == null ? undefined : String(v).trim());
@@ -350,7 +350,7 @@ function aboutCard(b, f, review) {
   return { card: first, first };
 }
 
-export const FLAGS_HOW = 'give "flags" one entry for each change listed under What the tool saw: {"flag": "<its label>", "clear": "<why the change is right>"} or {"flag": "<its label>", "doubt": "<one plain line for the lead: what was loosened and what may be lost>"}';
+const FLAGS_HOW = 'give "flags" one entry for each change listed under What the tool saw: {"flag": "<its label>", "clear": "<why the change is right>"} or {"flag": "<its label>", "doubt": "<one plain line for the lead: what was loosened and what may be lost>"}';
 
 function flagJudgments(ctx, review, given) {
   const b = ctx.board();

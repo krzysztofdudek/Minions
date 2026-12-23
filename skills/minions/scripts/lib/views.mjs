@@ -13,7 +13,7 @@ import { consoleThings } from './settle.mjs';
 import { computeMoves, groupMoves, consoleMoves, proposals, backReason, heldText, prText, checkoutWait, markersHeld, leftoverMove, sessionName, noOneRefText } from './moves.mjs';
 import { holderLine, proofLine } from './waits.mjs';
 import { folderHolds, holdText } from './use.mjs';
-import { stopState, handedList } from './live.mjs';
+import { stopState, handedList, offText } from './live.mjs';
 import { engineDriver, drivenElsewhere } from './engine.mjs';
 import { followCiByHand, pushBranch, noCardText } from './pushes.mjs';
 import { delivery } from './lasts.mjs';
@@ -31,7 +31,8 @@ import { byRank, blockerText, agreedText, isProposal, carriedText, twoCarriers, 
 
 const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, acceptCmd } from './cmd-board.mjs';
-import { PICK_ROLES, pickText } from './agents.mjs';
+import { PICK_ROLES, pickText, parseEntry } from './agents.mjs';
+import { PRESETS } from './presets.mjs';
 import { exhibitAt, partsJson, partsLines, lookLine, scopeLine } from './asked.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
@@ -59,7 +60,7 @@ import { changeLines, changeJson, changeRow, touchOf, touchLines, countsText, pa
 import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, textSay, mergeSay, changeSay, laterSay, lookSay, sayLine, traceSay } from './foryou.mjs';
-import { traceAsked, traceLine, doorOn, unbacked, isMatter, filedMatter, matterRule } from './door.mjs';
+import { traceAsked, traceLine, doorOn, unbacked, isMatter, filedMatter, matterRule, MATTER_PLACE } from './door.mjs';
 import { renameText, earlierOf, earlierText, isNamed } from './rewording.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { endText, endedLine } from './reviews.mjs';
@@ -368,6 +369,23 @@ export function movesEntryLines(shown, total) {
   return ['moves:', ...shown.map((x, i) => `${`${i + 1}. ${x.text}`.padEnd(width)} → ${x.cmd}`), ...(rest > 0 ? [`… ${rest} more`] : [])];
 }
 
+// a row that names no provider runs on the one the preset's command falls back to
+const rowKey = (value) => {
+  const { entry } = parseEntry(String(value));
+  return entry ? JSON.stringify([entry.model, entry.provider ?? 'claudeAgent', Object.entries(entry.options).sort()]) : String(value);
+};
+
+// one line for all of them: these lines are never cut from a session start
+function ownTableLines(b) {
+  const table = PRESETS['t3-workflow'].table;
+  const rows = Object.keys(b.cfgRaw).sort().flatMap((key) => {
+    const [, role, difficulty] = key.match(/^agents\.([^.]+)\.([^.]+)$/) ?? [];
+    if (!PICK_ROLES.includes(role) || !table[difficulty] || !b.config.has(key) || rowKey(b.config.get(key)) === rowKey(table[difficulty])) return [];
+    return [`${role}.${difficulty} = ${b.config.get(key)}`];
+  });
+  return rows.length ? [`model table, not the default: ${rows.join(', ')}`] : [];
+}
+
 export function digest(ctx, { withRules = true } = {}) {
   const b = ctx.board();
   const cfg = b.config;
@@ -377,6 +395,8 @@ export function digest(ctx, { withRules = true } = {}) {
   const current = b.init?.standing === true;
   const own = current && worksInOwnFolder(ctx);
   const engineLines = [`${cfg.get('mode')} · intake ${cfg.get('intake')}${own ? '' : ` · target ${b.target ?? 'none'}`} · ${own ? 'check' : 'landing check'} ${lc ?? 'none'} · engine ${b.engine.on ? 'on' : 'off'}`];
+  if (!b.engine.on && b.engine.at) engineLines.push(`the engine is ${offText(b.engine)}`);
+  engineLines.push(...ownTableLines(b));
   if (own) engineLines.push(`this board names no code repository: its cards are worked in place, in ${ctx.repoDir(null, { quiet: true }) ?? ctx.root}, and finished by their reports`);
   else if (current && b.mode === 'shared' && !cfg.get('product')) engineLines.push(`this board's record is shared and names no product repository, so a card that names no repository is worked in the record's own folder · ${ctx.cmd('set product <repository name>')}`);
   const k = columnCounts(b);
@@ -843,9 +863,9 @@ export function cmdShow(ctx) {
         out.push(`hangs under: ${hangsText(b, c)}`);
         out.push(...placesLines(places));
       } else if (b.prunedBy(c).length) out.push(`pruned by ${b.prunedBy(c).map((p) => `X${p.no}`).join(' ')}`);
-      if (treeIndex(b).tops.length) {
+      if (treeIndex(b).tops.length || isMatter(c)) {
         const home = homeOf(b, c);
-        const none = c.kind === 'requirement' ? `none, it is outside the tree (${ctx.m} edit ${c.no} --from <requirement> hangs it under one)` : isMatter(c) ? 'none, it is a matter: work that does not change the product stands outside the tree' : 'none, it names no requirement';
+        const none = c.kind === 'requirement' ? `none, it is outside the tree (${ctx.m} edit ${c.no} --from <requirement> hangs it under one)` : isMatter(c) ? MATTER_PLACE : 'none, it names no requirement';
         out.push(`place in the tree: ${home ? homeText(b, home) : none}`);
       }
       const situations = b.pruningsReaching(c).filter((p) => !p.branch);

@@ -8,7 +8,7 @@ export const OWNER_ACTS = Object.freeze({
   release: 'writing a release, or releasing over what the gate holds on',
   setting: 'every setting but the pace of work and the product repository',
   idea: 'taking in an idea of a new feature, or a finding an agent filed',
-  promise: 'agreeing a change to what a requirement promises, and who may agree one in a branch',
+  promise: 'agreeing a change to what a requirement promises',
   window: 'the hours of the day a tag holds every card under it to',
   rule: 'recording a rule, replacing one or ending one',
   prune: 'putting a pruning in force',

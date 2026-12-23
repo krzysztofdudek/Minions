@@ -1,8 +1,5 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { script, git, commitFile, cloneRepo } from './helpers.mjs';
-
-export const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
 export function prBoard(e, init = []) {
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken.txt') || (fs.existsSync('page.txt') && fs.existsSync('clash.txt')) ? 1 : 0);\n");
@@ -35,13 +32,4 @@ export function forgeMoves(forge, file, text, msg) {
   const c = commitFile(forge, file, text, msg);
   git(forge, 'push', '-q', 'origin', 'main');
   return c;
-}
-
-export function oneBatch(e, files = [['page.txt', 'the page\n']]) {
-  e.ok(['add', 'a page', '--c', '[run] the landing check is green', '--area', 'pages', '--words', 'make the page']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  const branch = git(wt, 'branch', '--show-current');
-  let tip = null;
-  for (const [f, t] of files) tip = commitFile(wt, f, t, `1: ${f}`);
-  return { wt, branch, tip };
 }
