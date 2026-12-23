@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { actsOf } from './record.mjs';
 import { fold } from '../lib/state.mjs';
-import { clashes, firstOf, saidOf } from '../lib/record/domain/clash.mjs';
+import { clashes, firstOf, madeAgain, saidOf } from '../lib/record/domain/clash.mjs';
 import { writeBoard } from '../lib/record/domain/board.mjs';
 
 const copied = (acts) => structuredClone(acts);
@@ -25,13 +25,14 @@ export function twoWriters(e) {
   return {
     met(first, second) {
       const others = written('firstone', first, seen.length);
-      const mine = written('secondin', second, seen.length + others.length);
-      const [was, now, after] = [files(seen), files(seen, others), files(seen, others, mine)];
+      const given = written('secondin', second, seen.length + others.length);
+      const mine = madeAgain(given, fold(copied(seen)), fold(copied([...seen, ...others])));
+      const [was, meant, now, after] = [files(seen), files(seen, given), files(seen, others), files(seen, others, mine)];
       const line = (tip) => ({ tip, person: tip === 'new' ? 'one' : 'nobody', machine: 'attic', at: 'noon' });
       const versions = (file) => [now, was].map((state, i) => ({ text: state.get(file) ?? null, lines: [line(['new', 'old'][i])] }));
       return {
-        said: clashes({ seen: was, now, after, events: mine }).map((clash) => saidOf(clash, firstOf(clash, versions(clash.path)))),
-        onNewest: clashes({ seen: now, now, after, events: mine }),
+        said: clashes({ seen: was, meant, now, after, events: mine }).map((clash) => saidOf(clash, firstOf(clash, versions(clash.path)))),
+        onNewest: clashes({ seen: now, meant: after, now, after, events: mine }),
       };
     },
     end: () => fs.rmSync(kept, { recursive: true }),

@@ -1,23 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import path from 'node:path';
-import { SCRIPT, git, makeRepo, withEnv } from '../board.mjs';
+import { git, makeRepo, withEnv } from '../board.mjs';
 import { cloneRepo } from '../helpers.mjs';
-import { POSIX, hook, quoted, unhook } from '../Say kit.mjs';
-import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
-
-// while the next push is on its way, the other machine runs this command to its end
-function beaten(e, origin, by, args) {
-  const mark = path.join(e.base, 'beaten');
-  fs.rmSync(mark, { force: true });
-  hook(origin, 'pre-receive', `[ -f ${quoted([mark])} ] && exit 0\n: > ${quoted([mark])}\n(unset GIT_DIR GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES; cd ${quoted([by.dir])} && ${quoted([process.execPath, SCRIPT, ...args])}) >${quoted([`${mark}.said`])} 2>&1\nexit 0`);
-  return () => {
-    unhook(origin, 'pre-receive');
-    assert.ok(fs.existsSync(mark), 'the other machine was first');
-    return fs.readFileSync(`${mark}.said`, 'utf8');
-  };
-}
+import { POSIX } from '../Say kit.mjs';
+import { ON_TRIAL, WORDS, beaten, sharedBoard } from '../Shared present kit.mjs';
 
 test('of two acts made at the same moment on two machines both stay where they fit, and otherwise the second command is refused, names who was first and leaves nothing', POSIX, withEnv(ON_TRIAL, (e) => {
   const { origin, machines: [one, two], there } = sharedBoard(e);

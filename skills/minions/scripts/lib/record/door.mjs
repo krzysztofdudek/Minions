@@ -18,7 +18,7 @@ import { atTheDoor, carrierAround } from '../carrier.mjs';
 import { nowIso, processCache, readJson, Refusal, writeJson } from '../util.mjs';
 import { sharedAct } from './use-cases/shared-act.mjs';
 import { LONGEST_ACT } from './use-cases/act.mjs';
-import { clashes, firstOf, isOnce, listOnNewest, saidOf } from './domain/clash.mjs';
+import { clashes, firstOf, isOnce, madeAgain, saidOf } from './domain/clash.mjs';
 import { changesBetween, writeBoard } from './domain/board.mjs';
 import { gitRemote } from './adapters/remote/git.mjs';
 
@@ -175,16 +175,20 @@ export function sharedRecord(root, hands) {
     };
   }
 
-  // the write with these entries on a state, or why they do not fit there, seen being the state their writer read
-  function writeOn(state, events, board, seen, machine) {
+  // The write with these entries on a state, or why they do not fit there, seen being the state their writer read. Where others wrote since, an entry that gives a
+  // list whole is made again on the list that stands (events), and one that waited gets its number anew (moved).
+  function writeOn(state, given, board, seen, machine, { waited = false } = {}) {
+    const before = seen && seen.tip !== state.tip ? boardOf(seen) : null;
+    const kept = before ? madeAgain(given, before, board) : given;
+    const { again: events, moved } = waited ? numberedAnew(kept, board) : { again: kept, moved: [] };
     const to = writeBoard(goOn(board, events));
-    const met = seen && seen.tip !== state.tip ? clashes({ seen: seen.files, now: state.files, after: to.shared, events }) : [];
+    const met = before ? clashes({ seen: seen.files, meant: writeBoard(goOn(before, numberedAnew(given, before).again)).shared, now: state.files, after: to.shared, events }) : [];
     if (met.length) {
       const why = met.map((clash) => saidOf(clash, firstOf(clash, clash.path ? held.versions(clash.path, PAST, state.tip) : [])));
       return { refused: why.join('; '), met };
     }
     next = { files: to.shared, own: to.own, events };
-    return { changes: changesBetween(state.files, to.shared), lines: events.map(lineOf(machine)) };
+    return { changes: changesBetween(state.files, to.shared), lines: events.map(lineOf(machine)), events, moved };
   }
 
   const renumbered = new Map();
@@ -193,10 +197,8 @@ export function sharedRecord(root, hands) {
     if (!events) throw new Error(`the act ${lines[0].id} waits to be sent, and ${waitingFile(root, lines[0].id)} is not there: it cannot be done again on what others wrote`);
     return (files) => {
       const state = byFiles.get(files);
-      const board = boardOf(state);
-      const { again, moved } = numberedAnew(from === null ? events : listsKept(events, boardOf(stateAt(from)), board), board);
-      const write = writeOn(state, again, board, from === null ? null : stateAt(from), machine);
-      if (write.refused === undefined) renumbered.set(lines[0].id, moved);
+      const write = writeOn(state, events, boardOf(state), from === null ? null : stateAt(from), machine, { waited: true });
+      if (write.refused === undefined) renumbered.set(lines[0].id, write.moved);
       else renumbered.delete(lines[0].id);
       return write;
     };
@@ -272,6 +274,7 @@ export function sharedRecord(root, hands) {
           if (!written.length) return { refused: '' };
           const write = writeOn(state, written, now ?? boardOf(state), onNewest ? null : stateAt(seenTip), machine);
           met = write.met ?? null;
+          written = write.events ?? written;
           tried = { state, write, next };
           return write;
         } finally {
@@ -332,19 +335,6 @@ function numberedAnew(events, board) {
     return { ...event, n, no };
   });
   return { again, moved };
-}
-
-// an edit writes a list whole: made again, it adds and takes off what it did for the writer
-function listsKept(events, seen, now) {
-  return events.map((event) => {
-    const [was, is] = event.do === 'card.edit' ? [seen, now].map((board) => board.cards.get(event.card)) : [];
-    if (!was || !is) return event;
-    const set = Object.fromEntries(Object.entries(event.set ?? {}).map(([field, wanted]) => {
-      const lists = [was[field] ?? [], is[field] ?? [], wanted];
-      return [field, lists.every(Array.isArray) ? listOnNewest(...lists) ?? wanted : wanted];
-    }));
-    return { ...event, set };
-  });
 }
 
 export const waitingCount = (store, seen, tip) => (seen === tip ? 0 : (store.lines(seen, tip) ?? store.lines(null, tip)).length);
