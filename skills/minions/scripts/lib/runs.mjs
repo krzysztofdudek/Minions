@@ -242,7 +242,7 @@ export async function boxedProbeRun(spec, dir, options = {}) {
   return box ? probeRun(box, spec.cmd, spec.env, spec.timeout, { waits: !!spec.waits, gone: options.gone }) : null;
 }
 
-export function exclusiveLockDir(name) {
+function exclusiveLockDir(name) {
   return path.join(os.tmpdir(), `minions-exclusive-${name.replace(/[^A-Za-z0-9_-]/g, '_')}.lock`);
 }
 
@@ -320,7 +320,7 @@ function endMarked(mark) {
   return stopWhile(() => markedPids(mark).length > 0, () => signalMarked(mark, 'SIGKILL'));
 }
 
-export function execSpecFile(arg, env = process.env) {
+function execSpecFile(arg, env = process.env) {
   if (!arg) return null;
   if (arg.endsWith('.json')) return arg;
   const m = String(arg).match(/^([RA])([a-z0-9-]+)$/i);
@@ -738,11 +738,6 @@ function execOnce(ctx, { cmd, cwd, set, timeout, lock, check, log, checkCopy, cl
   return r;
 }
 
-export function checkoutState(dir) {
-  const top = topLevel(dir);
-  return top ? { top, commit: head(top) } : { top: null, commit: null };
-}
-
 export function whereOf(ctx, dir) {
   const b = ctx.board();
   const top = topLevel(dir) ?? dir;
@@ -855,7 +850,7 @@ function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog, waits = f
   const [ev] = ctx.append([(prev, nextNo) => ({
     do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
     probe: o.probe ?? undefined, commit, dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
-    not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined, uncaught, failing, log, waits: waits || undefined,
+    not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, uncaught, failing, log, waits: waits || undefined,
     asked: o.only ?? undefined, tests: r.tests ?? undefined, tests_note: r.testsNote ?? undefined, ci_branch: o.ciBranch ?? undefined,
   })]);
   fs.renameSync(tmpLog, newLog(ctx.root, `R${ev.no}.log`));
@@ -968,20 +963,15 @@ function fileFlaky(ctx, check, ev) {
   return `filed card ${c.no}: ${title}`;
 }
 
-function removeOldStartFiles(dir, pattern, keep = new Set()) {
+function removeOldStartFiles(dir, pattern) {
   let names;
   try { names = fs.readdirSync(dir); } catch { return; }
   for (const name of names) {
-    if (!pattern.test(name) || keep.has(name)) continue;
+    if (!pattern.test(name)) continue;
     const file = path.join(dir, name);
     if (!readJson(file, null)?.env) continue;
     try { fs.rmSync(file, { force: true }); } catch {}
   }
-}
-
-function runningAgentFiles(b, writer) {
-  const running = [...b.agents.values()].filter((a) => a.state === 'running' && splitId(a.id)[0] === writer && pidAlive(a.pid));
-  return new Set(running.map((a) => `A${a.first}.json`));
 }
 
 export function reconcileRuns(ctx) {
@@ -994,7 +984,6 @@ export function reconcileRuns(ctx) {
   }
   sweepLogs(ctx.root, b);
   const writer = writerId(ctx.root);
-  removeOldStartFiles(ctx.local('agents'), /^A[a-z0-9-]+\.json$/, runningAgentFiles(b, writer));
   const ends = [];
   // the record keeps whole seconds: a run started in the second a gap ended would look cut by it
   const cutByGap = (r, spec, green) => !green && !!spec?.cwd && gapDuring(ctx, spec.started ?? Date.parse(r.at), clockMs());

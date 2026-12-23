@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, BIN, PATIENCE, jsonWhenWhole } from './helpers.mjs';
 
@@ -37,8 +36,6 @@ fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ spec, token: process.
   }
 }));
 
-const oldFile = (spec) => JSON.stringify({ ...spec, set: undefined, env: { MINIONS_TEST_TOKEN: TOKEN } });
-
 async function until(done, what) {
   const end = Date.now() + PATIENCE;
   while (!done()) {
@@ -55,44 +52,3 @@ async function untilAgentsEnd(e) {
     }, `the agent ${start.no} did not end`);
   }
 }
-
-test('a start file an older version left is removed once its agent is no longer running, and the end is recorded as done', withEnv({}, async (e) => {
-  const started = path.join(e.base, 'started');
-  const go = path.join(e.base, 'go');
-  const worker = script(e, 'worker.mjs', `import fs from 'node:fs';
-fs.writeFileSync(${JSON.stringify(started)}, 'x');
-const end = Date.now() + ${PATIENCE};
-while (!fs.existsSync(${JSON.stringify(go)}) && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
-`);
-  e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['set', 'runner.worker.cmd', `${worker} {prompt}`, '--words', 'use the script']);
-  e.ok(['engine', 'on', '--words', 'drive']);
-  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
-  e.ok(['_engine', '--once']);
-  await until(() => fs.existsSync(started), 'the worker did not start');
-
-  const agents = path.join(e.dir, '.minions', 'local', 'agents');
-  const file = path.join(agents, 'A1.json');
-  const left = path.join(agents, 'A7.json');
-  const spec = JSON.parse(fs.readFileSync(file, 'utf8'));
-  fs.writeFileSync(file, oldFile(spec));
-  fs.writeFileSync(left, oldFile(spec));
-  e.ok(['next']);
-  assert.ok(fs.existsSync(file), 'the file of a running agent stays');
-  assert.ok(!fs.existsSync(left), 'the file of no running agent is removed');
-
-  fs.writeFileSync(go, 'x');
-  const pid = e.events().find((x) => x.do === 'agent.start').pid;
-  await until(() => {
-    try { process.kill(pid, 0); return false; } catch { return true; }
-  }, 'the worker did not end');
-  assert.ok(!e.events().some((x) => x.do === 'agent.end'), 'the end is not recorded yet');
-  e.ok(['next']);
-  assert.ok(!fs.existsSync(file), 'the file of an ended agent is removed with the engine not run');
-
-  e.ok(['_engine', '--once']);
-  const ended = e.events().find((x) => x.do === 'agent.end');
-  assert.equal(ended.state, 'done');
-}));
