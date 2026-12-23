@@ -15,7 +15,7 @@ test('a card of another repository is dispatched onto a branch and worktree ther
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const home = git(e.dir, 'rev-parse', 'HEAD');
   assert.match(e.ok(['repo', 'add', 'other', other]), /^repository other at /m);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'repos.json'), 'utf8')), { other });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'repos.json'), 'utf8')), { repo: fs.realpathSync.native(e.dir), other });
   e.ok(['add', '--tag', 'feature:work', 'other page', '--c', '[run] the page is in the repository', '--area', 'ui', '--repo', 'other', '--words', 'w']);
   assert.match(e.ok(['show', '1']), /· repo other · by owner$/m);
   const wt = wtOf(e.ok(['dispatch', '1']));
@@ -190,7 +190,7 @@ test('repo add refuses a name that merge.by.<name> cannot carry, and records not
   assert.notEqual(r.code, 0);
   assert.match(r.all, /a repository's name is letters, digits, dots, dashes and underscores, so that merge\.by\.<name> can say who merges its pull requests: "web app" is not/);
   assert.match(r.all, /repo add web-app /);
-  assert.ok(!fs.existsSync(path.join(e.dir, '.minions', 'local', 'repos.json')));
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'repos.json'), 'utf8'))), ['repo']);
   assert.match(e.ok(['repo', 'add', 'web-app', other]), /merged by the owner \(merge\.by\.web-app;/);
   e.ok(['set', 'merge.by.web-app', 'worker', '--words', 'they merge']);
   assert.equal(e.json(['config'])['merge.by.web-app'], 'worker');
@@ -213,7 +213,7 @@ test('a landing in a repository whose target has another name moves that target,
   assert.equal(git(other, 'rev-parse', 'main'), mainBefore);
 }));
 
-test('asking for the repositories of a board lists each one with its path, and a board with none says so, without an error', withEnv({}, (e) => {
+test('asking for the repositories of a board lists each one with its path, and a board with none says so, without an error', withEnv({ git: false }, (e) => {
   const other = makeRepo(path.join(e.base, 'other'));
   e.ok(['init', 'list repositories', '--words', 'go']);
   assert.match(e.ok(['repo']), /^no repository is recorded on this machine: minions repo add <name> <path>$/m);

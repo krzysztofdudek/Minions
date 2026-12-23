@@ -86,6 +86,7 @@ test('two copies of the record that each set one half of a loop merge into a tre
   const a = { cwd: path.join(e.dir, 'topic') };
   fs.mkdirSync(a.cwd);
   e.board('shared goal', ['--shared'], a);
+  e.ok(['set', 'product', 'shop'], a);
   e.card('a', '[see] ok', ['--tag', 'one', '--tag', 'two'], a);
   git(e.dir, 'add', '-A');
   git(e.dir, 'commit', '-q', '-m', 'record');
@@ -125,7 +126,7 @@ test('two copies of the record that each set one half of a loop merge into a tre
   assert.doesNotMatch(filed, new RegExp(`tag ${parent} put under ${child}`));
 }));
 
-test('a tag holds the cards of the tags under it: its progress, its closing question, putting it away, a later until it and its gate', withEnv({ git: false }, (e) => {
+test('a tag holds the cards of the tags under it: its progress, its closing question, putting it away, a later until it and its gate', withEnv({}, (e) => {
   e.board('g');
   const feature = e.card('the feature', '[see] ok', ['--tag', 'feature:x']);
   const template = e.card('the template', '[see] ok', ['--tag', 'ecom-template:1.0.0']);

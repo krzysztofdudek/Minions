@@ -43,6 +43,7 @@ test('a repository whose checkout lies here again, told by repo add, drops its c
 test('a card names the repository it belongs to in the board and in show --json; a card of this record names none', withEnv({}, (e) => {
   const other = makeRepo(path.join(e.base, 'other'));
   e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'product', 'none']);
   e.ok(['repo', 'add', 'other', other]);
   e.ok(['add', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);
   e.ok(['add', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);

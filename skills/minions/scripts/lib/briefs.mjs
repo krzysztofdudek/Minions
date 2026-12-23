@@ -29,7 +29,7 @@ import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } fro
 import { knownRedLines } from './gates.mjs';
 import { BREAKS_HOW, LEAF_HOW } from './breaks.mjs';
 import { branchText } from './requirements.mjs';
-import { doorOn } from './door.mjs';
+import { holdsMatters, namesRequirements } from './door.mjs';
 import { matterBatch } from './ownfolder.mjs';
 import { servedCriteria, namedTestsOf } from './served.mjs';
 import { briefCodeLines, LINES_WAIT_MS } from './lines.mjs';
@@ -379,7 +379,7 @@ function landedWaitLines(b, batch, stopped) {
   for (const c of stopped) {
     for (const id of c.after ?? []) {
       const w = b.cards.get(id);
-      if (!w || seen.has(id) || batch.active.includes(id) || (w.repo ?? null) !== (batch.repo ?? null)) continue;
+      if (!w || seen.has(id) || batch.active.includes(id) || !b.sameRepo(w.repo, batch.repo)) continue;
       seen.add(id);
       if (b.column(w) !== 'done' || !w.landed?.commit || isAncestor(batch.worktree, w.landed.commit, head)) continue;
       lines.push(`- card ${w.no} landed in ${t.name}, and this checkout does not hold its work yet: ${t.remote ? `git fetch ${t.remote}, then ` : ''}merge ${t.name} into your branch (git merge ${t.name}), then go on with card ${c.no}`);
@@ -437,12 +437,12 @@ export function workerBrief(ctx, batch) {
   const out = [`# Worker brief · batch B${batch.no}`];
   const from = resultFrom(b, batch);
   let where = batch.branch ? `Work only in ${batch.worktree}, on branch ${batch.branch}.` : `Work only in ${batch.worktree}, a copy of ${from} as it stands.`;
-  if (matter) where = `Work in ${batch.worktree}, the board's folder. This is a matter: it changes no product, so you get no copy of the product and no branch, nothing you do there is committed or landed, and what you write there lies there at once. Change no file of a product. A change the product needs is a proposal to the requirements, which waits for the owner: put it under "found".${batch.copyOf ? ` The card names the branch ${batch.copyOf}: read it with git, and check nothing out.` : ''}`;
+  if (matter) where = `Work in ${batch.worktree}, the board's folder. This is a matter: it changes no product, so you get no copy of the product and no branch, nothing you do there is committed or landed, and what you write there lies there at once. Change no file of a product.${holdsMatters(b) ? '' : ' A change the product needs is a proposal to the requirements, which waits for the owner: put it under "found".'}${batch.copyOf ? ` The card names the branch ${batch.copyOf}: read it with git, and check nothing out.` : ''}`;
   else if (batch.own) where = `Work in ${batch.worktree} as it stands: the board names no code repository, so nothing you do there lands anywhere, and your report finishes the cards.`;
   else if (batch.here) where = `Work in ${batch.worktree}, on the branch that is checked out.`;
   out.push(`You carry batch B${batch.no} on the board "${goal}". ${where} Do what the cards say and nothing else.`, NO_USER);
   if (batch.result === 'show') out.push(`Result: show: someone who is not you looks at what you made. Hand in at least one exhibit, or an address to look at in "links".`);
-  else if (batch.result === 'record') out.push(`Result: record only. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card.`);
+  else if (batch.result === 'record') out.push(`Result: record only. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card, or write the result in the folder and name it in "proof".`);
   const catchUp = catchUpOf(ctx, batch);
   section(out, 'Catch up first', catchUp ? [catchUpText(ctx, batch, catchUp)] : []);
   const dec = decisions(b, 'worker', cards);
@@ -548,8 +548,8 @@ export function workerBrief(ctx, batch) {
     ...(seeing ? [`${k++}. For a criterion marked [see], give one \`proof\` line: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.`] : []),
     ...(logged ? [`${seeing ? '   ' : `${k++}. `}Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the requirements the version's work changed. A report gives no line for it.`] : []),
     ...(described ? [`${logged ? '   ' : `${k++}. `}Never edit ${described} either: it is the product's description, which the release writes from the requirement tree, and the landing refuses a batch that edits it. A requirement whose text should say something else is a finding.`] : []),
-    `${k++}. Something outside your cards goes into \`found\`. Do not fix it: it is not work, and waits on the list the owner reads at the release. ${doorOn(b) ? 'Each entry takes one of two forms:' : 'Each needs a [run] or [see] criterion.'}`,
-    ...(doorOn(b) ? [
+    `${k++}. Something outside your cards goes into \`found\`. Do not fix it: it is not work, and waits on the list the owner reads at the release. ${namesRequirements(b) ? 'Each entry takes one of two forms:' : 'Each needs a [run] or [see] criterion.'}`,
+    ...(namesRequirements(b) ? [
       `   - the code breaks an agreed requirement: "under" names it and its criterion, "test" the failing test that shows it, by its exact name. It takes no text of its own. Give it a difficulty, ${DIFFICULTY_HOW}.`,
       `   - no requirement says it: propose one, with a "title" (what the product should promise), a plain line and at least one [run] or [see] criterion; "requirement" names the one it concerns. ${plainHowLine(b, 'It')}`,
     ] : [`   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`]),
@@ -563,7 +563,7 @@ export function workerBrief(ctx, batch) {
     ...(landsCommit ? [' "landing_message": "the landing commit\'s message, by the repository\'s rules",'] : []),
     ...(several ? [` "commits": {"${n1}": ["<commit>", …], "${cards[1].no}": ["<commit>", …]},`] : []),
     ' "not_covered": "what your proof does not show",',
-    doorOn(b)
+    namesRequirements(b)
       ? ' "found": [{"under": "<requirement>.<n>", "test": "…", "difficulty": "…"}, {"requirement": <n>, "title": "…", "plain": "…", "criteria": ["[run] …"]}],'
       : ' "found": [{"title": "…", "plain": "…", "why": "…", "criteria": ["[see] …"], "kind": "defect", "difficulty": "…"}],',
     ` "exhibits": [{"card": ${JSON.stringify(n1)}, "path": "…", "caption": "…"}],`,
@@ -594,7 +594,7 @@ export function visitBrief(ctx, batch) {
   section(out, 'Boundaries', dec.boundaries);
   const pr = [batch.pr ? `${batch.pr.url} into ${base}` : `not open yet: it goes into ${base}`];
   pr.push(`cards: ${b.cardsOf(batch.active).map((c) => `${c.no} ${cut(c.title, 60)}`).join('; ')}`);
-  pr.push(`${mergeByText(b, batch.repo)} (${mergeByKey(batch.repo)})`);
+  pr.push(`${mergeByText(b, batch.repo)} (${mergeByKey(b, batch.repo)})`);
   if (batch.pr) pr.push(`last look: ${lookText(b, b.lastLook(batch))}`);
   if (blindSince(b, batch)) pr.push(`${blindText(blindSince(b, batch))}: look with the forge's own means and record it with --seen`);
   const joined = b.cardsOf(b.joinedUnreported(batch));
@@ -614,7 +614,7 @@ export function visitBrief(ctx, batch) {
     `2. Not open yet: push ${batch.branch}, open the pull request into ${base}, its title and description written by the repository's own rules (its guide, its templates, the rules of this machine), and record it: ${ctx.cmd(`pr B${n} <address>`)}`,
     `   ${NO_TRACE}`,
     `3. A gate red, or a card joined since the last report: fix it here, commit (the message by the repository's own rules), push, and report again with every card of the batch, as ${ctx.cmd(`brief B${n}`)} says in its rules 6 and 7.`,
-    doorOn(b)
+    namesRequirements(b)
       ? `4. Each remark not filed yet, once, with its address, in one of three forms. A remark that shows an agreed criterion unmet is a defect on that criterion, with the failing test that shows it, and it joins this pull request when the owner or the session that leads the board lets it in: ${ctx.cmd(`add --kind defect --under <requirement>.<n> --test "<failing test>" --from B${n} --remark <address>`)}. A remark that asks for what the product should promise, which no requirement says, is a proposed requirement that waits on the list of findings: ${ctx.cmd(`add "<title>" --kind requirement --plain "…" --c "<criterion>" --from B${n} --remark <address>`)}. Anything else is one question in five parts, the answer you propose being the option you recommend, and his to answer: ${ownerAsk(ctx, `--meanwhile <n>|--nothing-waits --from B${n} --remark <address> --scope card:${remarkCards}`, '<what the person asks>?')}. One question to him at a time: the rest wait for a later visit`
       : `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner or the session that leads the board lets it in: ${ctx.cmd(`add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else is one question in five parts, the answer you propose being the option you recommend, and his to answer: ${ownerAsk(ctx, `--meanwhile <n>|--nothing-waits --from B${n} --remark <address> --scope card:${remarkCards}`, '<what the person asks>?')}. One question to him at a time: the rest wait for a later visit`,
     '5. Never write under the pull request: no comment, reply, review, resolved or closed thread, and no closing of the pull request. The owner answers people.',
@@ -670,8 +670,8 @@ function reviewCardLines(ctx, c, review, batch, budget, apart = false) {
 }
 
 function alsoInRange(b, review) {
-  const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && r.verdict.n < review.n && (r.repo ?? null) === (review.repo ?? null) && (r.area ?? null) === (review.area ?? null)).pop();
-  return [...b.batches.values()].filter((x) => x.state === 'landed' && (x.repo ?? null) === (review.repo ?? null) && x.landed.n < review.n
+  const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && r.verdict.n < review.n && b.sameRepo(r.repo, review.repo) && (r.area ?? null) === (review.area ?? null)).pop();
+  return [...b.batches.values()].filter((x) => x.state === 'landed' && b.sameRepo(x.repo, review.repo) && x.landed.n < review.n
     && (!last || x.landed.n > last.n) && !review.covered.includes(x.id)).sort((x, y) => x.landed.n - y.landed.n);
 }
 
@@ -682,8 +682,8 @@ function addedLines(b, c) {
 function findingLines(b, cards, known) {
   const said = [];
   if (known.length) said.push('Do not file again what stands under Known already: to add to one of those cards that waits in ideas, give the entry "adds_to": <its number> instead; an accepted card takes nothing added.');
-  if (known.length && doorOn(b)) said.push('Such an entry has a "title", a "plain" line and "beyond": true, or "breaks" with the words it breaks.');
-  if (!doorOn(b) && cards.some((c) => b.requirementsOf(c).length)) said.push('An entry about a requirement names it: "requirement": <its number>.');
+  if (known.length && namesRequirements(b)) said.push('Such an entry has a "title", a "plain" line and "beyond": true, or "breaks" with the words it breaks.');
+  if (!namesRequirements(b) && cards.some((c) => b.requirementsOf(c).length)) said.push('An entry about a requirement names it: "requirement": <its number>.');
   return said.length ? [`   ${said.join(' ')}`] : [];
 }
 
@@ -843,7 +843,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. A new sentence of the product description, or a new standing check on a card this batch does not carry, is judged the same way: clear it when a card of this batch or an accepted card delivers what it states. Doubt it when it loosens what protects the owner without a reason the cards give, or promises what no card delivers: write one plain line for the lead, who keeps the change or files the card that restores it; the owner is not asked. A verdict that leaves one unjudged is refused.`);
   const aboutNo = cards[0]?.no ?? 1;
   how.push(`${k++}. ${plainHowLine(b, 'Every finding', { stranger: debt })} "title" and "why" are for agents.${debt ? ` A drift entry may reach the owner as a question: write each of its parts the same way. ${strangerHow('him')}` : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
-  how.push(doorOn(b)
+  how.push(namesRequirements(b)
     ? `${k++}. A finding that blocks must ${BREAKS_HOW}. A finding that blocks nothing: ${LEAF_HOW}. A proposed requirement needs a [run] or [see] line in "done"; a defect holds no text of its own and reads as the criterion and the test it names.`
     : `${k++}. Every finding must ${BREAKS_HOW}. Each needs a [run] or [see] line in "done".`);
   how.push(

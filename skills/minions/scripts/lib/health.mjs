@@ -19,7 +19,7 @@ import { worksInOwnFolder } from './ownfolder.mjs';
 import { CHANGELOG, versionOf } from './changelog.mjs';
 import { ruleCost, ruleCostLines, ruleCostText } from './rulecost.mjs';
 
-export function targetTip(ctx, repo = null) {
+export function targetTip(ctx, repo = ctx.board().product) {
   const b = ctx.board();
   const dir = ctx.repoDir(repo, { quiet: true });
   if (!dir || !b.branchOf(repo)) return null;
@@ -28,9 +28,9 @@ export function targetTip(ctx, repo = null) {
 
 export function targetLag(ctx) {
   const b = ctx.board();
-  const dir = ctx.repoDir(null, { quiet: true });
-  const target = b.branchOf(null);
-  if (!dir || !target || !b.deliversPr()) return null;
+  const dir = ctx.repoDir(ctx.board().product, { quiet: true });
+  const target = b.branchOf(b.product);
+  if (!dir || !target || !b.deliversPr(b.product)) return null;
   const name = `${b.config.get('deliver.remote')}/${target}`;
   const r = git(dir, ['rev-list', '--count', `refs/heads/${target}..refs/remotes/${name}`], { allowFail: true });
   const n = r.ok ? Number(r.out) : 0;
@@ -39,9 +39,9 @@ export function targetLag(ctx) {
 
 export function sideWork(ctx, { since = null } = {}) {
   const b = ctx.board();
-  const dir = ctx.repoDir(null, { quiet: true });
+  const dir = ctx.repoDir(ctx.board().product, { quiet: true });
   const from = since ?? b.init?.commit;
-  if (!dir || !from || worksInOwnFolder(ctx)) return { count: 0, commits: [] };
+  if (!dir || !from || worksInOwnFolder(ctx) || !revParse(dir, from)) return { count: 0, commits: [] };
   const tip = targetTip(ctx);
   if (!tip) return { count: 0, commits: [] };
   const brought = landedCommits(b);
@@ -77,10 +77,10 @@ export function notIntegrated(ctx) {
 export function notIntegratedLine(ctx, side = notIntegrated(ctx)) {
   if (!side.count) return null;
   const b = ctx.board();
-  const dir = ctx.repoDir(null, { quiet: true });
+  const dir = ctx.repoDir(ctx.board().product, { quiet: true });
   const oldest = side.commits.at(-1);
   const parent = dir ? git(dir, ['rev-parse', '--verify', '-q', `${oldest}^`], { allowFail: true }).out.trim() : '';
-  return `not integrated: ${plural(side.count, 'commit')} on ${b.branchOf(null)} that no card brought, since the rule that work stands under a requirement took hold (${side.commits.slice(0, 8).map((h) => h.slice(0, 7)).join(' ')}${side.count > 8 ? ' …' : ''}); a card that stands under a requirement adopts them: ${ctx.cmd(`land --here <card> --since ${parent ? parent.slice(0, 12) : '<the commit before them>'}`)}`;
+  return `not integrated: ${plural(side.count, 'commit')} on ${b.branchOf(b.product)} that no card brought, since the rule that work stands under a requirement took hold (${side.commits.slice(0, 8).map((h) => h.slice(0, 7)).join(' ')}${side.count > 8 ? ' …' : ''}); a card that stands under a requirement adopts them: ${ctx.cmd(`land --here <card> --since ${parent ? parent.slice(0, 12) : '<the commit before them>'}`)}`;
 }
 
 function landedCommits(b) {
@@ -101,7 +101,7 @@ function carriedCommits(b, dir, sought) {
     out.add(h);
     left.delete(h);
   };
-  const branch = b.branchOf(null);
+  const branch = b.branchOf(b.product);
   const near = (from, to) => anyBetween(dir, from, to, left, branch) !== false;
   for (const x of b.batches.values()) {
     const commit = x.landed?.commit;
@@ -128,7 +128,7 @@ function pickedInto(dir, tip, commit, base) {
 
 // the versions of the releases the record holds for the target: a commit made by hand may carry the section of one
 function releasedVersions(b) {
-  return [...b.releases.values()].filter((r) => (r.repo ?? null) === null).map((r) => r.version);
+  return [...b.releases.values()].filter((r) => b.sameRepo(r.repo, null)).map((r) => r.version);
 }
 
 const headings = processCache();
@@ -257,7 +257,7 @@ const T3_CHECKOUT = /^t3-[0-9a-f]+-[0-9a-f]+$/;
 
 export function t3Checkouts(ctx) {
   const b = ctx.board();
-  const dir = ctx.repoDir(null, { quiet: true });
+  const dir = ctx.repoDir(ctx.board().product, { quiet: true });
   if (!dir) return [];
   const named = new Set([...b.batches.values(), ...b.reviews.values()].filter((x) => x.worktree).map((x) => realpath(x.worktree)));
   return worktreeList(dir).slice(1).filter((w) => T3_CHECKOUT.test(path.basename(w.path)) && !named.has(w.path) && fs.existsSync(w.path));
@@ -346,7 +346,7 @@ export function health(ctx) {
   const looping = loops.length ? {
     conflict_loops: { value: loops.length, level: 'warn', label: 'batches back for conflicts twice or more', text: loops.map((x) => `B${x.batch.no} ${plural(x.times, 'time')} in ${x.files.join(', ')}`).join(' · '), detail: '', cmd: `${m} health conflict-loops` },
   } : {};
-  const push = pushHealth(b, m, ctx.repoDir(null, { quiet: true }));
+  const push = pushHealth(b, m, ctx.repoDir(ctx.board().product, { quiet: true }));
   const found = findingRecords(b);
   const kinds = { breaks: 0, beyond: 0, argues: 0 };
   for (const f of found) kinds[f.kind]++;
@@ -541,7 +541,7 @@ export function healthDetail(ctx, key) {
   if (key === 'damaged') {
     items = damagedLines(ctx.root);
   } else if (key === 'side_work') {
-    const dir = ctx.repoDir(null, { quiet: true });
+    const dir = ctx.repoDir(ctx.board().product, { quiet: true });
     items = sideWork(ctx).commits.map((hash) => {
       const info = dir ? commitInfo(dir, hash) : null;
       return { commit: hash.slice(0, 7), subject: (info?.body ?? '').split('\n')[0], at: info ? new Date(info.time * 1000).toISOString().replace(/\.\d+Z$/, 'Z') : null };

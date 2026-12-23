@@ -17,13 +17,13 @@ export function placesReader(ctx, { subjects = true } = {}) {
   const histories = new Map();
   const works = new Map();
   const history = (repo) => {
-    const key = repo ?? null;
-    if (!histories.has(key)) histories.set(key, targetHistory(ctx, key));
+    const key = b.repoKey(repo);
+    if (!histories.has(key)) histories.set(key, targetHistory(ctx, repo ?? b.product));
     return histories.get(key);
   };
   const workOf = (c) => {
-    const key = c.repo ?? null;
-    if (!works.has(key)) works.set(key, workByCard(b, key, history(key), subjects));
+    const key = b.repoKey(c.repo);
+    if (!works.has(key)) works.set(key, workByCard(b, c.repo, history(c.repo), subjects));
     return works.get(key).get(c.id) ?? null;
   };
   let kept = null;
@@ -66,7 +66,7 @@ export function placesReader(ctx, { subjects = true } = {}) {
       for (const [id, cards] of delivered()) {
         const r = b.cards.get(id);
         if (r?.kind !== 'requirement' || !r.accepted || r.mark) continue;
-        const own = reader.ofCards(cards.filter((c) => (c.repo ?? null) === (repo ?? null)));
+        const own = reader.ofCards(cards.filter((c) => b.sameRepo(c.repo, repo)));
         out.unread ??= own.unread ?? null;
         out.doubt ??= own.doubt ?? null;
         for (const f of own.files) {
@@ -105,7 +105,7 @@ function workByCard(b, repo, h, subjects) {
   const unkept = [];
   const named = new Set([...b.batches.values()].flatMap((x) => [...servesOf(x).keys()]));
   for (const x of b.batches.values()) {
-    if ((x.repo ?? null) !== repo) continue;
+    if (!b.sameRepo(x.repo, repo)) continue;
     const { on, untold } = standing(x, h);
     for (const [sha, ids] of on) for (const id of ids) at(id).commits.add(sha);
     for (const [id, why] of untold) at(id).why ??= why;

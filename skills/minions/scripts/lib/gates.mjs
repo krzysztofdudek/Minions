@@ -21,7 +21,7 @@ export function gateText(g) {
 // one entry for each commit the target landed at, the oldest first: a batch that brought no commit of its own shares another's
 function landings(b, repo, after = 0) {
   const out = [];
-  const landed = [...b.batches.values()].filter((x) => x.landed?.commit && x.landed.n > after && (x.repo ?? null) === (repo ?? null)).sort((x, y) => x.landed.n - y.landed.n);
+  const landed = [...b.batches.values()].filter((x) => x.landed?.commit && x.landed.n > after && b.sameRepo(x.repo, repo)).sort((x, y) => x.landed.n - y.landed.n);
   for (const x of landed) {
     const at = out.find((l) => l.commit === x.landed.commit);
     if (at) at.batches.push(x);
@@ -33,7 +33,7 @@ function landings(b, repo, after = 0) {
 function leftToLand(b, repo) {
   return b.openBatches().some(({ id }) => {
     const x = b.batches.get(id);
-    return x.state === 'reported' && (x.repo ?? null) === (repo ?? null) && (x.result ?? 'merge') === 'merge' && !b.needsReview(x) && !b.batchHold(x);
+    return x.state === 'reported' && b.sameRepo(x.repo, repo) && (x.result ?? 'merge') === 'merge' && !b.needsReview(x) && !b.batchHold(x);
   });
 }
 
@@ -388,7 +388,7 @@ export function gatesAfter(ctx, repo) {
   if (engineLands(ctx, repo ?? null)) return [];
   const out = runDueGates(ctx, repo);
   const repoDir = leftToLand(ctx.board(), repo) ? null : ctx.repoDir(repo, { quiet: true });
-  if (repoDir) out.push(...underLandLock(ctx, repoDir, () => runWaitingProbes(ctx, (c) => (c.repo ?? null) === (repo ?? null))));
+  if (repoDir) out.push(...underLandLock(ctx, repoDir, () => runWaitingProbes(ctx, (c) => ctx.board().sameRepo(c.repo, repo))));
   return out;
 }
 

@@ -127,7 +127,7 @@ function ofCommit(ctx, sha, repo, read) {
   const b = ctx.board();
   const cards = new Map();
   for (const x of b.batches.values()) {
-    if ((x.repo ?? null) !== (repo ?? null)) continue;
+    if (!b.sameRepo(x.repo, repo)) continue;
     const hit = (s) => s && (s === sha || s.startsWith(sha) || sha.startsWith(s));
     for (const [s, ids] of servesOf(x)) if (hit(s)) for (const id of ids) cards.set(id, x);
     if (hit(x.landed?.commit)) for (const id of x.active ?? x.cards ?? []) cards.set(id, x);
@@ -271,7 +271,7 @@ export function impactLines(x) {
 export function cmdImpact(ctx) {
   const raw = ctx.args.pos.join(' ');
   const byLine = ctx.args.bool('lines') || namesLines(raw);
-  const x = (byLine ? linesOf : impactOf)(ctx, raw, { repo: ctx.args.get('repo') ?? null });
+  const x = (byLine ? linesOf : impactOf)(ctx, raw, { repo: ctx.args.get('repo') ?? ctx.board().product });
   const show = (v) => {
     if (ctx.json) return v;
     (byLine ? linesLines : impactLines)(v).forEach((l) => ctx.out(l));

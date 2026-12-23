@@ -98,12 +98,13 @@ test('a report is taken only from the checkout the batch lives in; a batch worke
 
 test('in a plain folder a batch worked in place is reported from inside that folder', withEnv({ git: false }, (e) => {
   e.board('g');
-  const note = e.card('note', '[see] ok', ['--words', 'w']);
+  const note = e.matter('note', ['--c', '[see] ok']);
   e.ok(['dispatch', String(note), '--here']);
   const away = e.run(['report', 'B1', '--done', 'all', '--note', 'n', '--root', e.dir], { cwd: e.base });
   assert.equal(away.code, 1, away.all);
   assert.ok(away.err.includes(`B1 is worked in place, in ${e.dir}: its report is taken only from there`), away.err);
-  assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'n']), /B1 finished by its report/);
+  fs.writeFileSync(path.join(e.dir, 'Note.md'), 'n\n');
+  assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'n']), /^B1 recorded: nothing lands/m);
 }));
 
 test('a found entry whose tags are one string is read as one tag', withEnv({}, (e) => {
