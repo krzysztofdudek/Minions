@@ -8,18 +8,12 @@
 //
 // Returns { tip, tries } for an act that is in the record, { refused, tries } for one that does not fit, and { gaveUp, tries } when
 // others were first or held the tip for as long as an act may take. Nothing is written in the last two.
+import { patience } from './patience.mjs';
+
 export const LONGEST_ACT = 120_000;
-const LONGEST_PAUSE = 500;
 
 export function act({ store, now, pause, chance }, decide, longest = LONGEST_ACT) {
-  const end = now() + longest;
-  let misses = 0;
-  const goesOn = () => {
-    if (now() >= end) return false;
-    misses += 1;
-    pause(chance() * Math.min(LONGEST_PAUSE, 10 * 2 ** misses));
-    return true;
-  };
+  const goesOn = patience({ now, pause, chance }, longest);
   for (let tries = 1; ; tries++) {
     const { tip: from, files } = store.read();
     const { refused, changes, lines } = decide(files);
