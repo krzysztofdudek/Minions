@@ -2,9 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, parts } from './helpers.mjs';
-import { wtOf, prBoard, forgeTakes, forgeMoves, oneBatch } from './deliver-pr-kit.mjs';
-import { landedThroughPr, rebasedOnForge } from './deliver-pr-forge-kit.mjs';
+import { withEnv, script, git, commitFile, parts, wtOf } from '../board.mjs';
+import { prBoard, forgeTakes, forgeMoves, oneBatch, landedThroughPr, rebasedOnForge } from '../deliver-pr-board-kit.mjs';
 
 test('a pull request rebased on the forge that also carries a commit after the report is refused', withEnv({}, (e) => {
   const { origin, forge } = prBoard(e);
@@ -14,7 +13,7 @@ test('a pull request rebased on the forge that also carries a commit after the r
   const r = e.run(['land', 'B1', '--commit', merge]);
   assert.notEqual(r.code, 0);
   assert.match(r.all, /made after the report, and origin\/main holds them/);
-  assert.equal(e.events().filter((x) => x.do === 'batch.land').length, 0);
+  assert.equal(e.state().record.filter((x) => x.do === 'batch.land').length, 0);
 }));
 
 function trimmedTests(e) {
@@ -35,7 +34,7 @@ test('work merged into the target before the tool checked it lands at the first 
   assert.doesNotMatch(out, /waits for its pull request/);
   assert.match(out, /^origin\/main held its work before the tool checked it: checked on [0-9a-f]{7}, where its work is$/m);
   assert.match(out, /^B1 landed at /m);
-  const landed = e.events().find((x) => x.do === 'batch.land');
+  const landed = e.state().record.find((x) => x.do === 'batch.land');
   assert.ok(landed.protect.some((p) => /deleted test lines: tests\/page\.test\.js/.test(p)), JSON.stringify(landed.protect));
   assert.equal(landed.lines, 3);
   assert.equal(landed.checked, undefined);
@@ -50,7 +49,7 @@ test('work squashed into the target before the tool checked it lands on the comm
   git(forge, 'push', '-q', 'origin', 'main');
   const out = e.ok(['land', 'B1', '--commit', squash]);
   assert.match(out, new RegExp(`^B1 landed at ${squash.slice(0, 7)} `, 'm'));
-  const landed = e.events().find((x) => x.do === 'batch.land');
+  const landed = e.state().record.find((x) => x.do === 'batch.land');
   assert.ok(landed.protect.some((p) => /deleted test lines: tests\/page\.test\.js/.test(p)), JSON.stringify(landed.protect));
 }));
 
@@ -77,10 +76,10 @@ test('with deliver pr the release check is not ready while the local target does
 
 test('with deliver pr a question that holds a card keeps its batch from going green for a pull request until it is answered', withEnv({}, (e) => {
   prBoard(e);
-  const { wt } = oneBatch(e);
-  e.ok(['ask', 'Should this wait for the bank?', ...parts({ blocks: '1' })]);
-  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /reported, not landed: card 1 is held by Q1/);
-  assert.equal(e.events().filter((x) => x.do === 'batch.green').length, 0);
+  const { card, wt } = oneBatch(e);
+  e.ok(['ask', 'Should this wait for the bank?', ...parts({ blocks: String(card) })]);
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), new RegExp(`reported, not landed: card ${card} is held by Q1`));
+  assert.equal(e.state().record.filter((x) => x.do === 'batch.green').length, 0);
   e.ok(['answer', 'Q1', 'yes', '--words', 'yes']);
   assert.match(e.ok(['land', 'B1']), /B1 green on origin\/main/);
 }));
@@ -118,11 +117,11 @@ test('with deliver pr what the forge brought for a batch is no side work once th
   let n = 0;
   for (const [way, take] of Object.entries(ways)) {
     n++;
-    e.ok(['add', `a ${way} page`, '--c', '[run] green', '--area', way, '--words', 'make it']);
-    const wt = wtOf(e.ok(['dispatch', String(n)]));
+    const card = e.card(`a ${way} page`, '[run] green', ['--area', way, '--words', 'make it']);
+    const wt = wtOf(e.ok(['dispatch', String(card)]));
     const branch = git(wt, 'branch', '--show-current');
-    commitFile(wt, `${way}-one.txt`, 'one\n', `${n}: one`);
-    commitFile(wt, `${way}-two.txt`, 'two\n', `${n}: two`);
+    commitFile(wt, `${way}-one.txt`, 'one\n', `${card}: one`);
+    commitFile(wt, `${way}-two.txt`, 'two\n', `${card}: two`);
     e.ok(['report', `B${n}`, '--done', 'all'], { cwd: wt });
     if (way === 'rebase') forgeMoves(forge, 'moved.txt', 'someone else\n', 'someone else');
     take(branch);
@@ -170,21 +169,21 @@ test('with deliver pr and deliver.remote naming another remote, the target is fe
   assert.match(out, /^side work: .*main is 2 commits behind mirror\/main/m);
   assert.match(out, /^probes: .*main is 2 commits behind mirror\/main/m);
   assert.doesNotMatch(out, /behind origin\/main/);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'make it']);
+  const card = e.card('a page', '[run] green', ['--area', 'pages', '--words', 'make it']);
   git(e.dir, 'remote', 'set-url', 'mirror', path.join(e.base, 'gone.git'));
-  const offline = e.ok(['dispatch', '1']);
+  const offline = e.ok(['dispatch', String(card)]);
   assert.match(offline, new RegExp(`^git could not fetch main from mirror \\(.*\\): B1 starts from mirror/main as fetched before, at ${ahead.slice(0, 7)}$`, 'm'));
 }));
 
 test('with deliver pr a revert whose pull request was closed is forgotten by revert --closed, and a later revert makes it anew', withEnv({}, (e) => {
-  const { forge } = landedThroughPr(e);
+  const { card, forge } = landedThroughPr(e);
   assert.match(e.run(['revert', 'B1', '--closed', '--why', 'none waits']).all, /B1 has no revert waiting/);
   const rb = e.ok(['revert', 'B1', '--why', 'gone']).match(/on branch (\S+),/)[1];
   assert.match(e.run(['revert', 'B1']).all, /when its pull request was closed: .*revert B1 --closed --why/);
   assert.notEqual(e.run(['revert', 'B1', '--closed']).code, 0);
   git(e.dir, 'branch', '-D', rb);
   const out = e.ok(['revert', 'B1', '--closed', '--why', 'the pull request was turned down']);
-  assert.match(out, /^B1's revert is forgotten: the pull request was turned down · cards 1 stay landed/m);
+  assert.match(out, new RegExp(`^B1's revert is forgotten: the pull request was turned down · cards ${card} stay landed`, 'm'));
   assert.ok(!e.json(['next']).moves.some((x) => /revert B1$/.test(x.cmd)));
   assert.doesNotMatch(e.ok(['show', 'B1']), /its revert waits/);
   assert.match(e.ok(['revert', 'B1', '--why', 'gone after all']), /^B1 revert made at /m);
