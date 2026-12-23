@@ -116,8 +116,8 @@ export function earlierText(x) {
 
 // what a criterion whose words changed waits for, and the two commands that give it
 export function renameText(m, req, index, earlier) {
-  const same = earlier.tests.length ? `--test ${JSON.stringify(earlier.tests[0])}` : earlier.probes.length ? JSON.stringify(earlier.probes[0].cmd) : '--every';
-  return `its text changed, and ${earlierText(earlier)}, named on the earlier text, no longer ${earlier.tests.length + earlier.probes.length + earlier.every.length > 1 ? 'prove' : 'proves'} it: name a result on the text as it reads now: ${renameMove(m, req, index)}, or the same one with why it still covers it: ${m} probe ${req.no} ${same} --criterion ${index + 1} --why "…"`;
+  const same = earlier.tests.length ? `--test ${JSON.stringify(earlier.tests[0])}` : earlier.every.length ? '--every' : null;
+  return `its text changed, and ${earlierText(earlier)}, named on the earlier text, no longer ${earlier.tests.length + earlier.probes.length + earlier.every.length > 1 ? 'prove' : 'proves'} it: name a result on the text as it reads now: ${renameMove(m, req, index)}${same ? `, or the same one with why it still covers it: ${m} probe ${req.no} ${same} --criterion ${index + 1} --why "…"` : ''}`;
 }
 
 export const renameMove = (m, req, index) => `${m} probe ${req.no} --test "<test name>" --criterion ${index + 1}`;

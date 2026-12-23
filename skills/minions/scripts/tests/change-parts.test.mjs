@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, probeScript, git, commitFile } from './helpers.mjs';
+import { withEnv, script, git, commitFile } from './helpers.mjs';
 import { fold } from '../lib/state.mjs';
 
 function board(e) {
@@ -191,24 +191,21 @@ test('a split is refused while an open card under the old requirement has no pla
   assert.equal(card(e, 6).named?.[0], undefined);
 }));
 
-test('a merge places the open cards under the one requirement that replaces them, and a probe of a criterion moves with it', withEnv({}, (e) => {
+test('a merge places the open cards under the one requirement that replaces them, and the results named on a criterion move with it', withEnv({}, (e) => {
   board(e);
   requirement(e, 'invoices show the tax', '[see] an invoice shows the tax');
   requirement(e, 'invoices add up', '[run] the totals add up');
-  e.ok(['probe', '2', probeScript(e, 'totals.test.mjs', 'process.exit(0)\n'), '--criterion', '1']);
+  e.ok(['probe', '2', '--test', 'fast', '--criterion', '1']);
   task(e, 'the rate');
   e.ok(['add', 'the totals line', '--from', '2', '--plain', 'Line.', '--c', '[see] ok', '--words', 'w']);
   e.ok(['edit', '1', '--add-c', '[see] an invoice shows the rate', '--with', '3']);
   e.ok(['add', 'invoices are right', '--kind', 'requirement', '--plain', 'Right.', '--c', '[run] the totals add up', '--c', '[see] the tax is right', '--in', 'C1']);
   const merged = e.ok(['retire', '2', '--in', 'C1', '--into', '5']);
   assert.match(merged, /^card 4, still to land under requirement 2, go under requirement 5 when C1 comes into force$/m);
-  assert.match(merged, /^the tests of criterion 1 of requirement 2 \(P1\) go with it to criterion 1 of requirement 5/m);
+  assert.match(merged, /^the tests of criterion 1 of requirement 2 \(fast\) go with it to criterion 1 of requirement 5/m);
   e.ok(['change', 'agree', 'C1', '--words', 'tak']);
   landHere(e, 3, 'rate.txt');
   assert.deepEqual(card(e, 4).from_cards, [card(e, 5).id]);
-  const b = fold(e.events());
-  const p = b.find('probe', 1);
-  assert.equal(p.card, card(e, 5).id);
-  assert.equal(p.criterion, 0);
-  assert.ok(card(e, 5).probes.includes(p.id) && !card(e, 2).probes.includes(p.id));
+  assert.deepEqual(card(e, 5).named?.[0]?.tests, ['fast']);
+  assert.equal(card(e, 2).named?.[0], undefined);
 }));

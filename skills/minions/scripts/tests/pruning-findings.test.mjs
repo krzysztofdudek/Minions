@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, codeOf, probeScript, olderRecordCard } from './helpers.mjs';
+import { withEnv, commitFile, codeOf, olderRecordCard, inlineScript } from './helpers.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -53,7 +53,7 @@ function knockedThreeWays(e) {
 
   const d2 = e.ok(['review', '--debt']);
   const label = d2.match(/^(V\d+) open/m)[1];
-  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = inlineScript('process.exit(1)\n');
   inbox(e, label, { covered: 'all', findings: [finding({ title: 'a paper invoice has no stamp', about: 4, pruned: 'X1', probe: fail, breaks: { card: 4, quote: 'a credit note lowers the total' } })] });
   const verdict = e.ok(['verdict', label, '--code', codeOf(d2)]);
   assert.match(verdict, /^"a paper invoice has no stamp" falls under X1 \(sending invoices on paper\): closed there, no card and no question · X1 knocked on 3 times$/m);
@@ -73,7 +73,7 @@ test('a finding or a proposed requirement under a pruning is closed with a point
   e.ok(['add', '--tag', 'feature:work', 'statements', '--c', '[see] a statement lists every invoice', '--area', 'c', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '5']));
   commitFile(wt, 'card-5.txt', 'x\n', '5: work');
-  const fail = probeScript(e, 'fail2.mjs', 'process.exit(1)\n');
+  const fail = inlineScript('process.exit(1)\n');
   const out = e.ok(['report', 'B3', '-'], { cwd: wt, input: JSON.stringify({ cards: { 5: 'done' }, found: [
     { title: 'a statement misses a credit note', plain: PLAIN, kind: 'defect', probe: fail, breaks: { card: 4, quote: 'a credit note lowers the total' } },
   ] }) });
