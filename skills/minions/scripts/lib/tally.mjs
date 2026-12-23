@@ -169,10 +169,14 @@ function endEverywhere(b, e) {
 function keepVerdict(b, e, freeKinds) {
   const r = b.reviews.get(e.review);
   const batch = r?.kind === 'batch' && !r.finding ? b.batches.get(r.batch) : null;
-  // a verdict that comes after its batch was closed changes nothing of what the batch was
-  if (!batch || (e.verdict !== 'approve' && !b.isOpenBatch(batch))) return;
+  if (!batch) return;
+  const given = r.verdict.findings.map((finding, i) => ({ key: `${r.id}:${i}`, n: e.n, no: r.no, finding })).filter((x) => x.finding.confirmed);
+  // the card hands each to the batch that takes it next, also when the verdict came after its own batch was closed
+  if (e.verdict === 'changes') for (const x of given.filter((y) => y.finding.about)) b.cardFindings.set(x.finding.about, [...(b.cardFindings.get(x.finding.about) ?? []), x]);
+  // such a verdict changes nothing of what the batch was
+  if (e.verdict !== 'approve' && !b.isOpenBatch(batch)) return;
   const t = batch.tally;
-  const findings = r.verdict.findings.filter((f) => f.confirmed);
+  const findings = given.map((x) => x.finding);
   if (e.verdict === 'approve') {
     t.rounds.delete(r.id);
     endFindings(b, t, { how: 'review', says: 'approved', by: e.by, review: r.id, why: 'it approved the work', n: e.n, at: e.at }, (x) => !b.showsItself(x.finding));
@@ -188,12 +192,7 @@ function keepVerdict(b, e, freeKinds) {
     f.v = { label: b.label(r.id), no: r.no, findings };
     // a delta round lists every finding that stands: one only described that its verdict does not give again is mended by its word
     if (!r.passed) endFindings(b, t, { how: 'review', says: 'not given again', by: e.by, review: r.id, why: 'it read the finding and did not give it again', n: e.n, at: e.at }, (x) => x.n < r.n && !b.showsItself(x.finding));
-    r.verdict.findings.forEach((finding, i) => {
-      if (!finding.confirmed) return;
-      const x = { key: `${r.id}:${i}`, n: e.n, no: r.no, finding };
-      t.mends.push({ ...x, end: null });
-      if (finding.about) b.cardFindings.set(finding.about, [...(b.cardFindings.get(finding.about) ?? []), x]);
-    });
+    t.mends.push(...given.map((x) => ({ ...x, end: null })));
     t.said = f;
     came(t, f, freeKinds);
   }

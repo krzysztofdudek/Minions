@@ -11,7 +11,7 @@ import { runCommand, notRunOf } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, showsFault, unrunText } from './probes.mjs';
 import { findingLooks, looksNow, sortLooks, backKind, keysOf, unmendedText, mendedText, heldProbe, notRunWhy } from './mended.mjs';
-import { listFinding, endedLine } from './reviews.mjs';
+import { listFinding, listStranded, endedLine } from './reviews.mjs';
 import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitText, ofCard } from './named.mjs';
 import { twinEntries, withdrawnTwins, reportTwinLines, proveTwins, keptTwins, runTwin, settleTwins, twinKey, afterLanding } from './twins.mjs';
 import { fileCards, addExhibit, acceptCmd, cardLine, refuseNewTag, refuseClosedTags, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
@@ -806,12 +806,13 @@ function letOff(ctx, repo, went, commit) {
   return { lines, left: went.map((x) => ({ ...x, of: x.of.filter((y) => !listed.has(y.key)) })).filter((x) => x.of.length) };
 }
 
-// the way out for a finding that is itself wrong, said each time one sends work back
-function wayOut(ctx, batch, keys) {
+// the way out for a finding that is itself wrong or can be looked at no more, said each time one sends work back or keeps it waiting
+function wayOut(ctx, batch, keys, { waits = false } = {}) {
   const b = ctx.board();
   const said = b.batches.get(batch.id).reports.at(-1)?.disputes ?? [];
   const label = b.findingLabel(keys[0]);
-  const ways = `a review of it (${ctx.m} review B${batch.no} --finding ${label}) or whoever leads the board (${ctx.m} finding ${label} --end --note "…") ends it`;
+  const ways = `a review of it (${ctx.m} review B${batch.no} --finding ${label}${waits ? ' --why "…"' : ''}) or whoever leads the board (${ctx.m} finding ${label} --end --note "…") ends it`;
+  if (waits) return `if it cannot run any more, ${ways}`;
   return keys.every((k) => said.some((d) => d.key === k)) ? `its worker says that ${keys.length > 1 ? 'they are' : 'it is'} wrong: ${ways}` : `when a finding is itself wrong, say why under "disputes" in the next report ({"finding": "${label}", "why": "…"}): ${ways}`;
 }
 
@@ -1084,7 +1085,7 @@ function reportBatch(ctx, batch, data) {
   if (blind.length) {
     // what did not run has shown nothing: the pass this tip would have on what showed its findings is not there
     if (b.passedAt(batch)?.probes) ctx.append([{ do: 'batch.unshown', batch: batch.id, run: blind[0].run?.id }]);
-    return waitsForRun(blind.map((x) => unmendedText(x)).join('; '));
+    return waitsForRun(`${blind.map((x) => unmendedText(x)).join('; ')}; ${wayOut(ctx, batch, keysOf(blind), { waits: true })}`);
   }
   lines.push(...left.map(mendedText));
   // one card reported is one thing checked: its named tests run alone in its checkout, unless a whole run of their check at the reported tip lists them already
@@ -1277,7 +1278,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
     return out;
   }
   if (blind.length) {
-    out.held = { name: blind[0].check ?? 'a command', run: blind[0].run, text: blind.map((x) => unmendedText(x)).join('; ') };
+    out.held = { name: blind[0].check ?? 'a command', run: blind[0].run, text: `${blind.map((x) => unmendedText(x)).join('; ')}; ${wayOut(ctx, members.find((x) => x.id === blind[0].of[0].batch), keysOf(blind), { waits: true })}` };
     return out;
   }
   const commands = went.filter((x) => !x.check).length;
@@ -3839,18 +3840,12 @@ function machineOfWriter(root, writer) {
   return names.at(-1)?.machine ?? 'another machine';
 }
 
-// a finding of a batch that was cancelled is still held where another open batch has it, or where its card is still to be done and takes it along
-function isHeld(b, { key, finding }) {
-  const { state, card } = b.findingState(key, finding);
-  return state === 'batch' || (state === 'card' && !!card && !b.isDone(card));
-}
-
 export function cancel(ctx, batch, why) {
   const b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to cancel`, ctx.cmd(`show B${batch.no}`));
   const stood = b.standingFindings(batch);
   ctx.append([{ do: 'batch.cancel', batch: batch.id, why }]);
-  const listed = stood.filter((x) => !isHeld(ctx.board(), x)).map((x) => listFinding(ctx, x.key, `B${batch.no} was cancelled, and no card holds it`));
+  const listed = listStranded(ctx, stood, `B${batch.no} was cancelled, and no card holds it`);
   const { stopped, working, elsewhere } = stopAgentsOn(ctx, batch, `B${batch.no} was cancelled${why ? `: ${why}` : ''}`);
   releaseBatchEnvironment(ctx, batch);
   dropScopeRefs(b, batch, ctx.repoDir(batch.repo ?? null, { quiet: true }));

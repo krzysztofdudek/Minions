@@ -10,7 +10,7 @@ import { board, reported, state, main, reviews, verdict, sentBack, mend, PASSES,
 const STILL = { result: /the result "the page is safe" of suite still fails/, command: /P1 still fails/ };
 const UNSEEN = {
   result: { [BLIND]: /the result "the page is safe" of suite did not run( after the merge)?: R\d+ does not list it, so nothing shows that "the page is open" \(V1\) is mended/, [CUT]: /suite not run, stopped at its time limit twice \(R\d+\)/ },
-  command: { [BLIND]: /P1 not run, it exits 2, not 1/, [CUT]: /P1 not run, stopped at its time limit twice \(R\d+\)/ },
+  command: { [BLIND]: /P1 not run, it exits 2, not 1.*; if it cannot run any more, a review of it \(minions review B\d+ --finding V\d+\.1 --why "…"\) or whoever leads the board \(minions finding V\d+\.1 --end --note "…"\) ends it/, [CUT]: /P1 not run, stopped at its time limit twice \(R\d+\)/ },
 };
 // each row: what shows the finding, how that goes, what comes of the batch, what is said, and the names of its two tests
 const ROWS = [

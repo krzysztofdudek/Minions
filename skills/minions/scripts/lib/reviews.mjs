@@ -229,6 +229,13 @@ export function listFinding(ctx, key, why, run = null) {
   return `"${cut(f.title, 60)}" (${b.findingLabel(key)}) is card ${card.no} on the list of findings: ${why}`;
 }
 
+// Of these findings, those that no open batch has and no card still to be done hands on go to the list: asked when a batch is cancelled, when a verdict comes after that, and when a card is finished with no batch.
+export function listStranded(ctx, findings, why) {
+  const b = ctx.board();
+  const waits = (c) => !!c && !c.done && !c.landed && ['ideas', 'ready', 'parked'].includes(b.column(c));
+  return findings.filter(({ key, finding }) => !b.endedFindings.has(key) && b.findingState(key, finding).state !== 'batch' && !waits(b.cards.get(finding.about))).map((x) => listFinding(ctx, x.key, why));
+}
+
 const SAYS = ['wrong', 'mended', 'stands'];
 
 // the verdict of a review of one finding: {"says", "because"}, and nothing of the rest of the work
@@ -489,12 +496,13 @@ function leafOf(ctx, review, raw, named, at, fix) {
 
 const landedMeanwhile = (ctx, review) => review.kind === 'batch' && ctx.board().batches.get(review.batch)?.state === 'landed';
 
-// A batch that landed while its review went on took its checkout along, so the judged commit is checked out once more for what shows a finding.
+// A batch that landed or was cancelled while its review went on took its checkout along, so the judged commit is checked out once more for what shows a finding.
 export function verdict(ctx, review, data, code, text) {
   if (review.finding) return judgeFinding(ctx, review, data, code);
   const dir = reviewCheckout(ctx, review);
   const repoDir = ctx.repoDir(review.repo ?? null, { quiet: true });
-  if (review.verdict || !landedMeanwhile(ctx, review) || !review.to || !repoDir || fs.existsSync(dir)) return verdictIn(ctx, review, data, code, text, dir);
+  const closed = review.kind === 'batch' && !ctx.board().isOpenBatch(ctx.board().batches.get(review.batch));
+  if (review.verdict || !closed || !review.to || !repoDir || fs.existsSync(dir)) return verdictIn(ctx, review, data, code, text, dir);
   checkCode(ctx, review, code);
   const wt = worktreePath(ctx, repoDir, `${ctx.board().loop}-V${review.no}-late`);
   if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, `do: look at what ${wt} holds and move it away, then ${ctx.retry()}`);
@@ -724,7 +732,7 @@ function verdictIn(ctx, review, data, code, text, dir) {
   }
   const nb = b.batches.get(batch.id);
   if (word === 'changes' && !b.isOpenBatch(nb)) {
-    lines.unshift(`V${review.no} changes: B${batch.no} is ${nb.state}, so nothing goes back${filedText}${driftText}`);
+    lines.unshift(`V${review.no} changes: B${batch.no} is ${nb.state}, so nothing goes back${filedText}${driftText}`, ...listStranded(ctx, stored.map((finding, i) => ({ key: `${review.id}:${i}`, finding })).filter((x) => x.finding.confirmed), `B${batch.no} was closed before the verdict, and no card holds it`));
     return { lines, verdict: word };
   }
   if (word === 'changes') {

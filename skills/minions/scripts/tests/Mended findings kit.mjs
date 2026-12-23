@@ -41,11 +41,11 @@ export const main = (e) => git(e.dir, 'rev-parse', 'main');
 export const reviews = (e) => e.json(['list', 'reviews']).reviews.length;
 
 // opens a review; what it returns hands the verdict in, after what is done meanwhile
-export function opened({ e, label, wt }, meanwhile = () => {}) {
+export function opened({ e, label, wt, card }, meanwhile = () => {}) {
   const out = e.ok(['review', label]);
   const lbl = out.match(/^(V\d+) open/m)[1];
   const brief = e.ok(['brief', lbl, '--code', codeOf(out)]);
-  meanwhile();
+  meanwhile({ e, card });
   const hand = (findings) => {
     fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'inbox'), { recursive: true });
     fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', `${lbl}.json`), JSON.stringify({ findings, covered: 'all' }));
@@ -75,7 +75,7 @@ export function mend(x, how, more = 'mended\n') {
 }
 
 // two critical cards in one batch, sent back for one finding about the first: one commit serves both, or each has a commit of its own
-export function pair(e, { shared, by, about = true, name = 'page', breaks = null }) {
+export function pair(e, { shared, by, about = true, name = 'page', breaks = null, meanwhile }) {
   const card = (title, criterion) => e.card(title, `[see] ${criterion}`, ['--class', 'critical', '--area', name]);
   const first = card('the page is safe', `nobody sees another one's ${name}`);
   const second = card('the page is blue', 'it is blue');
@@ -89,8 +89,9 @@ export function pair(e, { shared, by, about = true, name = 'page', breaks = null
   const x = { e, name, card: first, second, wt, label: 'B1', shared };
   assert.match(handIn(x, [first, second], commits), /^B1 reported: waits for a review/m);
   const { about: named, ...rest } = { ...finding(x, by), ...(breaks ? { breaks } : {}) };
-  assert.match(verdict(x, [about ? { about: named, ...rest } : rest]).said, /^V1 changes: B1 back to w1 · 1 confirmed finding/m);
-  return x;
+  const said = opened(x, meanwhile)([about ? { about: named, ...rest } : rest]);
+  assert.match(said, meanwhile ? /^V1 changes: B1 is cancelled, so nothing goes back/m : /^V1 changes: B1 back to w1 · 1 confirmed finding/m);
+  return Object.assign(x, { said });
 }
 
 // a report that hands in these cards and says nothing of any other
@@ -102,6 +103,16 @@ export function handIn({ e, label, wt }, cards, commits) {
 export const page = (x, how) => commitFile(x.wt, 'page.txt', `${how}\n${x.shared ? 'blue\n' : ''}once more\n`, `the page is ${how}`);
 
 // Every order of what may become of a confirmed finding: how it is shown and what it breaks, what becomes of its card and its batch, and where it fails
+export const begunAgain = ({ e }) => e.ok(['cancel', 'B1', '--why', 'begun again']);
+
+// the next batch takes the card with a plain one, writes the same fault anew for both, and leaves the card out
+function takenAlong(x) {
+  const other = x.e.card('the page is big', '[see] it is big', ['--class', 'routine', '--area', 'page']);
+  const wt = wtOf(x.e.ok(['dispatch', String(x.card), String(other)]));
+  commitFile(wt, 'page.txt', 'open\nbig\n', 'the page, safe and big');
+  Object.assign(x, { label: 'B2', wt, second: other });
+}
+
 const FATES = {
   'handed in': () => {},
   'left out': () => {},
@@ -113,14 +124,11 @@ const FATES = {
     handIn(x, [x.second]);
     x.e.ok(['dispatch', String(x.card), '--force']);
   },
-  // its batch is cancelled, the next one takes the card with a plain one, writes the same fault anew for both, and leaves the card out
   'taken along and left out': (x) => {
-    x.e.ok(['cancel', 'B1', '--why', 'begun again']);
-    const other = x.e.card('the page is big', '[see] it is big', ['--class', 'routine', '--area', 'page']);
-    const wt = wtOf(x.e.ok(['dispatch', String(x.card), String(other)]));
-    commitFile(wt, 'page.txt', 'open\nbig\n', 'the page, safe and big');
-    Object.assign(x, { label: 'B2', wt, second: other });
+    begunAgain(x);
+    takenAlong(x);
   },
+  'taken along and left out, the verdict given after the cancel': takenAlong,
 };
 const FAILING = ['on the branch', 'on the target', 'on both'];
 const WAYS = [['result', 'criterion'], ['result', 'test'], ['command', 'criterion'], ['command', 'test'], ['text', 'criterion']];
@@ -153,7 +161,7 @@ export function hasHome(e, order) {
 export function landThrough(e, order) {
   const { by, fate, where } = order;
   commitFile(e.dir, 'tests.txt', `${TEST}\n`, 'the test');
-  const x = sent(e, order);
+  const x = sent(e, { ...order, meanwhile: /after the cancel$/.test(fate) ? begunAgain : undefined });
   const says = (how) => commitFile(e.dir, 'main.txt', `${how}\n`, `main is ${how}`);
   const mergeMain = () => git(x.wt, 'merge', '-q', '--no-edit', 'main');
   if (where === 'on both') {
