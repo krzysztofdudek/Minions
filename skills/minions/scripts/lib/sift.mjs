@@ -1,4 +1,5 @@
 import { cardsAbout } from './about.mjs';
+import { LIMITS } from './question-form.mjs';
 import { siftLog, writeLog } from './logs.mjs';
 import { spawnSync } from './spawns.mjs';
 import { randomUUID } from 'node:crypto';
@@ -405,7 +406,7 @@ function questionState(b, q, rules, prior, earlier) {
     `Questions agents have asked before, oldest first:\n${earlier.map((o) => `Q${o.no}: ${flat(o.text, 240)}`).join('\n') || '(none yet)'}`,
     '',
     `A question that an agent wants answered:\n"${q.text}"`,
-    q.context ? `Context: ${flat(q.context, 900)}` : null,
+    q.context ? `Context: ${flat(q.context, LIMITS.context)}` : null,
     q.options.length ? `Options:\n${q.options.map((o, i) => `${i + 1}. ${flat(o, 200)}${q.leads[i] ? ` => ${flat(q.leads[i], 200)}` : ''}`).join('\n')}` : null,
     q.recommend ? `The agent recommends option ${q.recommend}${q.because ? `, because ${flat(q.because, 300)}` : ''}.` : null,
     card ? `It is about the card: "${flat(card.title, 200)}" (${card.kind}).` : null,

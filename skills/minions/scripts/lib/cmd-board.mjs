@@ -23,6 +23,9 @@ import { CONTAINER_WAITS, probeContainer } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
+import { overLimits, readQuestion, FILE_FORM } from './question-form.mjs';
+import { fieldGivenTwice } from './verdictform.mjs';
+import { clockMs } from './clock.mjs';
 import { PARTS_HOW, partsProblem, partsEvent, splitOption, askCommand } from './asked.mjs';
 import { refsArg, refsEdit, refuseRepeats } from './refs.mjs';
 import { tagsArg, tagArg, byFamily, sortTags } from './tags.mjs';
@@ -2707,7 +2710,31 @@ function lookArg(ctx, list) {
 
 function partsRefusal(ctx, parts, problem, extra) {
   const sample = ownerSample(ctx.board());
-  return new Refusal(`the owner reads a question to him, and ${problem.part} does not stand: ${problem.problem}. ${PARTS_HOW[0].toUpperCase()}${PARTS_HOW.slice(1)}; each part is written ${QUESTION_HOW.slice(3)}${sample ? `. His words: "${sample}"` : ''}; nothing is recorded`, askCommand(ctx, parts, extra));
+  const next = parts.file ? `do: change that in ${parts.file === '-' ? 'the question you give' : parts.file}, then ${ctx.retry()}` : askCommand(ctx, parts, extra);
+  return new Refusal(`the owner reads a question to him, and ${problem.part} does not stand: ${problem.problem}. ${PARTS_HOW[0].toUpperCase()}${PARTS_HOW.slice(1)}; each part is written ${QUESTION_HOW.slice(3)}${sample ? `. His words: "${sample}"` : ''}; nothing is recorded`, next);
+}
+
+// A question with many parts comes as one JSON file or on standard input; the parts given that way are not given as options too.
+function questionFile(ctx) {
+  const a = ctx.args;
+  const piped = a.pos.length === 1 && a.pos[0] === '-';
+  if (!a.has('file') && !piped) return null;
+  const from = a.has('file') ? a.get('file') : '-';
+  const { data, text } = readJsonInput(ctx, null);
+  const read = readQuestion(data, { now: clockMs() });
+  const twice = fieldGivenTwice(text);
+  const faults = [...(read.faults ?? []), ...(twice ? [`"${twice}": it is given twice`] : [])];
+  const parts = read.parts;
+  if (parts) {
+    const flags = [['the question', !piped && a.pos.length, parts.text], ['the context', a.has('context'), parts.context], ['the options', a.has('option'), parts.options.length], ['the recommendation', a.has('recommend'), parts.recommend], ['the reason', a.has('because'), parts.because], ['what there is to look at', a.has('look'), parts.look.length]];
+    for (const [part, flag, inFile] of flags) if (flag && inFile) faults.push(`${part}: it is in the file and on the command line`);
+  }
+  if (faults.length) throw new Refusal(`the question file does not stand: ${faults.join('; ')}. Its form, every part but "text" being one to leave out where it does not apply: ${FILE_FORM}; nothing is recorded`, `do: change ${from === '-' ? 'the question you give' : from}, then ${ctx.retry()}`);
+  return {
+    ...parts, from,
+    text: parts.text ?? (piped ? '' : a.pos.join(' ').trim()), context: parts.context ?? a.get('context')?.trim(), options: parts.options.length ? parts.options : a.all('option').map((o) => splitOption(String(o).trim())),
+    recommend: parts.recommend ?? a.get('recommend'), because: parts.because ?? a.get('because')?.trim(), look: parts.look.length ? parts.look : [],
+  };
 }
 
 const TOLD_FLAGS = TOLD_PARTS.map(([k, name]) => `--${k} "<${name}>"`).join(' ');
@@ -2737,7 +2764,8 @@ function toldRefusal(ctx, what, r) {
 export function cmdAsk(ctx) {
   const a = ctx.args;
   const b = ctx.board();
-  const text = a.pos.join(' ').trim();
+  const filed = questionFile(ctx);
+  const text = filed ? filed.text ?? '' : a.pos.join(' ').trim();
   // a remark a person left on his pull request is his to answer, whoever files it
   const agent = a.has('remark') ? null : ctx.agentHere();
   const to = a.get('to') ?? (agent ? 'lead' : 'owner');
@@ -2762,7 +2790,8 @@ export function cmdAsk(ctx) {
   const card = blocks.length === 1 && !refs.length && !blockTags.length && (blocks[0].landed || blocks[0].done) ? blocks[0] : null;
   const tag = a.has('tag') ? tagArg(ctx, a.get('tag')) : null;
   if (tag && !b.series.has(tag)) throw new Refusal(`there is no tag ${a.get('tag')} with criteria: --tag names the tag whose tick the question is about; nothing is recorded`, ctx.cmd('list tags'));
-  const look = lookArg(ctx, a.all('look'));
+  const look = lookArg(ctx, filed?.look.length ? filed.look : a.all('look'));
+  if (filed && to !== 'owner') throw new Refusal(`a question file holds the parts of a question to the owner: this question is to the ${to === 'outside' ? 'someone outside' : to}; nothing is recorded`, ctx.retry('', { drop: ['file'] }));
   if (a.has('scope') && to !== 'owner') throw new Refusal(`--scope names where the rule made of the owner's answer will hold: this question is to the ${to}`, ctx.retry('', { drop: ['scope'] }));
   const scope = a.has('scope') ? askedScope(ctx, b, a.all('scope')) : null;
   const parts = {
@@ -2770,7 +2799,10 @@ export function cmdAsk(ctx) {
     recommend: a.get('recommend'), because: a.get('because')?.trim(), meanwhile: a.has('meanwhile') ? a.get('meanwhile') : null,
     held: a.has('blocks') ? tokens.join(',') : null, nothing: a.bool('nothing-waits'), look, actSpecs: a.all('act').map(String),
     tag, allowed: a.get('allowed-by')?.trim() || undefined,
+    ...(filed ? { text: filed.text, context: filed.context, options: filed.options, recommend: filed.recommend, because: filed.because, asked: filed.asked, file: filed.from } : {}),
   };
+  const tooLong = to === 'owner' ? overLimits(parts) : [];
+  if (tooLong.length) throw partsRefusal(ctx, parts, { part: 'the length of its parts', problem: tooLong.join('; ') }, []);
   if (parts.actSpecs.length && to !== 'owner') throw new Refusal(`--act lets the owner's pick do an act of his: this question is to the ${to}`, ctx.retry('', { drop: ['act'] }));
   const notBeforeRaw = a.has('not-before') ? String(a.get('not-before')).trim() : null;
   if (notBeforeRaw != null && to !== 'owner') throw new Refusal(`--not-before keeps a question from the owner until later: this question is to the ${to}`, ctx.retry('', { drop: ['not-before'] }));
