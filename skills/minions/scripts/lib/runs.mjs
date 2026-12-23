@@ -15,7 +15,7 @@ import { launchSpec } from './runners.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
-import { resolvedCriterion } from './cmd-board.mjs';
+import { fileResults, resultBackers, openResultCard, backingCards, resultText, letHeldIn } from './backing.mjs';
 import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
 import { takeSuite, inSuite, suiteEnv } from './suites.mjs';
 import { FAMILY, RUN_MARK, endedRunProcesses, runMarkFor, markedPids, signalMarked } from './marks.mjs';
@@ -810,6 +810,7 @@ export function runCommand(ctx, o) {
   let flaky = false;
   const attempts = 1 + (o.retries ?? 0);
   let sawRed = false;
+  const failedOnce = new Set();
   fs.writeFileSync(tmpLog, '');
   let cut = 0;
   let limitRerun = !!o.limitRerun;
@@ -833,9 +834,12 @@ export function runCommand(ctx, o) {
       fs.appendFileSync(tmpLog, '\nminions: cut off by its time limit: run once more\n');
       continue;
     }
-    if (!couldNotStart({ check: o.check, exit: r.exit })) sawRed = true;
+    if (!couldNotStart({ check: o.check, exit: r.exit })) {
+      sawRed = true;
+      for (const t of r.tests ?? []) if (t.outcome === 'failed') failedOnce.add(t.name);
+    }
   }
-  return recordDone(ctx, o, { commit, dirty, r, flaky, tmpLog, waits });
+  return recordDone(ctx, o, { commit, dirty, r, flaky, changed: failedOnce.size ? [...failedOnce] : [o.check], tmpLog, waits });
 }
 
 // what a program prints last after an error it did not catch: Node's version line, or a Python traceback that ends in the error; read only when no Node process of the run could tell it, as in a container the run's environment does not reach, or when the program is not Node
@@ -856,7 +860,7 @@ function onLine(ctx, o, commit) {
   return { depth: (counted?.commit === commit ? counted.depth : depthOf(o.cwd, commit)) ?? undefined, lacks: revert && !isAncestor(o.cwd, revert, commit) ? revert : undefined };
 }
 
-function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog, waits = false }) {
+function recordDone(ctx, o, { commit, dirty, r, flaky = false, changed, tmpLog, waits = false }) {
   const output = readText(tmpLog);
   const tail = tailLines(output);
   const log = sha256File(tmpLog);
@@ -869,17 +873,29 @@ function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog, waits = f
     asked: o.only ?? undefined, tests: r.tests ?? undefined, tests_note: r.testsNote ?? undefined, ci_branch: o.ciBranch ?? undefined,
   })]);
   fs.renameSync(tmpLog, newLog(ctx.root, `R${ev.no}.log`));
-  if (flaky) ev.flakyCard = fileFlaky(ctx, o.check, ev);
+  if (flaky) ev.flakyCard = fileFlaky(ctx, o.check, ev, changed);
   return ev;
 }
 
-function fileFlaky(ctx, check, ev) {
-  const b = ctx.board();
-  const title = `check ${check} is flaky`;
-  const open = [...b.cards.values()].some((c) => c.tags.includes('flaky') && c.title === title && !['done', 'dropped'].includes(b.column(c)));
-  if (open) return null;
-  const [c] = ctx.append([{ do: 'card.add', no: NEXT, title, plain: title, why: `R${ev.no} went red, then green on ${short(ev.commit)} with no change`, criteria: [resolvedCriterion(title)], class: 'standard', kind: 'defect', area: null, tags: b.filedTagsOf([], ['flaky']), after: [], caused_by: [], from: ev.id, repo: ev.repo ?? null, rank: b.maxRank() + 1 }]);
-  return `filed card ${c.no}: ${title}`;
+// one defect marked flaky for each result that was red and then green, while none is open; an open defect of the result takes the mark
+function fileFlaky(ctx, check, ev, changed) {
+  const repo = ev.repo ?? null;
+  const lines = [];
+  for (const name of changed) {
+    const b = ctx.board();
+    const test = { name, outcome: 'failed', backers: resultBackers(b, name, { repo, check }) };
+    const common = { fallback: true, class: null, kind: 'defect', area: null, tags: b.filedTagsOf(backingCards(test.backers), ['flaky']), after: [], caused_by: [], repo: repo ?? undefined, from: [`R${ev.no}`] };
+    const held = openResultCard(b, name, check, repo);
+    if (held) {
+      if (held.tags.includes('flaky')) continue;
+      letHeldIn(ctx, { test, card: held }, common);
+      ctx.append([{ do: 'card.edit', card: held.id, set: { tags: [...new Set([...ctx.board().cards.get(held.id).tags, 'flaky'])] } }]);
+      lines.push(`card ${held.no} holds ${resultText(name, check)} already: marked flaky`);
+      continue;
+    }
+    for (const x of fileResults(ctx, [test], { check, common: () => common })) lines.push(`filed card ${x.card.no}, marked flaky, for ${resultText(name, check)}`);
+  }
+  return lines.join('\n') || null;
 }
 
 function removeOldStartFiles(dir, pattern) {

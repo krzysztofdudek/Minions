@@ -17,6 +17,7 @@ import { isCardWait } from './waits.mjs';
 import { lookWho, blindSince, blindText, clockSilent } from './care.mjs';
 import { consoleThings, missingMove, thingMove, askedAbout, THINGS } from './settle.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
+import { unnamedChecks, nameCheckCmd } from './backing.mjs';
 import { leadThread } from './watch.mjs';
 import { clockMs } from './clock.mjs';
 import { unanswered } from './account.mjs';
@@ -410,6 +411,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     else if (overdueLooks.length) add(`${plural(overdueLooks.length, 'card')} ${overdueLooks.length > 1 ? 'have' : 'has'} waited for a look longer than ${b.config.get('checkpoint.look')} min${other ? ` in ${other}` : ''}: review the debt`, cmd, { engine: reviewer });
     else if (d.cards && debtStill(b, repo)) add(`nothing else moves and the debt holds ${plural(d.cards, 'card')}${other ? ` in ${other}` : ''}: review it so the board can finish`, cmd, { engine: reviewer });
   }
+  for (const check of unnamedChecks(b)) add(`no criterion of an agreed requirement names the result of check ${check} itself`, nameCheckCmd(ctx, check), { engine: false });
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
   for (const c of b.cardsIn('checking').filter((x) => b.closedByLead(x) && !b.itemsToGo(x).length)) add(`card ${c.no} is reported and names no criterion: read its report and close it`, `${m} done ${c.no} --note "…"`, { engine: false });
   // no call takes a card in: what waits in Ideas for a word that is not the owner's waits for the session that leads the board

@@ -360,7 +360,7 @@ function fileDefect(ctx, repo, push, failed) {
   const runs = due.map((f) => `${f.name}${f.url ? ` (${f.url})` : ''}`).join('; ');
   const landed = landedSinceGreen(b, repo, push);
   const tested = fileTestCards(ctx, sorted.named, {
-    repo, check: null, target: push.branch, source: `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed: ${runs}`, from: null,
+    repo, target: push.branch, source: `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed: ${runs}`,
     common: { fallback: true, class: null, kind: 'defect', area: null, tags: b.filedTagsOf([...landed, ...sorted.named.flatMap((t) => backingCards(t.backers))]), after: [], caused_by: landed.map((c) => String(c.no)), repo: repo ?? undefined },
   });
   const heldByTest = tested.filter((x) => !x.filed).map((x) => holds(x.test.name, x.card));
