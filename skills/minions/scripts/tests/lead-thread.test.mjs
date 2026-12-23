@@ -243,20 +243,6 @@ test('the lead.silent setting of the board sets the hour: ten minutes of silence
   assert.match(sends[1], /Which font/);
 }));
 
-test("the board's state shows since when the lead is silent and how many things wait for it, and shows nothing once the lead runs a command", withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['watch', 'thread', 'thread-lead']);
-  ask(e, 'Which colour should the invoice use?');
-  await makeLeadSender({ env: e.env(), send: async () => ({ ok: true, said: '' }), now: () => 0 }).pass([e.dir]);
-  const quiet = e.json(['board']).board.silence;
-  assert.match(quiet.since, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
-  assert.equal(quiet.waiting, 0, 'the message went, so nothing waits');
-  ask(e, 'Which font should the invoice use?');
-  assert.equal(e.json(['board']).board.silence.waiting, 1, 'one thing waits for the lead');
-  e.ok(['next'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
-  assert.equal(e.json(['board']).board.silence, null, 'a command of the lead ends the silence');
-}));
-
 test('while a sent message waits for the lead to run a command, the hub looks at the board once a minute, and as soon as before once the lead has run one', withEnv({}, async (e) => {
   e.ok(['init', 'g', '--words', 'go'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
   let at = 0;
@@ -280,4 +266,18 @@ test('while a sent message waits for the lead to run a command, the hub looks at
   assert.equal(await after(LEAD_SEND.lookMs + 1000), true, 'the lead has run a command');
   assert.equal(sends.length, 2);
   assert.match(sends[1], /Which font should the invoice use\?/);
+}));
+
+test("the board's state shows since when the lead is silent and how many things wait for it, and shows nothing once the lead runs a command", withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['watch', 'thread', 'thread-lead']);
+  ask(e, 'Which colour should the invoice use?');
+  await makeLeadSender({ env: e.env(), send: async () => ({ ok: true, said: '' }), now: () => 0 }).pass([e.dir]);
+  const quiet = e.state().board.silence;
+  assert.match(quiet.since, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+  assert.equal(quiet.waiting, 0, 'the message went, so nothing waits');
+  ask(e, 'Which font should the invoice use?');
+  assert.equal(e.state().board.silence.waiting, 1, 'one thing waits for the lead');
+  e.ok(['next'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+  assert.equal(e.state().board.silence, null, 'a command of the lead ends the silence');
 }));

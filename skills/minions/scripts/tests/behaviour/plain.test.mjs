@@ -137,7 +137,7 @@ test("an idea waiting for the owner carries its plain line to the owner's list a
   e.board('g', ['--words', 'go ahead with this board']);
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--result', 'record', '--why', 'cache', '--plain', PLAIN]);
   assert.deepEqual(e.json(['owner']).waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
-  assert.deepEqual(e.json(['board']).waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
+  assert.deepEqual(e.state().waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
 }));
 
 test("an idea on For you carries the reason its agent gave, from the owner list to the state", () => {
@@ -145,8 +145,6 @@ test("an idea on For you carries the reason its agent gave, from the owner list 
   const views = fs.readFileSync(path.join(root, 'lib', 'views.mjs'), 'utf8');
   assert.match(views, /kind: 'idea', item: `\${c\.no}`, label: `\${c\.no}`, name: `\${c\.no}`, say, title: c\.title, why: c\.why \?\? null,/);
   assert.match(views, /const say = ideaSay\(`\${c\.no}`, isProposal\(c\), !refused\);/);
-  assert.match(views, /lookParts: seen, why, plains, touches, today, will, alters, builds, branches, meets, branch, links, told, about, gist \}\) => \(\{/);
-  assert.match(views, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
 });
 
 test('a plural in brackets is an ordinary word; a call with an argument is still a function call', () => {

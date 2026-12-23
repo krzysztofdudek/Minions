@@ -38,10 +38,9 @@ test('with deliver pr a green report moves nothing and waits for its pull reques
   assert.match(rec, /when it is merged: .*land B1/);
   assert.match(e.ok(['show', 'B1']), /^B1 reported, in a pull request: https:\/\/forge\.example\/acme\/site\/pull\/7 · cards 1/m);
   assert.match(e.ok(['show', '1']), /^batch: B1 reported, in a pull request: https:\/\/forge/m);
-  const board = e.json(['board']);
+  const board = e.state();
   const b1 = board.columns.doing.find((x) => x.batch === 'B1');
   assert.equal(b1.pr, url);
-  assert.match(b1.line, /in a pull request/);
   assert.equal(b1.cards[0].pr, url);
   assert.ok(e.json(['next']).moves.some((m) => /land B1$/.test(m.cmd) && m.text.includes(url)));
 

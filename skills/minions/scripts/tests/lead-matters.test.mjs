@@ -49,7 +49,7 @@ test('the engine has no lead call of any kind: a round that meets every matter o
   const events = e.events();
   assert.deepEqual(events.filter((x) => x.do === 'lead.open'), [], 'no lead call is opened');
   assert.deepEqual(events.filter((x) => x.do === 'agent.start' && x.role !== 'worker' && x.role !== 'reviewer'), [], 'no lead is raised');
-  assert.deepEqual(e.json(['board']).next.filter((x) => x.kind === 'lead'), [], 'no plan holds a lead call');
+  assert.deepEqual(e.state().next.filter((x) => x.kind === 'lead'), [], 'no plan holds a lead call');
   assert.deepEqual(kinds(e), ['escalated', 'stuck', 'tick', 'wait'], 'each still waits for the lead');
 
   assert.equal(COMMANDS.lead, undefined, 'no command closes a lead call');
@@ -69,7 +69,7 @@ test("init records the T3 thread of the session that runs it as the board's lead
   const out = e.ok(['init', 'g', '--words', 'go'], { env: { T3CODE_THREAD_ID: 'thread-of-the-console' } });
   assert.match(out, /^lead thread: thread-of-the-console, the T3 thread of this session, which leads the board/m);
   assert.equal(e.json(['watch', 'thread']).thread, 'thread-of-the-console');
-  assert.equal(e.json(['board']).board.leadThread, 'thread-of-the-console');
+  assert.equal(e.state().board.leadThread, 'thread-of-the-console');
   assert.deepEqual(e.json(['next']).moves.filter((m) => /lead thread/.test(m.text)), []);
 
   // a board with none set: one started outside T3, or an older record
@@ -78,9 +78,9 @@ test("init records the T3 thread of the session that runs it as the board's lead
   assert.deepEqual([first.text, first.cmd], ["this board has no lead thread, so the watch's events reach no session: set the T3 thread of the session that leads the board", 'minions watch thread here']);
   assert.match(e.ok(['next']), /^moves:\n1\. this board has no lead thread[^\n]*→ minions watch thread here$/m);
   assert.equal(e.run(['next', '--check']).code, 3, 'setting the thread is no work of the board that a loop waits on');
-  assert.equal(e.json(['board']).board.leadThread, null);
+  assert.equal(e.state().board.leadThread, null);
   e.ok(['watch', 'thread', 'here'], { env: { T3CODE_THREAD_ID: 'thread-again' } });
-  assert.equal(e.json(['board']).board.leadThread, 'thread-again');
+  assert.equal(e.state().board.leadThread, 'thread-again');
 }));
 
 test("each matter that opened a lead call is sent once to the lead's thread as the watch event decide, naming what to decide and the command for it, and that command settles it from the lead's session", withEnv({}, async (e) => {

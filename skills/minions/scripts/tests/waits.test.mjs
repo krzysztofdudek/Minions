@@ -112,7 +112,7 @@ test('a card in two open batches shows in health with how long and the cancel as
   mac.ok(['set', 'wait.limit', '0', '--words', 'at once']);
   mac.ok(['engine', 'on', '--words', 'drive']);
   mac.ok(['_engine', '--once']);
-  const twins = mac.json(['board']).matters.filter((m) => m.kind === 'wait' && /^card 1 in B\S+ and B\S+ at once/.test(m.line));
+  const twins = mac.state().matters.filter((m) => m.kind === 'wait' && /^card 1 in B\S+ and B\S+ at once/.test(m.line));
   assert.equal(twins.length, 1);
   assert.match(twins[0].cmd, /^minions cancel B\S+ --why "…"$/);
 }));

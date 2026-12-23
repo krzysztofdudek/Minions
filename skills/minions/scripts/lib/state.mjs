@@ -3042,7 +3042,7 @@ const workIn = (c) => !!(c.landed || c.done);
 
 // A change that travels with cards is a set of parts: the one it was filed with, then those that joined it. Each part on a requirement
 // brings it (new), changes its text (edit) or retires it; a part on a rule brings or ends one (rule); a part may prune.
-export const REQUIREMENT_PARTS = new Set(['new', 'edit', 'retire']);
+const REQUIREMENT_PARTS = new Set(['new', 'edit', 'retire']);
 
 export function changeParts(ch) {
   if (!ch?.travels) return [];

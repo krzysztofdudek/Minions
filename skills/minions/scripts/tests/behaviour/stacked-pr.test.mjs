@@ -158,7 +158,7 @@ test('with deliver pr an area with an open pull request takes a new batch standi
   assert.match(owner, new RegExp(`^1 pull request to merge, holding 1 area:\\n- B1 \\(card ${a}\\) · area pages · https://forge\\.example/pull/1   → .*land B1 once it is merged$`, 'm'));
   const oj = e.json(['owner']).merges;
   assert.deepEqual([oj.count, oj.areas], [1, ['pages']]);
-  assert.deepEqual(e.json(['board']).merges.batches.map((x) => [x.batch, x.url, x.area]), [['B1', 'https://forge.example/pull/1', 'pages']]);
+  assert.deepEqual(e.state().merges.batches.map((x) => [x.batch, x.url, x.area]), [['B1', 'https://forge.example/pull/1', 'pages']]);
 
   assert.ok(e.json(['next']).moves.some((m) => m.cmd.endsWith(`dispatch ${b} ${c}`)), 'the area is offered again, standing on B1, with wip 1');
   const b2 = work(e, b, [['second.txt', 'two\n']]);

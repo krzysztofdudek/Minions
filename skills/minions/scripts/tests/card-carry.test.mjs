@@ -55,7 +55,7 @@ test('a ready card carried by a thread shows in work by its carrier with its pro
   assert.deepEqual(e.json(['owner']).carried.map((x) => [x.no, x.carrier, x.progress]), [[1, 'thread 7f3a', progress]]);
 
   assert.equal(boardSummary(e.dir).stops, 0, 'a carried card asks nobody to turn the engine on');
-  assert.deepEqual(e.json(['board']).columns.carried.map((c) => [c.no, c.carried.carrier]), [[1, 'thread 7f3a']]);
+  assert.deepEqual(e.state().columns.carried.map((c) => [c.no, c.carried.carrier]), [[1, 'thread 7f3a']]);
 
   assert.match(e.run(['dispatch', '1']).err, /card 1 is carried outside a batch by thread 7f3a.*no batch takes it while it is carried/);
 
