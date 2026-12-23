@@ -26,7 +26,7 @@ import { plainHowLine, strangerHow, NO_TRACE } from './plain.mjs';
 import { clearsGround, flagLines } from './flags.mjs';
 import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 import { knownRedLines } from './gates.mjs';
-import { BREAKS_HOW, LEAF_HOW } from './breaks.mjs';
+import { BREAKS_HOW, LEAF_HOW, SHOWS_HOW } from './breaks.mjs';
 import { branchText } from './requirements.mjs';
 import { holdsMatters, namesRequirements } from './door.mjs';
 import { matterBatch } from './ownfolder.mjs';
@@ -513,6 +513,7 @@ export function workerBrief(ctx, batch) {
   for (const c of cards) {
     cl.push(c.redTest && c.brings ? cardHead(b, c).replace(`: the test "${c.redTest.test}" `, ': a test ') : cardHead(b, c));
     if (c.why) cl.push(`   why: ${c.why}`);
+    if (c.seen) cl.push(`   seen broken: ${c.seen}`);
     if (c.unshownWork) cl.push(`   no command shows its fault: the lead took it into work on "${c.unshownWork.note}"`);
     cl.push(...docLines(ctx, c, budget));
     cl.push(...(c.brings ? leafLines(ctx, c, budget, reqShown) : requirementLines(ctx, c, budget, reqShown)));
@@ -613,7 +614,7 @@ export function workerBrief(ctx, batch) {
     ...(described ? [`${logged ? '   ' : `${k++}. `}Never edit ${described} either: it is the product's description, which the release writes from the requirement tree, and the landing refuses a batch that edits it. A requirement whose text should say something else is a finding.`] : []),
     `${k++}. Something outside your cards goes into \`found\`. Do not fix it: it is not work, and waits on the list the owner reads at the release. ${namesRequirements(b) ? 'Each entry takes one of two forms:' : 'Each needs a [run] or [see] criterion.'}`,
     ...(namesRequirements(b) ? [
-      `   - the code breaks an agreed requirement: "under" names it and its criterion, "test" the failing test that shows it, by its exact name. It takes no text of its own. Give it a difficulty, ${DIFFICULTY_HOW}.`,
+      `   - the code breaks an agreed requirement: "under" names it and its criterion, with ${SHOWS_HOW}. It takes no text of its own. Give it a difficulty, ${DIFFICULTY_HOW}.`,
       `   - no requirement says it: propose one, with a "title" (what the product should promise), a plain line and at least one [run] or [see] criterion; "requirement" names the one it concerns. ${plainHowLine(b, 'It')}`,
     ] : [`   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`]),
     ...findingLines(b, cards, known),
@@ -939,7 +940,7 @@ function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const aboutNo = cards[0]?.no ?? 1;
   how.push(`${k++}. ${plainHowLine(b, 'Every finding', { stranger: debt })} "title" and "why" are for agents.${debt ? ` A drift entry may reach the owner as a question: write each of its parts the same way. ${strangerHow('him')}` : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
   how.push(namesRequirements(b)
-    ? `${k++}. A finding that blocks must ${BREAKS_HOW}. A finding that blocks nothing: ${LEAF_HOW}. A proposed requirement needs a [run] or [see] line in "done"; a defect holds no text of its own, no "plain" either, and reads as the criterion and the test it names.`
+    ? `${k++}. A finding that blocks must ${BREAKS_HOW}. A finding that blocks nothing: ${LEAF_HOW}. A proposed requirement needs a [run] or [see] line in "done"; a defect holds no text of its own, no "plain" either, and reads as the criterion it names.`
     : `${k++}. Every finding must ${BREAKS_HOW}. Each needs a [run] or [see] line in "done".`);
   how.push(
     `${k++}. One pass. Write your verdict as JSON into this file, with your file tool, not the shell:`,

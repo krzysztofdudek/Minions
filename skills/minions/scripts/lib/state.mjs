@@ -3859,6 +3859,7 @@ const HANDLERS = {
     card.classGiven = e.class != null;
     card.breaks = e.breaks ?? null;
     card.redTest = e.red_test ?? null;
+    card.seen = e.seen ?? null;
     card.beyond = !!e.beyond;
     card.argues = e.argues ?? null;
     card.stops = e.stops ?? null;

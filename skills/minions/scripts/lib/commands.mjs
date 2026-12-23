@@ -215,7 +215,6 @@ export const FORMS = {
   duty: [['place to', first('add', 'edit'), 'duty add and duty edit'], ['note where at', first('done'), 'duty done'], ['why', first('skip'), 'duty skip'], ['read', first('skip', 'agree'), 'duty skip and duty agree']],
   owed: [['off words', (a) => a.pos.length > 1, 'a line of one moment']],
   watch: [['for', none, 'the watch itself'], ['off', first('thread'), 'watch thread']],
-  owner: [['period', not(flag('wait')), 'the digest, not the wait']],
   filed: [['all', (a) => !a.has('ref') && !a.has('words'), 'the list of sentences'], ['words', not(flag('ref')), 'one sentence']],
   report: [['note', flag('done'), '--done all'], ['file', not(flag('done')), 'a report given as JSON']],
   land: [['since', flag('here'), '--here'], ['commit', not(flag('here')), 'a batch']],

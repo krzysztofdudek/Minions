@@ -9,9 +9,9 @@ import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainChecko
 import { containersHolding, removeDevContainers, removeDevImages } from './containers.mjs';
 import { runCommand, notRunOf } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
-import { runProbe, runProbes, showsFault, unrunText, saidBy } from './probes.mjs';
+import { runProbe, runProbes, showsFault, unrunText, saidBy, PROBE_TIMEOUT } from './probes.mjs';
 import { findingLooks, looksNow, sortLooks, backKind, keysOf, unmendedText, mendedText, heldProbe, notRunWhy, leaveMended } from './mended.mjs';
-import { reachProblem, wayOf, batchFindingTexts } from './faultshown.mjs';
+import { reachProblem, wayOf, batchFindingTexts, commandProblem } from './faultshown.mjs';
 import { listFinding, listStranded, endedLine } from './reviews.mjs';
 import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitText, ofCard } from './named.mjs';
 import { twinEntries, withdrawnTwins, reportTwinLines, proveTwins, keptTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
@@ -862,10 +862,28 @@ function answeredStuck(b, batch) {
 
 const findingEvent = (f, card, from) => ({ do: 'card.finding', card, title: f.title, plain: f.plain, why: f.why ?? null, kind: f.kind ?? 'defect', from, requirement: f.requirement?.id ?? undefined, breaks: f.breaks ?? undefined, beyond: f.beyond || undefined, argues: f.argues ?? undefined, stops: f.stops ?? undefined });
 
-// an open defect shown by the same test on the same criteria is this finding already
+// an open defect shown the same way on the same criteria is this finding already
 function sameDefect(b, f) {
   const named = JSON.stringify(criteriaNamed(f.brings));
-  return [...b.cards.values()].find((c) => c.kind === 'defect' && c.redTest?.test === f.redTest.test && JSON.stringify(criteriaNamed(c.brings)) === named && !['done', 'dropped'].includes(b.column(c))) ?? null;
+  const shown = (c) => (f.redTest ? c.redTest?.test === f.redTest.test : f.seen ? c.seen === f.seen : c.probes.some((id) => !b.probes.get(id)?.retired && b.probes.get(id)?.cmd === f.cmd));
+  return [...b.cards.values()].find((c) => c.kind === 'defect' && shown(c) && JSON.stringify(criteriaNamed(c.brings)) === named && !['done', 'dropped'].includes(b.column(c))) ?? null;
+}
+
+// the command of a found defect is run once, at the report, and one that does not fail there refuses the report
+function faultsShown(ctx, batch, found, wt, commit) {
+  const runs = new Map();
+  for (const [i, f] of found.entries()) {
+    if (!f.brings || !f.cmd) continue;
+    const refuse = (why) => {
+      throw reportRefusal(ctx, `found entry ${i + 1}: ${why}`);
+    };
+    const problem = commandProblem(f.cmd, wt, commit);
+    if (problem) refuse(problem);
+    const run = runCommand(ctx, { check: 'probe', cmd: f.cmd, repo: batch.repo ?? null, where: 'batch', batch: batch.id, cwd: wt, timeout: PROBE_TIMEOUT, expect: 'fail' });
+    if (!showsFault(run)) refuse(run.exit === 0 ? `its command passes (R${run.no}): it shows nothing broken` : `its command shows nothing (R${run.no}): ${unrunText(run)}`);
+    runs.set(f, run);
+  }
+  return runs;
 }
 
 function reportBatch(ctx, batch, data) {
@@ -949,6 +967,7 @@ function reportBatch(ctx, batch, data) {
   const shownLines = inGit && result === 'merge' && tip ? proveRedBefore(ctx, batch, { data, cards, wt, tip, tree, refuse: (what) => {
     throw reportRefusal(ctx, what);
   } }) : [];
+  const faults = faultsShown(ctx, batch, found, wt, tracked ? head(wt) : null);
   const who = { by: batch.worker };
   const answered = answeredStuck(b, batch);
   const ruledOut = batch.active.filter((id) => cards[id]?.state === 'stuck' && cards[id].reproduced === false && answered.has(id));
@@ -999,7 +1018,7 @@ function reportBatch(ctx, batch, data) {
   const missing = batch.cards.filter((id) => !cards[id] && !batch.active.includes(id) && b.cards.get(id)?.stuck?.state === 'missing');
   if (missing.length) lines.push(`card${missing.length > 1 ? 's' : ''} ${b.cardsOf(missing).map((c) => c.no).join(' ')} missing from the report: back in Ready`);
   for (const f of found) if (!f.addsTo && proposes(f)) f.addsTo = sameProposal(ctx.board(), f.title);
-  for (const f of found) if (!f.addsTo && f.redTest) f.addsTo = sameDefect(ctx.board(), f);
+  for (const f of found) if (!f.addsTo && f.brings) f.addsTo = sameDefect(ctx.board(), f);
   const within = b.cardsOf(batch.cards);
   for (const f of found) {
     const p = pruningOf(b, f, { cards: b.cardsOf(branchOf(b, f, within)), tags: [...new Set([...f.tags, ...b.releaseTagsOf(within)])] });
@@ -1022,13 +1041,13 @@ function reportBatch(ctx, batch, data) {
     for (const f of back) lines.push(...proposalLines(ctx.board(), ctx.board().cards.get(f.addsTo.id), { again: true }));
   }
   const fresh = found.filter((f) => !f.addsTo);
-  const defectKey = (f) => JSON.stringify([f.redTest.test, criteriaNamed(f.brings)]);
-  const repeated = fresh.filter((f, i) => f.redTest && fresh.findIndex((x) => x.redTest && defectKey(x) === defectKey(f)) < i);
+  const defectKey = (f) => JSON.stringify([f.redTest?.test, f.cmd, f.seen, criteriaNamed(f.brings)]);
+  const repeated = fresh.filter((f, i) => f.brings && fresh.findIndex((x) => x.brings && defectKey(x) === defectKey(f)) < i);
   const filed = fresh.filter((f) => !repeated.includes(f));
   if (filed.length) {
     // a finding beyond or against what is written is a task that waits for a yes: it hangs where a proposal would, and carries no probe, which would take it in
     const inputs = filed.map((f) => ({
-      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, brings: f.brings, redTest: f.redTest, fallback: !f.brings, probe: proposes(f) ? null : f.probe ?? null, class: f.class ?? null, kind: f.kind ?? (proposes(f) ? 'task' : f.test ? 'idea' : 'defect'), difficulty: f.difficulty ?? null,
+      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, brings: f.brings, redTest: f.redTest, seen: f.brings ? f.seen : null, probeRun: faults.get(f) ?? null, fallback: !f.brings, probe: proposes(f) ? null : f.probe ?? null, class: f.class ?? null, kind: f.kind ?? (proposes(f) ? 'task' : f.test ? 'idea' : 'defect'), difficulty: f.difficulty ?? null,
       area: f.area ?? null, tags: b.findingTagsOf(f.tags), workTags: [...f.tags, ...b.inheritedTagsOf(b.cardsOf(batch.cards))], refs: f.refs, for: f.for ?? null, needs: f.needs ?? [], result: f.result ?? (holdsMatters(b) ? 'record' : null), on: f.on ?? null, after: [], caused_by: [],
       from: [`B${batch.no}`, ...new Set([...linkTokens(f.from), ...(f.requirement ? [String(f.requirement.no)] : []), ...(proposes(f) ? branchOf(b, f, within).map((id) => String(b.cards.get(id).no)) : [])])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
       repo: batch.repo ?? null, top: false, done: false, breaks: f.breaks, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined, finding: true,
@@ -1040,7 +1059,7 @@ function reportBatch(ctx, batch, data) {
     for (const r of res) if (r.probeNote) lines.push(r.probeNote);
     sifting.push(...res.map((r, i) => ({ card: r.card.id, finding: filed[i] })));
     if (repeated.length) {
-      const on = repeated.map((f) => ({ f, card: res[filed.findIndex((x) => x.redTest && defectKey(x) === defectKey(f))].card }));
+      const on = repeated.map((f) => ({ f, card: res[filed.findIndex((x) => x.brings && defectKey(x) === defectKey(f))].card }));
       ctx.append(on.map(({ f, card }) => findingEvent(f, card.id, batch.id)));
       lines.push(`added to ${on.map(({ f, card }) => `${card.no}: ${cut(f.title, 60)}`).join(' · ')}`);
       sifting.push(...on.map(({ f, card }) => ({ card: card.id, finding: f })));

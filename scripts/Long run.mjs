@@ -285,7 +285,7 @@ function prepare([name, tipName, kind, ...words]) {
   if (!has(tip)(`.github/workflows/${WORKFLOW}.yml`)) throw new Refused(`${short(tip)} has no workflow ${WORKFLOW}: take in what the tip is missing first`);
   for (const job of jobs) KINDS[kind].check(job, { has: has(tip) });
   const bases = [...new Set(jobs.map((j) => j.base).filter(Boolean))].filter((base) => run('git', ['merge-base', '--is-ancestor', base, tip]).status !== 0);
-  const refused = publicOnly([tip, ...jobs.map((j) => j.base).filter(Boolean)]);
+  const refused = publicOnly([tip, ...jobs.map((j) => j.base).filter(Boolean)], `${PREFIX}${name}`);
   if (refused) throw new Refused(refused);
   return { branch: `${PREFIX}${name}`, kind, tip, jobs, parentsOf: [tip, ...bases] };
 }
