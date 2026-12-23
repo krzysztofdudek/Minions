@@ -39,7 +39,8 @@
 //   7. No test name changes and no assertion is dropped. Run the file with lease cpu -- scripts/test.sh <file> (--short only when it ends within a minute),
 //      then lawcheck check.
 //   8. Compare the moved file with its old version and put what it says into the report:
-//        lease cpu -- scripts/test.sh --program "scripts/Plant faults.mjs" <new path> --was <old path> --base <commit before the move>
+//        node "scripts/Long run.mjs" <name> <tip> faults <new path> --was <old path> --base <commit before the move> [<next file> …]
+//      It runs on GitHub, on a commit; only the short test files of a change run in the queue while somebody builds.
 //      0: nothing lost; 1: a fault the old file caught passes the new one, or it runs fewer assertions; 2: a wrong call, or the two cannot be compared.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
