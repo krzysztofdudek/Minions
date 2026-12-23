@@ -197,9 +197,9 @@ Changes to what protects, not cleared (1); you judge each one, on his words "<th
 ## Choices that run until the owner answers   (only when there is one; as in 8.1)
 ## How you review
 1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. `minions log R12` shows its output.
-2. Look first at what was only said: the proof lines and the [see] criteria.
-3. Hunt for what the proof does not show, inside What you check. Keep what you write in the temp folder.
-   Show a finding by "test", a check's result by exact name, or by "probe", one whole command that exits 1 on the defect, another when it cannot look. It names only files of abc1234; a script goes inside it (node -e "…"). A blocking finding not shown so refuses the verdict.
+2. Look first at what was only said: proof lines and [see] criteria.
+3. Hunt for what the proof does not show, inside What you check. Write only in the temp folder.
+   Show a finding by "test", a check's result by exact name, or by "probe", one whole command that exits 1 on the defect, another when it cannot look. It names only files of abc1234; a script goes inside (node -e "…"); {dir} is the checkout, {root} nothing. A blocking finding not shown so refuses the verdict.
 4. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and a result or a command that fails now shows it.      (in a review of the debt: `4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a result or a command that fails now shows it.`)
    A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.
 5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit.
@@ -211,11 +211,11 @@ Changes to what protects, not cleared (1); you judge each one, on his words "<th
 
 {"findings": [{"title": "…", "plain": "…", "why": "what a user hits", "where": "file:line", "blocks": true,
                "probe": "<command>", "about": 21, "kind": "defect", "difficulty": "…"}],
- "covered": "what you read and probed", "not_covered": "what you did not look at"}
+ "covered": "what you read and probed", "not_covered": "what you left"}
 
 Then run: minions verdict V2
 
-9. Your last message is the tool's answer line and nothing else.
+9. Your last message is the tool's answer line alone.
 ```
 
 `What you check` is the reviewer's whole list, with the criteria under `Cards in scope` and the prunings under `Pruned in reach of your cards` (8.1): a line for each card that came from no requirement; each requirement the cards in scope stand under, nearest first, with its stage (`stale` when a quote of it went stale, else its column) and its own criteria, or `no criterion of its own: its document and its cards say what it holds`; then what the tool already guards: the landing checks. A finding that breaks nothing on it is beyond (rule 7).
@@ -224,12 +224,12 @@ When the brief lists changes to what protects (7.6), a rule follows the rules on
 
 When the last report of a batch lists test rewrites (8.1), the brief lists each one under `What the tool saw`, after the not-covered line, as `- <test> in <file> (B<n>): was <old>; now <new>` (a debt review lists those of every batch it covers, 8.3), and a rule follows rule 5: `Test rewrites: judge each one listed under What the tool saw. A rewrite is right when its new expectation asserts the same act the old one guarded, changed only as its cards change it. One that loosens a check, or drops what it guarded for something the cards do not change, is a finding: it blocks with a result or a command that fails now, and without one it is a card with "blocks": false. In a round after changes, judge each rewrite those changes touched. Name each rewrite you judged in "covered".` The drift rule of 8.3 then takes the next number.
 
-When the last report of a batch replaces a probe of its cards (6.4), the brief lists each replacement under `What the tool saw`, after the test rewrites, under `Probe replacements the worker reported, each to judge (<n>):`, as `- P<old> (card <n>: <title>) \`<its command>\` retired for its twin \`<the twin's command>\` (B<n>): red at <commit> (R<n>), green on the tip; why: <why>` (a debt review lists those of every batch it covers), and a rule follows the rule on test rewrites: `Probe replacements: judge each one listed under What the tool saw; the twins' files are under <probes>/B<n>/. A twin is right when it guards the same act as the probe it retires, changed only as its cards change it. One that guards less, or retires a probe whose act the cards do not change, is a finding: it blocks with a result or a command that fails now, and without one it is a card with "blocks": false. Name each replacement you judged in "covered".`
+When the last report of a batch replaces a probe of its cards (6.4), the brief lists each replacement under `What the tool saw`, after the test rewrites, under `Probe replacements the worker reported, each to judge (<n>):`, as `- P<old> (card <n>: <title>) \`<its command>\` retired for its twin \`<the twin's command>\` (B<n>): red at <commit> (R<n>), green on the tip; why: <why>` (a debt review lists those of every batch it covers), and a rule follows the rule on test rewrites: `Probe replacements: judge each one listed under What the tool saw. A twin is right when it guards the same act as the probe it retires, changed only as its cards change it. One that guards less, or retires a probe whose act the cards do not change, is a finding: it blocks with a result or a command that fails now, and without one it is a card with "blocks": false. Name each replacement you judged in "covered".`
 
 When one of them replaces a probe of the batch's own card (6.4), its line gives both commands in full: `- P4 of card 21, a card of B3 itself: was \`<its command>\`; now \`<the twin's command>\`: red at <commit> (R<n>), green on the tip; why: <why>`.
 The card's own line for that probe says `replaced by this batch: judge its twin, under What the tool saw`.
 Rule 4 gains `This batch replaces a probe of its own card: a finding that the replacement is wrong may block with neither; say what the old probe guarded and the new one does not.`
-The rule on probe replacements gains `A probe of the batch's own card (P4) is replaced by the worker its work is judged by, and the batch lands only when you approve. It is right only when the old probe is faulty or cannot pass as written, and the new one guards the same act, never less. Read both commands and their files. One that is not right blocks, in any round.`
+The rule on probe replacements gains `A probe of the batch's own card (P4) is replaced by the worker its work is judged by, and the batch lands only when you approve. It is right only when the old probe is faulty or cannot pass as written, and the new one guards the same act, never less. Read both commands. One that is not right blocks, in any round.`
 A batch with no commit of its own has a line under the scope: `The batch has no commit of its own: what it changes is the probe replacement listed under What the tool saw.`
 
 The tool judges both forms as 7.6 says, and a verdict that names a script of the board's folder is refused with them.

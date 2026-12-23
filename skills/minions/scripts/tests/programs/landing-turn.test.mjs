@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, SCRIPT, wtOf } from '../board.mjs';
+import { withEnv, script, git, commitFile, SCRIPT, wtOf, OTHERS_ENV } from '../board.mjs';
 import { tick, settle } from '../engine-kit.mjs';
 import { card } from '../engine-tree-kit.mjs';
 
@@ -105,7 +105,7 @@ test('a batch that waits for a review after its conflict keeps a newer one on th
 for (const together of [false, true]) {
   test(`a batch that reports again while ${together ? 'a group' : 'one batch'} on its file is checked still lands first`, withEnv({}, async (e) => {
     const go = path.join(e.base, 'go.txt');
-    board(e, `import fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nif (fs.existsSync(${JSON.stringify(go)})) {\n  const cwd = fs.readFileSync(${JSON.stringify(go)}, 'utf8');\n  fs.rmSync(${JSON.stringify(go)});\n  spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, 'report', 'B1', '--done', 'all'], { cwd });\n}\nprocess.exit(0);\n`);
+    board(e, `import fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nif (fs.existsSync(${JSON.stringify(go)})) {\n  const cwd = fs.readFileSync(${JSON.stringify(go)}, 'utf8');\n  fs.rmSync(${JSON.stringify(go)});\n  spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, 'report', 'B1', '--done', 'all'], { cwd, env: ${OTHERS_ENV} });\n}\nprocess.exit(0);\n`);
     const one = cameBack(e);
     const three = open(e, 3, 'shared.txt', 'two\nthree\n');
     const four = together ? open(e, 4, 'four.txt', 'four\n') : null;

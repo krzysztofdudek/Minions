@@ -8,11 +8,13 @@ test('a check that builds a board of its own writes into that board and not into
   const scratch = path.join(e.base, 'scratch');
   const bare = path.join(e.base, 'bare');
   for (const d of [scratch, bare]) fs.mkdirSync(d);
-  const build = script(e, 'build.mjs', `import { execFileSync } from 'node:child_process';
+  const build = script(e, 'build.mjs', `import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 const m = (cwd, ...args) => execFileSync(process.execPath, [${JSON.stringify(SCRIPT)}, ...args], { cwd, encoding: 'utf8' });
 m(${JSON.stringify(scratch)}, 'init', 'scratch goal', '--words', 'go');
 m(${JSON.stringify(scratch)}, 'add', 'scratch card', '--for', 'owner', '--plain', 'Something goes wrong for you.', '--why', 'a check');
-m(${JSON.stringify(bare)}, 'add', 'from a folder with no board', '--for', 'owner', '--plain', 'Something goes wrong for you.', '--why', 'a check');
+const r = spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, 'add', 'from a folder with no board', '--for', 'owner', '--plain', 'Something goes wrong for you.', '--why', 'a check'], { cwd: ${JSON.stringify(bare)}, encoding: 'utf8' });
+fs.writeFileSync(${JSON.stringify(path.join(e.base, 'said.json'))}, JSON.stringify({ code: r.status, err: r.stderr, goal: m(${JSON.stringify(bare)}, 'next', '--json').length > 0 }));
 `);
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['run', 'build', '--cmd', build]);
@@ -20,5 +22,9 @@ m(${JSON.stringify(bare)}, 'add', 'from a folder with no board', '--for', 'owner
   const owner = record(e.dir);
   assert.ok(!owner.includes('scratch card'), owner);
   assert.ok(record(scratch).includes('scratch card'));
-  assert.ok(owner.includes('from a folder with no board'), 'a folder with no board still reaches the board that runs the check');
+  assert.ok(!owner.includes('from a folder with no board'), owner);
+  const said = JSON.parse(fs.readFileSync(path.join(e.base, 'said.json'), 'utf8'));
+  assert.equal(said.code, 1);
+  assert.ok(said.err.includes(`of the same board, ${fs.realpathSync(e.dir)}: a run changes nothing on the board it belongs to`), said.err);
+  assert.equal(said.goal, true, 'a folder with no board still reaches the board that runs the check, to read it');
 }));

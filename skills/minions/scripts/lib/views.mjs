@@ -620,8 +620,8 @@ function evidence(ctx, card) {
       if (it.ok) ev.push({ level: 'seen', text: `probe P${p.no} green at ${short(it.detail.run.commit)} (R${it.detail.run.no})` });
       else {
         const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id));
-        if (last && (notRunOf(last) || (last.expect === 'pass' && cannotLook(last))) && !last.tampered && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: 'pending', text: `probe P${p.no} not run (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
-        else if (last && (last.exit !== 0 || last.tampered) && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: last.expect === 'fail' ? 'pending' : 'failed', text: `probe P${p.no} red (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
+        if (last && (notRunOf(last) || (last.expect === 'pass' && cannotLook(last))) && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: 'pending', text: `probe P${p.no} not run (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
+        else if (last && last.exit !== 0 && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: last.expect === 'fail' ? 'pending' : 'failed', text: `probe P${p.no} red (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
         else ev.push({ level: 'pending', text: `probe P${p.no}: \`${cut(p.cmd, 80)}\`` });
       }
       continue;
@@ -1304,7 +1304,7 @@ export function cmdProbes(ctx) {
     const cards = b.guardedCards(p);
     const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id)) ?? b.runs.get(p.run);
     rows.push({
-      line: `P${p.no} ${cardsPhrase(cards)}${p.retired ? ' · retired' : ''} · last ${last ? (last.exit === 0 && !last.tampered ? 'green' : last.tampered ? 'tampered' : notRunOf(last) ? 'not run' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
+      line: `P${p.no} ${cardsPhrase(cards)}${p.retired ? ' · retired' : ''} · last ${last ? (last.exit === 0 ? 'green' : notRunOf(last) ? 'not run' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
       json: { label: `P${p.no}`, card: cards[0]?.no ?? null, cards: cards.map((c) => c.no), cmd: p.cmd, retired: !!p.retired, last: last ? { run: `R${last.no}`, exit: last.exit } : null },
     });
   }
@@ -1532,7 +1532,7 @@ function ownerWaits(ctx) {
 const COUNTED = {
   config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.priority': ['priority set', 'priorities set'], 'card.edit': ['card edit'], 'card.form': ['form mark', 'form marks'],
   'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], later: ['item put off', 'items put off'], 'later.back': ['item brought back', 'items brought back'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
-  tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'duty.agree': ['item agreed to go out', 'items agreed to go out'], 'probe.add': ['probe'], 'criterion.tests': ['naming of tests', 'namings of tests'], 'probe.retire': ['retired probe'], 'probe.repair': ['probe changed in place', 'probes changed in place'], 'probe.unretire':['probe back on guard', 'probes back on guard'], 'probe.attach': ['card joined a probe', 'cards joined a probe'], 'probe.detach': ['card left a probe', 'cards left a probe'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['source reading', 'source readings'],
+  tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'duty.agree': ['item agreed to go out', 'items agreed to go out'], 'probe.add': ['probe'], 'criterion.tests': ['naming of tests', 'namings of tests'], 'probe.retire': ['retired probe'], 'probe.unretire':['probe back on guard', 'probes back on guard'], 'probe.attach': ['card joined a probe', 'cards joined a probe'], 'probe.detach': ['card left a probe', 'cards left a probe'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['source reading', 'source readings'],
   init: ['board set up', 'boards set up'], 'batch.cancel': ['batch cancelled', 'batches cancelled'], 'batch.fail': ['batch failed', 'batches failed'], 'change.apply': ['change applied', 'changes applied'], run: ['check run', 'check runs'], prune: ['pruning', 'prunings'], 'prune.accept': ['pruning put in force', 'prunings put in force'], 'source.override': ['override of one source by another', 'overrides of one source by another'], 'source.under': ['source put under another', 'sources put under another'], release: ['release', 'releases'],
 };
 
@@ -1966,13 +1966,13 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope }) {
         const verdict = namedVerdict(outcomes);
         const failed = (outcomes ?? []).filter((z) => z.outcome === 'failed').map((z) => `"${z.name}"`);
         const probes = (y.tests ?? []).map((p) => ({ p, r: testAtTip(p) }));
-        const red = [...(failed.length ? [`${failed.join(', ')} failed (R${r.no})`] : []), ...probes.filter((z) => z.r && (z.r.exit !== 0 || z.r.tampered) && !notRunOf(z.r)).map((z) => `P${z.p.no} red (R${z.r.no})`)];
-        return { y, red, ok: verdict === 'green' && probes.every((z) => z.r && z.r.exit === 0 && !z.r.tampered) };
+        const red = [...(failed.length ? [`${failed.join(', ')} failed (R${r.no})`] : []), ...probes.filter((z) => z.r && z.r.exit !== 0 && !notRunOf(z.r)).map((z) => `P${z.p.no} red (R${z.r.no})`)];
+        return { y, red, ok: verdict === 'green' && probes.every((z) => z.r && z.r.exit === 0) };
       }
       if (y.tests?.length) {
         const at = y.tests.map((p) => ({ p, r: testAtTip(p) }));
-        const red = at.filter((z) => z.r && (z.r.exit !== 0 || z.r.tampered) && !notRunOf(z.r));
-        return { y, red: red.map((z) => `P${z.p.no} red (R${z.r.no})`), ok: at.every((z) => z.r && z.r.exit === 0 && !z.r.tampered) };
+        const red = at.filter((z) => z.r && z.r.exit !== 0 && !notRunOf(z.r));
+        return { y, red: red.map((z) => `P${z.p.no} red (R${z.r.no})`), ok: at.every((z) => z.r && z.r.exit === 0) };
       }
       if (!y.suite || !tipRuns.size) return { y, red: [], ok: false };
       const r = tipRuns.get(y.check) ?? null;

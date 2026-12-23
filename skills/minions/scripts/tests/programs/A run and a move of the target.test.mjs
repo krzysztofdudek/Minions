@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv } from '../board.mjs';
-import { SCRIPT, script, git, commitFile } from '../helpers.mjs';
+import { OTHERS_ENV, SCRIPT, script, git, commitFile } from '../helpers.mjs';
 
 const words = ['--words', 'yes'];
 const column = (e) => e.json(['show', '2']).column;
@@ -18,7 +18,7 @@ const file = ${JSON.stringify(steps)};
 const steps = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
 fs.rmSync(file, { force: true });
 for (const [program, ...args] of steps) {
-  const r = spawnSync(program, args, { cwd: ${JSON.stringify(e.dir)}, encoding: 'utf8' });
+  const r = spawnSync(program, args, { cwd: ${JSON.stringify(e.dir)}, env: ${OTHERS_ENV}, encoding: 'utf8' });
   if (r.status !== 0) { fs.writeFileSync(${JSON.stringify(`${steps}.failed`)}, args.join(' ') + ': ' + r.stdout + r.stderr); break; }
 }
 fs.mkdirSync('out', { recursive: true });

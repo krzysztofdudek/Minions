@@ -35,11 +35,8 @@ const DOUBT = 'Three checks of the import were removed, and nothing in the work 
 const RESTORE_ASK = ['A check of finished work was taken out: bring it back?', '--context', 'A check that guards finished work was taken out while other work was done.', '--option', 'leave it out => the check stays out', '--option', 'bring it back => a card brings the check back', '--recommend', '2', '--because', 'nothing asked for it', '--nothing-waits'];
 const filedTitles = (e, before) => e.json(['list', 'cards']).cards.slice(before).map((c) => c.title);
 function twoChecksOnOneCard(e) {
-  const dir = path.join(e.dir, '.minions', 'probes');
-  fs.mkdirSync(dir, { recursive: true });
-  for (const f of ['f1.mjs', 'f2.mjs']) fs.writeFileSync(path.join(dir, f), 'process.exit(1)\n');
-  e.ok(['add', 'invoice total', '--plain', 'The invoice total is wrong.', '--kind', 'defect', '--probe', 'node {probes}/f1.mjs', '--words', 'w']);
-  e.ok(['probe', '1', 'node {probes}/f2.mjs']);
+  e.ok(['add', 'invoice total', '--plain', 'The invoice total is wrong.', '--kind', 'defect', '--probe', 'node -e "process.exit(1)"', '--words', 'w']);
+  e.ok(['probe', '1', 'node -e "process.exit(1);"']);
 }
 
 test('a doubt is never handed to the owner: doubt --asked is refused with nothing recorded and the doubt stays with the lead, and the restore option of his own question still files its card', withEnv({}, (e) => {

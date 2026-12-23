@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, SCRIPT, PATIENCE, until, pidsWhenWhole } from '../board.mjs';
+import { withEnv, script, git, SCRIPT, PATIENCE, until, pidsWhenWhole, OTHERS_ENV } from '../board.mjs';
 import { settle } from '../engine-kit.mjs';
 import { pidAlive } from '../../lib/util.mjs';
 import { engineCtx } from '../../lib/engine.mjs';
@@ -158,7 +158,7 @@ const flag = ${JSON.stringify(path.join(e.base, 'sleep-once'))};
 if (!fs.existsSync(flag)) process.exit(0);
 fs.rmSync(flag);
 fs.writeFileSync(${JSON.stringify(roundFile(e))}, JSON.stringify({ at: new Date(Date.now() - 3600000).toISOString() }));
-spawnSync(process.execPath, [${S}, '_engine', '--once']);
+spawnSync(process.execPath, [${S}, '_engine', '--once'], { env: ${OTHERS_ENV} });
 process.exit(1);
 `;
 

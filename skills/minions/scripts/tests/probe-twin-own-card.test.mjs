@@ -5,7 +5,7 @@ import path from 'node:path';
 import { withEnv, script, commitFile, git, wtOf, inlineScript } from './helpers.mjs';
 import { tick, of } from './engine-kit.mjs';
 import { prBoard } from './deliver-pr-kit.mjs';
-import { SAYS, writeFile, faultyProbe, otherLands, judge, standingAbout } from './probe-twin-kit.mjs';
+import { FAULTY, SAYS, writeFile, faultyProbe, otherLands, judge, standingAbout } from './probe-twin-kit.mjs';
 
 test('a report replaces a faulty probe of a card in its own batch when the twin is red at the named commit and green on the tip, and is refused when it is not', withEnv({}, (e) => {
   const { wt, twin, report } = faultyProbe(e);
@@ -79,7 +79,7 @@ test('work done in place is in the review and in the revert of a batch that repl
 test('in place, the landings of other batches and commits of the record alone are no work of a batch that only replaces its own probe', withEnv({}, (e) => {
   const { twin, report } = faultyProbe(e, { landed: true, here: true });
   otherLands(e);
-  git(e.dir, 'add', '-f', '.minions/probes/p/about.mjs');
+  git(e.dir, 'add', '-f', '.minions/.gitattributes');
   git(e.dir, 'commit', '-q', '-m', 'the board');
   const tip = git(e.dir, 'rev-parse', 'HEAD');
   report([twin]);
@@ -97,7 +97,8 @@ test('the worker brief says when a faulty probe of its own card may be replaced,
   commitFile(wt, 'about.txt', 'about us\n', '1: about page');
   report([twin]);
   const { brief: vb } = judge(e, 'V1');
-  assert.match(vb, /- P1 of card 1, a card of B1 itself: was `node \{probes\}\/p\/about\.mjs`; now `node \{probes\}\/B1\/about\.mjs`: red at \w+ \(R\d+\), green on the tip; why: the old one exits 1 whatever the page says/);
+  assert.ok(vb.includes(`- P1 of card 1, a card of B1 itself: was \`${FAULTY}\`; now \`${twin.cmd}\`: red at `), vb);
+  assert.match(vb, /`: red at \w+ \(R\d+\), green on the tip; why: the old one exits 1 whatever the page says/);
   assert.match(vb, /probe P1 +replaced by this batch: judge its twin/);
   assert.match(vb, /It is right only when the old probe is faulty or cannot pass as written, and the new one guards the same act, never less\./);
 }));
@@ -106,7 +107,7 @@ test('a reviewer sends a wrong swap back without a probe, and an approval holds 
   const { wt, twin, report } = faultyProbe(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'I land by hand']);
   commitFile(wt, 'about.txt', 'about us\n', '1: about page');
-  const loose = { ...twin, cmd: 'node -e "process.exit(require(\'fs\').existsSync(\'about.txt\')?0:1)"', files: [] };
+  const loose = { ...twin, cmd: 'node -e "process.exit(require(\'fs\').existsSync(\'about.txt\')?0:1)"' };
   report([loose]);
   assert.match(judge(e, 'V1', [{ breaks: { card: 1, quote: 'green' }, done: ['[run] an empty page fails the probe'], title: 'it only looks for the file', plain: 'An empty page would pass.', why: 'it guards less', blocks: true }]).out, /^V1 changes: B1 back to w1/m);
   report([twin]);
@@ -165,24 +166,11 @@ test('with deliver pr a batch that only replaces a probe of its own card lands a
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
 
-test('a replacement that gives a file its command does not reach is refused, and nothing is recorded', withEnv({}, (e) => {
-  const { wt, twin, report } = faultyProbe(e);
-  commitFile(wt, 'about.txt', 'about us\n', '1: about page');
-  const stray = path.join(e.dir, '.minions', 'probes', 'B1', 'stray.mjs');
-  writeFile(stray, SAYS('about us'));
-  const refused = report([{ ...twin, files: [...twin.files, stray] }]);
-  assert.equal(refused.code, 1);
-  assert.match(refused.err, /the twin of P1: its file stray\.mjs is not reached by its command; nothing is recorded/);
-  assert.equal(e.json(['show', 'B1']).state, 'open');
-}));
-
 test('a report that replaces a standing probe of another card is refused, and nothing is recorded', withEnv({}, (e) => {
   const before = standingAbout(e);
   const wt = wtOf(e.ok(['dispatch', '2']));
   commitFile(wt, 'about.txt', 'version two\n', '2: version two');
-  const twinFile = path.join(e.base, 'handed', 'about-two.mjs');
-  writeFile(twinFile, SAYS('version two'));
-  const twin = { replaces: 'P1', cmd: 'node {probes}/B2/about-two.mjs', files: [twinFile], at: before, why: 'the page says version two now' };
+  const twin = { replaces: 'P1', cmd: inlineScript(SAYS('version two')), at: before, why: 'the page says version two now' };
   const refused = e.run(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: { state: 'done', proof: 'about.txt' } }, probe_twins: [twin] }) });
   assert.equal(refused.code, 1);
   assert.match(refused.err, /probe twin entry 1: P1 is not a probe of a card of this batch/);
