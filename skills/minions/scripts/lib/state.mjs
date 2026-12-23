@@ -340,7 +340,8 @@ export class Board {
     return this;
   }
 
-  // a board kept for a later round counts its day again, from that round
+  // A board kept for a later round counts its day again, from that round, and forgets each answer. So what is remembered of a board stands in its memo: kept
+  // anywhere else by the board, it would outlive what came since.
   reused() {
     this._since = null;
     this.memo.clear();

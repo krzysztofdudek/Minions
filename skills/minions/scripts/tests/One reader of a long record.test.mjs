@@ -67,7 +67,8 @@ test('a hub reads each entry of a board of 100,000 once, when it starts or after
 
   let known = held;
   for (let i = 1; i <= 3; i++) {
-    e.ok(['ask', '--scope', 'once', `Question ${i}?`, '--context', 'It is not said.', '--option', 'a => the one', '--option', 'b => the other', '--recommend', '1', '--because', 'it is shorter', '--nothing-waits']);
+    // from the lead's own thread, so that no message waits for the lead to answer the one before
+    e.ok(['ask', '--scope', 'once', `Question ${i}?`, '--context', 'It is not said.', '--option', 'a => the one', '--option', 'b => the other', '--recommend', '1', '--because', 'it is shorter', '--nothing-waits'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
     const now = readEvents(e.dir).length;
     assert.ok(now > known);
     const after = await work(askAll);
@@ -76,7 +77,7 @@ test('a hub reads each entry of a board of 100,000 once, when it starts or after
     const idle = await work(askAll);
     assert.deepEqual(idle, { parsed: 0, applied: 0, opened: 0 }, `after write ${i}: nothing new, nothing read`);
   }
-  assert.ok(sent.some((m) => m.includes('Question 1?')), 'the askers saw what was written');
+  for (const i of [1, 2, 3]) assert.equal(sent.filter((m) => m.includes(`Question ${i}?`)).length, 1, `the askers saw question ${i}, and it was sent once`);
 }));
 
 test('the hub answers while it reads a board of 100,000 entries for the first time', withEnv({}, explainFailure(async (e) => {
@@ -112,7 +113,7 @@ test('a board that takes in what comes in parts, and is asked between them, is t
   ctx.boardOf = reader.board;
   const step = (when) => {
     ctx.invalidate();
-    watchEvents(ctx);
+    assert.deepEqual(watchEvents(ctx).map((x) => x.key), watchEvents(rootCtx(e.dir)).map((x) => x.key), `what waits, ${when}`);
     sameBoard(reader.board(e.dir), readEvents(e.dir), when);
   };
   for (const total of [4000, 4007, 4100, 8000, 8001]) {
@@ -121,6 +122,9 @@ test('a board that takes in what comes in parts, and is asked between them, is t
   }
   e.ok(['set', 'product', 'none', '--words', 'the product is here']);
   step('after a command');
+  e.ok(['ask', '--scope', 'once', 'Which one?', '--context', 'It is not said.', '--option', 'a => the one', '--option', 'b => the other', '--recommend', '1', '--because', 'it is shorter', '--nothing-waits']);
+  step('after a question');
+  assert.ok(watchEvents(ctx).some((x) => x.key.startsWith('owner:question:')), 'the board that grew answers with what came');
   const shared = sharedEventsDir(e.dir);
   fs.mkdirSync(shared, { recursive: true });
   fs.writeFileSync(path.join(shared, 'zzzzzzzz.jsonl'), `${JSON.stringify({ id: 'zzzzzzzz.1', n: 5000, at: readEvents(e.dir)[4999].at, by: 'lead', do: 'config', key: 'wip', value: 7 })}\n`);

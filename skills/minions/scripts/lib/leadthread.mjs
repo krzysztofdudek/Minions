@@ -72,8 +72,10 @@ export function makeLeadSender({ env = process.env, send = sendToThread, say = (
     const mark = `${eventsMark(root)}\n${look ?? ''}`;
     const last = looks.get(root);
     if (last && at < last.retry) return 0;
-    if (last && last.thread === thread && at - last.at < (mark !== last.mark ? LEAD_SEND.lookMs : LEAD_SEND.idleLookMs)) return 0;
-    looks.set(root, { at, mark, thread, retry: 0 });
+    // while nothing may go to a lead that has run no command since the last message, what is new is only counted: a look a minute does
+    const soon = mark !== last?.mark && !(last?.waits && last.look === look);
+    if (last && last.thread === thread && at - last.at < (soon ? LEAD_SEND.lookMs : LEAD_SEND.idleLookMs)) return 0;
+    looks.set(root, { at, mark, thread, look, retry: 0, waits: false });
     const read = eventsMark(root);
     const file = ctx.local(SENT_FILE);
     const state = readJson(file, {});
@@ -86,6 +88,7 @@ export function makeLeadSender({ env = process.env, send = sendToThread, say = (
       const sent = Object.fromEntries(Object.entries(before).filter(([k]) => keys.has(k)));
       const fresh = items.filter((it) => !Object.hasOwn(sent, it.key));
       const waits = silent != null && at - Date.parse(silent) < ctx.board().config.get('lead.silent') * 60000;
+      looks.get(root).waits = waits;
       return { sent, fresh, sends: fresh.length > 0 && !waits };
     };
     let { sent, fresh, sends } = weigh();
@@ -107,6 +110,7 @@ export function makeLeadSender({ env = process.env, send = sendToThread, say = (
     const stamp = nowIso(new Date(now()));
     for (const it of fresh) sent[it.key] = stamp;
     writeJson(file, { thread, sent, last: { look, at: stamp } });
+    looks.get(root).waits = true;
     return fresh.length;
   };
 
