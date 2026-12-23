@@ -126,7 +126,7 @@ export const told = ({ kind_, tell, hear }) => ({
 });
 
 // the thing with what tells it from the others, which the rest of the board is read by; all it holds comes when the board stands
-export function tellLater(held, kind_, hear, { after }) {
+function tellLater(held, kind_, hear, { after }) {
   const thing = { id: held.id, kind_, no: held.no, n: held.n };
   after((board) => Object.assign(thing, hear(held, board)));
   return thing;

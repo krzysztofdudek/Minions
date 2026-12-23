@@ -23,7 +23,7 @@ const given = (map) => {
   for (const thing of map.values()) if (!nos.has(thing.no)) nos.set(thing.no, thing.id);
   return nos;
 };
-export const lastOf = (nos) => [...nos.keys()].reduce((last, no) => (Number.isInteger(no) && !(last > no) ? no : last), null);
+const lastOf = (nos) => [...nos.keys()].reduce((last, no) => (Number.isInteger(no) && !(last > no) ? no : last), null);
 const sameMap = (a, b) => {
   const other = [...b];
   return a.size === b.size && [...a].every(([key, value], i) => key === other[i][0] && value === other[i][1]);
