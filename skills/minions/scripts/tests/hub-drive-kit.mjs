@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { makeRepo, script, git, SCRIPT, PATIENCE, stopByCommand, track } from './helpers.mjs';
+import { makeRepo, script, git, SCRIPT, PATIENCE, stopByCommand, track, until as untilHolds } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 export const S = JSON.stringify(SCRIPT);
@@ -57,15 +57,7 @@ export async function stopHub(e, home, child) {
   return stopByCommand(e, child, ['hub', '--stop'], { cwd: e.base, env: { MINIONS_HOME: home } });
 }
 
-export async function until(what, fn, ms = PATIENCE) {
-  const end = Date.now() + ms;
-  for (;;) {
-    const v = await fn();
-    if (v) return v;
-    if (Date.now() > end) throw new Error(`timed out: ${typeof what === 'function' ? what() : what}`);
-    await new Promise((r) => setTimeout(r, 150));
-  }
-}
+export const until = (what, fn, ms, of) => untilHolds(what, fn, ms, of, 150);
 
 export function home(e, name, settings = {}) {
   const dir = path.join(e.base, name);

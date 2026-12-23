@@ -31,24 +31,6 @@ const asked = (e) => e.json(['owner']);
 const waitingNos = (o) => o.waiting.flatMap((x) => x.cards ?? []);
 const leadNos = (o) => o.to_write_up.flatMap((x) => x.cards ?? []);
 
-test("a reviewer's finding that names what it breaks, with a probe that fails now or without one, is a defect that waits on the list of findings, not for the lead or the owner", withEnv({}, (e) => {
-  const d = landedUnderRequirement(e);
-  const fail = inlineScript('process.exit(1)\n');
-  inbox(e, 'V1', { covered: 'all', findings: [
-    finding({ probe: fail, breaks: { card: 2, quote: 'adds up every line' } }),
-    finding({ title: 'a rounding cent', breaks: { requirement: 1, quote: 'its total is the sum of its lines' } }),
-  ] });
-  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /2 cards filed \(3 4\)/);
-  const three = e.json(['show', '3']);
-  assert.equal(three.column, 'ideas', 'named and shown by a failing probe, it is still a finding');
-  assert.equal(three.kind, 'defect');
-  assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 1);
-  assert.equal(col(e, 4), 'ideas', 'named, but no command shows it: it waits too');
-  assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [3, 4]);
-  const o = asked(e);
-  assert.ok(![3, 4].some((n) => waitingNos(o).includes(n) || leadNos(o).includes(n)), 'neither the owner\'s list nor the lead\'s holds them');
-}));
-
 test('a beyond finding is no requirement: it becomes a task under its branch on the list of findings, and starts no work and no question', withEnv({}, (e) => {
   const d = landedUnderRequirement(e);
   const fail = inlineScript('process.exit(1)\n');

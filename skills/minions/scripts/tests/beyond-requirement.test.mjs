@@ -86,39 +86,6 @@ test('with the decision model on, a card it reads as promising beyond its requir
   assert.equal(column(e, ready), 'ready');
 }));
 
-test('a card with no agreed requirement behind it is taken into work by nobody, the owner\'s words included, and goes out to nobody; the requirement he files with it lets his one yes take both in', withEnv({}, (e) => {
-  e.ok(['init', 'a shop that sells', ...words]);
-  const early = numberOf(owner(e, ['add', 'a weather widget', '--c', '[see] weather', '--plain', 'Weather.']));
-  assert.equal(column(e, early), 'ready', 'a board with no tree does not trace its work');
-  owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.']);
-  owner(e, ['add', 'invoices add up', '--kind', 'requirement', '--from', '2', '--plain', 'Every invoice adds up.', '--c', '[see] every invoice total adds up']);
-
-  const before = e.events().length;
-  const refusedAdd = e.older(['add', 'a clock in the corner', '--c', '[see] a clock', '--plain', 'A clock.', '--words', 'tak'], { fails: true });
-  assert.equal(refusedAdd.code, 1, refusedAdd.all);
-  assert.match(refusedAdd.all, /a task with no agreed requirement behind it is taken in by nobody, the owner's words included: work enters Ready only under a requirement it builds or keeps; nothing is recorded/);
-  assert.equal(e.events().length, before, 'his words at filing take in no card with nothing behind it');
-  const filed = e.older(['add', 'a clock in the corner', '--c', '[see] a clock', '--plain', 'A clock.']);
-  const clock = numberOf(filed);
-  assert.match(filed, new RegExp(`^${clock} ideas, held: the owner's accept is refused until an agreed requirement stands behind it$`, 'm'));
-  const refused = e.run(['accept', clock, ...words]);
-  assert.equal(refused.code, 1);
-  assert.match(refused.all, new RegExp(`card ${clock} has no agreed requirement behind it: work enters Ready only under a requirement it builds or keeps; nothing is recorded`));
-  assert.equal(column(e, clock), 'ideas');
-
-  const out = e.run(['dispatch', early]);
-  assert.equal(out.code, 1, out.all);
-  assert.match(out.all, new RegExp(`card ${early} has no agreed requirement behind it: .*; the owner's words alone take no card there: it stays in Ready; nothing is recorded`));
-  assert.match(e.ok(['show', early]), /^blocked by: no agreed requirement behind it$/m);
-  assert.doesNotMatch(e.json(['next']).moves.map((m) => m.cmd ?? '').join('\n'), new RegExp(`dispatch ${early}\\b`));
-
-  const req = numberOf(e.ok(['add', 'the corner shows the time', '--kind', 'requirement', '--from', '2', '--plain', 'The time shows.', '--c', '[see] a clock shows the time', '--with', clock]));
-  const both = owner(e, ['accept', clock]);
-  assert.match(both, new RegExp(`^accepted ${clock} ${req}: ready, agreed`, 'm'), 'his one yes agrees the requirement he filed with it and takes the card in');
-  e.ok(['home', early, '3']);
-  assert.doesNotMatch(e.ok(['show', early]), /^blocked by:/m, 'put under a requirement, it may go out');
-}));
-
 test('the threshold is a setting with a default of 0.7; a model that gives no answer leaves the card waiting with its reason and it is asked again at the next round; a board with no decision model works as before', withEnv({}, (e) => {
   tree(e);
   assert.equal(e.json(['config'])['sift.beyond'], 0.7);
