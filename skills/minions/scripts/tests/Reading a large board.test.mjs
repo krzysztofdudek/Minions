@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { withEnv, git, SCRIPT } from './helpers.mjs';
+import { withEnv, git, runInside, SCRIPT } from './helpers.mjs';
 import { Config } from '../lib/config.mjs';
 
 const THINGS = 8000;
@@ -107,7 +107,8 @@ test('on a generated board of 8,000 things and 25,000 acts each command that onl
     return own.call(this, name);
   };
   try {
-    e.ok(['show', `${board.card}`]);
+    // inside this process also when the suite starts one for each command: the count is of this process's calls
+    assert.equal(runInside(['show', `${board.card}`], { cwd: e.dir, env: e.env() }).code, 0);
   } finally {
     Config.prototype.checkOf = own;
   }
