@@ -1,7 +1,7 @@
 
 import { aboutOf, answerArgs, cardsAbout, cardsHeld, meanwhileOf, namesNothing, pickOwed } from './about.mjs';
 import { runLogFile } from './carried.mjs';
-import { readText } from './util.mjs';
+import { readText, quote } from './util.mjs';
 import { agentLogPath, goneText, logOf, reportLog, siftLog } from './logs.mjs';
 import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals, entryOpenedText } from './outside.mjs';
 import { rulelessLines } from './news.mjs';
@@ -108,6 +108,18 @@ export function groundText(b, d) {
   };
   const parts = b.clauses(d).map((cl) => cl.map(one).join(' or '));
   return parts.length ? `[${parts.join(' · ')}]` : '';
+}
+
+// what closing a tag says of the rules that end with it
+export function endedRuleLines(ctx, b, ended) {
+  if (!ended.length) return [];
+  const out = [`${plural(ended.length, 'rule')} ${ended.length === 1 ? 'ends' : 'end'} with it and no longer ${ended.length === 1 ? 'reaches' : 'reach'} any brief; one that should last moves to an area:`];
+  for (const d of ended) {
+    out.push(`  ${cut(decisionLine(b, d).replace(/\s+/g, ' '), 200)}`);
+    const keep = (d.scope ?? []).filter((f) => !f.startsWith('tag:')).map((f) => ` --scope ${quote(f)}`).join('');
+    out.push(`    ${ctx.cmd(`decide ${quote(d.text)} --scope area:<area>${keep} --replaces D${d.no}${d.boundary ? ' --boundary' : ''} --words "<the owner's exact words>"`)}`);
+  }
+  return out;
 }
 
 export function decisionLine(b, d, among = null, { ground: named = true } = {}) {
@@ -790,6 +802,7 @@ export function cmdShow(ctx) {
       const places = c.kind === 'requirement' ? placesOf(ctx, c) : null;
       if (c.kind === 'requirement') {
         out.push(`requirement: ${stageText(b, c)} · ${requirementText(b, c)}`);
+        if (c.form) out.push('about the form of the code: a release gives it no line');
         const owed = proofLine(ctx, c);
         if (owed) out.push(owed);
         out.push(`hangs under: ${hangsText(b, c)}`);

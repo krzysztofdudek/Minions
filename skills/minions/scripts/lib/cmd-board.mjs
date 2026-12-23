@@ -27,7 +27,7 @@ import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
 import { aboutFinished, aboutOf, answerArgs, cardsAbout, cardsHeld, namesNothing, ruleGrounds, saidOrShown, thingsOf, thingsText, wentOnWith } from './about.mjs';
-import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
+import { decisionLine, laterTarget, showTag, untaggedNote, endedRuleLines } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
@@ -273,13 +273,7 @@ function closeTag(ctx, tag, before, said) {
   const nb = ctx.board();
   const ended = was.filter((d) => !nb.decisionInForce(nb.decisions.get(d.id)));
   ctx.out(`tag ${tag} closed`);
-  if (!ended.length) return;
-  ctx.out(`${plural(ended.length, 'rule')} ${ended.length === 1 ? 'ends' : 'end'} with it and no longer ${ended.length === 1 ? 'reaches' : 'reach'} any brief; one that should last moves to an area:`);
-  for (const d of ended) {
-    ctx.out(`  ${cut(decisionLine(nb, d).replace(/\s+/g, ' '), 200)}`);
-    const keep = (d.scope ?? []).filter((f) => !f.startsWith('tag:')).map((f) => ` --scope ${quote(f)}`).join('');
-    ctx.out(`    ${ctx.cmd(`decide ${quote(d.text)} --scope area:<area>${keep} --replaces D${d.no}${d.boundary ? ' --boundary' : ''} --words "<the owner's exact words>"`)}`);
-  }
+  for (const line of endedRuleLines(ctx, nb, ended)) ctx.out(line);
 }
 
 function heldAway(b, tag) {

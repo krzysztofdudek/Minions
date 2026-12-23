@@ -683,7 +683,7 @@ minions change drop <C> --why "…"
 
 #### `form`
 
-His words. Marks a requirement as being about the form of the code, so that it gives no line in the release note, or takes the mark off. A release names the requirements it left out, so he sees what the mark holds back.
+His words. Marks a requirement as being about the form of the code, so that it gives no line in the release note, or takes the mark off. A release names the requirements it left out, so he sees what the mark holds back; `show` of a marked requirement says it gets no line.
 
 ```
 minions form <requirement> [--off] --words "…"
@@ -1112,7 +1112,7 @@ It also holds the release for these, each until it is settled or his words relea
 
 #### `release`
 
-Console; `--write` his words. Prints the version's changelog section, with what `CHANGELOG.md` already holds under `Unreleased`. The section has one line for each lowest requirement of the tree that a card landed since the last version brought: under `Added` when it is new, `Changed` when its agreed text changed, `Fixed` when a defect was repaired under it; and one under `Removed` for each one retired since. Each line is the requirement's title. Below it come the changes that came into force since the last release with their cards, the changes partly landed that his words released over, and the requirements that give a line, each with its group and cards. Without `--write` it writes nothing, so a title can be mended first.
+Console; `--write` his words. Prints the version's changelog section, with what `CHANGELOG.md` already holds under `Unreleased`. The section has one line for each lowest requirement of the tree that a card landed since the last version brought (the last version being the newest one below the version written, among the releases in the record and the version tags of the repository): under `Added` when it is new, `Changed` when its agreed text changed, `Fixed` when a defect was repaired under it; and one under `Removed` for each one retired since. Each line is the requirement's title. Below it come the changes that came into force since the last release with their cards, the changes partly landed that his words released over, and the requirements that give a line, each with its group and cards, and the rules that end with the tag `release:<version>`, which writing closes. Without `--write` it writes nothing, so a title can be mended first.
 
 `minions release <version> [--date <yyyy-mm-dd>] [--repo <name>] [--batch <B>] [--write --words "…"]`
 
