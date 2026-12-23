@@ -322,14 +322,14 @@ function waitingTests(b, card) {
   return r.own.items.filter((x) => !x.ok && x.tests?.length).flatMap((x) => x.runs.filter((y) => !y.run).map((y) => y.probe));
 }
 
-const checkingOf = (repo) => (c) => c.kind !== 'requirement' && (c.repo ?? null) === (repo ?? null);
+const checkingOf = (b, repo) => (c) => c.kind !== 'requirement' && b.sameRepo(c.repo, repo);
 
 export function checkingPending(b, repo) {
-  return waitingProbes(b, checkingOf(repo), { oneEach: true });
+  return waitingProbes(b, checkingOf(b, repo), { oneEach: true });
 }
 
 export function runCheckingProbes(ctx, repo) {
-  return runWaitingProbes(ctx, checkingOf(repo), { oneEach: true });
+  return runWaitingProbes(ctx, checkingOf(ctx.board(), repo), { oneEach: true });
 }
 
 export function runWaitingProbes(ctx, wanted = () => true, opts = {}) {

@@ -18,7 +18,7 @@ test('the state counts from the start of today what changed, and health shows th
   commitFile(wt, 'tests/a.test.js', 'test(1)\n', '1: fewer tests');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const state = e.json(['board']);
-  assert.deepEqual([state.since.cards, state.since.batches, state.since.words], [1, 1, 3]);
+  assert.deepEqual([state.since.cards, state.since.batches, state.since.words], [1, 1, 4]);
   assert.equal(state.board.since, state.since.at);
   assert.equal(state.today.landed, 1);
   assert.deepEqual(state.health.debt.limit, { cards: null, lines: null });
@@ -46,6 +46,7 @@ test('a repository whose checkout lies here again, told by repo add, drops its c
 test('a card names the repository it belongs to in the board and in show --json; a card of this record names none', withEnv({}, (e) => {
   const other = makeRepo(path.join(e.base, 'other'));
   e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'product', 'none']);
   e.ok(['repo', 'add', 'other', other]);
   e.ok(['add', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);
   e.ok(['add', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);

@@ -90,7 +90,7 @@ test('--same-as is refused where no work went on and where nothing is passed on'
   assert.match(e.run(['answer', 'Q1', 'a', '--same-as', '1']).all, /--same-as goes with passing a question on/);
 }));
 
-test('a card cut from a requirement a question is about, by its number, its reference or its tag, waits with it, comes back with it and gets its answer', withEnv({ git: false }, (e) => {
+test('a card cut from a requirement a question is about, by its number, its reference or its tag, waits with it, comes back with it and gets its answer', withEnv({}, (e) => {
   e.board();
   e.ok(['set', 'wip', '100']);
   let q = 0;

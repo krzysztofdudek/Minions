@@ -5,6 +5,7 @@
 //   e.leaf(title, criteria, flags)  a requirement he agreed, under the board's one top, which the first call files; its number
 //   e.card(title, criteria, flags)  such a requirement and the card that brings the code to its criteria; the card's number
 //   e.matter(title, flags)          work that does not change the product, with words of its own; its number
+//                                   a requirement and its card need a product, so their board lies at the top of a repository, not in a plain folder
 //   e.passing(check)                flags for e.board: a landing check fast that reports the test of each [run] criterion of a leaf as passed
 //   e.wrote(() => …)                whether the call changed the files of the record of any board under e.base; it throws for a command run outside
 //   e.thing(id)                     what show says of one entry, as data

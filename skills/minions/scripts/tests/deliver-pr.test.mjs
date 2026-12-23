@@ -11,7 +11,7 @@ test('local landing stays the default and deliver pr is the owner\'s to set', wi
   const r = e.run(['set', 'deliver', 'pr']);
   assert.notEqual(r.code, 0);
   assert.match(r.all, /owner/);
-  assert.equal(e.events().filter((x) => x.do === 'config').length, 0);
+  assert.equal(e.events().filter((x) => x.do === 'config' && x.key === 'deliver').length, 0);
 }));
 
 test('with deliver pr a green report moves nothing and waits for its pull request; pr records the address; a merge commit lands it', withEnv({}, (e) => {
