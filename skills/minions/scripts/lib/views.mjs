@@ -1041,7 +1041,7 @@ export function cmdShow(ctx) {
     case 'decision':
       out.push(decisionLine(b, ent));
       out.push(`${b.decisionInForce(ent) ? 'in force' : 'ended'} · ${reachNow(b, ent)}${ent.accepts ? ` · accepts ${ent.accepts}` : ''}`);
-      if (ent.ended) out.push(`ended by the later decision "${cut(b.decisions.get(ent.ended.by)?.text ?? '', 200)}"`);
+      if (ent.ended) out.push(b.questions.has(ent.ended.by) ? `ended: the words it was made of were a question back to you, asked anew as ${b.label(ent.ended.by)}` : `ended by the later decision "${cut(b.decisions.get(ent.ended.by)?.text ?? '', 200)}"`);
       const ender = ent.ended ? b.decisions.get(ent.ended.by) : null;
       if (ender?.by === 'owner' && ender.words) out.push(`ended with the owner's words "${cut(ender.words, 200)}"`);
       if (ent.overturns) out.push(`overturns the earlier decision "${cut(b.decisions.get(ent.overturns)?.text ?? '', 200)}"`);
@@ -1056,6 +1056,7 @@ export function cmdShow(ctx) {
       out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
       if (ent.unclear) out.push(unclearMark(ent.unclear));
       if (ent.rewrites) out.push(`rewrites ${b.label(ent.rewrites)}`);
+      if (ent.answer?.rewritten) out.push(`asked anew as ${b.label(b.lastOf(ent))}: an answer goes there`);
       if (ent.default && ent.waits !== 'option') out.push(`default: ${ent.default} (since ${ent.at})`);
       if (ent.waits) partsLines(ctx, ent).forEach((l) => out.push(l));
       else {

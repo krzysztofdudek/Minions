@@ -3899,6 +3899,29 @@ function olderOutside(b) {
   return n;
 }
 
+const sameOptions = (a, b) => a.options.length === b.options.length && a.options.every((o, i) => o === b.options[i]);
+const samePick = (old, next, id) => (sameOptions(old, next) ? old.passed.find((p) => p.id === id)?.same ?? null : null);
+
+// what the old wording held goes to the new one
+function carryOver(b, q, next, e) {
+  next.rewrites = q.id;
+  for (const x of b.batches.values()) if (x.built?.defaults.includes(q.id) && !x.built.defaults.includes(next.id)) x.built.defaults.push(next.id);
+  const off = b.laters.get(`q:${q.id}`);
+  if (off && !b.laters.has(`q:${next.id}`)) b.laters.set(`q:${next.id}`, off);
+  for (const x of b.entries.values()) if (x.outcome?.question === q.id) x.outcome = { ...x.outcome, question: next.id };
+}
+
+// his words were a question back to him: the rule they made ends, and the questions that took his words as their answer wait on the new wording
+function readAsQuestion(b, q, next, e) {
+  q.answer = { ...q.answer, rewritten: e.rewritten };
+  for (const d of b.decisions.values()) if (d.answers === q.id && !d.ended) d.ended = { by: e.rewritten, n: e.n };
+  for (const x of b.questions.values()) {
+    if (x.answer?.relayed !== q.id) continue;
+    x.answer = { ...x.answer, by: 'lead', points: e.rewritten, relayed: undefined, words: undefined, take: undefined };
+    if (next && !next.answer) next.passed.push({ id: x.id, same: samePick(q, next, x.id) });
+  }
+}
+
 const HANDLERS = {
   init(b, e) {
     b.init = { target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, standing: e.standing === true, at: e.at, n: e.n };
@@ -4878,23 +4901,30 @@ const HANDLERS = {
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
-    if (!q || q.answer) return;
+    const next = q && e.rewritten ? b.questions.get(e.rewritten) : null;
+    // on two clones at once an answer or a withdrawal can come first: it stands, and the new wording comes off the list with the reason
+    if (next && (q.withdrawn || (q.answer && !(e.back && about.unreadWords(q))))) {
+      next.withdrawn ??= { why: `Q${q.no} was ${q.answer ? 'answered' : 'withdrawn'} first, so this new wording of it was not taken`, by: e.by, n: e.n, at: e.at };
+      return;
+    }
+    if (!q || (q.answer && !next)) return;
+    if (next) carryOver(b, q, next, e);
+    // words of his that a new wording reads as a question back stay with the old one
+    if (q.answer) {
+      readAsQuestion(b, q, next, e);
+      return;
+    }
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
     const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
     q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.said ? { said: e.said } : {}), ...(e.take ? { take: true } : {}), ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}) };
-    const next = e.rewritten ? b.questions.get(e.rewritten) : null;
-    if (next) {
-      next.rewrites = q.id;
-      for (const x of b.batches.values()) if (x.built?.defaults.includes(q.id) && !x.built.defaults.includes(next.id)) x.built.defaults.push(next.id);
-    }
     const aimed = e.points ? b.questions.get(e.points) : null;
     if (aimed && !aimed.answer) aimed.passed.push({ id: q.id, same: e.same ?? null });
     for (const x of b.questions.values()) {
       if (x.answer?.points !== q.id) continue;
       if (e.rewritten) {
         x.answer = { ...x.answer, points: e.rewritten };
-        if (next && !next.answer) next.passed.push({ id: x.id, same: null });
+        if (next && !next.answer) next.passed.push({ id: x.id, same: samePick(q, next, x.id) });
       } else x.answer = { ...q.answer, relayed: q.id };
     }
     const l = q.lead && !e.rewritten ? b.leads.get(q.lead) : null;

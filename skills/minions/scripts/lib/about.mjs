@@ -119,6 +119,9 @@ export function meanwhileOf(b, q) {
 
 const awaits = (q) => !!q && !q.answer && !q.withdrawn;
 
+// an answer in his own words that no lead has read yet, so it may still be read as a question back to him
+export const unreadWords = (q) => !!q?.answer && q.answer.by === 'owner' && q.answer.pick == null && !!q.answer.take && !q.answer.taken && !q.answer.relayed && !q.answer.points && !q.answer.rewritten;
+
 // whether the default a question was asked with is in force: until it is answered, and while the question it was passed on to is open
 export function runsOnDefault(b, q) {
   return !!q.default && (awaits(q) || (!q.withdrawn && !!q.answer?.points && awaits(b.questions.get(q.answer.points))));

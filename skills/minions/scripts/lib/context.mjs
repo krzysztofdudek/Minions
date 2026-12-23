@@ -455,6 +455,10 @@ export class Ctx {
       throw new Refusal(`${text} is not a ${want}`, this.cmd(`list ${listName(kinds?.[0] ?? 'card')}`));
     }
     const ent = b.findLabel(p);
+    // a question asked anew leaves a record that holds only what stands, and whoever still names it is told the new one
+    const gone = !ent && p.kind === 'question' ? b.past?.withGone(`Q${p.no}`) : null;
+    const old = gone?.findLabel(p);
+    if (old?.answer?.rewritten) throw new Refusal(`Q${old.no} was asked anew as ${gone.label(gone.lastOf(old))}, so there is nothing to answer on it`, this.cmd(`show ${gone.label(gone.lastOf(old))}`));
     if (!ent) throw new Refusal(`there is no ${KINDS[p.kind].name} ${b.label({ kind_: p.kind, no: p.no })}`, this.cmd(`list ${listName(p.kind)}`));
     return ent;
   }
