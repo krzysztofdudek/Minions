@@ -79,6 +79,7 @@ test('before and after refuse two cards of different priority with a try line th
 test('a fix the tool files for a check red on the target stands before every card with a priority, and no command places it', withEnv({}, (e) => {
   e.board('the goal', e.passing(script(e, 'whole.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken') ? 1 : 0);\n")));
   e.matter('make a', ['--done', '--note', 'built', '--words', 'w']);
+  e.ok(['probe', String(e.leaf('the suite stays green', '[run] the suite is green')), '--test', 'fast']);
   commitFile(e.dir, 'broken', 'x\n', 'someone breaks main');
   const menu = e.card('menu', '[run] green', ['--area', 'ui', '--words', 'menu']);
   landCard(e, menu, (wt) => commitFile(wt, 'menu.txt', 'menu\n', 'menu'));
@@ -122,6 +123,15 @@ test('the engine starts Ready cards with a priority from the smallest number, ea
   assert.deepEqual(offered(e), [4, 2, 3, 1], 'a card that already has the number keeps its place');
   e.ok(['move', '1', '--priority', '1']);
   assert.deepEqual(offered(e), [4, 2, 1, 3], 'a card that takes a number joins the back of the cards that have it');
+}));
+
+test('the engine offers cards with no priority in the order a move of one of them sets', withEnv({ git: false }, (e) => {
+  four(e);
+  assert.deepEqual(offered(e), [1, 2, 3, 4]);
+  e.ok(['move', '3', '--top']);
+  assert.deepEqual(offered(e), [3, 1, 2, 4]);
+  e.ok(['move', '1', '--after', '4']);
+  assert.deepEqual(offered(e), [3, 2, 4, 1]);
 }));
 
 test('edit --priority records the priority as move --priority does, alone or with other fields, and none clears it', withEnv({ git: false }, (e) => {

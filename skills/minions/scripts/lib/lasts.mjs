@@ -1,5 +1,5 @@
 // The last push, CI result and result of each check, as values the board keeps: no reader of them searches past events or runs.
-import { couldNotStart } from './outcomes.mjs';
+import { couldNotStart, CUT_OFF } from './outcomes.mjs';
 
 const KEPT_RESULTS = 20;
 const deliveryKey = (b, repo, branch) => `${b.repoKey(repo)}\0${branch}`;
@@ -43,7 +43,7 @@ function keepPush(b, e) {
 function keepCi(b, e) {
   const l = b.lasts;
   const d = ownDelivery(b, e.repo, e.branch);
-  d.commits.set(e.commit, { state: e.state, said: e.said ?? null, absent: !!e.absent, none: !!e.none, first: !!e.first, card: e.card ?? null, why: e.why ?? null, asks: Math.max(d.commits.get(e.commit)?.asks ?? 0, e.asks ?? 0) });
+  d.commits.set(e.commit, { state: e.state, said: e.said ?? null, absent: !!e.absent, none: !!e.none, first: !!e.first, card: e.card ?? null, why: e.why ?? null, named: !!e.tests?.length, asks: Math.max(d.commits.get(e.commit)?.asks ?? 0, e.asks ?? 0) });
   if (concludedCi(e.state)) d.seen.add(e.commit);
   if (e.state === 'green') d.green = e.n;
   if (concludedCi(e.state)) d.concluded = { commit: e.commit, branch: e.branch, state: e.state, tests: e.tests ?? [], n: e.n, read: new Set() };
@@ -73,7 +73,7 @@ function keepRun(b, r) {
   if (r.state === 'running') return;
   if (!r.probe && r.n >= (l.ran.get(r.check)?.n ?? 0)) l.ran.set(r.check, r);
   if (r.state !== 'done' || r.dirty || !['target', 'landing'].includes(r.where)) return;
-  if ((!r.probe && !r.configured) || couldNotStart(r)) return;
+  if ((!r.probe && !r.configured) || r.exit === CUT_OFF || couldNotStart(r)) return;
   const key = resultKey(r.check, r.probe);
   keepNewest(b, l.results, key, r);
   if (r.exit === 0) keepNewest(b, l.greens, key, r);

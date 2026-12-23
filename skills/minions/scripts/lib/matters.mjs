@@ -7,11 +7,12 @@ import { driftEntries } from './drift.mjs';
 import { entryLabel } from './flags.mjs';
 import { isAttempt } from './state.mjs';
 import { askCommand, splitOption } from './asked.mjs';
-import { cut, plural } from './util.mjs';
+import { unfiledReds, unfiledText, nameCheckCmd, resultText } from './backing.mjs';
+import { cut, plural, short } from './util.mjs';
 
 // What only the session that leads the board decides: no agent is raised for one. The watch sends each to the lead's thread once,
 // as the event decide, with the command that settles it from the lead's session.
-export const MATTERS = ['stuck', 'escalated', 'stalled', 'tick', 'markers', 'refs', 'away', 'wait', 'drift', 'doubt'];
+export const MATTERS = ['stuck', 'escalated', 'stalled', 'tick', 'markers', 'refs', 'away', 'wait', 'drift', 'doubt', 'red'];
 
 const OR = '   or   ';
 
@@ -133,8 +134,19 @@ function entryMatters(ctx, b) {
   return out;
 }
 
+function redMatters(ctx, b) {
+  return unfiledReds(b).flatMap((x) => {
+    const red = `check ${x.check} is red on ${b.branchOf(x.repo) ?? 'the target'}${x.run.commit ? ` at ${short(x.run.commit)}` : ''} (R${x.run.no})`;
+    const matter = (which, names, cmd, line) => ({ kind: 'red', key: `red${which}:${x.check}:${b.repoKey(x.repo)}:${names.join(',')}`, ref: x.run.id, cards: [], cmd, line: `${red} and ${line}` });
+    return [
+      ...(x.names.length ? [matter('', x.names, nameCheckCmd(ctx, x.check), unfiledText(x.names, x.check))] : []),
+      ...(x.owed.length ? [matter(':owed', x.owed, ctx.cmd(`run ${x.check}`), `no open defect holds ${x.owed.map((n) => resultText(n, x.check)).join(', ')}: its next run on the target files it`)] : []),
+    ];
+  });
+}
+
 // every matter that waits for the lead, each with a key that stays the same for as long as the matter does
 export function leadMatters(ctx) {
   const b = ctx.board();
-  return [...stuckMatters(ctx, b), ...escalatedMatters(ctx, b), ...stalledMatters(ctx, b), ...thingMatters(ctx, b), ...waitMatters(ctx), ...entryMatters(ctx, b)];
+  return [...stuckMatters(ctx, b), ...escalatedMatters(ctx, b), ...stalledMatters(ctx, b), ...thingMatters(ctx, b), ...waitMatters(ctx), ...entryMatters(ctx, b), ...redMatters(ctx, b)];
 }

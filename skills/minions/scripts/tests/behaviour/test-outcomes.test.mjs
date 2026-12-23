@@ -136,6 +136,16 @@ test('a run of a check records each test with its outcome, read the way the chec
   assert.equal(e.json(['log', 'R2']).tests.length, 3);
 }));
 
+test('log of a run opens all of a long output, more than the end show keeps', withEnv({}, (e) => {
+  const cmd = script(e, 'long.mjs', "for (let i = 1; i <= 500; i++) console.log(`line ${i} of the long output`);\n");
+  e.board('the goal', ['--check', `fast=${cmd}`]);
+  e.ok(['run', 'fast']);
+  const first = /^line 1 of the long output$/m;
+  assert.doesNotMatch(e.thing('R1').tail, first);
+  const log = e.ok(['log', 'R1']);
+  assert.deepEqual(log.match(/^line \d+ of the long output$/gm), Array.from({ length: 500 }, (_, i) => `line ${i + 1} of the long output`));
+}));
+
 test('a check may run only chosen tests through its second command; the run is recorded with the tests asked for, read the same way', withEnv({}, (e) => {
   const cmd = suite(e);
   e.board('the goal', ['--check', `fast=${cmd}`]);

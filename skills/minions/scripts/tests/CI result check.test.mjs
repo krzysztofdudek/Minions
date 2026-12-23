@@ -55,14 +55,16 @@ test('CI result: when the CI run of the pushed commit ends green, the check that
 
 test('CI result: when the CI run of the pushed commit ends red, the check that reads it runs once for that commit too, and the red tests file their cards from the CI run as before', withEnv({}, async (e) => {
   const ci = board(e, ['tax failed']);
+  const whole = e.ok(['add', 'the shop works', '--kind', 'requirement', '--plain', 'The shop works.', '--c', '[run] the whole suite passes', '--words', 'w']).match(/^(\d+) /m)[1];
+  e.ok(['probe', whole, '--test', 'full', '--criterion', '1']);
   firstRed(e, ci.env, (c) => ci.red(c, 90, ['test (ubuntu-latest, 22, 1/3)'], ['tax']));
   await landTax(e, ci.env);
   const at = git(e.dir, 'rev-parse', 'HEAD');
   ci.red(at, 21, ['test (ubuntu-latest, 22, 1/3)'], ['tax']);
-  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${at.slice(0, 7)} on origin/next is red: filed card \\d+: CI fails on next`));
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${at.slice(0, 7)} on origin/next is red: filed card \\d+: the shop works \\(criterion 1\\): the test "tax" fails`));
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`check full at ${at.slice(0, 7)}, after its CI run ended red: red \\(R\\d+\\)`));
   assert.deepEqual(fullRuns(e).filter((r) => r.commit === at).map((r) => [r.commit, r.exit]), [[at, 1]]);
-  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'one defect from the CI run, not one more from the check');
+  assert.deepEqual(e.json(['list', 'cards']).cards.filter((c) => c.kind === 'defect').map((c) => c.title), ['the shop works (criterion 1): the test "tax" fails'], 'one defect from the CI run, not one more from the check, and no card for the run itself');
   e.ok(['_engine', '--once'], { env: ci.env });
   assert.equal(fullRuns(e).filter((r) => r.commit === at).length, 1, 'the check that reads the result runs once for that commit');
 }));
@@ -99,4 +101,24 @@ test('CI result: the release gate counts the green run of the check made after a
   assert.match(line, /green/);
   assert.equal(counted[1], after[1], 'the gate counts the run made after the CI result');
   assert.equal(fullRuns(e).length, 1, 'the gate starts no run of the check');
+}));
+
+test('CI result: when a red CI run names no failed test, what the check that reads it lists is filed once two of its runs in a row failed it, and nothing while no criterion names it', withEnv({}, (e) => {
+  const ci = board(e, ['tax passed']);
+  const defects = () => e.json(['list', 'cards']).cards.filter((c) => c.kind === 'defect').map((c) => c.title);
+  const round = () => e.ok(['_engine', '--once'], { env: ci.env });
+  const red = (id) => {
+    git(e.dir, 'commit', '--allow-empty', '-q', '-m', `red ${id}`);
+    ci.red(git(e.dir, 'rev-parse', 'HEAD'), id, ['test'], []);
+    return round() + round();
+  };
+  commitFile(e.dir, 'results.txt', 'tax failed\n', 'the tax breaks');
+  assert.match(red(31), /is red: no new card: check full says what failed, as the CI run named no failed test[\s\S]*after its CI run ended red: red \(R\d+\)$/m);
+  assert.match(red(32), /no criterion of an agreed requirement names "s > tax" or the result of check full itself, so no defect is filed: .*--test "full"/);
+  assert.deepEqual(defects(), []);
+  const whole = e.ok(['add', 'the shop works', '--kind', 'requirement', '--plain', 'The shop works.', '--c', '[run] the whole suite passes', '--words', 'w']).match(/^(\d+) /m)[1];
+  e.ok(['probe', whole, '--test', 'full', '--criterion', '1']);
+  assert.match(red(33), /after its CI run ended red: red \(R\d+\)[\s\S]*filed card \d+ for "s > tax"/);
+  assert.doesNotMatch(red(34), /filed card/);
+  assert.deepEqual(defects(), ['the shop works (criterion 1): the test "s > tax" fails']);
 }));

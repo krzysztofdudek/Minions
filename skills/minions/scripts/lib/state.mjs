@@ -11,7 +11,7 @@ import * as about from './about.mjs';
 import { selfWaits } from './later.mjs';
 import { clockMs, clockNow } from './clock.mjs';
 import { windowOpen, opensAt } from './windows.mjs';
-import { outcomesFor, speaksFor, namedVerdict, couldNotStart, ownOutcome } from './outcomes.mjs';
+import { outcomesFor, speaksFor, namedVerdict, couldNotStart, ownOutcome, CUT_OFF } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './rebase.mjs';
 import { uncutText } from './shipping.mjs';
@@ -792,11 +792,34 @@ export class Board {
   // a check red on the target by itself, with the open defect that fixes it; a record from before kept only the landing check's run
   knownFixes(repo) {
     return this.m(`knownFixes:${repo ?? ''}`, () => {
-      return knownByChecks(this, repo ?? null, (id) => {
+      const fixing = (id) => {
         const c = this.cards.get(id);
         return c && !c.landed && !c.done && !['dropped', 'parked'].includes(this.column(c)) ? c : null;
-      });
+      };
+      const told = knownByChecks(this, repo ?? null, fixing);
+      const out = new Map(told.map((k) => [k.key, k]));
+      for (const k of this.knownByDefects(repo ?? null, fixing)) {
+        const was = out.get(k.key);
+        if (!was || was.n < k.n) out.set(k.key, { ...k, card: was?.card ?? k.card });
+      }
+      return [...out.values()].sort((p, q) => p.n - q.n);
     });
+  }
+
+  // a red run on the target files its defects with no landing to say so: the check is known by the open ones, since the run it is red from there
+  knownByDefects(repo, fixing) {
+    const out = [];
+    for (const c of this.cards.values()) {
+      const check = c.redTest?.check;
+      const from = check && c.from ? this.runs.get(c.from) : null;
+      if (!from || from.exit === 0 || !this.isVerdict(from, check) || !this.sameRepo(c.repo, repo) || !fixing(c.id)) continue;
+      // a halving runs older commits after the tip, and what passes there mends nothing
+      const there = this.verdictsOf(check, repo).filter((r) => r.n >= from.n && !deeper(from, r));
+      const green = there.findIndex((r) => r.exit === 0);
+      const run = (green < 0 ? there : there.slice(0, green)).at(-1);
+      if (run && !out.some((k) => k.check === check)) out.push({ key: `check:${check}`, check, probe: null, card: c, run: run.id, commit: run.commit, n: run.n, batch: null });
+    }
+    return out;
   }
 
   // a known check guards again once it is green on the target: on its tip, or at a commit the target took at a landing; without a repository, every repository's
@@ -804,32 +827,38 @@ export class Board {
     if (repo === undefined) return this.allKnownRed();
     return this.m(`knownRed:${repo ?? ''}`, () => {
       const fixes = this.knownFixes(repo).filter((k) => !k.probe);
-      const landedAt = new Set();
-      for (const x of this.batches.values()) {
-        if (x.state !== 'landed' || !this.sameRepo(x.repo, repo)) continue;
-        for (const c of [x.landed.commit, x.landed.checked]) if (c) landedAt.add(c);
-      }
-      const green = (k) => (this.lasts.greens.get(resultKey(k.check, k.probe)) ?? []).some((r) => r.n > k.n && (r.where === 'target' || landedAt.has(r.commit)));
-      const out = fixes.filter((k) => !green(k)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
+      const green = (check) => this.verdictOnTarget(check, repo)?.exit === 0;
+      const out = fixes.filter((k) => !green(k.check)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
       for (const g of this.gateKnown(repo)) {
         const key = `check:${g.part}`;
-        if (out.some((k) => k.key === key)) continue;
+        if (out.some((k) => k.key === key) || green(g.part)) continue;
         out.push({ ...g, key, check: g.part, probe: null, repo: g.repo ?? null, run: null });
       }
       return out;
     });
   }
 
-  // the newest run of a known check on its target while it is red there: what the target fails by itself, to tell a landing's own failures from it
+  // the last verdict of a known check on its target while it is red there: what the target fails by itself, to tell a landing's own failures from it
   knownBase(k) {
-    const since = this.runs.get(k.run)?.n ?? 0;
-    let last = null;
-    for (const r of this.lasts.results.get(resultKey(k.check, k.probe)) ?? []) {
-      if (r.n < since || !this.sameRepo(r.repo, k.repo) || !this.onTarget(r)) continue;
-      last = r;
-      break;
-    }
-    return last && last.exit !== 0 ? last : null;
+    const now = this.verdictOnTarget(k.check, k.repo);
+    return now && now.exit !== 0 ? now : null;
+  }
+
+  // whether a run ended with a verdict of the whole check on the target: not one that was cut off, could not start, ran only chosen tests or ran on changed files
+  isVerdict(r, check) {
+    return r.check === check && !r.dirty && ownOutcome(r) != null && r.cmd === this.config.check(check)?.cmd && this.onTarget(r)
+      && (!r.detached || (r.endCommit ?? null) === (r.commit ?? null));
+  }
+
+  // the verdicts of a check on the target of a repository, the newest first
+  verdictsOf(check, repo) {
+    return this.m(`verdicts:${check}:${repo ?? ''}`, () => (this.lasts.results.get(resultKey(check)) ?? []).filter((r) => this.sameRepo(r.repo, repo) && this.isVerdict(r, check)));
+  }
+
+  // The run that says how a check stands on the target now, or null: whatever asks whether a check is red there asks this.
+  // The newest code speaks, not the newest run: a halving runs older commits after the tip, and a long run can end after the target moved on.
+  verdictOnTarget(check, repo) {
+    return this.m(`verdict:${check}:${repo ?? ''}`, () => this.verdictsOf(check, repo).reduce((was, r) => (!was || deeper(r, was) ? r : was), null));
   }
 
   allKnownRed() {
@@ -2884,8 +2913,11 @@ export function redOnTarget(b, run) {
     const c = p ? b.cards.get(p.card) : null;
     return !!c && !p.retired && b.isDone(c);
   }
-  return run.configured;
+  return run.configured && run.exit !== CUT_OFF;
 }
+
+// of two runs of the target the one whose commit holds more commits ran newer code; a shallow clone counts none, and then the order of the record tells
+const deeper = (a, b) => a.depth != null && b.depth != null && a.depth > b.depth;
 
 const askedFor = (c) => !!c?.accepted && c.accepted.rule !== 'defect';
 
@@ -4682,7 +4714,7 @@ const HANDLERS = {
       tail: e.tail ?? '', not_covered: e.not_covered ?? null, pid: e.pid ?? null, expect: e.expect ?? 'pass', flaky: !!e.flaky,
       refused: e.refused ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null, failing: Array.isArray(e.failing) ? e.failing : null, machine: e.machine ?? null,
       configured: !e.probe && !e.asked && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,
-      asked: Array.isArray(e.asked) ? e.asked : null, tests: Array.isArray(e.tests) ? e.tests : null, tests_note: e.tests_note ?? null, ciBranch: e.ci_branch ?? null,
+      asked: Array.isArray(e.asked) ? e.asked : null, began: e.began ?? e.n, tests: Array.isArray(e.tests) ? e.tests : null, tests_note: e.tests_note ?? null, ciBranch: e.ci_branch ?? null,
     });
     const batch = r.batch ? b.batches.get(r.batch) : null;
     b.indexRun(r);

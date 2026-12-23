@@ -34,10 +34,12 @@ test('on a fresh board with no decision, a finding a worker or a reviewer files,
   ] }) });
   assert.equal(e.json(['show', 'B1']).state, 'landed');
 
+  const whole = e.ok(['add', 'the suite stays green', '--kind', 'requirement', '--c', '[run] the suite is green', '--words', 'agreed']).match(/^(\d+) /m)[1];
+  e.ok(['probe', whole, '--test', 'fast']);
   commitFile(e.dir, 'broken.txt', 'from outside\n', 'someone breaks main');
   commitFile(wt2, 'credit.txt', 'x\n', 'credit notes');
   assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 }), /it is red on main by itself too/);
-  const red = e.json(['list', 'cards']).cards.find((c) => /red|fails on/.test(c.title) && c.kind === 'defect');
+  const red = e.json(['list', 'cards']).cards.find((c) => /the check fast fails$/.test(c.title) && c.kind === 'defect');
   assert.ok(red, 'the red check on the target files its card');
   assert.equal(red.column, 'ready', 'a check red on the target is no finding: its one card goes into work');
 

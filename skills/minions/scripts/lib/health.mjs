@@ -18,6 +18,7 @@ import { median, plural, short, realpath, cut, Refusal, processCache } from './u
 import { siftStats } from './sift.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
 import { CHANGELOG, versionOf } from './changelog.mjs';
+import { unnamedChecks, nameCheckCmd } from './backing.mjs';
 
 export function targetTip(ctx, repo = ctx.board().product) {
   const b = ctx.board();
@@ -348,6 +349,10 @@ export function health(ctx) {
   const found = findingRecords(b);
   const kinds = { breaks: 0, beyond: 0, argues: 0 };
   for (const f of found) kinds[f.kind]++;
+  const unnamed = unnamedChecks(b);
+  const loose = unnamed.length ? {
+    unnamed_checks: { value: unnamed.length, level: 'warn', label: 'checks whose own result no requirement names', text: unnamed.join(', '), detail: unnamed.map((c) => nameCheckCmd(ctx, c)).join('; '), cmd: nameCheckCmd(ctx, unnamed[0]) },
+  } : {};
   const inForce = [...b.prunings.values()].filter((p) => b.pruningInForce(p));
   const record = recordHealth(ctx);
   const out = {
@@ -368,6 +373,7 @@ export function health(ctx) {
     words: wordsHealth(ctx),
     ...(record ? { record } : {}),
     ...damaged,
+    ...loose,
     ...requirements,
     findings: {
       value: found.length, ...kinds, level: 'plain', label: 'findings',
@@ -524,7 +530,9 @@ export function healthDetail(ctx, key) {
   if (!h[key]) throw new Refusal(`there is no indicator ${key}`, ctx.cmd('health'));
   const cardRef = (c) => ({ no: c.no, title: c.title });
   let items = [];
-  if (key === 'damaged') {
+  if (key === 'unnamed_checks') {
+    items = unnamedChecks(b).map((c) => ({ label: c, text: nameCheckCmd(ctx, c) }));
+  } else if (key === 'damaged') {
     items = damagedLines(ctx.root);
   } else if (key === 'side_work') {
     const dir = ctx.repoDir(ctx.board().product, { quiet: true });

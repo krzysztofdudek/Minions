@@ -1,14 +1,12 @@
 import path from 'node:path';
 import { git, revParse, isAncestor, commonDir } from './git.mjs';
-import { runCommand, notRunOf, notRunReason } from './runs.mjs';
+import { runCommand, notRunOf, notRunReason, verdictWord } from './runs.mjs';
 import { checkingPending, runCheckingProbes, runWaitingProbes } from './probes.mjs';
-import { fileCards } from './cmd-board.mjs';
 import { sweepAt, whileChecking, targetOf, engineLands, landLock } from './batches.mjs';
 import { whenText } from './config.mjs';
 import { eventsMark } from './store.mjs';
 import { cut, short, plural, LockHeld, dirLock, readJson, writeJson, nowIso } from './util.mjs';
-import { FIX_PRIORITY } from './state.mjs';
-import { sortRedTests, redTests, testCardSpecs, letHeldIn, checkCardNeeded, backingCards, unnamedLine } from './backing.mjs';
+import { backingCards, filedLines, meets, unfiledText, nameCheckCmd } from './backing.mjs';
 import { pushBranch } from './pushes.mjs';
 import { delivery, resultKey } from './lasts.mjs';
 
@@ -90,74 +88,66 @@ function checkoutAt(dir, commit) {
 // a halving the engine stopped names no landing: it starts again with the sweep
 const CUT = Symbol('cut');
 
-// halving: the commit before the first landing is green, the last is red; each step runs the check in the middle
-function halve(ctx, g, red, tip, dir, repo, repoDir) {
+// Halving: the commit before the first landing is green, the last is red. Each failed result has a first landing of its own,
+// so each is looked for by itself; a commit the check ran at already is not run again.
+function halver(ctx, g, red, tip, dir, repo, repoDir) {
   const bound = sinceGreen(ctx.board(), { ...g, repo }, tip, repoDir);
   if (!bound) return null;
   const { list } = bound;
-  let lo = -1;
-  let hi = list.length - 1;
-  let atHi = red;
-  let atLo = null;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (!checkoutAt(dir, list[mid].commit)) break;
+  const ran = new Map([[list.length - 1, red]]);
+  const at = (i) => {
+    if (ran.has(i)) return ran.get(i);
+    if (!checkoutAt(dir, list[i].commit)) return null;
     const r = runOnce(ctx, g.name, dir, repo);
     if (r.cut) return CUT;
     // a step the time limit stopped tells nothing: it is neither a red landing nor a green one, so the halving ends at the last red
-    if (r.notRun) break;
-    if (r.red) {
-      hi = mid;
-      atHi = r.run;
-    } else {
-      lo = mid;
-      atLo = r.run;
+    const run = r.notRun ? null : r.run;
+    ran.set(i, run);
+    return run;
+  };
+  return (failsIn) => {
+    let lo = -1;
+    let hi = list.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      const run = at(mid);
+      if (run === CUT) return CUT;
+      if (!run) break;
+      if (failsIn(run)) hi = mid;
+      else lo = mid;
     }
-  }
-  return { landing: list[hi], red: atHi, green: atLo ?? bound.green, bound: bound.green };
+    return list[hi];
+  };
+}
+
+// whether a run of a step has the failure this result shows at the tip; a red run that lists nothing fails every result
+function failsAs(t, check) {
+  return (run) => {
+    if (t.name === check || !run.tests?.length) return run.exit !== 0;
+    if (t.outcome === 'missing') return !run.tests.some((x) => meets(x.name, t.name));
+    return run.tests.some((x) => x.name === t.name && x.outcome === 'failed');
+  };
 }
 
 function brokeText(landing, target) {
   return landing.batches.length ? `${landing.batches.map((x) => `B${x.no}`).join(' ')} landed` : `${short(landing.commit)} pushed straight to ${target}`;
 }
 
-// one card for the check that broke, or one for each of its red tests
-function fileDefects(ctx, g, repo, how) {
-  return defectsToFile(ctx.board(), ctx, g, repo, how).map(({ spec, card, test, common }) => {
-    if (card) {
-      letHeldIn(ctx, { test, card }, common);
-      return { card, found: how.found, held: true };
-    }
-    const [res] = fileCards(ctx, [spec], { silent: true, titleLine: true });
-    return { card: res.card, found: how.found };
-  });
-}
-
-// the cards are written from the board in a call of its own
-function defectsToFile(b, ctx, g, repo, { tip, found, red, since }) {
-  const target = b.branchOf(repo);
-  const landing = found?.landing ?? null;
-  const cards = landing ? landing.batches.flatMap((x) => b.cardsOf(x.active)) : [];
-  const since_ = landing ? ` since ${brokeText(landing, target)}` : '';
-  const how = found
-    ? `halving the landings since its last green run at ${short(found.bound.commit)} (R${found.bound.no}) found ${brokeText(found.landing, target)}${cards.length ? ` (cards ${cards.map((c) => c.no).join(' ')})` : ''}`
-    : `no run of it is known green on ${target}, so no landing is named`;
-  const head = `${gateText(g)} ran on ${target} at ${short(tip)} after ${plural(since, 'landing')} and found ${g.name} red (R${red.no})`;
-  const tail = 'a red interval gate stops no landing: the other agents are told it is known and being fixed';
-  const common = { fallback: true, class: null, kind: 'defect', area: null, tags: b.filedTagsOf(cards), after: [], caused_by: cards.map((c) => String(c.no)), repo: repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY };
-  const run = found?.red ?? red;
-  const sorted = sortRedTests(b, redTests(b, run, { repo }), { repo, check: g.name });
-  const testCommon = { ...common, tags: b.filedTagsOf([...cards, ...sorted.named.flatMap((t) => backingCards(t.backers))]) };
-  const tests = testCardSpecs(b, sorted.named, {
-    repo, check: g.name, target, source: `${gateText(g)} ran on ${target} at ${short(tip)} (R${run.no})`, from: `R${run.no}`, common: testCommon,
-  }).map((x) => ({ card: x.card ?? null, spec: x.spec ?? null, test: x.test, common: testCommon }));
-  if (!checkCardNeeded(sorted)) return tests;
-  return [{
-    spec: {
-      ...common, title: `Check ${g.name} is red on ${target}${since_}`, why: [head, `${how}${found ? `: green at the commit before it${found.green ? ` (R${found.green.no})` : ''}, red at ${short(found.landing.commit)} (R${run.no})` : ''}`, ...(sorted.unnamed.length ? [unnamedLine(sorted.unnamed, sorted.measured)] : []), tail].join('; '),
-      criteria: [`[run:${g.name}] ${g.name} is green on ${target}`], probe: null, from: [`R${run.no}`, ...backingCards(sorted.measured).map((c) => String(c.no))],
-    },
-  }, ...tests];
+// The landing that broke the result of each of these defects, which is then what caused it; a defect somebody else gave a cause, or a finding, keeps what it says.
+function blame(ctx, g, defects, { tip, red, dir, repo, repoDir }) {
+  const of = new Map();
+  const asked = defects.filter((x) => x.filed || (!x.card.finding && !x.card.caused_by.length));
+  const halve = asked.length ? halver(ctx, g, red, tip, dir, repo, repoDir) : null;
+  if (!halve) return of;
+  for (const x of asked) {
+    const landing = halve(failsAs(x.test, g.name));
+    if (landing === CUT) return CUT;
+    of.set(x.card.id, landing);
+    const b = ctx.board();
+    const cards = landing.batches.flatMap((y) => b.cardsOf(y.active));
+    if (cards.length) ctx.append([{ do: 'card.edit', card: x.card.id, set: { caused_by: cards.map((c) => c.id), tags: b.filedTagsOf([...cards, ...backingCards(x.test.backers)]) } }]);
+  }
+  return of;
 }
 
 // a check known red at a landing is known to the gate too, so it is not filed twice
@@ -231,18 +221,23 @@ function gateAt(ctx, repo, repoDir, g) {
     return [];
   }
   const res = sweepAt(ctx, repoDir, `${plan.loop}-gate-${g.name}`, tip, (dir) => whileChecking(ctx, () => {
+    const known = knownKeys(ctx.board(), repo, g);
     const at = runOnce(ctx, g.name, dir, repo);
     if (at.cut) return { at, cut: true };
-    const known = knownKeys(ctx.board(), repo, g);
-    const found = at.red && !known.has(g.name) ? halve(ctx, g, at.run, tip, dir, repo, repoDir) : null;
-    if (found === CUT) return { at, cut: true };
-    if (!at.red || known.has(g.name) || !checkoutAt(dir, tip)) return { at, known, filed: [] };
-    return { at, known, filed: fileDefects(ctx, g, repo, { tip, found, red: at.run, since }) };
+    const { done, none } = at.run.filing ?? { done: [], none: [] };
+    // a defect no gate has told of yet is looked into, also when the engine stopped before the last one was done or another run filed it
+    const told = new Set(ctx.board().gateRuns.flatMap((x) => x.filed.map((f) => f.card)));
+    const fresh = done.filter((x) => x.filed || !told.has(x.card.id));
+    const of = blame(ctx, g, fresh, { tip, red: at.run, dir, repo, repoDir });
+    if (of === CUT) return { at, cut: true };
+    // what a known red check has a defect for already is said once, by the line that it is known
+    const filed = (known.has(g.name) ? fresh : done).map((x) => ({ card: x.card, test: x.test.name, held: !x.filed, landing: of.get(x.card.id) ?? null }));
+    return { at, known, filed, none };
   }));
   if (res.busy) return [];
   const lines = [...res.lines];
   if (!res.made) return [`${gateText(g)} did not run at ${short(tip)}: ${lines.join('; ')}`];
-  const { at, known, filed, cut: halted } = res.value;
+  const { at, known, filed, none, cut: halted } = res.value;
   const head = `${gateText(g)} at ${short(tip)} after ${plural(since, 'landing')}`;
   // nothing is recorded, so the gate is due again at the engine's next start
   if (halted) return [`${head}: stopped with the engine after ${at.run ? 1 : 0} of 1 check; it runs again once the engine starts`, ...lines];
@@ -253,14 +248,18 @@ function gateAt(ctx, repo, repoDir, g) {
     return [`${head}: green (R${at.run.no})`, ...lines];
   }
   const stillKnown = known.has(g.name);
-  const brokeBy = (f) => f.found?.landing.batches.map((x) => x.id) ?? [];
+  const brokeBy = (f) => f.landing?.batches.map((x) => x.id) ?? [];
   ctx.append([{
     ...ev, state: 'red', runs: [at.run.id], red: [g.name], known: stillKnown ? [g.name] : [], broke: [...new Set(filed.flatMap(brokeBy))],
     filed: filed.map((f) => ({ part: g.name, card: f.card.id, broke: brokeBy(f) })),
   }]);
   const out = [`${head}: RED ${g.name} (R${at.run.no})`];
   if (stillKnown) out.push(`known and being fixed: ${g.name} by card ${known.get(g.name).no}`);
-  for (const f of filed) out.push(`${f.found ? `${brokeText(f.found.landing, target)} and broke ${g.name}` : `no green run of ${g.name} is known`}: ${f.held ? `card ${f.card.no} holds ${f.card.redTest ? `its test "${cut(f.card.redTest.test, 80)}"` : 'it'} already` : `filed card ${f.card.no}${f.card.redTest ? ` for its test "${cut(f.card.redTest.test, 80)}"` : ''} at the top of Ready`}; landings go on`);
+  for (const f of filed) {
+    const about = f.test === g.name ? 'its own result' : `its test "${cut(f.test, 80)}"`;
+    out.push(`${f.landing ? `${brokeText(f.landing, target)} and broke ${g.name}` : `no green run of ${g.name} is known`}: ${f.held ? `card ${f.card.no} holds ${about} already` : `filed card ${f.card.no} for ${about} at the top of Ready`}; landings go on`);
+  }
+  if (none.length) out.push(`${unfiledText(none, g.name)}; landings go on: ${nameCheckCmd(ctx, g.name)}`);
   return [...out, ...lines];
 }
 
@@ -291,7 +290,7 @@ export function ciChecksOwed(b, repo) {
   return ciChecks(b).filter((check) => ciCheckOwed(b, repo, check));
 }
 
-// a check that reads a CI result runs in a folder at the commit the CI ran on, told the branch that CI ran for, since the same commit can have a run of its own on another branch; a red CI files its defects in the CI reading itself, so this run files none
+// a check that reads a CI result runs in a folder at the commit the CI ran on, told the branch that CI ran for, since the same commit can have a run of its own on another branch; the tests a red CI named are filed by the CI reading, and what this run lists when it named none by the run itself, each once it is red in two concluded runs in a row
 export function runCiCheck(ctx, repo) {
   const b = ctx.board();
   if (ctx.halt?.stopped()) return [];
@@ -307,7 +306,7 @@ function runOwedCiCheck(ctx, b, repo, check) {
   if (made.busy) return [];
   const head = `check ${check} at ${short(owed.commit)}, after its CI run ended ${owed.state}`;
   if (!made.made) return [`${head} did not run: ${made.lines.join('; ')}`];
-  return [`${head}: ${made.value.exit === 0 ? 'green' : 'red'} (R${made.value.no})`, ...made.lines];
+  return [`${head}: ${verdictWord(made.value).toLowerCase()} (R${made.value.no})`, ...filedLines(ctx, check, made.value.filing), ...made.lines];
 }
 
 const CHECKING_LOOK = 'checking-probes.json';

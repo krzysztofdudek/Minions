@@ -41,8 +41,10 @@ test('a red CI run that files no card says why beside its result, in health and 
   const run = e.json(['runs']).last.find((r) => r.check === 'full');
   assert.match(e.ok(['show', run.run]), new RegExp(`"${X}" waits for the next concluded run`));
 
+  e.ok(['probe', String(e.leaf('the shop works', '[run] the whole suite passes')), '--test', 'full']);
   assert.match(red(X), /is red: filed card/);
-  const [card] = defects(e);
+  const [card] = e.json(['list', 'cards']).cards.filter((c) => c.kind === 'defect');
+  assert.match(card.title, /^the shop works \(criterion 1\): the test "the hub restarts" fails/);
   assert.doesNotMatch(e.ok(['health']), /no new card/);
   assert.match(red(X), /holds it already/);
   assert.match(e.ok(['health']), new RegExp(`CI red, card ${card.no} · no new card: "${X}" card ${card.no} holds it already`));
