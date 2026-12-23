@@ -520,7 +520,7 @@ export function workerBrief(ctx, batch) {
     cl.push(...exhibitLines(ctx, c));
     cl.push(...addedLines(b, c));
     const items = c.criteria.map((x, i) => `${critText(b, x)}${fromLeaf(b, c, i)}${testsToPass(ctx, c, i)}`);
-    const vars = { dir: batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }), root: ctx.root };
+    const vars = { dir: batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }) };
     for (const p of [...c.probes.map((id) => b.probes.get(id)), ...c.criteria.flatMap((_, i) => b.leafTests(c, i))]) {
       if (p && !p.retired) {
         const box = probeBox(ctx.root, vars.dir, { container: probeContainer(ctx) });
@@ -596,7 +596,7 @@ export function workerBrief(ctx, batch) {
   const landsCommit = inGit && (batch.result ?? 'merge') === 'merge' && !batch.here && !deliversPr(b, batch.repo ?? null) && b.config.joinOf(batch.repo ?? null) !== 'ff';
   const several = inGit && cards.length > 1;
   const own = ownProbes(b, batch);
-  const twinHow = `write its twin, one command that exits 1 at a commit before the fix it guards and green on your tip, whole, as text: it names only files of the checkout it runs in, and a longer check is a program written inside it (node -e "…"), with no file beside it. List it under "probe_twins" as {replaces: "P<n>", cmd, at: <that commit>, why}; the tool retires the old one when the batch lands.`;
+  const twinHow = `write its twin, one command that exits 1 at a commit before the fix it guards and green on your tip, whole, as text: it names only files of the checkout it runs in, and a longer check is a program written inside it (node -e "…"), with no file beside it; {dir} in it becomes the path of the checkout, inside a program too, and {root} names no place for it. List it under "probe_twins" as {replaces: "P<n>", cmd, at: <that commit>, why}; the tool retires the old one when the batch lands.`;
   const seeing = batch.result === 'show' || cards.some((c) => c.criteria.some((cr) => cr.by === 'see'));
   const described = (batch.result ?? 'merge') === 'merge' && !releasedIn(b, batch) ? guardedDescription(b) : null;
   let k = 3;
@@ -904,7 +904,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no result and no command can show (a design or security argument) may come with neither; say exactly what breaks and for whom.';
   if (swaps.length) rule4 += ' This batch replaces a probe of its own card: a finding that the replacement is wrong may block with neither; say what the old probe guarded and the new one does not.';
   if (debt) rule4 += ' A confirmed blocking finding waits on the list the owner reads and holds the release.';
-  const showing = `   Show a finding by "test", a check's result by exact name, or by "probe", one whole command that exits 1 on the defect, another when it cannot look. It names only files ${review.to ? `of ${short(review.to)}` : 'of this folder'}; a script goes inside it (node -e "…"). A blocking finding not shown so refuses the verdict.`;
+  const showing = `   Show a finding by "test", a check's result by exact name, or by "probe", one whole command that exits 1 on the defect, another when it cannot look. It names only files ${review.to ? `of ${short(review.to)}` : 'of this folder'}; a script goes inside it (node -e "…"), where {dir} too becomes the checkout's path and {root} names no place. A blocking finding not shown so refuses the verdict.`;
   const how = ['', '## How you review'];
   if (delta) {
     how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. One only described that you do not give again is taken as mended. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`, showing);

@@ -19,6 +19,7 @@ import { resolvedCriterion } from './cmd-board.mjs';
 import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
 import { takeSuite, inSuite, suiteEnv } from './suites.mjs';
 import { FAMILY, RUN_MARK, endedRunProcesses, runMarkFor, markedPids, signalMarked } from './marks.mjs';
+import { OF_RUN, ofRun, takeRefused } from './ofrun.mjs';
 import { readerOf, readOutcomes, fillTests, CUT_OFF, couldNotStart } from './outcomes.mjs';
 
 export { CUT_OFF };
@@ -55,7 +56,7 @@ export function substitute(cmd, vars) {
 
 // the project's code runs only in its dev container, so a path a probe names is the same inside and out: the board's folders are mounted
 // at their own paths, and the folders of this machine are not passed on, since they do not exist there
-const NOT_PASSED = /^MINIONS_(DIR|HOME|WORKTREES|REVIEW_CODE|ROOT)$/;
+const NOT_PASSED = /^MINIONS_(DIR|HOME|WORKTREES|REVIEW_CODE|ROOT|OF_RUN)$/;
 // a Mac has no /proc: there ps shows each process's environment after its command only with -E (on a Mac -e lists every process instead)
 const TAGGED = 'tagged() { if [ -d /proc/self ]; then for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_RUN=$1" "$f" 2>/dev/null && { p=${f#/proc/}; echo "${p%/environ}"; }; done; else ps -axEww 2>/dev/null | awk -v t="$1" \'index(" " $0 " ", " MINIONS_RUN=" t " ") { print $1 }\'; fi; }';
 // a killed process can still run for a moment after the kill, so the run waits until each one it killed is gone or a zombie
@@ -165,7 +166,7 @@ function containerFolders(box, start) {
 // the line a worker reads for a probe that passes in the dev container: no call to the container inside it, since a copy would make one again from inside.
 // The checkout is named by $MINIONS_WS, which the line sets first from the shell's folder, as the tool's own run does: a move later in the line would change $PWD
 export function commandInContainer(box, template) {
-  const cmd = substitute(template, containerFolders(box, '$MINIONS_WS'));
+  const cmd = substitute(template, { dir: containerFolders(box, '$MINIONS_WS').dir });
   return cmd.includes('$MINIONS_WS') ? `export MINIONS_WS="$PWD"; ${cmd}` : cmd;
 }
 
@@ -177,12 +178,12 @@ const OWN_HOME = `h="$TMPDIR/home"; mkdir -p "$h"; for f in "\${HOME:-/nowhere}"
 const OWN_DOCKER = `if d=$(command -v docker); then mkdir -p "$TMPDIR/bin"; printf '%s\\n' '#!/bin/sh' 'case "\${1:-}" in run|create|build) what=$1; shift; set -- "$what" --label "suite-run=$MINIONS_RUN" "$@" ;; esac' "exec '$d' \\"\\$@\\"" > "$TMPDIR/bin/docker"; chmod +x "$TMPDIR/bin/docker"; export PATH="$TMPDIR/bin:$PATH"; fi`;
 
 // box: probeBox's, with the container `id` and the checkout `here` in it
-export function containerCommand(box, template, env = {}, timeout, tag = randomBase36(12)) {
+export function containerCommand(box, template, env = {}, timeout, tag = randomBase36(12), token = '') {
   const folders = containerFolders(box, '$MINIONS_WS');
-  const cmd = substitute(template, folders);
+  const cmd = substitute(template, { dir: folders.dir });
   const passed = Object.entries(env).filter(([k, v]) => /^MINIONS_/.test(k) && !NOT_PASSED.test(k) && v != null).map(([k, v]) => `--remote-env ${shq(`${k}=${v}`)} `).join('');
   const limit = timeout ? `timeout -k 10 ${timeout} ` : '';
-  const inner = `cd ${shq(box.here)} || exit ${CONTAINER_DOWN}; export MINIONS_WS="$PWD"; export MINIONS_DIR="${folders.dir}" MINIONS_ROOT="${folders.root}"; mkdir -p "$TMPDIR" && { ${OWN_HOME}; ${OWN_DOCKER}; cd "${folders.dir}"; } || exit ${CONTAINER_DOWN}; ${limit}sh -c "$1"; s=$?; case $s in 1) s=${RAN_RED};; ${RAN_RED}) s=${RAN_RED + 1};; esac; exit $s`;
+  const inner = `cd ${shq(box.here)} || exit ${CONTAINER_DOWN}; export MINIONS_WS="$PWD"; export MINIONS_DIR="${folders.dir}" MINIONS_ROOT="${folders.root}" ${OF_RUN}="${ofRun(token, folders.root)}"; mkdir -p "$TMPDIR" && { ${OWN_HOME}; ${OWN_DOCKER}; cd "${folders.dir}"; } || exit ${CONTAINER_DOWN}; ${limit}sh -c "$1"; s=$?; case $s in 1) s=${RAN_RED};; ${RAN_RED}) s=${RAN_RED + 1};; esac; exit $s`;
   // the client of the container exits 1 when it could not run the command at all, as a command that shows its fault does: the command's own 1 comes back as another code
   // the processes a run starts carry its tag, and the run ends them in the container when it ends and when it is stopped: a stop reaches the client of the container, not the processes it started there.
   // The container serves other runs at the same moment, so only what carries the tag is ended
@@ -205,10 +206,12 @@ export const CONTAINER_FAILED = 'the dev container of this checkout could not be
 // the code a probe ends with when its dev container could not be brought up or made again: sysexits' EX_UNAVAILABLE. Not 125, which the Windows refusal ends with, and a refusal is a red probe
 export const CONTAINER_DOWN = 69;
 const RAN_RED = 171;
+// the code of a command that shows a defect once the tool refused it a write on its own board: sysexits' EX_NOPERM
+export const WRITE_REFUSED = 77;
 
 // the command a probe runs, and what the run that started it ends once the probe has ended. Called by the process that runs the command:
 // the dev container is noted as used by it. A probe whose dev container cannot be had does not run: exit 69
-export async function probeRun(box, cmd, env = {}, timeout, { waits = false, gone } = {}) {
+export async function probeRun(box, cmd, env = {}, timeout, { waits = false, gone, token } = {}) {
   if (process.platform === 'win32') return { cmd: windowsRefusal(), folder: null };
   if (waits) return { cmd: `echo ${shq(CONTAINER_WAITS)} >&2; exit 125`, folder: null };
   const tag = randomBase36(12);
@@ -220,7 +223,7 @@ export async function probeRun(box, cmd, env = {}, timeout, { waits = false, gon
     return failed(e.message);
   }
   if (!entered) return failed('the checkout has no settings of a dev container');
-  return { cmd: containerCommand({ ...box, id: entered.id, here: entered.here }, cmd, env, timeout, tag), folder: { id: entered.id, tag, note: entered.note } };
+  return { cmd: containerCommand({ ...box, id: entered.id, here: entered.here }, cmd, env, timeout, tag, token), folder: { id: entered.id, tag, note: entered.note } };
 }
 
 // the run ends in the container what the probe left there, with its folder; the removal is the tool's own, not a command an agent types.
@@ -235,7 +238,7 @@ export function endProbeRun({ id, tag, note }) {
 // so the box is found there, for a copy and for a checkout alike
 export async function boxedProbeRun(spec, dir, options = {}) {
   const box = probeBox(spec.root, dir, { container: spec.container !== false, inside: options.inside ?? spec.inside });
-  return box ? probeRun(box, spec.cmd, spec.env, spec.timeout, { waits: !!spec.waits, gone: options.gone }) : null;
+  return box ? probeRun(box, spec.cmd, spec.env, spec.timeout, { waits: !!spec.waits, gone: options.gone, token: spec.token }) : null;
 }
 
 function exclusiveLockDir(name) {
@@ -646,9 +649,11 @@ export const CODE_MARK = 'MINIONSREVIEWCODE';
 // what a check's command inherits: the process that waits on it and the record it runs for, so a command whose starter is gone is found and stopped
 export const STARTER = 'MINIONS_STARTER';
 
+// what a process gets that is no part of the run or the review that started it: an agent is neither
 export function withoutCode(env) {
   const out = { ...env };
   delete out.MINIONS_REVIEW_CODE;
+  delete out[OF_RUN];
   return out;
 }
 
@@ -665,7 +670,7 @@ export function withAgentEnv(base, set, bin) {
 }
 
 function runSet(ctx, dir) {
-  return { MINIONS_DIR: dir, MINIONS_ROOT: ctx.root };
+  return { MINIONS_DIR: dir, MINIONS_ROOT: ctx.root, [OF_RUN]: ofRun('', ctx.root) };
 }
 
 function inherited(ctx) {
@@ -722,13 +727,16 @@ function execOnce(ctx, { cmd, cwd, set, timeout, lock, check, log, checkCopy, cl
   // the wait is told by this process, whose output reaches the person at the terminal and whoever runs the tool inside its own process; the wrapper then takes the lock over, since it and its check can outlive this process when it is killed
   const release = lock ? takeExclusive(lock, check) : null;
   try {
-    writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy, clean, boxed, suite, outcomes }, { mode: 0o600 });
+    writeJson(specFile, { cmd, cwd, set: { ...set, [OF_RUN]: ofRun(token, ctx.root) }, shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy, clean, boxed: boxed && { ...boxed, token }, suite, outcomes }, { mode: 0o600 });
     ctx.beforeWait?.();
     runToEnd(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   } finally {
     if (release) release();
   }
   const r = readJson(resultFile, { exit: 127, secs: 0 });
+  // a command that shows a defect and tried to record here has looked at nothing, whatever code it ended with
+  const refused = takeRefused(ctx.root, token);
+  if (refused != null && check === 'probe') Object.assign(r, { exit: WRITE_REFUSED, refused });
   fs.rmSync(specFile, { force: true });
   fs.rmSync(resultFile, { force: true });
   return r;
@@ -755,7 +763,8 @@ function readerFor(ctx, o) {
 }
 
 function commandOf(ctx, o, dir) {
-  const cmd = substitute(o.cmd, { dir, root: ctx.root });
+  // a command that shows a defect names no place of the board, so {root} in it is a text of its own
+  const cmd = substitute(o.cmd, o.check === 'probe' ? { dir } : { dir, root: ctx.root });
   return o.only ? fillTests(cmd, o.only, ctx.board().config.get('shell')) : cmd;
 }
 
@@ -846,7 +855,7 @@ function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog, waits = f
   const [ev] = ctx.append([(prev, nextNo) => ({
     do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
     probe: o.probe ?? undefined, commit, dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
-    not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, uncaught, failing, log, waits: waits || undefined,
+    not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, uncaught, refused: r.refused, failing, log, waits: waits || undefined,
     asked: o.only ?? undefined, tests: r.tests ?? undefined, tests_note: r.testsNote ?? undefined, ci_branch: o.ciBranch ?? undefined,
   })]);
   fs.renameSync(tmpLog, newLog(ctx.root, `R${ev.no}.log`));

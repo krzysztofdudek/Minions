@@ -598,7 +598,8 @@ function verdictIn(ctx, review, data, code, text, dir) {
     const result = f.blocks && !f.pruned ? resultGiven(raw, breaks.get(raw)) : null;
     const where = { where: review.kind === 'batch' ? 'batch' : 'review', batch: batch?.id, review: review.id, cwd: dir, repo: review.repo ?? null };
     // a blocking finding whose proof shows nothing is refused, so none is turned into an approval in silence
-    const showsNothing = (why) => {
+    const showsNothing = (why, always = false) => {
+      if (always) throw new Refusal(`"${cut(f.title, 60)}": ${why}; nothing is recorded`, `do: show it with ${SHOWN_FORM}, then ${ctx.retry()}`);
       if (f.blocks) throw new Refusal(`"${cut(f.title, 60)}" blocks, and ${why}: nothing shows it at ${review.to ? short(review.to) : 'the work as it stands'}; nothing is recorded`, `do: show it with ${SHOWN_FORM}, or give it "blocks": false, then ${ctx.retry()}`);
       lines.push(`"${cut(f.title, 60)}": ${why}: it becomes a card without it`);
     };
@@ -611,7 +612,7 @@ function verdictIn(ctx, review, data, code, text, dir) {
         const run = runCommand(ctx, { ...where, check: 'probe', cmd: raw.probe, timeout: PROBE_TIMEOUT, expect: 'fail' });
         f.run = run.id;
         f.failed = showsFault(run);
-        if (!f.failed) showsNothing(run.exit === 0 ? `its command passes (R${run.no})` : `its command shows nothing (R${run.no}): ${unrunText(run)}`);
+        if (!f.failed) showsNothing(run.exit === 0 ? `its command passes (R${run.no})` : `its command shows nothing (R${run.no}): ${unrunText(run)}`, !!run.refused);
       }
     }
     if (result) {

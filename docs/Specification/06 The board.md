@@ -445,16 +445,20 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
 - The worker of the open batch that holds the card cannot register a probe for it.
 - `probe <card> --test "<test name>"…` registers no probe: it names the tests of a check that prove a `[run]` criterion of the card or requirement (6.1, 6.3), read from the check's runs. Nothing is run as a probe for it; the runs of its check settle it, at every gate that runs that check.
 - A probe command stands whole in the record, as text, and reaches only the checkout it runs in: it names that checkout's files from its top or as `{dir}/<file>`. A longer check is a program written inside the command (`node -e "…"`), with no file beside it. A long one is handed in as `probe` of a card in `add --file`, of a `found` entry or of a finding, where no shell reads it.
+  `{dir}` becomes the path of the checkout wherever it stands, inside a program too; `{ dir }` and `${dir}` stay as they are. `{root}` is not replaced: a program may use it as a text of its own, and a file named through it is refused.
   Refused with nothing recorded, wherever it is given (`add`, `probe`, `edit --probe`, a `found` entry, a finding whether it blocks or not, a probe twin, a card that moves from another board), is one that names
-  - a file in the board's folder, by any path, or `{probes}`, `{root}`, `$MINIONS_ROOT`;
+  - a file in the board's folder, by any path, or through `{probes}`, `{root}` or `$MINIONS_ROOT`;
   - the main checkout by its full path: it gets the change only when the batch lands;
   - an existing file outside its checkout, or a script to run there. A tool in a folder on `PATH`, named by its full path, is taken.
   The refusal names the file and says how the command is written. In a list of cards or findings it refuses the whole list.
-  The words of the shell are read one by one, those of `sh -c` and of a `$(…)` too. In a program inside the command, a name counts when a file has it.
-  A name in a text the command looks for is no file it names, so the command is taken: the pattern of `grep`, `sed` or `awk`, what `echo` says, and in a program what `includes`, `match` and the like are given.
-  A script of the checkout that is not there is refused too.
-- A probe command that runs a recording command of the tool (any command but the reads, such as `ask`, `add`, `decide` or `answer`) is refused unless that command names a board of its own with `--root` (or `--record`): a folder other than the probe's board, made for the run and removed when the run ends. Without one, the command writes to the board the probe belongs to, since the tool finds it from the folder the probe runs in; so does one that names that board.
-  The refusal says to write the command against a board made for the run, with `--root <a new temporary folder>` on every command.
+  The words of the shell are read one by one, those of `sh -c` and of a `$(…)` too. A redirection is no program, wherever it stands.
+  A name in a text the command looks for is no file it names, so the command is taken: the pattern of `grep`, `sed` or `awk`, a variable used for nothing but such a pattern, and what `echo` says.
+  In a program inside the command a name counts when a file has it and the program does more with it than look for it, compare it or keep it under a name for a search. What cannot be told there is taken.
+  A script of the checkout that is not there is refused too, unless the command writes it first.
+- A run of a check or of a probe records nothing on the board it belongs to. It names that board in the environment of what it starts (`MINIONS_OF_RUN`), in the dev container too, and the tool started there refuses every command that records on it (any but the reads, such as `ask`, `add`, `decide` or `answer`), with nothing recorded and the reason said. So it does not matter how the call is written: through a variable, in a program, in a second process. Commands that only read go on, and a board the run made for itself (`init` in a new temporary folder, `--root` on every command) is written as ever.
+  A probe that was refused a write reads as one that could not look, whatever code it ends with: its run ends with exit 77 and names the command (`refused`). `add`, `probe` and a verdict refuse it with nothing filed; a `found` entry is filed without it, and the report says why. A check keeps the exit of its own.
+  Where the call is plain in the command's text, it is refused before anything runs.
+  An agent that the engine starts is no run of a check, so the variable does not reach it.
 - A finding whose command its card holds already adds none; a command another card holds stands on each of them.
 - A card with a probe is satisfied on that probe when a run of it with exit 0 exists at the card's landing commit or a later commit of the target that contains it.
 - A probe proves its own card and stands guard over nothing once that card is done: no landing, gate or release runs it again, it holds no card, and no command makes one standing. A probe a record made standing before loads the same way: it neither gates a landing nor holds a release.

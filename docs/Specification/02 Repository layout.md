@@ -46,7 +46,7 @@ This is a requirement of the owner, and these rules follow from it:
    `report <B>`, `verdict <V>` and `add` read JSON from a file; nothing asks an agent for a here-document.
 4. **Placeholders, not shell variables,** in every command the tool stores or prints for later: `{dir}`, `{root}`.
    The tool substitutes them before it runs the command; `${dir}` and `${root}`, a variable of the shell or of a program the command carries, stay as they are.
-   The environment variables `MINIONS_DIR` and `MINIONS_ROOT` are set as well.
+   The environment variables `MINIONS_DIR` and `MINIONS_ROOT` are set as well, and in a run of a check or a probe `MINIONS_OF_RUN`, the board that run belongs to (6.4). In a probe command only `{dir}` is substituted.
 5. **Paths** are built with `path.join` and compared after `path.resolve`, without regard to case where the file system has none.
    What git prints with forward slashes is normalised before it is compared or shown.
 6. **Line endings.**

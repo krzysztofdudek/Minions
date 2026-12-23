@@ -199,7 +199,7 @@ Changes to what protects, not cleared (1); you judge each one, on his words "<th
 1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. `minions log R12` shows its output.
 2. Look first at what was only said: the proof lines and the [see] criteria.
 3. Hunt for what the proof does not show, inside What you check. Keep what you write in the temp folder.
-   Show a finding by "test", a check's result by exact name, or by "probe", one whole command that exits 1 on the defect, another when it cannot look. It names only files of abc1234; a script goes inside it (node -e "…"). A blocking finding not shown so refuses the verdict.
+   Show a finding by "test", a check's result by exact name, or by "probe", one whole command that exits 1 on the defect, another when it cannot look. It names only files of abc1234; a script goes inside it (node -e "…"), where {dir} too becomes the checkout's path and {root} names no place. A blocking finding not shown so refuses the verdict.
 4. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and a result or a command that fails now shows it.      (in a review of the debt: `4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a result or a command that fails now shows it.`)
    A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.
 5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit.

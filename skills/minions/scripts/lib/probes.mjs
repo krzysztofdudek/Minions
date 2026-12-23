@@ -1,11 +1,12 @@
+import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { runCommand, probeBox, probeContainer, probeNotRun, containerNote, CONTAINER_WAITS, CUT_OFF } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
 import { Refusal, samePath } from './util.mjs';
-import { COMMANDS, isRead } from './commands.mjs';
+import { COMMANDS, records } from './commands.mjs';
 import { findCommand, parseArgs } from './args.mjs';
 import { locateRoot } from './root.mjs';
-import { innerCommands, refuseCommand } from './faultshown.mjs';
+import { innerCommands, refuseCommand, toolCall } from './faultshown.mjs';
 
 export const PROBE_TIMEOUT = 300;
 
@@ -24,6 +25,7 @@ export function cannotLook(run) {
 export function unrunText(run) {
   if (probeNotRun(run)) return containerNote(run);
   if (run.exit === CUT_OFF) return 'it was cut off at its time limit, so it says nothing';
+  if (run.refused) return `it ran ${run.refused}, a command that records, on the board it belongs to, and the tool refused it there: ${RECORDING_WAY}`;
   if (run.uncaught) return 'it stops on an error it does not catch: only a probe\'s own exit 1 shows its fault, and an error it does not catch says it could not run';
   return `it exits ${run.exit}, not 1: a probe exits 1 to show its fault, and any other failure says it could not run`;
 }
@@ -175,17 +177,21 @@ export function shellCommands(text) {
   return out;
 }
 
-const TOOL_FILE = /^minions(?:\.(?:mjs|cjs|js|cmd))?$/i;
-
-// The recording command of the tool (any command but the reads) that a probe command runs against the board the probe belongs to, or null. With --root or --record it runs against the board that names; with neither, against the board of the folder the probe runs in, which is the probe's own board: a check's own board never wins there.
-export function recordingOnBoard(root, cmd, cwd = process.cwd()) {
+// The recording command of the tool that a command plainly runs on the board it belongs to, or null. It says so before anything runs; the tool itself
+// refuses the write in a run (ofrun.mjs), so what this cannot tell (a variable, a folder made on the way, a board named in the environment) it leaves.
+export function recordingOnBoard(root, cmd, dir = process.cwd()) {
+  if (/MINIONS_ROOT/.test(cmd)) return null;
+  let base = dir;
   for (const line of shellCommands(cmd)) {
-    const words = line.map((w) => w.split('{root}').join(root));
-    const inner = innerCommands(words).map((x) => recordingOnBoard(root, x, cwd)).find(Boolean);
+    const words = line.map((w) => w.split('{root}').join(root).split('{dir}').join(dir));
+    const inner = base && innerCommands(words).map((x) => recordingOnBoard(root, x, base)).find(Boolean);
     if (inner) return inner;
-    const at = words.findIndex((w) => TOOL_FILE.test(w.split(/[\\/]/).pop()));
-    if (at < 0) continue;
-    const argv = words.slice(at + 1);
+    if (/^(?:cd|pushd|popd)$/.test(words[0])) {
+      base = words[0] === 'cd' && base && words[1] && !/[$*?~-]/.test(words[1]) ? path.resolve(base, words[1]) : null;
+      continue;
+    }
+    const argv = toolCall(words);
+    if (!argv) continue;
     const { name, index } = findCommand(argv);
     if (!name || !Object.hasOwn(COMMANDS, name)) continue;
     const spec = COMMANDS[name];
@@ -195,11 +201,11 @@ export function recordingOnBoard(root, cmd, cwd = process.cwd()) {
     } catch {
       continue;
     }
-    if (name === 'help' || args.bool('help') || isRead(spec, args)) continue;
-    if (!args.has('root') && !args.has('record')) return name;
+    if (args.bool('help') || !records(name, spec, args)) continue;
+    const [flagRoot, flagRecord] = [args.get('root'), args.get('record')];
+    if (!base || /[$*?~]/.test(`${flagRoot ?? ''}${flagRecord ?? ''}`)) continue;
     try {
-      const named = args.has('root') ? locateRoot({ cwd, flagRoot: args.get('root'), env: {} }) : locateRoot({ cwd, flagRecord: args.get('record'), env: {} });
-      if (samePath(named.root, root)) return name;
+      if (samePath(locateRoot({ cwd: base, flagRoot, flagRecord, env: { MINIONS_ROOT: root, MINIONS_DIR: dir } })?.root, root)) return name;
     } catch {}
   }
   return null;

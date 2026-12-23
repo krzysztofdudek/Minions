@@ -75,10 +75,10 @@ test('a probe of a checkout with a dev container runs in that container: the che
   assert.equal(out.file, true);
 });
 
-test('the line a worker reads for a dev-container probe names the checkout by the shell folder and the board at its own path, with no call to the container', { skip: CONTAINER_PROBES }, () => {
+test('the line a worker reads for a dev-container probe names the checkout by the shell folder and leaves {root} as it stands, with no call to the container', { skip: CONTAINER_PROBES }, () => {
   const { dir, root } = setup();
   const box = probeBox(root, dir, { inside: false });
-  assert.equal(commandInContainer(box, 'node {dir}/B1/a.mjs {dir}/x.mjs {root}'), `export MINIONS_WS="$PWD"; node $MINIONS_WS/B1/a.mjs $MINIONS_WS/x.mjs ${shellPath(fs.realpathSync.native(root))}`);
+  assert.equal(commandInContainer(box, 'node {dir}/B1/a.mjs {dir}/x.mjs {root}'), `export MINIONS_WS="$PWD"; node $MINIONS_WS/B1/a.mjs $MINIONS_WS/x.mjs {root}`);
 });
 
 test('the line a worker reads for a dev-container probe still names the checkout when the line moves to another folder before it does', { skip: CONTAINER_PROBES }, () => {

@@ -900,7 +900,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       else if (run.exit !== 0 && showsFault(run)) attach = { run };
       else outcome = { passes: run.exit === 0, run };
     }
-    if (inp.kind === 'defect' && outcome && !inp.probeOpts && (outcome.passes || (brings && !inp.redTest))) {
+    if (outcome && !inp.probeOpts && (outcome.run.refused || (inp.kind === 'defect' && (outcome.passes || (brings && !inp.redTest))))) {
       throw new Refusal(`${outcome.passes ? `the probe passes already: it shows nothing broken (R${outcome.run.no})` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}`}; ${inputs.indexOf(inp) ? 'the cards before it are filed' : 'no card is filed'}`, `do: give a command that exits 1 while the fault is there (${ctx.retry('', { drop: ['probe'] })} --probe "<command>"), or the failing test (${ctx.retry('', { drop: ['probe'] })} --test "<test name>")`);
     }
     if (inp.acceptNow && outcome && !cannotLook(outcome.run)) {

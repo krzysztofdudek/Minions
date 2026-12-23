@@ -49,7 +49,7 @@ const reaching = (e) => [
   ['node ../red.mjs', OUTSIDE],
   [`node -e "require('${e.base}/red.mjs')"`, OUTSIDE],
   [`node -e "require('fs').cpSync(process.env.HOME, '${e.base}/red.mjs')"`, OUTSIDE],
-  [`node ${e.base}/gone.mjs`, /its command runs .*gone\.mjs, which cannot be found/],
+  [`node ${e.base}/gone.mjs`, OUTSIDE],
   ['minions ask "x?"', RECORDS],
   ["sh -c 'minions ask \"x?\"'", RECORDS],
 ];
@@ -62,7 +62,7 @@ test("a command that names a file outside its checkout or in the board's folder,
       assert.equal(e.wrote(() => { r = e.run(args); }), false, `${cmd} wrote something`);
       assert.equal(r.code, 1, `${cmd}\n${r.all}`);
       assert.match(r.err, why, cmd);
-      assert.match(r.err, /nothing is recorded\ndo: (give one command, whole, as text: it names only files of the checkout it runs in, .*a longer check is a program written inside it|write the command against a board made for the run)/, cmd);
+      assert.match(r.err, /nothing is recorded\ndo: (give one command, whole, as text: it names only files of the checkout it runs in, .*a longer check is a program written inside it .*\{dir\} in it becomes the path of the checkout, .*\{root\} names no place|write the command against a board made for the run)/, cmd);
     }
   }
   assert.deepEqual(probes(e), []);
@@ -84,6 +84,9 @@ test("a command that only mentions the board's folder in a text it searches for 
   const { card } = board(e);
   commitFile(e.dir, 'README.md', 'the record lies in .minions/red.mjs, once {probes}/red.mjs\n', 'the readme');
   const taken = [
+    'node -e "const w = \'{probes}/red.mjs\'; process.exit(require(\'fs\').readFileSync(\'README.md\', \'utf8\').includes(w) ? 1 : 0)"',
+    'node -e "const w = [\'.minions/red.mjs\', \'x\']; process.exit(w.some((x) => require(\'fs\').readFileSync(\'README.md\', \'utf8\').includes(x)) ? 1 : 0)"',
+    'W=.minions/red.mjs; ! grep -q "$W" README.md',
     'grep -q "nothing of .minions" README.md',
     '! grep -q .minions/red.mjs README.md',
     "! grep -rn -e '{probes}/red.mjs' README.md",
@@ -190,6 +193,36 @@ test('a report and a verdict with a command that reaches past the checkout are r
       refused(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify(verdict) }, why, `${cmd}, blocks ${blocks}`);
     }
   }
+}));
+
+test('a text in a program that only looks like a path or a place of the board is taken, and the program runs as it was written', { skip: process.platform === 'win32' && 'a drive letter starts a path there' }, withEnv({}, (e) => {
+  const { card } = board(e);
+  for (const [i, cmd] of [
+    'node -e "process.exit(\'C:\\\\Users b:\\\\n\'.length ? 1 : 0)"',
+    'node -e "const f = ({root}) => root; process.exit(f({ root: 1 }))"',
+    'node -e "const f = ({ dir }) => dir; process.exit(f({ dir: 1 }))"',
+    'node -e "// as /etc/passwd says\nprocess.exit(1)"',
+  ].entries()) {
+    assert.match(e.ok(['probe', String(card), cmd]), new RegExp(`^P${i + 1} guards card ${card}: red now`, 'm'), cmd);
+  }
+}));
+
+test('a redirection is no program, wherever it stands in a command', { skip: process.platform === 'win32' && 'the words of sh' }, withEnv({}, (e) => {
+  const { card } = board(e);
+  for (const [i, cmd] of [
+    '( node -e 0 ) >/dev/null 2>&1; exit 1',
+    'if (node -e 0) >/dev/null; then exit 1; fi',
+    '(cd . && git status -s) >/dev/null 2>&1; exit 1',
+    'D=$(mktemp -d) 2>/dev/null; rmdir "$D"; exit 1',
+    '>/dev/null node red.mjs',
+    '> /dev/null 2>&1 node red.mjs',
+    '</dev/null node red.mjs',
+    'echo "process.exit(1)" > made.mjs; node made.mjs; r=$?; rm made.mjs; exit $r',
+  ].entries()) {
+    assert.match(e.ok(['probe', String(card), cmd]), new RegExp(`^P${i + 1} guards card ${card}: red now`, 'm'), cmd);
+  }
+  const r = e.run(['probe', String(card), '>/dev/null node gone.mjs']);
+  assert.match(r.err, /its command runs gone\.mjs, which cannot be found/);
 }));
 
 test('a command names a file of its checkout from its top, as {dir}/<file>, and may start a tool that is on the path', withEnv({}, (e) => {
