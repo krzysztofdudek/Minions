@@ -1,0 +1,42 @@
+name: long
+# A long run of one commit, started by scripts/Long run.mjs with a push to long/<name>: the commit on the tip says in its message what each job runs.
+# It is no run of the suite: the workflow and the branches are others than those of ci, which the gate and fetch-junit ask for.
+on:
+  push:
+    branches: ['long/**']
+concurrency:
+  group: long-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  run:
+    name: long (${{ matrix.index }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(github.event.head_commit.message).jobs }}
+    # the 12 places of all long runs: GitHub runs one job of a group at a time and keeps the others waiting in line
+    concurrency:
+      group: long-place-${{ matrix.place }}
+      queue: max
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g @devcontainers/cli@0.90.0
+      # the dev container is built by a run of its own, so what the job hands back holds the output of the run and not of the build
+      - run: scripts/test.sh --program scripts/left-agents.mjs none
+      - env:
+          INDEX: ${{ matrix.index }}
+        run: node "scripts/Long run.mjs" job "$INDEX"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: long-${{ matrix.index }}
+          path: ${{ runner.temp }}/long/
