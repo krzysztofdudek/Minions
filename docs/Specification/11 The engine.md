@@ -188,7 +188,8 @@ A lead takes the hardest card of its situation, `ordinary` with none.
 The line `agents.<role>.<difficulty>` answers for that role and difficulty.
 It holds words separated by spaces: `name=value`, and a word without `=` is the model.
 `model` and `provider` are read as such, every other name is an option of the platform, for example `effort=high`.
-Without that line the choice is the caller's.
+Without that line the tool reads `models.<role>.<class>` for the highest class of the same cards.
+Without either, the choice is the caller's.
 `dispatch`, `takeover` and `review` print `model: opus · effort=high · from agents.worker.hard, as no card has a worker pick`; a `--model` given to them is printed instead.
 The engine ends its line about a started agent with the same, and says what the runner command has no placeholder for.
 `runner test <role>` starts what an `ordinary`, `standard` card would get.

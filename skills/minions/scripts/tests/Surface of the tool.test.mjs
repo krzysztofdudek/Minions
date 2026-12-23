@@ -23,7 +23,7 @@ test('the surface lists every command, flag, setting and route of the tool, and 
   assert.equal(new Set(items).size, items.length, 'each item once');
   for (const name of Object.keys(COMMANDS)) assert.ok(items.includes(name), `the command ${name}`);
   for (const key of Object.keys(FIXED)) assert.ok(items.includes(key), `the setting ${key}`);
-  for (const item of ['--root', '--words', 'dispatch --here', 'outside --repo', 'checks.<name>.cmd', 'runner.worker.timeout', 'hub /ping']) assert.ok(items.includes(item), item);
+  for (const item of ['--root', '--words', 'dispatch --here', 'outside --repo', 'checks.<name>.cmd', 'models.reviewer.critical', 'runner.worker.timeout', 'hub /ping']) assert.ok(items.includes(item), item);
 
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['set', 'surface.cmd', `node "${PRINTER}"`, '--words', 'w']);
