@@ -10,6 +10,9 @@ const probesOn = (b, req, index) => req.probes.map((id) => b.probes.get(id)).fil
 // the check its criterion asks for now is another than the one its tests are of
 const otherCheck = (named, c) => !!named && !!c.check && named.check !== c.check;
 
+// the same tests, named by one act on one criterion
+export const sameNamed = (x, y) => x === y || (!!x && !!y && JSON.stringify(x) === JSON.stringify(y));
+
 // what the agreement knows of a criterion of these words: since when it is agreed, and the change that brought it
 const agreedSince = (agreed, c) => agreed?.said?.[agreed.parts.criteria.findIndex((x) => sameWords(x, c))] ?? null;
 
@@ -59,7 +62,7 @@ export function followSaid(req) {
 
 // what a card named on an earlier text of a criterion it brings is set aside on the requirement too, once the change is in force
 export function setAsideByCard(req, x, c) {
-  for (const named of namedOnEarlier(x, c)) if (!req.aside?.some((y) => y.named === named)) (req.aside ??= []).push({ c: x.known.find((k) => k.named === named).c, named, probes: [], now: c });
+  for (const named of namedOnEarlier(x, c)) if (!req.aside?.some((y) => sameNamed(y.named, named))) (req.aside ??= []).push({ c: x.known.find((k) => k.named === named).c, named, probes: [], now: c });
 }
 
 const nothing = { tests: [], probes: [], every: [] };

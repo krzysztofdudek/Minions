@@ -19,7 +19,7 @@ test('a board made with the variable of the tests keeps what stands in its own s
   assert.deepEqual(fs.readdirSync(path.join(e.dir, '.minions')).sort(), ['.gitattributes', '.gitignore', 'local', 'record']);
 }));
 
-test('each act is one write of the record with who, when and what, and a command that is refused writes none', withEnv(onTrial, (e) => {
+test('each act is one write of the record with who, when and what, an act that ends a card a second one that takes its file away, and a command that is refused writes none', withEnv(onTrial, (e) => {
   e.board('ship it');
   const count = () => Number(git(recordOf(e.dir), 'rev-list', '--count', '--all'));
   const before = count();
@@ -29,8 +29,10 @@ test('each act is one write of the record with who, when and what, and a command
   assert.notEqual(e.run(['drop', no]).code, 0);
   assert.equal(count(), after);
   assert.ok(e.wrote(() => e.ok(['drop', no, '--why', 'the door is gone', '--words', 'drop it'])));
-  assert.equal(count(), after + 1);
-  assert.match(git(recordOf(e.dir), 'log', '--all', '-1', '--format=%B'), /drop it/);
+  assert.equal(count(), after + 2);
+  const written = (which) => git(recordOf(e.dir), 'log', '--all', '-1', `--skip=${which}`, '--name-status', '--format=%B');
+  assert.match(written(1), /drop it/);
+  assert.match(written(0), new RegExp(`^D\\tcards/0/${no}\\.json$`, 'm'));
 }));
 
 test('the variable of the tests is refused with a sentence on a board that is no trial, and nothing is written there', withEnv(asEver, (e) => {

@@ -28,9 +28,3 @@ const namingCards = (turn) => (board, text) => {
 };
 export const scopeSaid = namingCards(labelOf);
 export const scopeMeant = namingCards(idOf);
-
-// a field of a thing that names others by their ids
-export const NAMES = {
-  write: (ids, thing, { spell, place }, board) => spell(labelsOf(board, ids), place),
-  read: (labels, thing, board) => idsOf(board, labels),
-};
