@@ -11,9 +11,8 @@ export const meets = (recorded, name) => recorded === name || recorded.endsWith(
 // what can back work: a card still agreed, not put away, pruned or stale; a proposal or a dropped card backs nothing
 export function canBack(b, c) {
   if (!c || c.mark === 'dropped' || c.mark === 'deferred' || !c.accepted) return false;
-  if (['dropped', 'parked'].includes(b.column(c))) return false;
-  if (c.kind !== 'requirement') return true;
-  return !b.prunedBy(c).length && b.requirementStage(c) !== 'stale';
+  if (c.kind !== 'requirement') return !['dropped', 'parked'].includes(b.column(c));
+  return !b.seriesParked(c) && !b.prunedBy(c).length && !b.stale(c);
 }
 
 // every criterion that names the test, of a requirement or a card of the repository that can back work; check, when given, keeps the tests of that check

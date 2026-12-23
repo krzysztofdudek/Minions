@@ -1103,9 +1103,14 @@ export class Board {
     return out;
   }
 
-  requirementStateOf(card) {
+  // the cards cut from a requirement as it reads now, without those that build a change on its way
+  cutOf(card) {
     const building = this.buildingCards(card);
-    const cut = this.ledTo(card).filter((c) => c.mark !== 'dropped' && !isProposal(c) && !building.has(c.id));
+    return this.ledTo(card).filter((c) => c.mark !== 'dropped' && !isProposal(c) && !building.has(c.id));
+  }
+
+  requirementStateOf(card) {
+    const cut = this.cutOf(card);
     // whether it is met does not hang on how far its cards are, so that is worked out only for who asks
     const far = {
       done: () => cut.filter((c) => this.isDone(c)),
@@ -1728,11 +1733,16 @@ export class Board {
     return { own: true, requirements: [card], criteria: card.criteria };
   }
 
+  // its source or a text above it changed since it was agreed
+  stale(card) {
+    return this.staleQuotes(card).length > 0 || this.staleAbove(card).length > 0;
+  }
+
   requirementStage(card) {
     if (card.kind !== 'requirement' && !this.boundaryOf(card).own) return null;
     if (this.prunedBy(card).length) return 'pruned';
     if (!card.accepted) return 'proposed';
-    if (this.staleQuotes(card).length || this.staleAbove(card).length) return 'stale';
+    if (this.stale(card)) return 'stale';
     if (card.kind !== 'requirement') return this.isDone(card) ? 'delivered' : 'agreed';
     return this.requirementState(card).delivered ? 'delivered' : 'agreed';
   }

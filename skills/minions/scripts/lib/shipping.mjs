@@ -99,7 +99,7 @@ export function lastVersion(b, { repo = null, version = null, dir = null } = {})
 function buildingCards(b, r, inChanges) {
   if (r.kind !== 'requirement' || !r.accepted || r.mark || !r.criteria.length || b.holdsOthers(r) || !canBack(b, r)) return [];
   if (b.onItsWay(r).some((w) => w.part?.what === 'new')) return [];
-  return b.requirementState(r).cut.filter((c) => c.kind !== 'requirement' && !isMatter(c) && !inChanges.has(c.id) && tenseOf(b, c, r) === 'builds').sort(compareNos);
+  return b.cutOf(r).filter((c) => c.kind !== 'requirement' && !isMatter(c) && !inChanges.has(c.id) && tenseOf(b, c, r) === 'builds').sort(compareNos);
 }
 
 // How far the text of a requirement came into the product, by the rule a change comes into force by: n, the moment each of its criteria was named by a landed
@@ -129,7 +129,7 @@ const travellingCards = (b) => new Set([...b.changes.values()].filter((ch) => ch
 // and either without a criterion, proven at some moment since its text reads so, or each criterion of it named by a landed card or met on the target.
 export function textInForce(b, r, inChanges = travellingCards(b)) {
   if (r.kind !== 'requirement' || !r.accepted || r.mark || changedSinceAgreed(r)) return false;
-  if (b.prunedBy(r).length || b.staleQuotes(r).length || b.staleAbove(r).length) return false;
+  if (b.prunedBy(r).length || b.stale(r)) return false;
   if (b.onItsWay(r).some((w) => w.part?.what === 'new')) return false;
   // with no criterion it promises nothing to prove, so his yes is all its text waits for
   if (!r.criteria.length || b.provenOnce(r)) return true;
@@ -426,12 +426,12 @@ function reposOf(b, r) {
 }
 
 // What the product does under each of these requirements since this write: the text it does, the text agreed, and the repositories it is in. A write that
-// changed none of it adds nothing.
-export function keepHeld(b, reqs, { n: from, at }) {
+// changed none of it adds nothing. apart: the board has work in another repository than the product's.
+export function keepHeld(b, reqs, { n: from, at }, apart) {
   const inForce = inForceTest(b);
   for (const r of reqs) {
     const did = productText(b, r, inForce);
-    const now = { from, at, did, agreed: r.agreed?.text ?? null, repos: did == null ? [] : reposOf(b, r) };
+    const now = { from, at, did, agreed: r.agreed?.text ?? null, repos: did == null ? [] : apart ? reposOf(b, r) : [null] };
     const was = r.held?.at(-1);
     if (!was || was.did !== did || was.agreed !== now.agreed || was.repos.join() !== now.repos.join()) (r.held ??= []).push(now);
   }
