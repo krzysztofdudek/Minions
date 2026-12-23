@@ -487,3 +487,40 @@ for (const [which, key] of [['whole check', 'cmd'], ['chosen tests', 'only']]) {
     assert.deepEqual(met(e, no), [true]);
   }));
 }
+
+// writes the version and gives what it lists
+function release(e, version) {
+  const { leaves } = e.json(['release', version]);
+  owner(e, 'release', version, '--write');
+  git(e.dir, 'add', '-A');
+  git(e.dir, 'commit', '-qm', `version ${version}`);
+  return leaves.map((x) => `${x.group} ${x.no}`);
+}
+
+test('a requirement retired by a landing is listed as removed by the next version and by none after it, also when it was met by a look', withEnv({}, (e) => {
+  board(e);
+  const [opens, closes] = ['opens', 'closes'].map((x) => leaf(e, `the list ${x}`, `[see] it ${x}`));
+  for (const no of [opens, closes]) {
+    land(e, card(e, `${no}.1`), `work-${no}.txt`);
+    see(e, no);
+  }
+  assert.deepEqual(release(e, '0.1.0'), [`added ${opens}`, `added ${closes}`]);
+  const bye = card(e, `${closes}.1`);
+  owner(e, 'edit', String(closes), '--add-c', '[see] it says goodbye', '--with', String(bye));
+  e.ok(['edit', String(bye), '--under', `${closes}.2`]);
+  owner(e, 'retire', String(opens), '--in', 'C1');
+  land(e, bye, 'bye.txt');
+  assert.deepEqual(release(e, '0.2.0'), [`removed ${opens}`, `changed ${closes}`]);
+  assert.deepEqual(release(e, '0.3.0'), []);
+}));
+
+test('a requirement whose last open card moves elsewhere is in the product from then on, and only one version lists it as new', withEnv({}, (e) => {
+  board(e);
+  const [exports, prints] = ['exports', 'prints'].map((x) => leaf(e, `the list ${x}`, `[see] it ${x}`));
+  const [built, moves] = [card(e, `${exports}.1`), card(e, `${exports}.1`)];
+  land(e, built, 'export.txt');
+  e.ok(['edit', String(moves), '--under', `${prints}.1`]);
+  assert.deepEqual(release(e, '0.1.0'), [`added ${exports}`]);
+  land(e, card(e, `${exports}.1`), 'more.txt');
+  assert.deepEqual(release(e, '0.2.0'), []);
+}));
