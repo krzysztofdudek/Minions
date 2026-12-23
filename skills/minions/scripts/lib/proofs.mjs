@@ -14,7 +14,7 @@ import { changeParts, newCriteria } from './state.mjs';
 const KEPT = 20;
 
 export function newProofs() {
-  return { settings: 0, landCheck: null, recent: new Map(), tests: new Map(), byList: new WeakMap(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), requirements: [], changed: new Set(), parents: new Set() };
+  return { settings: 0, landCheck: null, recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), requirements: [], changed: new Set(), parents: new Set() };
 }
 
 const workIn = (c) => !!(c.landed || c.done);
@@ -141,31 +141,29 @@ function stillSet(b, x) {
 }
 
 const listed = new WeakMap();
-function keyOf(named) {
+function listOf(named) {
+  if (named.every) return 'every';
   if (!listed.has(named.tests)) listed.set(named.tests, JSON.stringify(named.tests));
-  return `${named.check}\0${named.every ? 'every' : listed.get(named.tests)}`;
+  return listed.get(named.tests);
 }
+
+const within = (map, key) => map.get(key) ?? map.set(key, new Map()).get(key);
 
 // The values of the tests a criterion names. Tests first named together now begin with the results the board keeps, and so do those that stand on a run
 // that is no longer one of the check as it is set.
 function valuesOf(b, req, named) {
-  const { tests, byList, settings, recent } = b.proofs;
+  const { tests, settings, recent } = b.proofs;
   const repo = b.repoKey(req.repoGiven);
-  const near = byList.get(named.tests);
-  if (near && near.settings === settings && near.repo === repo && near.check === named.check && near.every === !!named.every) return near;
-  if (!tests.has(named.check)) tests.set(named.check, new Map());
-  const ofCheck = tests.get(named.check);
-  const key = keyOf(named);
-  const had = ofCheck.get(`${repo}\0${key}`);
+  const list = listOf(named);
+  const known = within(within(tests, named.check), repo);
+  const had = known.get(list);
   if (had && (had.settings === settings || stillSet(b, had))) {
     had.settings = settings;
-    byList.set(named.tests, had);
     return had;
   }
-  const x = { key, check: named.check, tests: named.tests, every: !!named.every, repo, settings, last: null, green: null, first: null, once: null, kept: null, broken: null };
-  ofCheck.set(`${repo}\0${key}`, x);
-  byList.set(named.tests, x);
-  for (const r of recent.get(named.check) ?? []) if (b.sameRepo(r.repo, repo || null)) takeNamed(b, x, r);
+  const x = { key: `${named.check}\0${list}`, check: named.check, tests: named.tests, every: !!named.every, settings, last: null, green: null, first: null, once: null, kept: null, broken: null };
+  known.set(list, x);
+  for (const r of recent.get(named.check) ?? []) if (b.sameRepo(r.repo, req.repoGiven)) takeNamed(b, x, r);
   return x;
 }
 
@@ -220,7 +218,7 @@ function greenFor(b, slot, key, x) {
 function takeCheck(b, r) {
   const { landCheck, touched, tests, whole, recent } = b.proofs;
   const repo = b.repoKey(r.repo);
-  for (const x of tests.get(r.check)?.values() ?? []) if (x.repo === repo) takeNamed(b, x, r);
+  for (const x of tests.get(r.check)?.get(repo)?.values() ?? []) takeNamed(b, x, r);
   const proves = provesWhole(r);
   if (proves) whole.set(wholeKey(b, repo, r.check), greenAfter(b, whole.get(wholeKey(b, repo, r.check)), r));
   const list = [...(recent.get(r.check) ?? []), r];
@@ -526,13 +524,11 @@ function nameProduct(b) {
   const p = b.proofs;
   for (const k of ['tips', 'reverts']) p[k] = new Map([...p[k]].map(([repo, commit]) => [b.repoKey(repo || null), commit]));
   p.whole = new Map([...p.whole].map(([key, x]) => [wholeKey(b, x.green.repo, x.green.check), x]));
-  p.byList = new WeakMap();
-  for (const [check, ofCheck] of p.tests) {
+  for (const [check, repos] of p.tests) {
     const now = new Map();
-    for (const x of ofCheck.values()) {
-      x.repo = b.repoKey(x.repo || null);
-      const key = `${x.repo}\0${x.key}`;
-      if (!(now.get(key)?.last?.run.n > (x.last?.run.n ?? 0))) now.set(key, x);
+    for (const [repo, lists] of repos) {
+      const into = within(now, b.repoKey(repo || null));
+      for (const [list, x] of lists) if (!(into.get(list)?.last?.run.n > (x.last?.run.n ?? 0))) into.set(list, x);
     }
     p.tests.set(check, now);
   }

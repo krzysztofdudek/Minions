@@ -127,6 +127,7 @@ export function fold(events) {
   const b = new Board();
   for (const e of events) b.apply(e);
   b.folding = false;
+  b.linked = null;
   settleRepos(b);
   return b;
 }
@@ -151,6 +152,12 @@ function onAsking(answer, parts) {
     Object.defineProperty(answer, k, { enumerable: true, configurable: true, get: () => Object.defineProperty(answer, k, { enumerable: true, value: make() })[k] });
   }
   return answer;
+}
+
+function linkIn(links, c) {
+  const add = (map, k, v) => (map.get(k) ?? map.set(k, []).get(k)).push(v);
+  for (const id of new Set(c.from_cards)) if (id !== c.id) add(links.to, id, c.id);
+  for (const id of new Set(c.related)) if (id !== c.id) add(links.back, id, c.id);
 }
 
 export class Board {
@@ -350,6 +357,7 @@ export class Board {
     this.folding = true;
     for (const e of events) this.apply(e);
     this.folding = false;
+    this.linked = null;
     settleRepos(this);
     return this;
   }
@@ -372,6 +380,8 @@ export class Board {
   // a longer question asked while the record is read: what it works out on the way is kept until it is answered
   settled(fn) {
     const { folding } = this;
+    // kept from one such question to the next, only while the record is read
+    if (folding) this.linked ??= this.linksNow();
     this.folding = false;
     this.memo.clear();
     try {
@@ -401,7 +411,7 @@ export class Board {
   // a card just filed only adds its own links
   treeMoved(filed = null) {
     this.tree = null;
-    if (filed && this.linked) this.linkIn(filed);
+    if (filed && this.linked) linkIn(this.linked, filed);
     else this.linked = null;
   }
 
@@ -2475,18 +2485,15 @@ export class Board {
     return ids.map((id) => this.cards.get(id) ?? this.prunings.get(id)).filter(Boolean).map((x) => this.label(x));
   }
 
-  linkIn(c) {
-    const add = (map, k, v) => (map.get(k) ?? map.set(k, []).get(k)).push(v);
-    for (const id of new Set(c.from_cards)) if (id !== c.id) add(this.linked.to, id, c.id);
-    for (const id of new Set(c.related)) if (id !== c.id) add(this.linked.back, id, c.id);
+  linksNow() {
+    const links = { to: new Map(), back: new Map() };
+    for (const c of this.cards.values()) linkIn(links, c);
+    return links;
   }
 
   links() {
-    if (!this.linked) {
-      this.linked = { to: new Map(), back: new Map() };
-      for (const c of this.cards.values()) this.linkIn(c);
-    }
-    return this.linked;
+    if (this.folding) this.linked ??= this.linksNow();
+    return this.linked ?? this.m('links', () => this.linksNow());
   }
 
   cameFrom(card) {
