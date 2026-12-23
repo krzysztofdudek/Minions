@@ -16,21 +16,21 @@ export function fromBase64url(text) {
 
 export const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-const text = (value) => typeof value === 'string' && value.isWellFormed();
-const whole = (least) => (value) => Number.isSafeInteger(value) && value >= least;
+const text = (value) => typeof value === 'string' && value !== '' && value.isWellFormed();
+const whole = (least) => (value) => Number.isSafeInteger(value) && value >= least && !Object.is(value, -0);
 const orNull = (is) => (value) => value === null || is(value);
 const exactly = (wanted) => (value) => value === wanted;
 const matches = (pattern) => (value) => typeof value === 'string' && pattern.test(value);
 const listOf = (is) => (value) => Array.isArray(value) && value.every(is);
 const encoded = (fits = () => true) => (value) => {
   const bytes = fromBase64url(value);
-  return bytes !== null && fits(bytes);
+  return bytes !== null && bytes.length > 0 && fits(bytes);
 };
 const fields = (wanted) => (value) => isObject(value) && Object.keys(value).length === Object.keys(wanted).length
   && Object.entries(wanted).every(([name, is]) => Object.hasOwn(value, name) && is(value[name]));
 
 const hash = matches(/^[0-9a-f]{64}$/);
-const id = encoded((bytes) => bytes.length > 0);
+const id = encoded();
 
 // the day has to exist, and Date moves one that does not on to the next month
 function moment(value) {
@@ -75,7 +75,7 @@ export const isAnswer = fields({
   kind: text,
   print: matches(/^1:[0-9a-f]{64}$/),
   pick: orNull(whole(1)),
-  words: orNull((value) => text(value) && value !== ''),
+  words: orNull(text),
   files: listOf(fields({ sha256: hash, bytes: whole(0), type: text, name: text, says: orNull(text), goes_out: exactly(false) })),
   person: text,
   key: id,

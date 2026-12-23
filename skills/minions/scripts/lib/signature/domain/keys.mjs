@@ -3,7 +3,6 @@
 const P256 = '301306072a8648ce3d020106082a8648ce3d030107';
 const RSA = /^30..06092a864886f70d010101/;
 const POINT_AFTER = Buffer.from(`3059${P256}034200`, 'hex');
-const P256_BYTES = 91;
 const LEAST_RSA_BITS = 2048;
 
 const SEQUENCE = 0x30;
@@ -35,7 +34,7 @@ function algorithmIn(der) {
 export function wayOf(der, crypto) {
   const algorithm = algorithmIn(der);
   if (algorithm === null) return { word: 'unreadable' };
-  if (algorithm === P256) return der.length === P256_BYTES && crypto.keyOf(der) ? { way: 'p256-der' } : { word: 'unreadable' };
+  if (algorithm === P256) return crypto.keyOf(der) ? { way: 'p256-der' } : { word: 'unreadable' };
   if (!RSA.test(algorithm)) return { word: 'refused-algorithm' };
   const key = crypto.keyOf(der);
   if (!key) return { word: 'unreadable' };

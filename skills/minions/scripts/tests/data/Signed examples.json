@@ -1,0 +1,4481 @@
+{
+ "form": 1,
+ "about": "Good and bad signatures of an answer, for every program that makes or checks them. People, boards and addresses are invented; the keys were made for this file and thrown away.",
+ "people": {
+  "form": 1,
+  "people": [
+   {
+    "name": "Alice Martin",
+    "keys": [
+     {
+      "id": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEg1ta-oF98DK2GgpxL7QQgextWzHBDb-Rzp4F4UTKJ5a2bnMqM4VgYq5u7bwQ4-THF7dTaVssIrBy3XzJbBcPA",
+      "site": "example.com",
+      "pages": [
+       "https://desk.example.com",
+       "https://desk.example.com:8443"
+      ],
+      "from": "2031-01-05T08:00:00Z",
+      "until": null
+     },
+     {
+      "id": "Aq-HRlzS04RMHLGz6zb3-wudw9KGyeDEZovpJiFSkYM",
+      "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAExa29WYtJ-ueB5vEIlCgLLqh-Zi2HuxxPN2bwx12m_voBeCm6veOxHA-YNxrav4VoA8a_YQ6Rphi4kTPHNi8EdQ",
+      "site": "example.com",
+      "pages": [
+       "https://desk.example.com",
+       "https://desk.example.com:8443"
+      ],
+      "from": "2031-01-05T08:00:00Z",
+      "until": null
+     },
+     {
+      "id": "Ns1cN22Ec9M9KcAqRf_oLw",
+      "public": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1jUUmuksX7m4vnIMFdCxThfwc3zEpXmx7-tgoTqG0YgljSbuwaZfcvjzOvNVe9MQNJvggTBERM-zxicLrVccr1rSaN877eCd4ALlug1QCaMCfy0oxyDcYgDKWC_RXvOCpqnGi9uBS5bYsHiIIS-t41-tiS18Ja4ezXLIUOCv2PZNzWAPeSxdnYe_HE-JJZbfEmWQuuJheg8NQK8jRhb6K1c5rF-d41oZeV2walv1Qqah2sdMy8mTnZwtd0diUyXfWPQpUVLfZAedQVCiDSKmWjvvhvVC3QSBX8pG7sXE3LNFubHRdyzg5mwwYUGMvPUby-JesNe7y3zh0x88kPAR2QIDAQAB",
+      "site": "example.com",
+      "pages": [
+       "https://desk.example.com",
+       "https://desk.example.com:8443"
+      ],
+      "from": "2031-01-05T08:00:00Z",
+      "until": null
+     },
+     {
+      "id": "myYETRAWpNxKFULJU0m1Yg",
+      "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHsA4xZVkTUVktABXCEVVz4DbzCHA6GRjnnkkoOtSPV-QEqqDVqYwsY9hEDFje-fRm1KJY1p3U1bmzJcfpP-F-w",
+      "site": "example.com",
+      "pages": [
+       "https://desk.example.com",
+       "https://desk.example.com:8443"
+      ],
+      "from": "2031-01-05T08:00:00Z",
+      "until": null
+     }
+    ]
+   },
+   {
+    "name": "Ben Carter",
+    "keys": [
+     {
+      "id": "4oud1x4xMQWEvZgyw8dV12Tx6g0To08TulqqnqsShR4",
+      "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEpHTzt9nPP3MILWlgCU5Oa5TDGkU2TvP5wilNtaiyJs0KLq8mfBBtf9GRQGDQYvt_1AO1HwCCtlkvNJxh33MGDA",
+      "site": "example.com",
+      "pages": [
+       "https://desk.example.com",
+       "https://desk.example.com:8443"
+      ],
+      "from": "2031-01-05T08:00:00Z",
+      "until": null
+     }
+    ]
+   },
+   {
+    "name": "Carol Weaver",
+    "keys": [
+     {
+      "id": "OoUA88ho4blfl7whN-6h4g",
+      "public": "MCowBQYDK2VwAyEASfkAS30Cz43PebP3rh3hfwOfTrGVVaEM2wTDVxXiP_o",
+      "site": "example.com",
+      "pages": [
+       "https://desk.example.com",
+       "https://desk.example.com:8443"
+      ],
+      "from": "2031-01-05T08:00:00Z",
+      "until": null
+     },
+     {
+      "id": "6FKfp1ibGlVZw8ekmMoI7Q",
+      "public": "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE49vhB4H90PlafoPjG20agizYx_A9OOX2lM8DX4s7EBKN1Oq1yhGw3j56pUit0Ho8biSGOgCg1GlgNRu6b1ccWItbr9Mj1zr7gspNugbt19Oaie-pCsIc9ZVck5PVciZe",
+      "site": "example.com",
+      "pages": [
+       "https://desk.example.com",
+       "https://desk.example.com:8443"
+      ],
+      "from": "2031-01-05T08:00:00Z",
+      "until": null
+     },
+     {
+      "id": "hz7ltsIfXA1PCZW1z01faw",
+      "public": "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDLm7f1n8_IL8LdC04b5B4EnbD16w4dv3wyStDGXbxISs3JDy0gUxPB45mrtaG8GsUThzk3Kq5dDVtqdPulYVLFXlCTZAujzkf2KqpNc5SwLg2wEKJ82EbkQM4XA2i6DF97a_9Jl5xLzAMwsOCldMykb515XJkRTQGgnxvLdEEyfQIDAQAB",
+      "site": "example.com",
+      "pages": [
+       "https://desk.example.com",
+       "https://desk.example.com:8443"
+      ],
+      "from": "2031-01-05T08:00:00Z",
+      "until": null
+     },
+     {
+      "id": "-bAHi131ltLqGQEMABu9AA",
+      "public": "MDkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDIgADxa29WYtJ-ueB5vEIlCgLLqh-Zi2HuxxPN2bwx12m_vo",
+      "site": "example.com",
+      "pages": [
+       "https://desk.example.com",
+       "https://desk.example.com:8443"
+      ],
+      "from": "2031-01-05T08:00:00Z",
+      "until": null
+     },
+     {
+      "id": "GgF857JlEGbE0JL_iAbXyg",
+      "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAELV_AF2fwMIpXbxTdmI05DgAHDLb6VuXalsxkxUfbuvbX475GqWilxWkOmsBuSD7TUfPBBlnoNRoZns2sowokyQ",
+      "site": "example.com",
+      "pages": [
+       "https://desk.example.com",
+       "https://desk.example.com:8443"
+      ],
+      "from": "2031-01-05T08:00:00Z",
+      "until": null,
+      "note": "a field nobody knows"
+     }
+    ]
+   }
+  ]
+ },
+ "examples": [
+  {
+   "name": "a finger",
+   "what": "answer",
+   "made": "browser",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 2,
+    "words": "Keep the old orders for now.",
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o\",\"kind\":\"question\",\"person\":\"Alice Martin\",\"pick\":2,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":\"Keep the old orders for now.\"}",
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAg",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiQmlteFVKbTVlMTdhZ29kOW0ydFhNVlJNSHlZQzJKY3dIT0prZV9qR0p6dyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIGM21Bly8JyIM8aC7KEWMRX3Wxh2jKizpQNg4eipm0X1AiEAtYXFhWBKtTUfnDUcCUjpfPFYXWKoMOzPha60e0YHMcc"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a session",
+   "what": "answer",
+   "made": "browser",
+   "broken": null,
+   "expect": "good",
+   "strength": "session",
+   "page": "https://desk.example.com",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o\",\"kind\":\"question\",\"person\":\"Alice Martin\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAw",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoidTMzNFN2SVZ6Um9IQl96dDZickFzUXJBbjlhYTJ2MnA2QjVISVNxaVdTQSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIGhuXu4aQHwpbGxU-CHNqs9qtHd2gRoTC2aExJJ6L5X-AiAULPQzCybBVi7FApHhQk7coPbfEwOHCYmDCdk7eSlgDw"
+    },
+    "session": {
+     "public": "BIFjp0V_s_dpLIRYsGrmLc1N-HLDZBZkjpIzXScMPagxScKn_9tA20jo0G-2xhJytpXpSRISD7Bk8YoTaDf1SUs",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "1PyA3ROCWJ33uITuVG1-WfBwrJdz_C_Ofya7ESiunHapb7_0XF__rzNyDmASOSm7vJaNlMB-BKqqWSv7cPwP7Q"
+    }
+   }
+  },
+  {
+   "name": "words with letters outside ASCII and an emoji",
+   "what": "answer",
+   "made": "browser",
+   "broken": null,
+   "expect": "good",
+   "strength": "session",
+   "page": "https://desk.example.com",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": null,
+    "words": "Za\u017c\u00f3\u0142\u0107 g\u0119\u015bl\u0105 ja\u017a\u0144, \"tak\" \u2014 i ju\u017c.\n\ud83d\udc4d\ud83c\udffd",
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o\",\"kind\":\"question\",\"person\":\"Alice Martin\",\"pick\":null,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":\"Za\u017c\u00f3\u0142\u0107 g\u0119\u015bl\u0105 ja\u017a\u0144, \\\"tak\\\" \u2014 i ju\u017c.\\n\ud83d\udc4d\ud83c\udffd\"}",
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAABA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZDh1bHB4ODl6bTluVmRwZ2xNcDZNVzU1TThILUpoQTV2YkhyRmFOOFdROCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9",
+     "signature": "MEQCIFg1wQPvBon7jDhPSQc51UhvqrYWL0dZcZIUSKxFyDvHAiB6O90eyCFq5JRaufPI8n2Xv-D0iTasgrFK2ZQUTjntYA"
+    },
+    "session": {
+     "public": "BNzjO6OmDEyy2ixvfeF6VRjNjDWMwGtlL56_ou6UPGp0mXMACn6U9VtVdFBdGv8DWuuEamVl7EDG2e4U1ld-Mzk",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "NczUgerOtZbKVerBkAJKvy707cgoP97KLH1p-OLNUog0OOck0uU71Y8WZv4yGC0uD1coXw3gaOxW4nFh76vUCA"
+    }
+   }
+  },
+  {
+   "name": "a finger without words",
+   "what": "answer",
+   "made": "browser",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o\",\"kind\":\"question\",\"person\":\"Alice Martin\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAABQ",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCkUEnYQ21SBRXhXmQxlaw72tqdkremid8NzZOsugG0dgIgWarFhuPS_Q8IP7vmjcSnRd9J3koqgFFBRsC1wknlR-0"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "an answer with a file",
+   "what": "answer",
+   "made": "browser",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "T12",
+    "kind": "text",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [
+     {
+      "sha256": "92b2fa58028958317e408bd84ecfa70f5ee35b121991dbc232c49d166353708b",
+      "bytes": 48213,
+      "type": "image/png",
+      "name": "Order list.png",
+      "says": null,
+      "goes_out": false
+     }
+    ],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[{\"bytes\":48213,\"goes_out\":false,\"name\":\"Order list.png\",\"says\":null,\"sha256\":\"92b2fa58028958317e408bd84ecfa70f5ee35b121991dbc232c49d166353708b\",\"type\":\"image/png\"}],\"form\":\"minions says 1\",\"item\":\"T12\",\"key\":\"apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o\",\"kind\":\"text\",\"person\":\"Alice Martin\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAABg",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiXzdMUE8weWk2QThUVkhOSm1TaFNUenZONEVfVlNxOFRfNEdQUGtsR20tYyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIG8OeekIOL_jBJ7-Gy6uvgoPKy5c7RHDfJ96pBcDfq09AiEAoD0RWdCfAIkH7oJUYUVF6ebcBgrzK_Y_gEGod90uU8E"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "the same key on the second page, by finger",
+   "what": "answer",
+   "made": "browser",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com:8443",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o\",\"kind\":\"question\",\"person\":\"Alice Martin\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAABw",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbTo4NDQzIiwiY3Jvc3NPcmlnaW4iOmZhbHNlfQ",
+     "signature": "MEUCIQCI4wdPoegs6sz9gBcMsYaiCeepzXG8uhpmTLYAEj3bOAIgYM4BMbvxTmba_Zd7UXqi2NfLU2ZinVsFa0azB0u9OO4"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "the same key on the second page, by session",
+   "what": "answer",
+   "made": "browser",
+   "broken": null,
+   "expect": "good",
+   "strength": "session",
+   "page": "https://desk.example.com:8443",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o\",\"kind\":\"question\",\"person\":\"Alice Martin\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAACA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiSzkxOGlTYmphYk5IT1A2M0dpVGxGeHhMbFdqRXlDbFktTk1RSVRrWHB1RSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbTo4NDQzIiwiY3Jvc3NPcmlnaW4iOmZhbHNlLCJvdGhlcl9rZXlzX2Nhbl9iZV9hZGRlZF9oZXJlIjoiZG8gbm90IGNvbXBhcmUgY2xpZW50RGF0YUpTT04gYWdhaW5zdCBhIHRlbXBsYXRlLiBTZWUgaHR0cHM6Ly9nb28uZ2wveWFiUGV4In0",
+     "signature": "MEUCIQDrLVuUe5lJH6AHZHEOdZ_Zpl1xoCOky5CgrMPFioDcZgIgLt8gjuz8V6_tYsHoBpwcy0FOGR2KV8vCB6FneWR48_A"
+    },
+    "session": {
+     "public": "BP945MjRA9kbnGcg_VJ8hbBqaiN3HyBkCCt1yzJSjabjp2C84EFXEyc77QWMDQA6uujmSGFgGDy859XTAusgs0Y",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "nAQThHOJgmJjUmwWxVSHUr48Vb43a6oA5MN7Tnjw2hhugpVj4tKyu5u4Ftk614QXz1kawlyuzFRGk9SrBzI7tQ"
+    }
+   }
+  },
+  {
+   "name": "the first second of a session",
+   "what": "answer",
+   "made": "browser",
+   "broken": null,
+   "expect": "good",
+   "strength": "session",
+   "page": "https://desk.example.com",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:00:00Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:00:00Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o\",\"kind\":\"question\",\"person\":\"Alice Martin\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiLXg1MTBvc21YZmxPZkI4Y1BCbzRQdnFPX3dsTDNhejVtMzJmMTMzRVBFRSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQCrtqNVbTYmGMFJmYvetd2KHqRAjzywBOpX6lhwch7MZwIhAOUSdKtAZDjbWxm2TxVaQMdiWNvVYTx39O90K8e86ihL"
+    },
+    "session": {
+     "public": "BMosDuO1uey23WZwYWVwZ4wUqTbW5hR4JxQyGGVwbV-tXNJMNJtdg85JGKy_2zGSMhZ9uEyJLtcq-BwjSZJ7YjQ",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "23AFsOvkkMdNxzlkIxGNxOKqt6lYFo-Wz8tMtlNrNOY-XQ_c3ptqnO8x_w5C6-8S-QIGFGjpBWIonu8wQpbV0A"
+    }
+   }
+  },
+  {
+   "name": "the last second of a session of exactly two hours",
+   "what": "answer",
+   "made": "browser",
+   "broken": null,
+   "expect": "good",
+   "strength": "session",
+   "page": "https://desk.example.com",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T11:00:00Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T11:00:00Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o\",\"kind\":\"question\",\"person\":\"Alice Martin\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADQ",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiVS04aE55UVIteG1EcWFYUWdVX1lXQzE3aTNhdmg0Yl96djd3ckRaSmNMQSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9",
+     "signature": "MEUCIQD3-MazrbsSZq4IENISOt7yWLE4yWNMvCZYpIJtq9m78wIgIAZ9nVwqqQHvuNWbVaOdgC8rgikJdY_1jCBorgdmn5I"
+    },
+    "session": {
+     "public": "BG8tE6KHk0oOEsn-_jGHTmiuy0UsQiIqKx4-wLDVeSRRYbjahsJyjV39spSHuoiNPKzUt8BAaofBZW6ehCEiBCQ",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "gVDxMNg95y8IBfnNB_LarVkM9Ga4-dz6_Wy41_aivUO0kkrJxdIlmav5a7wM3GSCvgAvgapKnT8osW7vNIb3kQ"
+    }
+   }
+  },
+  {
+   "name": "a key kept by a cloud, with the marks of a backup",
+   "what": "answer",
+   "made": "browser",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "myYETRAWpNxKFULJU0m1Yg",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"myYETRAWpNxKFULJU0m1Yg\",\"kind\":\"question\",\"person\":\"Alice Martin\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "myYETRAWpNxKFULJU0m1Yg",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcdAAAAAQ",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiN0g4WXpvLTR0Z2RXbWZPeVprNTlaOGg1SWN0NjVsajdfeVE5alJhQ182TSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQCe5PitZi2FH6YoTLjDW787MhgN9CA5jT4oZioN9boMlgIhAOOS3AmGn9YKJH67a0GUwHcLnnlXKmAw4r13gftoAiEu"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "an RSA key",
+   "what": "answer",
+   "made": "browser",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "Ns1cN22Ec9M9KcAqRf_oLw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"Ns1cN22Ec9M9KcAqRf_oLw\",\"kind\":\"question\",\"person\":\"Alice Martin\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "Ns1cN22Ec9M9KcAqRf_oLw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAQ",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoibmxWQ2hMNDdFSXB1VnVjUzdUeFJxM1NyMjBhQktGRjJoMVZCcExxWFpVWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "0rv8aqw8gQqkLquSR18y_-WVNDz0VxcIKCujSEJGQrIHhE7mki8Y0n9lqLBLgLzFlCQE1toViD84P1vrkm21IcI4MeXRZeGF9euN-5tXVvjq-f2krNMZXXDhm4knOfKjpNHqOwM3d0DLZWz22EEp4Tb2mpyJotVl5lPaH1wNoxRUMi7VOsa4EUK9ls6DsEjlEI2krTSLOjsbcBTh1vST7h3NGOkp5Vh_jzyluKScEXfatDMoAq89qecmO8578yKDddzYdMowbqtnjmDjRAfv9eNSx1oSWuyDU22UoI5TVnB-vTE5p-QmJaHWCdFzNX6EYX43jGlE2ftfzwP2m3C3ZQ"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a counter that stands at 0",
+   "what": "answer",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o\",\"kind\":\"question\",\"person\":\"Alice Martin\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQDMuZ-FPIGQcxkqkOf9ArjjNiMhyuFd_U9B8W4jKHvpnAIhAPcnpMgl6raG6m5dzr7Mx6bRTEGuIT0atkaNHlnwcy0T"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "clientDataJSON in another order, without crossOrigin, with a field nobody knows",
+   "what": "answer",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o\",\"kind\":\"question\",\"person\":\"Alice Martin\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJvcmlnaW4iOiJodHRwczovL2Rlc2suZXhhbXBsZS5jb20iLCJuZXdfaW5fYnJvd3NlcnMiOnRydWUsImNoYWxsZW5nZSI6IldIRVY2SXFXTExBMFQ0M0xaaUJPUUsySTFhWlhHUWFoZENxUE9FVFZiZ1kiLCJ0eXBlIjoid2ViYXV0aG4uZ2V0In0",
+     "signature": "MEUCIQCPuqpPfF6hMC5xGn-OYxBweLEOYkenMdZ032_yDCXucwIgdsSesZPc6rl-uPJ9arSa6evadcC07c2rPG-X-sKu0BQ"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "the fields of the answer arrive in another order; what was signed is canonical",
+   "what": "answer",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "text": {
+    "words": null,
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "person": "Alice Martin",
+    "kind": "question",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "item": "Q804",
+    "form": "minions says 1",
+    "files": [],
+    "board": "k7f3a90c2",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"board\":\"k7f3a90c2\",\"files\":[],\"form\":\"minions says 1\",\"item\":\"Q804\",\"key\":\"apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o\",\"kind\":\"question\",\"person\":\"Alice Martin\",\"pick\":1,\"print\":\"1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4\",\"words\":null}",
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQDMuZ-FPIGQcxkqkOf9ArjjNiMhyuFd_U9B8W4jKHvpnAIhAPcnpMgl6raG6m5dzr7Mx6bRTEGuIT0atkaNHlnwcy0T"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "another pick, by finger",
+   "what": "answer",
+   "made": "browser",
+   "broken": "pick was changed after the finger",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 2,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADg",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCRVI6fIaavVwyHRpe1RnuPQZv4P1dRFh8y-JeFhhNQ4QIgN3z_xDF5UParfH63YaO0Qm6EQE29nl1swMdRtyABHlI"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "another pick, by session",
+   "what": "answer",
+   "made": "browser",
+   "broken": "pick was changed after the session signed",
+   "expect": "wrong-session-signature",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 2,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADw",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoicWZwcUxrSmIxLVRlTlUtM2VqY0Z0ZWZibzBXWDdjYXpJQ0x5VEplOURsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDH27sCJVeGJZbrBwojoy6zw7SXT6E2OjecdGZf86gfoQIgB-LCWhGGicLyaYXtpyCH_mbyJKsySBlXqsjYDYO2Zog"
+    },
+    "session": {
+     "public": "BEu4l5oJJjY1oY7OkcEGuPiRuxh22ypmKrAMCA-5OYFPyrz052qJcTeZbbXTKU8bN4Zyd2_IQ613bp8HNpmOiZQ",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "22EYaGL1DKgMqlLIJ3bBjzX92P--avKu3UGwtZBKmYrjNhiKIK3QcUwcFejYAOmLmWSXhZFvNq8XNdIayPiVng"
+    }
+   }
+  },
+  {
+   "name": "other words, by finger",
+   "what": "answer",
+   "made": "browser",
+   "broken": "words was changed after the finger",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": "Drop them all.",
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADg",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCRVI6fIaavVwyHRpe1RnuPQZv4P1dRFh8y-JeFhhNQ4QIgN3z_xDF5UParfH63YaO0Qm6EQE29nl1swMdRtyABHlI"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "other words, by session",
+   "what": "answer",
+   "made": "browser",
+   "broken": "words was changed after the session signed",
+   "expect": "wrong-session-signature",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": "Drop them all.",
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADw",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoicWZwcUxrSmIxLVRlTlUtM2VqY0Z0ZWZibzBXWDdjYXpJQ0x5VEplOURsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDH27sCJVeGJZbrBwojoy6zw7SXT6E2OjecdGZf86gfoQIgB-LCWhGGicLyaYXtpyCH_mbyJKsySBlXqsjYDYO2Zog"
+    },
+    "session": {
+     "public": "BEu4l5oJJjY1oY7OkcEGuPiRuxh22ypmKrAMCA-5OYFPyrz052qJcTeZbbXTKU8bN4Zyd2_IQ613bp8HNpmOiZQ",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "22EYaGL1DKgMqlLIJ3bBjzX92P--avKu3UGwtZBKmYrjNhiKIK3QcUwcFejYAOmLmWSXhZFvNq8XNdIayPiVng"
+    }
+   }
+  },
+  {
+   "name": "another print, by finger",
+   "what": "answer",
+   "made": "browser",
+   "broken": "print was changed after the finger",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:a7048e6f16f1295f2e5c3e43543254c788f96f102d5413db048f1903128e271a",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADg",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCRVI6fIaavVwyHRpe1RnuPQZv4P1dRFh8y-JeFhhNQ4QIgN3z_xDF5UParfH63YaO0Qm6EQE29nl1swMdRtyABHlI"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "another print, by session",
+   "what": "answer",
+   "made": "browser",
+   "broken": "print was changed after the session signed",
+   "expect": "wrong-session-signature",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:a7048e6f16f1295f2e5c3e43543254c788f96f102d5413db048f1903128e271a",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADw",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoicWZwcUxrSmIxLVRlTlUtM2VqY0Z0ZWZibzBXWDdjYXpJQ0x5VEplOURsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDH27sCJVeGJZbrBwojoy6zw7SXT6E2OjecdGZf86gfoQIgB-LCWhGGicLyaYXtpyCH_mbyJKsySBlXqsjYDYO2Zog"
+    },
+    "session": {
+     "public": "BEu4l5oJJjY1oY7OkcEGuPiRuxh22ypmKrAMCA-5OYFPyrz052qJcTeZbbXTKU8bN4Zyd2_IQ613bp8HNpmOiZQ",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "22EYaGL1DKgMqlLIJ3bBjzX92P--avKu3UGwtZBKmYrjNhiKIK3QcUwcFejYAOmLmWSXhZFvNq8XNdIayPiVng"
+    }
+   }
+  },
+  {
+   "name": "another board, by finger",
+   "what": "answer",
+   "made": "browser",
+   "broken": "board was changed after the finger",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k0000beef",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADg",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCRVI6fIaavVwyHRpe1RnuPQZv4P1dRFh8y-JeFhhNQ4QIgN3z_xDF5UParfH63YaO0Qm6EQE29nl1swMdRtyABHlI"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "another board, by session",
+   "what": "answer",
+   "made": "browser",
+   "broken": "board was changed after the session signed",
+   "expect": "wrong-session-signature",
+   "text": {
+    "form": "minions says 1",
+    "board": "k0000beef",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADw",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoicWZwcUxrSmIxLVRlTlUtM2VqY0Z0ZWZibzBXWDdjYXpJQ0x5VEplOURsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDH27sCJVeGJZbrBwojoy6zw7SXT6E2OjecdGZf86gfoQIgB-LCWhGGicLyaYXtpyCH_mbyJKsySBlXqsjYDYO2Zog"
+    },
+    "session": {
+     "public": "BEu4l5oJJjY1oY7OkcEGuPiRuxh22ypmKrAMCA-5OYFPyrz052qJcTeZbbXTKU8bN4Zyd2_IQ613bp8HNpmOiZQ",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "22EYaGL1DKgMqlLIJ3bBjzX92P--avKu3UGwtZBKmYrjNhiKIK3QcUwcFejYAOmLmWSXhZFvNq8XNdIayPiVng"
+    }
+   }
+  },
+  {
+   "name": "another item, by finger",
+   "what": "answer",
+   "made": "browser",
+   "broken": "item was changed after the finger",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q805",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADg",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCRVI6fIaavVwyHRpe1RnuPQZv4P1dRFh8y-JeFhhNQ4QIgN3z_xDF5UParfH63YaO0Qm6EQE29nl1swMdRtyABHlI"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "another item, by session",
+   "what": "answer",
+   "made": "browser",
+   "broken": "item was changed after the session signed",
+   "expect": "wrong-session-signature",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q805",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADw",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoicWZwcUxrSmIxLVRlTlUtM2VqY0Z0ZWZibzBXWDdjYXpJQ0x5VEplOURsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDH27sCJVeGJZbrBwojoy6zw7SXT6E2OjecdGZf86gfoQIgB-LCWhGGicLyaYXtpyCH_mbyJKsySBlXqsjYDYO2Zog"
+    },
+    "session": {
+     "public": "BEu4l5oJJjY1oY7OkcEGuPiRuxh22ypmKrAMCA-5OYFPyrz052qJcTeZbbXTKU8bN4Zyd2_IQ613bp8HNpmOiZQ",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "22EYaGL1DKgMqlLIJ3bBjzX92P--avKu3UGwtZBKmYrjNhiKIK3QcUwcFejYAOmLmWSXhZFvNq8XNdIayPiVng"
+    }
+   }
+  },
+  {
+   "name": "another kind, by finger",
+   "what": "answer",
+   "made": "browser",
+   "broken": "kind was changed after the finger",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "task",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADg",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCRVI6fIaavVwyHRpe1RnuPQZv4P1dRFh8y-JeFhhNQ4QIgN3z_xDF5UParfH63YaO0Qm6EQE29nl1swMdRtyABHlI"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "another kind, by session",
+   "what": "answer",
+   "made": "browser",
+   "broken": "kind was changed after the session signed",
+   "expect": "wrong-session-signature",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "task",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADw",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoicWZwcUxrSmIxLVRlTlUtM2VqY0Z0ZWZibzBXWDdjYXpJQ0x5VEplOURsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDH27sCJVeGJZbrBwojoy6zw7SXT6E2OjecdGZf86gfoQIgB-LCWhGGicLyaYXtpyCH_mbyJKsySBlXqsjYDYO2Zog"
+    },
+    "session": {
+     "public": "BEu4l5oJJjY1oY7OkcEGuPiRuxh22ypmKrAMCA-5OYFPyrz052qJcTeZbbXTKU8bN4Zyd2_IQ613bp8HNpmOiZQ",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "22EYaGL1DKgMqlLIJ3bBjzX92P--avKu3UGwtZBKmYrjNhiKIK3QcUwcFejYAOmLmWSXhZFvNq8XNdIayPiVng"
+    }
+   }
+  },
+  {
+   "name": "another moment, by finger",
+   "what": "answer",
+   "made": "browser",
+   "broken": "at was changed after the finger",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:42Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADg",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCRVI6fIaavVwyHRpe1RnuPQZv4P1dRFh8y-JeFhhNQ4QIgN3z_xDF5UParfH63YaO0Qm6EQE29nl1swMdRtyABHlI"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "another moment, by session",
+   "what": "answer",
+   "made": "browser",
+   "broken": "at was changed after the session signed",
+   "expect": "wrong-session-signature",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:42Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADw",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoicWZwcUxrSmIxLVRlTlUtM2VqY0Z0ZWZibzBXWDdjYXpJQ0x5VEplOURsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDH27sCJVeGJZbrBwojoy6zw7SXT6E2OjecdGZf86gfoQIgB-LCWhGGicLyaYXtpyCH_mbyJKsySBlXqsjYDYO2Zog"
+    },
+    "session": {
+     "public": "BEu4l5oJJjY1oY7OkcEGuPiRuxh22ypmKrAMCA-5OYFPyrz052qJcTeZbbXTKU8bN4Zyd2_IQ613bp8HNpmOiZQ",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "22EYaGL1DKgMqlLIJ3bBjzX92P--avKu3UGwtZBKmYrjNhiKIK3QcUwcFejYAOmLmWSXhZFvNq8XNdIayPiVng"
+    }
+   }
+  },
+  {
+   "name": "another file, by finger",
+   "what": "answer",
+   "made": "browser",
+   "broken": "files was changed after the finger",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [
+     {
+      "sha256": "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
+      "bytes": 1,
+      "type": "text/plain",
+      "name": "b.txt",
+      "says": null,
+      "goes_out": false
+     }
+    ],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADg",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCRVI6fIaavVwyHRpe1RnuPQZv4P1dRFh8y-JeFhhNQ4QIgN3z_xDF5UParfH63YaO0Qm6EQE29nl1swMdRtyABHlI"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "another file, by session",
+   "what": "answer",
+   "made": "browser",
+   "broken": "files was changed after the session signed",
+   "expect": "wrong-session-signature",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [
+     {
+      "sha256": "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d",
+      "bytes": 1,
+      "type": "text/plain",
+      "name": "b.txt",
+      "says": null,
+      "goes_out": false
+     }
+    ],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADw",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoicWZwcUxrSmIxLVRlTlUtM2VqY0Z0ZWZibzBXWDdjYXpJQ0x5VEplOURsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDH27sCJVeGJZbrBwojoy6zw7SXT6E2OjecdGZf86gfoQIgB-LCWhGGicLyaYXtpyCH_mbyJKsySBlXqsjYDYO2Zog"
+    },
+    "session": {
+     "public": "BEu4l5oJJjY1oY7OkcEGuPiRuxh22ypmKrAMCA-5OYFPyrz052qJcTeZbbXTKU8bN4Zyd2_IQ613bp8HNpmOiZQ",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "22EYaGL1DKgMqlLIJ3bBjzX92P--avKu3UGwtZBKmYrjNhiKIK3QcUwcFejYAOmLmWSXhZFvNq8XNdIayPiVng"
+    }
+   }
+  },
+  {
+   "name": "a field in another order, by finger",
+   "what": "answer",
+   "made": "hand",
+   "broken": "signed was the text with its fields as listed, not sorted",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMFdsRzd4c1BXbjFtZWFmQlFSTGNJcWtKRklCRHd4VVI1V2g1Zno4MkljbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQDF18_fUV5fT_ZJu3-nURzp2lJNhaiyz2qQps4ImmSFJwIhAOCqHZtxn1rHWINK3__6zmVp_GvRXuVkx7QIcnKICSOZ"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a field in another order, by session",
+   "what": "answer",
+   "made": "hand",
+   "broken": "signed was the text with its fields as listed, not sorted",
+   "expect": "wrong-session-signature",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiS2VCYlRhRDdQM21jQk05RHFzQjVXUzdodHh5cG1jdUgtazltWEFtbWpLNCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIG9IGp1WV1TqKIDQPo9S-ybASHz8s_nHFv3yDCav_jYzAiBkpDS8ctJ92BdLqFuS-xCGqufzvYU7xm8ndiDKBJ-Wlw"
+    },
+    "session": {
+     "public": "BHDP3J23UmO0BEsTyfBd43UceBnWKHqCFb1oJ-gcQird6b9OyXBmk04rfrGUMXcI3hE-G8I7PjJ-miW1m5-cqfg",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "8R5ymiQ95HPE2HEKb_EB5Mgan9iqeIbNejgdQwM6mgbkSj-DJqXkHF0MTrs6AltWdvfgNkAVtU3ur6yf9NBYGA"
+    }
+   }
+  },
+  {
+   "name": "spaces in the signed text",
+   "what": "answer",
+   "made": "hand",
+   "broken": "signed was the canonical text with a space after each comma",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNW95Sno2YkFOclZkc0VKMHBmT1JETjlDNHRZcDN0bjlYZkYxeEp4OV9SVSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIG_cigDidx60lqWr2jebMIF_BLn8YbL6cykk7Lzztj0TAiB6lO_ZQdKldDISC8aEdQG7sK4zx5xXDesKsCqkFKtovw"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "another port of the same name",
+   "what": "answer",
+   "made": "browser",
+   "broken": "given on a port that is not among the pages of the key",
+   "expect": "wrong-page",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAACQ",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbTo5NDQzIiwiY3Jvc3NPcmlnaW4iOmZhbHNlLCJvdGhlcl9rZXlzX2Nhbl9iZV9hZGRlZF9oZXJlIjoiZG8gbm90IGNvbXBhcmUgY2xpZW50RGF0YUpTT04gYWdhaW5zdCBhIHRlbXBsYXRlLiBTZWUgaHR0cHM6Ly9nb28uZ2wveWFiUGV4In0",
+     "signature": "MEUCIFPzAqFJQzeTJ95ixdtsTdU2Rxf6oWDNAyXFliDY3MxlAiEA-plkhovRc_RX0Thn3sFsbNlvG1givo5NBAAZ8pAFtng"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "another port of the same name, by session",
+   "what": "answer",
+   "made": "browser",
+   "broken": "the session was opened on a port that is not among the pages of the key",
+   "expect": "wrong-page",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAACg",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiVjNWa19XRlpCVGJFb053SXdwQzRYQnFrNFJKN3htN3ZxM2hLZGFCeVRYcyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbTo5NDQzIiwiY3Jvc3NPcmlnaW4iOmZhbHNlLCJvdGhlcl9rZXlzX2Nhbl9iZV9hZGRlZF9oZXJlIjoiZG8gbm90IGNvbXBhcmUgY2xpZW50RGF0YUpTT04gYWdhaW5zdCBhIHRlbXBsYXRlLiBTZWUgaHR0cHM6Ly9nb28uZ2wveWFiUGV4In0",
+     "signature": "MEUCIAz7QsriG8Mg1vcBrtj-Mm8hSySfym6vAwN_0Plufm6iAiEAylei4k6JBurycFxHGnTKplpczGCMsANK2UZASJR__P0"
+    },
+    "session": {
+     "public": "BJTIAL6K3rZhnTXqh8ZxhyXtCZtjYA2H552n4DOHtnzlK-qWR0f3ArMDDz1nzDsmQuOwvzml99zQDebHcIN9ilE",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "MBfAfcYlO1Wqex0F7K_tUJTUumWmLGd28l96RbDLff4LpQwYcQ6bhhaDXXnKNJwT2d26OPqW9QfkEoJGNstAMg"
+    }
+   }
+  },
+  {
+   "name": "another page of the same site",
+   "what": "answer",
+   "made": "browser",
+   "broken": "given on another host that may use the same key",
+   "expect": "wrong-page",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAACw",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vbm90ZXMuZXhhbXBsZS5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+     "signature": "MEQCIBd64MSSegSh-fYlpXDDGLD82JPPNlJiNn3e7blDGRU-AiAY5yJGh2d6MAA2cdzTSHlyqk0v9ej6d-nh0AV3OAzYrw"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a page inside a page of somebody else",
+   "what": "answer",
+   "made": "hand",
+   "broken": "crossOrigin is true",
+   "expect": "wrong-page",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjp0cnVlfQ",
+     "signature": "MEYCIQCZQQCYLyCu2k5YDcUdX1-m64TmrOzOMuFrGgBKPWSIkwIhALwolGiq01DCNsr4awqK40PaHZrKCQQgVKe_VsbYO6hQ"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "another name",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the passkey answered for another site",
+   "expect": "wrong-site",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "v6vDdDKViwYzYNOtZGHJxHNa5_jt1GWSpeDwFFKy5LUFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDba0_9fycUdtffGeAQa1-387tJQ8Gb0lGZBzzXUq8V8QIgYmNT8Nc9c0cfSH_XrU7Xwoj396ZaNp6CqAJzUFLT2T8"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "no verification, by finger",
+   "what": "answer",
+   "made": "browser",
+   "broken": "the person was there and gave neither finger nor face",
+   "expect": "not-verified",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcBAAAAEA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIHkuwpxOlZaIIpRzM3_KKEp4yectEuFIj4Bi_zwGVPV1AiBmoIOCsmVwNRiXI192xTMnhpo4GXTtU18Y0A5JAYVd0g"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "no verification, by session",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the session was opened without finger or face",
+   "expect": "not-verified",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcBAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiTWJadGJoQ2xGM293RTcxczFQelFRQVZOR1h5QnRXNFRJZ2ZFSU1DczJFVSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCICIXw-t8RA7EOvhG3yc4a5N8UDwD2R2c9lT1irEteHEBAiBCVkOo4-kxMGxaIwvwr55lt_lc1V7_byxT8B7o0ujPCw"
+    },
+    "session": {
+     "public": "BOho4zyS27z3txXuWBy6L_pe1mCOb_4JY6oCdhxdXKqGxQEYud5fmkN6MEU-WUbdXEgpTd904OUS6Ch5wzGrnFo",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "0zEoJIlx8JNFkTeDZmFkVr4RsO9kIFLHSeGL84Y1crVKCCeNgjWKamjYtlM1O_594MbvUQQfqHdmieZfdt1CHA"
+    }
+   }
+  },
+  {
+   "name": "no presence",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the mark of presence is missing",
+   "expect": "not-verified",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcEAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIHbtvALT6sgnYLKELkSM1S4GQYQ2RGs1QNJ5X_etFpKuAiAMNhWp1-C6xwjx9Xn3GmJ7l3lKuhNhSMvLXqFztQ5CkQ"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a stranger's key",
+   "what": "answer",
+   "made": "browser",
+   "broken": "the key stands in nobody's list",
+   "expect": "unknown-key",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "QAptiQSA-mDfOxGasfZNb9jhusWO3yGcuquyatg0IVg",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "QAptiQSA-mDfOxGasfZNb9jhusWO3yGcuquyatg0IVg",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAg",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUDdHcFVFSEpBVUZGUEhRcUJCbHNnMm5uUFQ3NHB4Mk5jbXptQ1JwdTc5ayIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDSY-85UafW5zFizc8emVawvMX2i8OGuBNwNTDyyvB3fAIgOvGWstZ7X7xyS_XtNE1T3hRT-f8q7gK03UgFQu3t4o4"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "another person's key",
+   "what": "answer",
+   "made": "browser",
+   "broken": "Ben signed in the name of Alice",
+   "expect": "unknown-key",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "4oud1x4xMQWEvZgyw8dV12Tx6g0To08TulqqnqsShR4",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "4oud1x4xMQWEvZgyw8dV12Tx6g0To08TulqqnqsShR4",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAg",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV1J0ZzBaMUhERExTU2dla0VhWkdKZ3FPNTNpZ09RalFNclItYk1aSEpvYyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIHtL-QsAVvWqD2G_6pLwieemqaIXj6Ura1vtzpBhN_2JAiAb1qaZtaDO8LrjKM3QlW1NNp4ocAXU6BHDvyb4TxludQ"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a stranger under a known id",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the id is of Alice's key, the signature of another",
+   "expect": "wrong-signature",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIHYDguI_pKVl4m1znQovoA506pU8J_P_W2mBXxofH0OyAiBmNsfr2tZHeAXjTkhSATlxr3TkqUuqCbS8AtT075F5nQ"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a stranger opens a session under a known id",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the id is of Alice's key, the signature under the opening of another",
+   "expect": "wrong-signature",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiOERhN0t3czR1aDRZMk9USzJFLU1mdERqdDRwZUlwdjFpUm1UcU1tcV9ZMCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQDnylzijOTtV80a5zc2jSbC0uOCpWGNhhaRssFuAWH3SQIhANuvKou6FQ-DG2yizqYlWliIMB6PWQ-LmOLoAUJZnt0B"
+    },
+    "session": {
+     "public": "BOHe7i72_uBf2kx0wbwB04S9FKNIRDUS2InMHoNTFlRMbUrr1I8iHZSdhfSw59oOaPTe-_NeqmuCNu8O1qv6kSg",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "FXIBhIEtIgjpOTmbIadlA17yHd-lvfH8Z5iJadSGC8UJqJAAnp2QdjqZNNEpS-d5J1Uqf5Wv7Sf4OBHrr2kXmA"
+    }
+   }
+  },
+  {
+   "name": "the text names another key",
+   "what": "answer",
+   "made": "hand",
+   "broken": "key in the text is Alice's laptop, signed was with her phone",
+   "expect": "mismatch",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "Aq-HRlzS04RMHLGz6zb3-wudw9KGyeDEZovpJiFSkYM",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMVh3Rnd6YlBnSWU1aVAxblRzR19JMEp2MVJzWHZjaWRsaV9nLVoydTRRQSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIExPSi6VOwTgKFBdPanxH6fz8S37Zqh9_N4mHfb2Bu0FAiEAk0rmcSy5_r_MFY6KqbUBhqSMEgdfIJJX9hrxhW9hvw8"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a refused algorithm: Ed25519",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the key is Ed25519; the signature itself is right",
+   "expect": "refused-algorithm",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Carol Weaver",
+    "key": "OoUA88ho4blfl7whN-6h4g",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "OoUA88ho4blfl7whN-6h4g",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiLVJSYlBoZ19ackxfWW9Gd0NaT3BkaG1JUkVOeE9kYjBYcUJoaTdMaHhyRSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "24tpxCD5awH8xLeuPNhE4WUqEnIN2CPEMWJySD647bjEDyA1r3pVaRAIhtULysVq6zEIIgryIygERLjc5Ch-Dg"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a refused algorithm: P-384",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the key is P-384; the signature itself is right",
+   "expect": "refused-algorithm",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Carol Weaver",
+    "key": "6FKfp1ibGlVZw8ekmMoI7Q",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "6FKfp1ibGlVZw8ekmMoI7Q",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNUlaeWJJVFNBcnUyWE1mRnVnZ1pHX3VyRVdQMVEtQjVMV2NBWV9rVTloVSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MGUCMQDKVcXH_REwAZeJZmHQELCI0dwl8IsKbhMh582rTgJb_PTrl2rYzd8xXRE9rXCEuN0CMB-rm7oAMZbp6N2vUVqR20aCBnv6r7DTmQGronlkERXiiYaKjcONJs-4-oQohskfFg"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a refused algorithm: RSA of 1024 bits",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the key is RSA of 1024 bits; the signature itself is right",
+   "expect": "refused-algorithm",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Carol Weaver",
+    "key": "hz7ltsIfXA1PCZW1z01faw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "hz7ltsIfXA1PCZW1z01faw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiVXVya1pOaXF6WDhJQld5WGVLRzJBMmxSWHE4QTNUQ2hUUnk2SzlwUy0ydyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "W6Th3Ytu2GXdTWe62nNNpS7G8k0os-O-0PM0EP8Oi3gW5sj75JLErdte3IQjcAQls4IYgdTDxvo305trgiF_oFuE8RoGscMriGBKFP8jbHDqEypOoxyM_0dQI_mo981m63N6HOJWCBuAQOEP75r2PCFxaEDN43pmmn8TmU1aRXc"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "the making of a key used as an answer",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the type is webauthn.create",
+   "expect": "wrong-kind",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCQzeNo7qO5rErx-Tok1sZvOIZNcmGUQYFscijhrx5ajwIgFT5Npbi3qssA-cQDJZISbB9m4-1qed_4XVtrwLk1gr0"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "the opening of a session used as a finger",
+   "what": "answer",
+   "made": "browser",
+   "broken": "the session was taken off, its opening left",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADw",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoicWZwcUxrSmIxLVRlTlUtM2VqY0Z0ZWZibzBXWDdjYXpJQ0x5VEplOURsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDH27sCJVeGJZbrBwojoy6zw7SXT6E2OjecdGZf86gfoQIgB-LCWhGGicLyaYXtpyCH_mbyJKsySBlXqsjYDYO2Zog"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a finger used as the opening of a session",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the passkey signed the answer, not the opening",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADg",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCRVI6fIaavVwyHRpe1RnuPQZv4P1dRFh8y-JeFhhNQ4QIgN3z_xDF5UParfH63YaO0Qm6EQE29nl1swMdRtyABHlI"
+    },
+    "session": {
+     "public": "BIliZ5TiXXb8bjuQsMqsrkLsqybjGTd-S9b1hOZRRhSrVQ8KpYQgh6pdP44FE11FQxX1jNM0QGS-4YOzbgaEBYU",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "tbdGrD8eXjwxHm0c7HPI0esl9SNGl7GOqqjD2ci1HAazWUKKW_1xLUpKY7rugeLRz17RxLA7Knyapuv6noIoJQ"
+    }
+   }
+  },
+  {
+   "name": "a finger given to another program",
+   "what": "answer",
+   "made": "hand",
+   "broken": "signed was a text of lines, not one of the three forms",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiLXFmZGc1bF92S3NFME44Y3JDbl8tUU9JMTdleUtYSUJ4cTYwZ2N3UjBkbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCICSXeFRk_KT9b7pDAwpSBz1S4UaemgUuxIZHrOTuNG92AiEAxDUlU6kbFuR8su2F3imugtZpTjtHKtkaZ53ODRIDV34"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "before the session",
+   "what": "answer",
+   "made": "hand",
+   "broken": "at is one second before from",
+   "expect": "outside-session",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T08:59:59Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiQi1JVk1JOWxXdzNyQWxCaUJBaTQzSXh2MzlCcDcxd1ZpOWVFWFV2cHVrQSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIHWWPkQcK2bremwPk-hpEHV44rNztxhtzRkKooXCdEHGAiAvRRCdM9GOkaJIeYLJQmB1HvEx8h_v6OqgT0vwVkUp4Q"
+    },
+    "session": {
+     "public": "BC7GhKzdSyJTug_VP2oEgosOBRRw2jJQbVkTUTW-yvE-bM7CWB9MABL42EEDDTUC5JO_lB8e4pu0dJAYBDORlY4",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "Nc4PVdRI4jjZXmUfzQHHBTnJwufjuTk5seuDvv8PYiAuj3Uf5cv5CBstGuV36J7Es0hFh_OkGmverVtqnBg0UA"
+    }
+   }
+  },
+  {
+   "name": "after the session",
+   "what": "answer",
+   "made": "hand",
+   "broken": "at is one second after until",
+   "expect": "outside-session",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T11:00:01Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoic2wwdkdTZVpXQ1A2RHJZcEJNWGRwc3FSa2ZLMlFiLXJYY2Q0QTF0UVYtdyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCrG8tCRuTJttLyklMhjtPMck9_8ZjOuxQHtV8HdHc9WwIgFqseIboauf_ICES8zYWqThYp-hrVF13ltSuQKdK2wAM"
+    },
+    "session": {
+     "public": "BP0Pp66dYqeYyt3RxES6_wNqn-M67W_t4fprZKH-RLHk0sAdU2N6Nyv3qnhKp9rjwG4SLuN1tglVQzZN16Umf5Q",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "xxIAgRZD5lwIbYCQoSSY0YsSibiVuR-OU3dtMIePVuTx14v6mek3atgXKxBtvwUl7ogmEPkAX299sXchJ62qxg"
+    }
+   }
+  },
+  {
+   "name": "a session of two hours and one second",
+   "what": "answer",
+   "made": "hand",
+   "broken": "until is 7201 seconds after from",
+   "expect": "session-too-long",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNE9GRzVxVTZqQVM4VzF1X3pCTzRzaVA5RWRvc254VHNwalBCd0prbXJncyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCICd1_atkAdnFnS5nQ0yFMAM3Tcq6HYr0eFYTAbIDOKZPAiBU7KQq_hW58d5XR9_3Xx1Rz9N6C5LgKbr53b-w2vS-_g"
+    },
+    "session": {
+     "public": "BIZwUebyTFfTNW2KTHlOLtqZpob2q47BZBJuzshb356DKvDYR_FycT2pyNU4hLGeqq-x2DzdpnDmfC6qXPhd_sk",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:01Z",
+     "signature": "J9LB80d9NdK2ROswMa1ZgEpDrxMhXCaazq7c6oeYiNS2UoJcpXjHIdg6swpD7eDYSAmP9p6D5dGHj8Am0lJLBA"
+    }
+   }
+  },
+  {
+   "name": "a session made longer afterwards",
+   "what": "answer",
+   "made": "hand",
+   "broken": "until was moved after the finger, within two hours",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiRUV2QXdyNGx0aUxVVkQ0MC1wbnktY1pSRTA4ZTJ4c3NVczlMcFphYlV2RSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIHR1zUZZCUM6D6miYUwgrg9zp43XJ-rgO-uwyUkQ7FtmAiAsm5KBd_kxXfKEk4u6rAmIWRPhJ_5Mis_6h4n228zkcw"
+    },
+    "session": {
+     "public": "BHzMLwfdKNNBoj2xmTkQDbVgdOj3YLAiLSHim7TSC1dCLrxgE8HD6BPzn0R4LBVQVUai2Q1cVSlHwQ41Ps6E_PA",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "JQWBpVFPeqWGzDSCONRpXujdPqCct9s1m3yqgNPpcZ8tEXKU9O8Ji7MEB78_zMdODnxGTNONR_S3XLneQw6Btg"
+    }
+   }
+  },
+  {
+   "name": "another session under the same opening",
+   "what": "answer",
+   "made": "browser",
+   "broken": "public was changed after the finger",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADw",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoicWZwcUxrSmIxLVRlTlUtM2VqY0Z0ZWZibzBXWDdjYXpJQ0x5VEplOURsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDH27sCJVeGJZbrBwojoy6zw7SXT6E2OjecdGZf86gfoQIgB-LCWhGGicLyaYXtpyCH_mbyJKsySBlXqsjYDYO2Zog"
+    },
+    "session": {
+     "public": "BCFK5lIwMMEilIUdVXGuXdI9oiFFYXzCMdRylwLtgRZbgRmc3Vadebt7whcVEVscl_73Jjpwpg6Uw62BXP62NXE",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "22EYaGL1DKgMqlLIJ3bBjzX92P--avKu3UGwtZBKmYrjNhiKIK3QcUwcFejYAOmLmWSXhZFvNq8XNdIayPiVng"
+    }
+   }
+  },
+  {
+   "name": "signed by another tab",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the signature is of another session",
+   "expect": "wrong-session-signature",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiTHJaYzNrMjJKZW5rUkQ2dG14UlVhTE01clpTOUt1SDZkdnJyMnVCUGFLZyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQDlGZ3xMLxPgDGEBIJoGsC1KIQtwaI3CqUn_nvoAJTQOwIhAMcyRnC8_ga96QX4IHsJjhwJfwlaoJQ9vjsmklNPF25q"
+    },
+    "session": {
+     "public": "BLyhomkxO0JqoQ-DEDYpUn_6TOuInvoSBNR9MKPt0ztGPBJZdQfkJM7kEjtXvTqw7X-xkt7b7DY-6CCOkc68imo",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "zyeklw29NdBFhEZRbIJoMKGNa7_zRkUviJ1KxCfDSpNoE7Yj_KSYox2ACOHGh6kfp6jSxxSNN5M_oBfnDKQkGg"
+    }
+   }
+  },
+  {
+   "name": "the opening names another person",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the opening was signed for Ben",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoick4zVzYyVTduTXhyUzVlaTEySEJNZ0xJdVRzeHNldjJnTUxpVjg1dDktVSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIFNzrlUwOkMWotjmUdbeo66vCpkOCJHtPRXxVoVYQnuQAiBRAHcSq3MBo4YO3TU8gOPThSp5oxsg8k3ZLL_b-SIYsQ"
+    },
+    "session": {
+     "public": "BMyl2wOBmztNXbMhMjDSE1PpL7_lmMApWVmVbT7emQrHWAqfBtigGicRRTA8jKtsktX46cwMEW9urZTOgOP6G8I",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "UC-wK7RqEBEFxCo67qXur9StL3LsP71lDeF0KWtnAsCHXKyxENx9sxRF7HvBtlHfSB97gP_dCGnVgprHYNqHkw"
+    }
+   }
+  },
+  {
+   "name": "a missing field: words",
+   "what": "answer",
+   "made": "hand",
+   "broken": "words is not there, and the text was signed without it",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZ3pZNHdfd0hpNWNfSERTczdoNk92b0djMmphZjVHNDRQYnM2bTVfU1lPQSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIBf5sqIcSY7OBls5VfH5n4ChpPNbliMv-6LNJP6CEV0UAiEAnbdgnbCZMfOLa33BLXjuUSGd4ihXZJapOYx1SF0Oozk"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a missing field: files",
+   "what": "answer",
+   "made": "hand",
+   "broken": "files is not there, and the text was signed without it",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiSzhyM3dUZkEyTHFQR0hmREo3M1pjMnVkVzZYdEhEcjZNRG5LN1VGYUdDcyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIH3mX5OTRz_D3HiDUerFi5bLETIttUHbOzjcrtyUyr-vAiEAxgvTk0xWc7vlpooVlB1Y0NvTnG-EnsTca9XDyn5bRBE"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a missing field: print",
+   "what": "answer",
+   "made": "hand",
+   "broken": "print is not there, and the text was signed without it",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYUE0NmxGa2dwdXpGaUJ4ZFZ3WUtaUko1VlpPZTRTNjBTdklzNjRzUFFlOCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCJb8Wsj3rHgNT-OVDASaTHMlVGoO1QvSjucmy6jpGDSgIgNU1yNTA1JgILkSZ8q5OvqkDv3PGHZmWUzr4ID2jaj40"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a missing field: at",
+   "what": "answer",
+   "made": "hand",
+   "broken": "at is not there, and the text was signed without it",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiQ0Q4cTBBZXlpSjdOTDRiWWxRcDltVzJkRFdXZkUtT1hJVWlEcjFRdXBCdyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIEXm5J0c46zX9ExOygpmTng33jljNTrLknj_E93h5ZcVAiAay3D-b2cpK5LWlSnXaboxlWLDkvMrkTEC1sAzj9xHBQ"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a field nobody knows in the text",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the text has one field more",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z",
+    "note": "x"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiYzZVOUhaR2l5WEdoM0w4R1F1YjU1ZVpqNWdiYjhRRkxTUXM5R0luZ1pNYyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCNKFFxzcrg1SktKdGwcCfnGlAtYy1oDJyIzmJuHvOI5wIgJjggKcar4VAxI7o7Q_kPK2Cc7omdlPowCCUippT_HBQ"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a newer form",
+   "what": "answer",
+   "made": "hand",
+   "broken": "form is \"minions says 2\"; all the rest is right",
+   "expect": "unknown-form",
+   "text": {
+    "form": "minions says 2",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiTnRqV2dpRUdiYURJMHhUX25tLTVScHNldFBDT29NQWlCdDhSbDZPV3IzVSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQC9-5ptmrbYQhi0xxzgxOzmYg8UAPc2vDFYrAQqGpGFoAIhAKxceAHdJZFSkaXxLwvp2fyaHEoke6cto_pvNYLgfijb"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a newer form, by session",
+   "what": "answer",
+   "made": "hand",
+   "broken": "form is \"minions says 2\"; all the rest is right",
+   "expect": "unknown-form",
+   "text": {
+    "form": "minions says 2",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiOUlueTRHeUx5czg4ZVNPSkNQdTlIMWotVWw5Wm40eUhPaWtUSjZ2MzBvUSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQD33RYNjfH9uycmELZX54D5kOvWKqWV2Fxm3-vTj6Bo2gIgVZUYNw3C3V2z7ELWyg-KGUIR4iX9IHZfFwr2OnJ5GTw"
+    },
+    "session": {
+     "public": "BGFUY2H0LMuQtk362tIhuhDNazUa8PwBnzbISTD_dEsZ_0JRL5R4NAlHlGDWNEDwi1_OZyjLj3RIg7MToWrjlZQ",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "HIHJtc8et3ZqlhJSpGuwqjoxf_b-NN_EcEDvlwYAr391w87X_PPQ051JioTHuST1wqhNCho_qfn5V47dApwKHw"
+    }
+   }
+  },
+  {
+   "name": "a much newer form with fields of its own",
+   "what": "answer",
+   "made": "hand",
+   "broken": "form is \"minions says 12\", and the text and signed have fields that nobody knows yet",
+   "expect": "unknown-form",
+   "text": {
+    "form": "minions says 12",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z",
+    "mood": "good"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiREdaSHBIUzJKaDJmQmE5NUZBb1ZadnE1MVctdy1LZWdZM3NMaHFweUZEcyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQD7iFK_2Sc4MXuGtY8-vuRAmQBg3xXPrGN9B-d5zVUZYgIhAK6j5qoPXRCVNKAfk2c1UKvHjZ7Ljx_rwIKq0N7B0zQS"
+    },
+    "session": null,
+    "form": "minions says 12"
+   }
+  },
+  {
+   "name": "a newer opening under an answer of the old form",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the opening was signed as \"minions opens 2\"",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMnlWMWYwa292ci1CR043N3FYdFQ1UkltcVp6YVUxMnZCTEEtc3VYT19FQSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIFO0fHUu-IDUe3YeqGJbemflxgh8P-E6t7gFbepEJdURAiEAm2BXOgR3L8hnjz916dwEI-0evIMcUeCVS8ZJtUq_Szk"
+    },
+    "session": {
+     "public": "BO62Tg2ZK7AhJufnJr45fw13-C5QzKm9MHIIjEUJvAXS3-55wQFkHDgKBW7uON2MsdHTnCqrU38CnaPw6R13CRo",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "IjfTXX14XPlVlQRQUPEdr2qfrccgfW0TTmD3coHHviVu5Fh_H-B7WUEUCGtNqUKquOHMEC-uy-9LU-PJrqOk1g"
+    }
+   }
+  },
+  {
+   "name": "a missing form",
+   "what": "answer",
+   "made": "hand",
+   "broken": "form is not there",
+   "expect": "unreadable",
+   "text": {
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiSENiYmZTRzhjeUFiR0lpRHlYQjF2dmIyMndDbWt6YjlNNDZKekRPY21FZyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCICL5mg4VBrf0Uim-h89UMLcjKtvjMGxqgCkRhSHEzPF7AiAeZ_FQppsR_-afPQ7VkQM0reG8-SvxFddx0KJPAx0NXg"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a form that is a number",
+   "what": "answer",
+   "made": "hand",
+   "broken": "form is 2",
+   "expect": "unreadable",
+   "text": {
+    "form": 2,
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiSlVXNUF1Szl5QmMxMzJwOXh3MnNrbDVDT294VWZBWWJ6eWNiN1dBVnNhMCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQD0gr804S9IH6u-G_g7s6OS_pIw-IJqzCTutV3MoOF7gQIhALkKRymhH6K-CE6JHHvn0lX9Ds75cY13Yv9PNFWkeIyl"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a form of an unknown name",
+   "what": "answer",
+   "made": "hand",
+   "broken": "form is \"minions shouts 2\"",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions shouts 2",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiM210RjBvdDBIUzRqNFVnN2Fyc0QtTG5vQ3VPWXp1OHRPSlpIYVZTaGN5OCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIFNwJga6vpYzkL_N1N8Fq0zqL7W4oKRS6-ent5ZjD5flAiEA7hsfQSB5Mc63DznzAEyRDCgW6kMz1dBmxU_1HUvPA_w"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "the form of a key in place of an answer",
+   "what": "answer",
+   "made": "hand",
+   "broken": "form is \"minions key 2\"",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions key 2",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiaEgzaVp3V1c4SHdsSTdXb3RhaURUVHZ3Slc2a3NCeUY0M2M4d2tVLXBXbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCGVZ6qKBh3nIw4KiqIHhRrULWCiG9l8D08Eq6OpN2otgIgElLWQtynSPS1ADMh7so6shZJ9Ts9CChdcIyRG8FDdiQ"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "the number 0",
+   "what": "answer",
+   "made": "hand",
+   "broken": "form is \"minions says 0\"",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 0",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiVGMzQXJzLTRhbENpenFQRTV0cWkwdHF5XzVyM094c1lGMllKRnIydGd2VSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQC9SqtNrqqku005V7mXMHUtKcCioo_v85qN3G19QPrWfAIgGOeffCz8Ab_sxkgPWyaqMbxN3onUpzBSpa_CRBpKKWw"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a number with a nought in front",
+   "what": "answer",
+   "made": "hand",
+   "broken": "form is \"minions says 02\"",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 02",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiR1FfM0ZNZE45NFhicWFDT3pmbnh0QTNkem5vcDZ5TEQ5Um9tZ3pwaW1GUSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIHmaaq6FZqHBFWEvAJ-9MajRCfEXrqbrQS98x-QPsp_9AiEA2JaNk81iE2Dl5q1qQL4YmwLZrSJ2KLkS3fFv-sci94g"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "more after the number",
+   "what": "answer",
+   "made": "hand",
+   "broken": "form is \"minions says 2 \"",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 2 ",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZVFHV3A4MUZnR01NWVBiT2x3aWo2MDJ0WkZzY01EVFJHSldEV1VtcEYxYyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDb7sFVB_-H7n9hREHZw5N_BzmsfXgzSUNiiIVSEnPb8AIgSEzOAP2cC9uGFmFxBmtfn8ORQ0xwYtyl5HYCgSt3Cj0"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a pick of 0",
+   "what": "answer",
+   "made": "hand",
+   "broken": "options are counted from 1",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 0,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiWnV6bHI4RU91dnI0YS1BaGplN3B6dFhpa2xWbnpXUmhDUjh4T1dvbGxTQSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIBj9mLElQ5VCMTz0wJdX-X1hbSwPvJJkI2NdEaooQPJvAiA8VDRhuot9hHzVlL2nRm9XEii8xckIPW7PB3AKtqyasw"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a pick as text",
+   "what": "answer",
+   "made": "hand",
+   "broken": "pick is \"1\"",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": "1",
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiem9MM202cjJaaGdXblJjSE1uTXIxb2lReWVKb2VhSkJ4V3EteU9PYjdqWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIGpAP4TnhsYl9dYYiCVroPNMRxKkzPu3eUf3rJiR3kyPAiEAt3hkqjuKIl4qOb46a3c8gOGkVJ556DunVAEvF_nHg8E"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "empty words",
+   "what": "answer",
+   "made": "hand",
+   "broken": "words are \"\" and not null",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": "",
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiSjkzUGlSenN0YVFwZFI5Ul93N1pIQ2dRMnlqZzdXTTB4U3dyallJa1BRVSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDMHVswOFrc1NFh1SgSTPQviQ8UfW0w7LNVuTIycg-VKQIgIOECAUOEynm0XQUQ9rz0VlzEJ90QeJ8i-t1jFUtRXr8"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "half of an emoji",
+   "what": "answer",
+   "made": "hand",
+   "broken": "words end with a broken surrogate",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": "yes \ud83d",
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiVXRJYlcycGxJRkh3Q19qdEx4MHlKb09KVnhRcTh5VHBDVl95V0w1LVNZYyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIDURutu6gZopebFQK21eQ4Bm7uLX9X74ORYAP0pwO1fRAiAz0YL-lWhxulLKzMH5TrGGxIcnvXs4C1nFNHRf5oIfeg"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a moment with milliseconds",
+   "what": "answer",
+   "made": "hand",
+   "broken": "at has milliseconds",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41.000Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiTF9pWE9OalZrUkxzTmdXRUwzbzlSd3U3YWlTc2E0bWs5aHVXWXBFVG9JQSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQC8Z1XIuVq-TNjKZIofu_8pAbfyDxJjcnlom8_BXeChvQIgavh70kKt8uW1-V8FSpbim2v7Ul3iAkP9K-OG7JLaWoA"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a day that does not exist",
+   "what": "answer",
+   "made": "hand",
+   "broken": "at is 30 February",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-02-30T09:00:00Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoibWpPeWxJQ2NmeFlJbTA1cUpPRVNnSy1TdUMxb3ZYNkVjQktXU1p0Yk5ndyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQDA460f-d8EUucoXtB-6K9Pn-0epQ-PzYetJixaFSXGowIhAN64ay0xoO69oRALBgnCGHMRgHiZ9afdmFXgJNOojC-7"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a print of another form",
+   "what": "answer",
+   "made": "hand",
+   "broken": "print does not begin with 1:",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "2:2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiRjZ5VWhnTXotdVhRakkyanhGNmxoWHdoVEtWMjVxOHlORTVSYjFSWnV1ayIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQDns43bRLZk-DFgGwqTQRAg5p7hCwHwda6_uPneOJpAlwIhAIL0j92DVW1CJscqTYEMe51S78zDOLKZc6wZ4QvB7VfM"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a file that goes out",
+   "what": "answer",
+   "made": "hand",
+   "broken": "goes_out is true in an answer",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [
+     {
+      "sha256": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+      "bytes": 1,
+      "type": "text/plain",
+      "name": "a.txt",
+      "says": null,
+      "goes_out": true
+     }
+    ],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoicndRX3dwYkJIVFRZMzdIeGVaa3M0OEVtSHNKM0NUUF9ZZFVibzdrUXRFbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIAF784-qPtgKobrxYXRSsQK_OTgTw_xk79gN4MdNZZwDAiEA2Wp8VwrFILmp0jn2b9quPyaG0oWRLPmaRu0e9gb3uhE"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a file with a missing field",
+   "what": "answer",
+   "made": "hand",
+   "broken": "says is not there",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [
+     {
+      "sha256": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+      "bytes": 1,
+      "type": "text/plain",
+      "name": "a.txt",
+      "goes_out": false
+     }
+    ],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNVRYT2Nmczg0S3hVM2pTZ0xZbGQzR2FsdjA4dVduV1FDWUl3WXBUYm41WSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCICHbCpqYtiT4VViCZyFHA3MhW3vx8ukWt9zdghqahr4YAiACoYr6M5U7qryONyUgJVCUxx5vpq7a_JsEGyNxWt3vxA"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a field nobody knows in signed",
+   "what": "answer",
+   "made": "hand",
+   "broken": "signed has one field more",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQDMuZ-FPIGQcxkqkOf9ArjjNiMhyuFd_U9B8W4jKHvpnAIhAPcnpMgl6raG6m5dzr7Mx6bRTEGuIT0atkaNHlnwcy0T"
+    },
+    "session": null,
+    "note": "x"
+   }
+  },
+  {
+   "name": "a missing session",
+   "what": "answer",
+   "made": "hand",
+   "broken": "session is not there instead of null",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQDMuZ-FPIGQcxkqkOf9ArjjNiMhyuFd_U9B8W4jKHvpnAIhAPcnpMgl6raG6m5dzr7Mx6bRTEGuIT0atkaNHlnwcy0T"
+    }
+   }
+  },
+  {
+   "name": "a field nobody knows in proof",
+   "what": "answer",
+   "made": "hand",
+   "broken": "proof has one field more",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQDMuZ-FPIGQcxkqkOf9ArjjNiMhyuFd_U9B8W4jKHvpnAIhAPcnpMgl6raG6m5dzr7Mx6bRTEGuIT0atkaNHlnwcy0T",
+     "userHandle": "eA"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a field nobody knows in session",
+   "what": "answer",
+   "made": "hand",
+   "broken": "session has one field more",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiVjlmTTFCMHFXUkpvX2VRNnNlVlVPVVhWT2I3akZxZFRNVXpzZUVldFVSdyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIGnq3NpENdjGRvG2ib4C9rrper1ZiM8Fi_N4uTNXrR03AiEAoh5QQG7hHcVFUI7ycwKJNVPxuXrGk7eibpMcuf7hLT4"
+    },
+    "session": {
+     "public": "BC6G2knIr6wbtywwU6TI8vckk2ZvEsCrGo3PuBmdmnriyEKNTDVlHUtmCqBcC1K7WJy5F_ZJVTtbgy18NbEOO40",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "cU2t6SFFq0kbmXDO5Fiy4dhndyhX5dxo2fEqCnoLnaNoa7FoRFS_m8aAuAmB769e6_6SUora-TCBoCLIY9_UQA",
+     "note": "x"
+    }
+   }
+  },
+  {
+   "name": "padding",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the signature ends with =",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA==",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQDMuZ-FPIGQcxkqkOf9ArjjNiMhyuFd_U9B8W4jKHvpnAIhAPcnpMgl6raG6m5dzr7Mx6bRTEGuIT0atkaNHlnwcy0T"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "clientDataJSON is no JSON",
+   "what": "answer",
+   "made": "hand",
+   "broken": "what the browser said cannot be read",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "d2ViYXV0aG4uZ2V0",
+     "signature": "MEQCIEt0P5uzLIvX3LM0EHpYu4DWs_Vqk4tP18xsmb7Iot9oAiB2wTgqqkYMAaP806WHvItkXeGGwsm8MarvJUAbrTHFfQ"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a session with milliseconds",
+   "what": "answer",
+   "made": "hand",
+   "broken": "from has milliseconds",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoib01RZ0Nsdk5kVG5ad3RZLUhnbFo2TTNXWmRDakRLNENHcHZFNUs3ZV9XMCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDVm0rqMU7hSyL6e3rL-v486mdgpAR9hzmzZ3tNxwAT7QIgB5dpwuVjaDgMRa0mRd-yPkKk_wu7L9oUV4GyCDJmJrY"
+    },
+    "session": {
+     "public": "BCpOt5O6F3ruf9E5x21jlwDr9_1nRcd8udeJdrKq1YRu4Q7_nz2EMn-vA-bgRZQrU4kO2BkFLgpTAD-veOcJm_M",
+     "from": "2031-03-10T09:00:00.000Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "PSsqGi8I5iZtW0l0dZ3GOZKDQE6xmi2GoOK8iVmg8FawsQeITx6_ROtuhImb5kur-GTHGw3cc9wp0WtFnJpWNw"
+    }
+   }
+  },
+  {
+   "name": "authenticatorData cut short",
+   "what": "answer",
+   "made": "hand",
+   "broken": "it has 36 bytes, without the last one of the counter",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIG8hhVY2lJeLduVTYIV293iB0-o7nv93rEsmSf-8JnGyAiAsbmxJemL4vex-TZ9AKGaS1TUcmNkcj9rPl4UD-tCRDA"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a session key in the short form",
+   "what": "answer",
+   "made": "hand",
+   "broken": "public of the session has 33 bytes",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiQVR0cnktNlVUYzFNUGdNamhVVnNycUhFWXNvOVhHWnBWb1NQSUtKeU1MayIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIFUeouX9-tpprwa0YXaHxRU-r8oGnWkhfOBqoNTujJWzAiA0V7DN2UNFlgzPGKuSkM_ukel-VcdLiQxhV6rkQxASDw"
+    },
+    "session": {
+     "public": "An9SYGKHqPVD0RfEHuRQ9mABHSDJY7Ldbd4mYoFGbaXG",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "t057NSNQCit0Kze-VsTKbrDwkEO0zBJVmoQmAQiUmcCIvNgSPAZWEpy8IN6p7mj2RzRPwdatopSzwykSt5h49w"
+    }
+   }
+  },
+  {
+   "name": "a session key with a byte more",
+   "what": "answer",
+   "made": "hand",
+   "broken": "public of the session has 66 bytes",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUk5DRkZDQUZwWnVheHZDbnQ2a01VV1ZGSGx5a3U3dHR0SXU3WWNHVE1aZyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQDAJqQs5EvNa6NmAr0GNUSgtuA6MkRn8DEPLDverz2FxAIhAPdeHc9TZiK2GTSntPYhfo2DIbkoUivK3Tr0BFEC4eoa"
+    },
+    "session": {
+     "public": "BH9SYGKHqPVD0RfEHuRQ9mABHSDJY7Ldbd4mYoFGbaXGFxyG4tEJ7QcbGSMXvA4PO5o0Tt5FY8ehwtpn8kjPfFAA",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "0uqtAnGYV38sgBoI0oXZRv7NTLPDhVUUppnYHOunMvorIDeM9X55qSvEs_7suHwQXgpiU-2-Yq06TVSS35B2bw"
+    }
+   }
+  },
+  {
+   "name": "a session key that is no key",
+   "what": "answer",
+   "made": "hand",
+   "broken": "public of the session is not a point of P-256",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiVE8zUTYtX1Z2TkdGOUZmUUgzaEs1NU4yVHR0S184MDdCWmw2blpfaHJ3cyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIFu4FW99oscwdKjketA-crl2ve2IivVMLNQIcyjmqLXjAiEAtSDEfokUvgE6IV10k6_QTNtkZx5p5IllXd4zTQ2qFoA"
+    },
+    "session": {
+     "public": "BH9SYGKHqPVD0RfEHuRQ9mABHSDJY7Ldbd4mYoFGbaXGFxyG4tEJ7QcbGSMXvA4PO5o0Tt5FY8ehwtpn8kjPfFE",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "8cx8LK5gXnno5VA1cYwvQV8xskEQ6NV5UTvvWypIJhBr0xdhJLNZi3qhOpjKZKaI5EWuC4lCA3GsXXEy0BNscQ"
+    }
+   }
+  },
+  {
+   "name": "a session signature in DER",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the signature of the session is not 64 bytes",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiVjlmTTFCMHFXUkpvX2VRNnNlVlVPVVhWT2I3akZxZFRNVXpzZUVldFVSdyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIGnq3NpENdjGRvG2ib4C9rrper1ZiM8Fi_N4uTNXrR03AiEAoh5QQG7hHcVFUI7ycwKJNVPxuXrGk7eibpMcuf7hLT4"
+    },
+    "session": {
+     "public": "BC6G2knIr6wbtywwU6TI8vckk2ZvEsCrGo3PuBmdmnriyEKNTDVlHUtmCqBcC1K7WJy5F_ZJVTtbgy18NbEOO40",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "MEYCIQDMuZ-FPIGQcxkqkOf9ArjjNiMhyuFd_U9B8W4jKHvpnAIhAPcnpMgl6raG6m5dzr7Mx6bRTEGuIT0atkaNHlnwcy0T"
+    }
+   }
+  },
+  {
+   "name": "a public key with a short point",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the point of the key is written in its short form",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Carol Weaver",
+    "key": "-bAHi131ltLqGQEMABu9AA",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-bAHi131ltLqGQEMABu9AA",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiS0pYRlVCWWh0cE1Wbnp2N0xabFBBbG1MUmxVMXY4OHpVRzlBbEM1Q1hMOCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIAqJJjxxFQGEye4WcQnRDffN_muXvL3j9y4Yo1Xll_gnAiA8DljzHdredx1FC0E6iYVfpEHW8cB5kHPLq4G_WGBuTw"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a key with a field nobody knows",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the entry of the key in people.json has one field more",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Carol Weaver",
+    "key": "GgF857JlEGbE0JL_iAbXyg",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "GgF857JlEGbE0JL_iAbXyg",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoieFhZRUU4TG1YLVBTbFphSkFPY3NNSzdoTlFZeDU1S2FwdGtNaXBZcDIydyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIGkMxxUgixPf0BSZUwszsoSVM56zOJL86KX_lzjqNV5uAiEAmZlKQwX9Z311m2A9gGaxQRGLc2u5-ogsiPeQD2gjtGo"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a key that vouches for another",
+   "what": "key",
+   "made": "browser",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAEQ",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMUg5SzA4RmRUcVFiMkQ2NTBnRDVLbVFacUlMTDJFX18tLVAwcExGS0ZsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEQCIClVVM2FXLVvuJiRqEbax3eUeE3MrSllSvNHQR6KYFNEAiAAsof9J5LtXZiCBDhLXZvOT_hs8Dp2vgc9lZGVZp_3fw"
+      },
+      "session": null
+     }
+    }
+   },
+   "canonical": "{\"at\":\"2031-03-10T09:12:41Z\",\"by\":\"apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o\",\"form\":\"minions key 1\",\"key\":\"YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY\",\"pages\":[\"https://desk.example.com\",\"https://desk.example.com:8443\"],\"person\":\"Alice Martin\",\"public\":\"821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b\",\"site\":\"example.com\"}"
+  },
+  {
+   "name": "a changed public key",
+   "what": "key",
+   "made": "hand",
+   "broken": "the entry holds another public key than the one vouched for",
+   "expect": "mismatch",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7Hwnku_Ku4pU2slJRlg98A9aiJEw3cqQ6ZzIk_kUeSMpQRQveNVKHJyHZEbjQOgVTgMqKrzx5OkdVSFm061wLg",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMUg5SzA4RmRUcVFiMkQ2NTBnRDVLbVFacUlMTDJFX18tLVAwcExGS0ZsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCICO2N56RniT-cUbQHcnvUHugyOuPRgh2Kgffwgc_-edCAiEAlVrYcM6jYVL5N5RVlZI0SBDxtfmRumy-oQp97hyRMaw"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "a changed sum of the public key in vouched",
+   "what": "key",
+   "made": "hand",
+   "broken": "public in vouched and in the entry were changed after the finger",
+   "expect": "other-text",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7Hwnku_Ku4pU2slJRlg98A9aiJEw3cqQ6ZzIk_kUeSMpQRQveNVKHJyHZEbjQOgVTgMqKrzx5OkdVSFm061wLg",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "8e2c46af3c991de1dc436b02a87cd10abbfa6d8eb44df81560ac0f14501524a3",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMUg5SzA4RmRUcVFiMkQ2NTBnRDVLbVFacUlMTDJFX18tLVAwcExGS0ZsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCICO2N56RniT-cUbQHcnvUHugyOuPRgh2Kgffwgc_-edCAiEAlVrYcM6jYVL5N5RVlZI0SBDxtfmRumy-oQp97hyRMaw"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "a page added to a vouched key",
+   "what": "key",
+   "made": "hand",
+   "broken": "pages of the entry hold one page more than was vouched for",
+   "expect": "mismatch",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443",
+     "https://desk.example.com:9443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMUg5SzA4RmRUcVFiMkQ2NTBnRDVLbVFacUlMTDJFX18tLVAwcExGS0ZsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCICO2N56RniT-cUbQHcnvUHugyOuPRgh2Kgffwgc_-edCAiEAlVrYcM6jYVL5N5RVlZI0SBDxtfmRumy-oQp97hyRMaw"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "a page taken from a vouched key",
+   "what": "key",
+   "made": "hand",
+   "broken": "pages of the entry hold one page less than was vouched for",
+   "expect": "mismatch",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMUg5SzA4RmRUcVFiMkQ2NTBnRDVLbVFacUlMTDJFX18tLVAwcExGS0ZsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCICO2N56RniT-cUbQHcnvUHugyOuPRgh2Kgffwgc_-edCAiEAlVrYcM6jYVL5N5RVlZI0SBDxtfmRumy-oQp97hyRMaw"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "the pages of a vouched key in another order",
+   "what": "key",
+   "made": "hand",
+   "broken": "the same pages, the second one first",
+   "expect": "mismatch",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com:8443",
+     "https://desk.example.com"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMUg5SzA4RmRUcVFiMkQ2NTBnRDVLbVFacUlMTDJFX18tLVAwcExGS0ZsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCICO2N56RniT-cUbQHcnvUHugyOuPRgh2Kgffwgc_-edCAiEAlVrYcM6jYVL5N5RVlZI0SBDxtfmRumy-oQp97hyRMaw"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "another site at a vouched key",
+   "what": "key",
+   "made": "hand",
+   "broken": "site of the entry is another than was vouched for",
+   "expect": "mismatch",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.org",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMUg5SzA4RmRUcVFiMkQ2NTBnRDVLbVFacUlMTDJFX18tLVAwcExGS0ZsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCICO2N56RniT-cUbQHcnvUHugyOuPRgh2Kgffwgc_-edCAiEAlVrYcM6jYVL5N5RVlZI0SBDxtfmRumy-oQp97hyRMaw"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "a page added in vouched too",
+   "what": "key",
+   "made": "hand",
+   "broken": "pages in vouched and in the entry were changed after the finger",
+   "expect": "other-text",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443",
+     "https://desk.example.com:9443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443",
+      "https://desk.example.com:9443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMUg5SzA4RmRUcVFiMkQ2NTBnRDVLbVFacUlMTDJFX18tLVAwcExGS0ZsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCICO2N56RniT-cUbQHcnvUHugyOuPRgh2Kgffwgc_-edCAiEAlVrYcM6jYVL5N5RVlZI0SBDxtfmRumy-oQp97hyRMaw"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "vouched for another id",
+   "what": "key",
+   "made": "hand",
+   "broken": "key in vouched is another key",
+   "expect": "mismatch",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "Aq-HRlzS04RMHLGz6zb3-wudw9KGyeDEZovpJiFSkYM",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiRnNMMmM5X1BxRHJJNGxETGs1SHBQbEZjR1BodGF1bE5nXzFsQU1BYk9YUSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEQCIAL4R0z5p4OZ2eF1zdEMWIBPC5NZSLgJxLDMNhBLppYGAiAZR39DPr5qBaFuu3vUheTAz-TrP_Axp-WVLJ-VQYgUBw"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "vouched for another person",
+   "what": "key",
+   "made": "hand",
+   "broken": "vouched names Ben, the key stands with Alice",
+   "expect": "mismatch",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Ben Carter",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiY0RMQmRKdnBfTU9oTkRoRVdPeTJiRFNPZWxDNHhkSUUta1RhV3lNMHB0USIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCIB2uDpl5y_ynl64gTdmSrvqHGmORBG7lZGVq8XwgGJHtAiEAx8TpxtPc9BKCF390LeQhlxDqPmO-KSYIWAGDusETwd0"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "by names another key than signed",
+   "what": "key",
+   "made": "hand",
+   "broken": "by is the laptop, signed was with the phone",
+   "expect": "mismatch",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "Aq-HRlzS04RMHLGz6zb3-wudw9KGyeDEZovpJiFSkYM",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiemtrLW1YNnZZSGtZNmhkYUN4YTluVEtFRTdyWUppcW5EUnVNR25YMzBJYyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCIQCf4im8t8Vu9i60Glw3jZPfeOlR9kJ5Rog3zdf0KWdQjAIgdiq-Xim_74LJlU-Vzgth8kD3ipHZdd-u2KuhKdqPUKw"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "a new key that vouches for itself",
+   "what": "key",
+   "made": "hand",
+   "broken": "by is the new key, which stands in no list yet",
+   "expect": "unknown-key",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiOGdURll1M2hzdkRDR1paU1lrN2UyaTlPYVhieVp1a0tEUnBaQXpLYjU4OCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEQCIBtcQHxAFcCl7mdwa_rwhXNhGEWOz5ulaKyqrNo3Gqk9AiAmMlOG__-9LEtQMqy2deWE4EWVbsMap68mjrT3jWUDIQ"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "a listed key that vouches for itself",
+   "what": "key",
+   "made": "hand",
+   "broken": "by is the key itself, and it stands in the list",
+   "expect": "unknown-key",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEg1ta-oF98DK2GgpxL7QQgextWzHBDb-Rzp4F4UTKJ5a2bnMqM4VgYq5u7bwQ4-THF7dTaVssIrBy3XzJbBcPA",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "public": "b5c37c6fe07d325e77b48a92adc0145bffc00d078bb2c7204348b8c3f72de55b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMlBaOEI1RHJ0dTJ5elpoQVkybVVpaXJtZUw4NW1Tc09aSkhQNlRJbndHcyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCIFBHz_nOQJuEB7GVQVaDAu7UxoPSqs2YclrT_hid9MZgAiEAmIE9VmlOSkh15LMAw06nPR0UXVjYYzbtZMpZidJrFh0"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "vouched by another person",
+   "what": "key",
+   "made": "hand",
+   "broken": "Ben's key vouches for a key of Alice",
+   "expect": "unknown-key",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "4oud1x4xMQWEvZgyw8dV12Tx6g0To08TulqqnqsShR4",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "4oud1x4xMQWEvZgyw8dV12Tx6g0To08TulqqnqsShR4",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiam4xZ2kxeFJfZzNTQ085Y0VURUkwQnhWamxjTHhGdEE3OUprQUwwLWFnNCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEQCIHwvOx878hNUyuzliix1GJR50ojWEnnxtNTSjLbzILM9AiAVZWCP9WYGduseyL_v7Vhl382AoHcatkv7oqubc8whRg"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "vouched with a session",
+   "what": "key",
+   "made": "hand",
+   "broken": "a session signed it",
+   "expect": "finger-needed",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMlhndUVGQXd2emM2WWJPakRnYUJpdlBETTFEWTdRMkdiRUphemhWby13cyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEYCIQCB7bbX2LTiYrv_utJX51FPhaUwakU5H779i0wRD7wsRwIhAI389dg8TXrAhoP1S07VkldV2USuc7ajOR4ILnF2xOXr"
+      },
+      "session": {
+       "public": "BEUxNVrKhyVjFpawEEd05r-3N3ZGUXeNQj4MZSuSvYvG6Q26SGKApZYWS5oQRIlPYb02ftcacIQzUDuaM_lq4b4",
+       "from": "2031-03-10T09:00:00Z",
+       "until": "2031-03-10T11:00:00Z",
+       "signature": "_nqAlzhnxrWK-yP9aqp5hOW11C2QglPGlf8hNlXGg0_Lqhlq1dr0HCWOXw8ughjsLFD_g7F0B3NA_hZ5b6Dhgw"
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "an answer used to vouch",
+   "what": "key",
+   "made": "browser",
+   "broken": "the finger was given to an answer",
+   "expect": "other-text",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAADg",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiV0hFVjZJcVdMTEEwVDQzTFppQk9RSzJJMWFaWEdRYWhkQ3FQT0VUVmJnWSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCIQCRVI6fIaavVwyHRpe1RnuPQZv4P1dRFh8y-JeFhhNQ4QIgN3z_xDF5UParfH63YaO0Qm6EQE29nl1swMdRtyABHlI"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "vouched without verification",
+   "what": "key",
+   "made": "hand",
+   "broken": "the finger is missing",
+   "expect": "not-verified",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcBAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMUg5SzA4RmRUcVFiMkQ2NTBnRDVLbVFacUlMTDJFX18tLVAwcExGS0ZsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEYCIQCBg-moo3QAGD31YiA7bD7Cr9SiKMBGcrl5sKZ5PR55wgIhANeRCE1DgQGZCyuP6Uyzb5P5uZdIWXgAopHz7ceto-dl"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "vouched on another page",
+   "what": "key",
+   "made": "hand",
+   "broken": "given on a page that is not among those of the key that vouches",
+   "expect": "wrong-page",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMUg5SzA4RmRUcVFiMkQ2NTBnRDVLbVFacUlMTDJFX18tLVAwcExGS0ZsbyIsIm9yaWdpbiI6Imh0dHBzOi8vbm90ZXMuZXhhbXBsZS5jb20iLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+       "signature": "MEUCIQDot_f-Kl8wqxwrWwqm3NbU3LK-7a_h7GfFdvk17sPBZQIgBgl6HdqEyQbCVztnQD_LG3atl39cao41UcfoKAr41vA"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "a new key of a refused algorithm",
+   "what": "key",
+   "made": "hand",
+   "broken": "the new key is Ed25519",
+   "expect": "refused-algorithm",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "OoUA88ho4blfl7whN-6h4g",
+    "public": "MCowBQYDK2VwAyEASfkAS30Cz43PebP3rh3hfwOfTrGVVaEM2wTDVxXiP_o",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "OoUA88ho4blfl7whN-6h4g",
+     "public": "2c93cb0f62f7e5bb06730809a001b2d588eb7a66fdc48dc87e7627971e77eb58",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiQW1DYmxYVHQ1NVl0WHFRaHRtNS1xaTk1bDBZWkFjV2FwV2dzU09ycjB3cyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEYCIQDMAFs6Uc5uSaJ7O4GpqoW9UMx28NNkKT-AFBD-ep_ELwIhAK04im_zgqSWD66QjRpGrLDndZO24Kz3Z4_Ou3VgX0bs"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "nobody vouched",
+   "what": "key",
+   "made": "hand",
+   "broken": "a first key, which waits for its 20 digits",
+   "expect": "not-vouched",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null
+   }
+  },
+  {
+   "name": "a field nobody knows in vouched",
+   "what": "key",
+   "made": "hand",
+   "broken": "vouched has one field more",
+   "expect": "unreadable",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "note": "x",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiTEduM2J0M3B2TWktQmhpSWhRVncwVFJ2NGpmVjBKRWRhaVlnNW1vY00xVSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEQCIH9i9l2Tbtp6U1aE-woWqjqmAKv1_ZP90pxSstrxfgH1AiAt_qUiOCg9udRdsyLoaMlxIFsTL6vpU0bytQCzX2X95Q"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "a newer form of a key",
+   "what": "key",
+   "made": "hand",
+   "broken": "form is \"minions key 2\"; all the rest is right",
+   "expect": "unknown-form",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 2",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiWVVua292WFZmOS1PS0toUDNpUHg5VzRzRTVQUEVoZmpqcnpNUmdIXzFLZyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEYCIQDMM4c4qMJnBMqTajFTEAV8OAu0omN85W0MITchG87J8AIhAOuAdmif-k29FO815o4QUdNnhMOzaxkdlLFJMe79McWX"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "a newer form of a key with fields of its own",
+   "what": "key",
+   "made": "hand",
+   "broken": "form is \"minions key 2\", and vouched and the entry have fields that nobody knows yet",
+   "expect": "unknown-form",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 2",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "reach": "all",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNno2ZVM0ZDBGR0JZd3RUcXBmZThPT1lLcTR3S0RacUdiYWE3UUFHNXZ4VSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEQCIHpAKm5UXxjKUYzuC7xZEBq5I_Lh_mGHNs6lOjreFTRBAiBXwB0_FmF8DM01WoBW7xpmks9NfsvXyscJw3hbZCN4nQ"
+      },
+      "session": null
+     }
+    },
+    "reach": "all"
+   }
+  },
+  {
+   "name": "the form of an answer in place of a key",
+   "what": "key",
+   "made": "hand",
+   "broken": "form is \"minions says 2\"",
+   "expect": "unreadable",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions says 2",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "at": "2031-03-10T09:12:41Z",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiSFNrY21qdmxiS0xBLXlBV2VZVFJJZ29BdEhFWWp3R0FQcmE2VmVoZXVHUSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEYCIQCaGEcagwWwT0dBDaC_CdKQhH9x6YuRXIOyd50r2DSitAIhANII0hiQojloDw5msJTRn0U9Hht1_jOu5B8tTS5xnBkO"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "a missing field in vouched",
+   "what": "key",
+   "made": "hand",
+   "broken": "at is not there",
+   "expect": "unreadable",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": {
+     "form": "minions key 1",
+     "person": "Alice Martin",
+     "key": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+     "public": "821788dac1d8cfd0b577c9316640b91ef9adf2ef3261eee2ac48cd2a3956415b",
+     "site": "example.com",
+     "pages": [
+      "https://desk.example.com",
+      "https://desk.example.com:8443"
+     ],
+     "by": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+     "signed": {
+      "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+      "proof": {
+       "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+       "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiQUZEYUwwWVhwaVVGX2ZTX1JnWkxMN0NxWXNjRnN2VE1FMFhZeXRUR0JnZyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+       "signature": "MEUCIQDkXc4H14I3_5NJ-c-V9XVNR906mzDJz_HIxrdzU--EzgIgTca7_Nk9P6Z7d1FcuwssiZCZLMmCJv2BcWRBlcb02hM"
+      },
+      "session": null
+     }
+    }
+   }
+  },
+  {
+   "name": "a finger that vouched used as an answer",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the finger was given to a new key",
+   "expect": "other-text",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:4e1b3f4ea087643fd5ba888a95e3302bdda4db8f9de719f60aa9980dad70fbc4",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Alice Martin",
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "apz0LHgbM8Q1PL2g0Y5_StuMO_pnLK8Ww0RvJf6Fb2o",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMUg5SzA4RmRUcVFiMkQ2NTBnRDVLbVFacUlMTDJFX18tLVAwcExGS0ZsbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCICO2N56RniT-cUbQHcnvUHugyOuPRgh2Kgffwgc_-edCAiEAlVrYcM6jYVL5N5RVlZI0SBDxtfmRumy-oQp97hyRMaw"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "digits: a first key",
+   "what": "digits",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null
+   },
+   "digits": "2144 4953 4985 1017 0192"
+  },
+  {
+   "name": "digits: the same key with a page more has other digits",
+   "what": "digits",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "person": "Alice Martin",
+   "entry": {
+    "id": "YdkHunbnkBiqqcU7ei0dYR2jFILL8Ikv0ywiWcbfXVY",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEzixG_Al-wIi5A7HIhxBKbJX8SLSKrgsJWrulSXzDlE6dKC6o6Syw6gLvyo0jQQ-iYiTVNtV6PHJhedf_BG-ZQ",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443",
+     "https://desk.example.com:9443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null
+   },
+   "digits": "8469 6516 6815 5123 1362"
+  },
+  {
+   "name": "digits: they begin with a nought",
+   "what": "digits",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "person": "Ben Carter",
+   "entry": {
+    "id": "GgF857JlEGbE0JL_iAbXyg",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErrLf32mgy0YeQfQUfihoWcjkB8DQphk1YWiOvTt5QrVotrqbk-20Wlvt8c_OUnfR67fEg1Szv_IlI2PDDCv-Og",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null
+   },
+   "digits": "0698 4907 6107 5309 0124"
+  },
+  {
+   "name": "canonical: fields by their UTF-16 units, also inside",
+   "what": "canonical",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "value": {
+    "b": {
+     "d": null,
+     "c": [
+      3,
+      true
+     ]
+    },
+    "a": "x",
+    "B": 1,
+    "a b": 2
+   },
+   "canonical": "{\"B\":1,\"a\":\"x\",\"a b\":2,\"b\":{\"c\":[3,true],\"d\":null}}"
+  },
+  {
+   "name": "canonical: an emoji stands before a letter with a higher unit",
+   "what": "canonical",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "value": {
+    "\ufb33": 1,
+    "\ud83d\ude00": 2
+   },
+   "canonical": "{\"\ud83d\ude00\":2,\"\ufb33\":1}"
+  },
+  {
+   "name": "canonical: what is escaped and what is not",
+   "what": "canonical",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "value": "\u0000\b\t\n\u000b\f\r\"\\/\u007f\u2028<",
+   "canonical": "\"\\u0000\\b\\t\\n\\u000b\\f\\r\\\"\\\\/\u007f\u2028<\""
+  },
+  {
+   "name": "canonical: no normalization: e with an accent as one and as two",
+   "what": "canonical",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "value": [
+    "\u00e9",
+    "e\u0301"
+   ],
+   "canonical": "[\"\u00e9\",\"e\u0301\"]"
+  },
+  {
+   "name": "canonical: empty things",
+   "what": "canonical",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "value": {
+    "a": [],
+    "b": {},
+    "c": ""
+   },
+   "canonical": "{\"a\":[],\"b\":{},\"c\":\"\"}"
+  },
+  {
+   "name": "canonical: the largest number",
+   "what": "canonical",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "value": 9007199254740991,
+   "canonical": "9007199254740991"
+  },
+  {
+   "name": "canonical: a broken surrogate",
+   "what": "canonical",
+   "made": "hand",
+   "broken": "half of an emoji",
+   "expect": "unreadable",
+   "value": "\ud83d"
+  },
+  {
+   "name": "canonical: a broken surrogate in the name of a field",
+   "what": "canonical",
+   "made": "hand",
+   "broken": "half of an emoji",
+   "expect": "unreadable",
+   "value": {
+    "\ude00": 1
+   }
+  },
+  {
+   "name": "canonical: a fraction",
+   "what": "canonical",
+   "made": "hand",
+   "broken": "a number that is not whole",
+   "expect": "unreadable",
+   "value": 1.5
+  },
+  {
+   "name": "canonical: below zero",
+   "what": "canonical",
+   "made": "hand",
+   "broken": "a negative number",
+   "expect": "unreadable",
+   "value": -1
+  },
+  {
+   "name": "canonical: a number too large",
+   "what": "canonical",
+   "made": "hand",
+   "broken": "one more than the largest",
+   "expect": "unreadable",
+   "value": 9007199254740992
+  }
+ ]
+}

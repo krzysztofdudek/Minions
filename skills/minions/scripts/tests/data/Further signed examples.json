@@ -1,0 +1,1104 @@
+{
+ "form": 1,
+ "about": "More good and bad signatures of an answer, for what no example of \"Signed examples.json\" shows. The form is the same; an example that needs keys of its own has its own people. People, boards and addresses are invented; the keys were made for this file and thrown away.",
+ "people": {
+  "form": 1,
+  "people": [
+   {
+    "name": "Dana Reed",
+    "keys": [
+     {
+      "id": "-G6ZdazQjX-cAzL3pH5VSw",
+      "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEmM2eyL2e-Y4KInav5BNfPe02baL8JQ44ra7bO9mQoEdPUW2lLfBZBFFra4uy3wKekaZGsfCUtpR2tbhzq-ocuw",
+      "site": "example.com",
+      "pages": [
+       "https://desk.example.com",
+       "https://desk.example.com:8443"
+      ],
+      "from": "2031-01-05T08:00:00Z",
+      "until": null
+     },
+     {
+      "id": "DBqJbspljX9Dx2q366bgOA",
+      "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEf3nEyP3qlBA91rd7ZBOZ6ZYs4mOj6pF_TuLO18Ptq5po_8zfbnBUsEepKQvW_ptWZFi1mDDD3mPCTqHvhLV0dQ",
+      "site": "example.com",
+      "pages": [
+       "https://desk.example.com",
+       "https://desk.example.com:8443"
+      ],
+      "from": "2031-01-05T08:00:00Z",
+      "until": null
+     }
+    ]
+   }
+  ]
+ },
+ "examples": [
+  {
+   "name": "clientDataJSON is a list",
+   "what": "answer",
+   "made": "hand",
+   "broken": "what the browser said is JSON and no object",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "W10",
+     "signature": "MEYCIQCfDHNh9TQCJK3RGYhNqP29Yve2IhoFFFSrM7-Jh-sNpgIhAIYHtqyKZ-CqIcWOc08BVH5RyuLAVHhRdVikN0uM1tvK"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a session key that is no key, and a text that names another key",
+   "what": "answer",
+   "made": "hand",
+   "broken": "public of the session is not a point of P-256, and key in the text is another",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "DBqJbspljX9Dx2q366bgOA",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoibFlPU3ZqMnpwTkFZRWNkQlVjMXdULVdveWdFallZeU5TeU53bG1HbnNxNCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQD75j5HUjgviFNx7UhpJYPAn762tLQEmSxbZ5WatzSjEwIgdIC4hDJb9kGl6e51mwtmJjKIbSq6-CIeKr0kgRNaSco"
+    },
+    "session": {
+     "public": "BOxPOkGG-l4JkJWdCD09q0n-lszXHPXSLynMOuCh_oErbHh3X2DHQyubN7S4W-0fTOtBNXnEeVhxSMh-hX6-iCM",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "3uEayOGircNALxkQsBXyh_3k9revR7TDdwRaMmJqX7Mo2vuXVQ0x1IQgNuHvpbQqobg6Jz9901apveenSmzSMw"
+    }
+   }
+  },
+  {
+   "name": "a session key that is no key, opened with a key nobody has",
+   "what": "answer",
+   "made": "hand",
+   "broken": "public of the session is not a point of P-256, and the key stands in nobody's list",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "UeAfbsvl8NH7Hjg32f8jLA",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "UeAfbsvl8NH7Hjg32f8jLA",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiLUR4dEdSMHJ3X1R6ZXhPMFowWkpRajluU2xTOFdNZGFkbGpYOUk0ZnY4WSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDZgpxTZz9GHr3AVstxLQC_Wyv6sM31ysNJ-44gbBM06QIgZctLrMXH8sYqWFxcvxKpxuSwM3fhwpmqp3-oraw4wOw"
+    },
+    "session": {
+     "public": "BOcJQhRR2l7ZAke97wHfm-GFA-KDo6jEDwTe58z1lgFJ_to7IgqDtLLAWzKsSUxu2GVt___yq8SZnPhKn8hM9w0",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T11:00:00Z",
+     "signature": "rg00D6t2i2L7aGoebCmWeqTafNc-alOHHlyTQRWIvgdkYDGKQeCLZOhP4q7OrtDPEOPLCd0qBSbxWFDc1Q4hHQ"
+    }
+   }
+  },
+  {
+   "name": "a page with a slash at its end beside a good one",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the second page of the key ends with a slash",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZzBobjJWWExkMGxjdFFCcGN6dGg0V3o0amNaRlBrSHo0ZThtOHBuaXJ1OCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQDckMhmUQ9eqMN9oAmcSMj7yKq1HF1qzajz1GHBMxt76QIhAMguxjbrFbHN20xOTzcHlYOSZJozOoljXNgaHEqcZCzr"
+    },
+    "session": null
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dana Reed",
+      "keys": [
+       {
+        "id": "-G6ZdazQjX-cAzL3pH5VSw",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEmM2eyL2e-Y4KInav5BNfPe02baL8JQ44ra7bO9mQoEdPUW2lLfBZBFFra4uy3wKekaZGsfCUtpR2tbhzq-ocuw",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443/"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a page with capital letters beside a good one",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the second page of the key has a capital letter",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZzBobjJWWExkMGxjdFFCcGN6dGg0V3o0amNaRlBrSHo0ZThtOHBuaXJ1OCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIFS1BaPaSstQVfBS2Z2ExbPcNafF9hhLzNSsCGln9HjNAiEAqkhhUG0vP7oHnHuLOTw8-XFEl-ET418dzDccMIliYss"
+    },
+    "session": null
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dana Reed",
+      "keys": [
+       {
+        "id": "-G6ZdazQjX-cAzL3pH5VSw",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEmM2eyL2e-Y4KInav5BNfPe02baL8JQ44ra7bO9mQoEdPUW2lLfBZBFFra4uy3wKekaZGsfCUtpR2tbhzq-ocuw",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://Desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a page with the usual port beside a good one",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the second page of the key names the port 443",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZzBobjJWWExkMGxjdFFCcGN6dGg0V3o0amNaRlBrSHo0ZThtOHBuaXJ1OCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQCnqP_HFgShBt_GXU1UkiNmYU4RwivPeFlwpl3_lYksOQIgNQUneWLz_fuCaJ_SN9YgbIvvm7JSnZmoNCJKMVrvNrE"
+    },
+    "session": null
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dana Reed",
+      "keys": [
+       {
+        "id": "-G6ZdazQjX-cAzL3pH5VSw",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEmM2eyL2e-Y4KInav5BNfPe02baL8JQ44ra7bO9mQoEdPUW2lLfBZBFFra4uy3wKekaZGsfCUtpR2tbhzq-ocuw",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a key with no page",
+   "what": "answer",
+   "made": "hand",
+   "broken": "pages of the key is an empty list",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZzBobjJWWExkMGxjdFFCcGN6dGg0V3o0amNaRlBrSHo0ZThtOHBuaXJ1OCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIF8GzJ6--KyaKAl3tWS6IHXbxaGe_wWFK_QGQ1o93eroAiEA_NiS8uL3YDMJ4deoB6UUp_xMW9TVibd4fs_JjUD5QOk"
+    },
+    "session": null
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dana Reed",
+      "keys": [
+       {
+        "id": "-G6ZdazQjX-cAzL3pH5VSw",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEmM2eyL2e-Y4KInav5BNfPe02baL8JQ44ra7bO9mQoEdPUW2lLfBZBFFra4uy3wKekaZGsfCUtpR2tbhzq-ocuw",
+        "site": "example.com",
+        "pages": [],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a site with a port",
+   "what": "answer",
+   "made": "hand",
+   "broken": "site of the key has a port",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZzBobjJWWExkMGxjdFFCcGN6dGg0V3o0amNaRlBrSHo0ZThtOHBuaXJ1OCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQC6dCpdrrah4tmxgcYgicW2-zv0B1spx_xnzIzDH-TnigIgHOOAZTi6bU-ppj-KAv83PuA5sTWxCq0q7q_vibreqsM"
+    },
+    "session": null
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dana Reed",
+      "keys": [
+       {
+        "id": "-G6ZdazQjX-cAzL3pH5VSw",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEmM2eyL2e-Y4KInav5BNfPe02baL8JQ44ra7bO9mQoEdPUW2lLfBZBFFra4uy3wKekaZGsfCUtpR2tbhzq-ocuw",
+        "site": "example.com:8443",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a public key with a byte after it",
+   "what": "answer",
+   "made": "hand",
+   "broken": "public of the key has one byte more than its DER",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "78e4iWO5nHRJXud9T1OrTQ",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "78e4iWO5nHRJXud9T1OrTQ",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoicUFHaUd3dkwwT2F5QXdNZ2FJYjdTWWFkUEY3Q2t6WXR4MXh5MVc3NlBuayIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "STszl---W2UXlQ_U4RGjHUAXH28RjZiiALkuOiqzey0KNaDD34sQCZ6CMSUV3H9eQ9F-cs1hvjra5z_t2ikGUzN2PQXknN3fh6TWQ-iap__Uh4K6OY7vWuNHaBY5uJ_1O6HcK1E0Dd5BocIEs3Xv__Lbw4KKYY2ll-rmyV4yRQQ0NI2MAHZIKxapNAcs1f5ydceIP7dbxM90kFUhFNakOzfrKuB8nowAffg3M7-BXadyt6bo1-CLsLoTLI6Ta5EBZHmwmtUNhQJQCWSIUMkUtz9QCIfupBOdlfdqIFOLyAqO-2hzS7pvvi-zCxiFKtoHBDQKnqweo4ljvNCjfXVqDg"
+    },
+    "session": null
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dana Reed",
+      "keys": [
+       {
+        "id": "78e4iWO5nHRJXud9T1OrTQ",
+        "public": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmztNjVO9Qj3HFX8DRUeTqeCaunWl_hvEOoxjAEILftfMNQUNwKfa7nLeiIHx-i5FE-d8tOjz5VFL1wpm1_eN3l8ax1lv6y-HV7X6DjtMWQScWc18yFyDf2mT4NYGt4ECPKg_sCstIAUf0LVEQfLxBJ2pOzezpFQNldzJS0nC7bXte0BckXWWfG7NDXqJx7vEb-V1TWofpf8AvQX7J74jzNEY3BBpNF3xDS8qqP7x4DdOg5ir0Y-qh1DFjGmWHBbL1sA8Eaj_o3sed_BkvExZn2tdaXODQcfcydK_f6Sj_Qe1LrbrBCujtmtjXQYEU-Ar195dsUmv59P9ECvyofjVxQIDAQABAA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a key of a kind nobody has heard of",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the DER is right and names an algorithm that does not exist",
+   "expect": "refused-algorithm",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZzBobjJWWExkMGxjdFFCcGN6dGg0V3o0amNaRlBrSHo0ZThtOHBuaXJ1OCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDdLS52s3dtJFZPewWIRDqixln_GkgeQcla1tta-fuSagIgULf0tnZdS1r7FyqZCLqwh7T-X-B3aS1mVbJzx2khdYw"
+    },
+    "session": null
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dana Reed",
+      "keys": [
+       {
+        "id": "-G6ZdazQjX-cAzL3pH5VSw",
+        "public": "MAwwBQYDK2V_AwMAAQI",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a P-256 key with its curve written out",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the key holds the numbers of the curve in place of its name",
+   "expect": "refused-algorithm",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "jKPAqd5PP91fMNSDV2dQfg",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "jKPAqd5PP91fMNSDV2dQfg",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiSktIQ09XT0gxeWlEb3h5T3RJazc2UmtjTEZRMXZJd0VtVTU0dHo3cWhfZyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQCZJV8BeoKALJ0-cD4_DJRsRxqbORwkFf9Xt6n5VFjxiAIhAKrJfC0lOOodFgmsfLK9zn5mCoobfBuYfEvtrQsINGOo"
+    },
+    "session": null
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dana Reed",
+      "keys": [
+       {
+        "id": "jKPAqd5PP91fMNSDV2dQfg",
+        "public": "MIIBSzCCAQMGByqGSM49AgEwgfcCAQEwLAYHKoZIzj0BAQIhAP____8AAAABAAAAAAAAAAAAAAAA________________MFsEIP____8AAAABAAAAAAAAAAAAAAAA_______________8BCBaxjXYqjqT57PrvVV2mIa8ZR0GsMxTsPY7zjw-J9JgSwMVAMSdNgiG5wSTamZ44ROdJreBn36QBEEEaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpZP40Li_hp_m47n60p8D54WK84zV2sxXs7LtkBoN79R9QIhAP____8AAAAA__________-85vqtpxeehPO5ysL8YyVRAgEBA0IABPz6yAP8zV75sqqGGiXxejpfskrmAHaPF-fsj-cTmdHiVUwBIDvhW0jwkaaH9W8UErT8259LjUJvQW1CqIXEQ1c",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a public key that is no key",
+   "what": "answer",
+   "made": "hand",
+   "broken": "public of the key is base64url and no DER",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZzBobjJWWExkMGxjdFFCcGN6dGg0V3o0amNaRlBrSHo0ZThtOHBuaXJ1OCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQCDY8i-gjX3AeuD1XEpfn7T8KFuI1fQ_WfdCyrivKlYjgIhAMPqllXs884ddYRdX1Py3zjRS5_Ff9p52I-5MpPyJCwv"
+    },
+    "session": null
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dana Reed",
+      "keys": [
+       {
+        "id": "-G6ZdazQjX-cAzL3pH5VSw",
+        "public": "bm8ga2V5IGF0IGFsbA",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a public key that is no point of the curve",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the last bit of the point was changed",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZzBobjJWWExkMGxjdFFCcGN6dGg0V3o0amNaRlBrSHo0ZThtOHBuaXJ1OCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIGEt4lulZpTBpqU0m8Dk5nuRyWJclxfa6RyqoBL0jHvaAiBIUNdEly-oys_wJV--g4q-toIgqy-xrb8EUNSnSSrtpg"
+    },
+    "session": null
+   },
+   "people": {
+    "form": 1,
+    "people": [
+     {
+      "name": "Dana Reed",
+      "keys": [
+       {
+        "id": "-G6ZdazQjX-cAzL3pH5VSw",
+        "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEmM2eyL2e-Y4KInav5BNfPe02baL8JQ44ra7bO9mQoEdPUW2lLfBZBFFra4uy3wKekaZGsfCUtpR2tbhzq-ocug",
+        "site": "example.com",
+        "pages": [
+         "https://desk.example.com",
+         "https://desk.example.com:8443"
+        ],
+        "from": "2031-01-05T08:00:00Z",
+        "until": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "clientDataJSON with a mark at its beginning",
+   "what": "answer",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "77u_eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZzBobjJWWExkMGxjdFFCcGN6dGg0V3o0amNaRlBrSHo0ZThtOHBuaXJ1OCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSJ9",
+     "signature": "MEUCIQC-EZRh2_vSjYTSojteuoltCmcpE4a1xdnI9KTkAwNm-QIgU_InFldXh9fZOUTPaoqVD7oCE-HHfhjdhbwDvUUKUpc"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "clientDataJSON that is not UTF-8",
+   "what": "answer",
+   "made": "hand",
+   "broken": "a byte that UTF-8 does not know stands in an unknown field",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZzBobjJWWExkMGxjdFFCcGN6dGg0V3o0amNaRlBrSHo0ZThtOHBuaXJ1OCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsIngiOiL_In0",
+     "signature": "MEYCIQD03Rz57SrN2hRxgt_iZytZA-lc7ww0QoHYJIIRMySymwIhAOXIkE9XbxbK0s6cxMzk5TpK4_0Cn5ARjJZ4By2K1fKN"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "crossOrigin is null",
+   "what": "answer",
+   "made": "hand",
+   "broken": "crossOrigin is neither absent nor false",
+   "expect": "wrong-page",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZzBobjJWWExkMGxjdFFCcGN6dGg0V3o0amNaRlBrSHo0ZThtOHBuaXJ1OCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpudWxsfQ",
+     "signature": "MEUCIQDLJNaXc-tt_fYBDHgsQAeUHyfHoNYa37F6miB9lZ7vQgIgecMW1RYTa2_dHPjEOSvWCF15c17LKqlDg5yDPFFsyMM"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a session that ends before it begins",
+   "what": "answer",
+   "made": "hand",
+   "broken": "until is one hour before from",
+   "expect": "outside-session",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMU9qNHd2LVphOWFZY0tiQzR6MC1TeThONzJHVXlaZW50cHozUi1KYTZhcyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQD20RkBxUGcfhs50ROLqI7cbbRRysuJhy5bTcR-fQgDZAIhANhVsudoZfm07tgnDBoTKZYj2gpaHZY_t_kljpk6wXHO"
+    },
+    "session": {
+     "public": "BOVy-aB8Z6lwAyugjXIv8sZ8KX2ojvjQdIIZ-tUnJm50jNQS0uAXaAt6T0futwAW-VAabEpuOrIeQhVTXbZQ_zI",
+     "from": "2031-03-10T09:00:00Z",
+     "until": "2031-03-10T08:00:00Z",
+     "signature": "XC1P4qJVyoayVzaXa15dHLaNLNBG3QB7ZAfj7o5OE5P450roig_AfTVK8VBdkComACkZCR1TR9_C9BGmvJNv9A"
+    }
+   }
+  },
+  {
+   "name": "an empty signature",
+   "what": "answer",
+   "made": "hand",
+   "broken": "signature of the proof is \"\"",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZzBobjJWWExkMGxjdFFCcGN6dGg0V3o0amNaRlBrSHo0ZThtOHBuaXJ1OCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": ""
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a byte after the signature",
+   "what": "answer",
+   "made": "hand",
+   "broken": "the DER of the signature has one byte more",
+   "expect": "wrong-signature",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZzBobjJWWExkMGxjdFFCcGN6dGg0V3o0amNaRlBrSHo0ZThtOHBuaXJ1OCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQDIHorbhlwYK1vZVlD3HkQU19epIioXb30mTfgf9l0rJAIhALnO3LJ7jdF72aTFD_d1q2Qa2RaG8nSp2ANKpBJNAcG6AA"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "an empty board",
+   "what": "answer",
+   "made": "hand",
+   "broken": "board is \"\"",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiY1NMeVJwLW13Y215Z2g4eThNQjZkWEctTTRmMDJMU3EyQWRpd1V4aVJZbyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQCBRZfmyRIQuQzvNLML56gYA6HS27pUNxxF__nmZkq9OAIhAOuiDLukxOrixr_7b8VXRvMSMB0IrtQt4jWM5o3iqQ5e"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a file of no known type",
+   "what": "answer",
+   "made": "hand",
+   "broken": "type of the file is \"\", as a browser gives it for a kind it does not know",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [
+     {
+      "sha256": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+      "bytes": 1,
+      "type": "",
+      "name": "a.txt",
+      "says": null,
+      "goes_out": false
+     }
+    ],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNnVKZkJna25yempMd2s5bmJCdUJCbnJWRUlMT3U0MGE0SV9hdnk5cGZRMCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQDhirvUVRYqGe0mc3Wn7JaBvaSqZCa6MDsrb9E1t2qFtwIgXtr21WO45qQB8FYyCX_dMqhc8bOTr7ujR_4o8pTfqK8"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a file with empty says",
+   "what": "answer",
+   "made": "hand",
+   "broken": "says of the file is \"\" and not null",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [
+     {
+      "sha256": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb",
+      "bytes": 1,
+      "type": "text/plain",
+      "name": "a.txt",
+      "says": "",
+      "goes_out": false
+     }
+    ],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiRVJLZGU2ZWNScGpjd19vMlJLcjJyb1U4ZUJCTUJqdVVISmJKY0daN3J4RSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIHRq0N0lShIiyK3eLKO1CsznmwbnRaey6WPukO_PAX6LAiBc3ZQyQrnYwQ7vrjklHQ0rHXJUXV-0Np-qhMm7tN-6Bw"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "neither an option nor words nor files",
+   "what": "answer",
+   "made": "hand",
+   "broken": null,
+   "expect": "good",
+   "strength": "finger",
+   "page": "https://desk.example.com",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": null,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZzM0ejJ3NHBSWXNocnpWdk5CdG8wVGlhU1pMRURGNzdUUXJvZjJpc2pxNCIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCIQClyycStKAZNI-GFd1CMsLXN5TXfY3zzC4WDfzKWo4FMQIgHmv1hU0F88rhlHYlfV975Icg9UUaVdj_NTmWvv9yRfE"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a second that is one too many",
+   "what": "answer",
+   "made": "hand",
+   "broken": "at is 23:59:60",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T23:59:60Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoic0I2NFhqME9fOFJ3THh0Z2lEYlJOQzZPbmJvZVhIQlR0X1Q3ZHk5dnRJZyIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEQCIFrm3QyuUwYzrbSbD_C1Hncrml4RW39Dcgztpdd8BYzJAiAqctrRIGs3YzDwXt8QImUM1p6ZVsNbeUquPKiI3GI0wQ"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "the hour 24",
+   "what": "answer",
+   "made": "hand",
+   "broken": "at is 24:00:00",
+   "expect": "unreadable",
+   "text": {
+    "form": "minions says 1",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T24:00:00Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiZFNIUGhkaHczcnJFalRsR3RQNUVTa283ZEtRQTQ1VTJiZXlTNXVzenRPayIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEUCICtubRAt_b8Q_hcHmhOd4RIo5mQALQjLXFBm4r-OktKCAiEArx2bqfvcUKhg-ea9S5UOwnADLzYnXYN_L5gryUBHta4"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a form with a number of many digits",
+   "what": "answer",
+   "made": "hand",
+   "broken": "form is \"minions says 99999999999999999999\"",
+   "expect": "unknown-form",
+   "text": {
+    "form": "minions says 99999999999999999999",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": {
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "proof": {
+     "authenticatorData": "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUcFAAAAAA",
+     "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiWXdoSl8tS20yTDc3VGtaWC0wdGJ5eDBwSzdWRktjTkJkYTJ1Qkh3RGg2QSIsIm9yaWdpbiI6Imh0dHBzOi8vZGVzay5leGFtcGxlLmNvbSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+     "signature": "MEYCIQCerKNQd5i4RjQK7gNmVv3-Xpo8NHLmYZVw-HP9ggFVCAIhANR0oV2Kl94RnWOAk5Z-ubGqYmiYvrusEcIjeRNuTp-r"
+    },
+    "session": null
+   }
+  },
+  {
+   "name": "a newer form with nothing beside it",
+   "what": "answer",
+   "made": "hand",
+   "broken": "form is \"minions says 2\" and signed is null",
+   "expect": "unknown-form",
+   "text": {
+    "form": "minions says 2",
+    "board": "k7f3a90c2",
+    "item": "Q804",
+    "kind": "question",
+    "print": "1:32303716b88fbfeb9506b016968e94ab395ab39e24ea2571d91d971f84e97861",
+    "pick": 1,
+    "words": null,
+    "files": [],
+    "person": "Dana Reed",
+    "key": "-G6ZdazQjX-cAzL3pH5VSw",
+    "at": "2031-03-10T09:12:41Z"
+   },
+   "signed": null
+  },
+  {
+   "name": "vouched is null",
+   "what": "key",
+   "made": "hand",
+   "broken": "vouched stands there with null instead of being absent",
+   "expect": "unreadable",
+   "person": "Dana Reed",
+   "entry": {
+    "id": "UeAfbsvl8NH7Hjg32f8jLA",
+    "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6uficLG8DIWmTDtrgWnqnunMDxdrmKnuBQmA1VAFBhEnpZZMyXiEe6-quJccw8ciEv1bbSYFt7ke-j76zgsp_w",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null,
+    "vouched": null
+   }
+  },
+  {
+   "name": "digits: a key of a refused algorithm has none",
+   "what": "digits",
+   "made": "hand",
+   "broken": "the key is Ed25519",
+   "expect": "refused-algorithm",
+   "person": "Dana Reed",
+   "entry": {
+    "id": "5tpoOnxlDkDhVjFoQzUoyA",
+    "public": "MCowBQYDK2VwAyEAmVAEZiOt6nru_iQkkkzPU7jVO2dsKOQ_FRDT9b4KQrs",
+    "site": "example.com",
+    "pages": [
+     "https://desk.example.com",
+     "https://desk.example.com:8443"
+    ],
+    "from": "2031-01-05T08:00:00Z",
+    "until": null
+   }
+  },
+  {
+   "name": "canonical: minus nought",
+   "what": "canonical",
+   "made": "hand",
+   "broken": "JSON knows -0, and it is not the 0 of the text",
+   "expect": "unreadable",
+   "value": -0
+  }
+ ]
+}

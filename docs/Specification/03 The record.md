@@ -207,3 +207,15 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `change.join` | `change`, `cards[]`: cards that join a change on its way |
 | `change.part` | `change`, `part{}`: a part that joins a change on its way (6.1): `what` (`new`, `edit`, `retire`, `rule` or `prune`), `on` (the requirement a part on a requirement is on), `set{}` and `base` (for `edit`), `into[]` and `place{}` (for `retire`: the requirements that replace it, and card id to requirement id for the cards still to land under it; a second part retiring the same requirement adds its places), `decision` (for `rule`), `pruning` (for `prune`); one filed by anyone but the owner on a change he agreed leaves it waiting for his yes again |
 | `close` | `summary` |
+
+### 3.5 The signature of an answer
+
+An answer given on a page outside the tool can stand with a signature that the person's phone or computer made with a passkey. `lib/signature/` checks one. No command asks it yet, and nothing asks a person for a signature.
+
+- **What is signed** is one object written as canonical JSON (RFC 8785, with whole numbers from 0 to 9007199254740991 only): the answer, `minions says 1`, holds the board, the item, its kind, the print of what he was shown, the option, the words, the files, the person, the key and the moment. So a signature fits one answer to one thing as it was shown.
+- **Two strengths.** With `finger` the passkey signed the answer itself. With `session` it signed the opening of a session of at most two hours, `minions opens 1`, and the key of that session signed the answer.
+- **A new key** counts when a key of the same person that counts signed for it, `minions key 1`, always with the finger. A first key has nobody to do so: it answers `not-vouched`, and twenty digits made from the person, the key, its site and its pages are compared by eye.
+- **The answer of a check** is one word, and for `good` also the strength and the page. The checks go in a set order and the first that fails gives the word: `unknown-form`, `unreadable`, `mismatch`, `unknown-key`, `refused-algorithm`, `wrong-kind`, `other-text`, `wrong-page`, `wrong-site`, `not-verified`, `wrong-signature`; for a session also `session-too-long`, `outside-session` and `wrong-session-signature`; for a new key also `not-vouched` and `finger-needed`.
+- **`unknown-form`** is said only of a form with the right name and a number this program does not know, and before anything else is looked at, so a page that is newer than the board can send the answer again without a signature. A field nobody knows is `unreadable`, except in what the browser itself wrote.
+- **The keys** are P-256 and RSA of 2048 bits or more. A key names no algorithm: its bytes say what it is.
+- **What it does not know:** the time, the network, the files, and which keys count. It is handed the keys that do.

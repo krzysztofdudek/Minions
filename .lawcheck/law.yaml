@@ -107,6 +107,9 @@ types:
             about: A test file not moved into a folder of its kind yet.
             paths: ["skills/minions/scripts/tests/*.test.mjs"]
             rules: [tests-never-wait]
+          test-data:
+            about: Examples made outside the tool, which the tests hold it to and nobody writes by hand.
+            paths: ["skills/minions/scripts/tests/data/*.json"]
           test-helper:
             about: What several test files share.
             paths: ["skills/minions/scripts/tests/*.mjs", "!skills/minions/scripts/tests/*.test.mjs"]
