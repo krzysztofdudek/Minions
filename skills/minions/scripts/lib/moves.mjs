@@ -23,6 +23,16 @@ import { clockMs } from './clock.mjs';
 import { unanswered } from './account.mjs';
 import { shutText, windowsText } from './windows.mjs';
 
+export function debtReviewCall(b, repo, area = null) {
+  return `review --debt${area ? ` --area ${area}` : ''}${b.otherRepo(repo) ? ` --repo ${repo}` : ''}`;
+}
+
+// the call that brings a reviewer to a review again: every place that suggests one reads it here
+export function reviewCall(b, r) {
+  if (r.kind !== 'batch') return debtReviewCall(b, r.repo, r.area);
+  return `review ${b.label(r.batch)}${r.finding ? ` --finding ${b.findingLabel(r.finding)}` : ''}`;
+}
+
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const max = b.config.get('batch.max');
   const slots = b.dispatchSlots();
@@ -401,7 +411,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const d = b.debt(repo);
     const open = [...b.reviews.values()].some((r) => r.kind === 'debt' && !r.verdict && b.sameRepo(r.repo, repo));
     const other = b.otherRepo(repo);
-    const cmd = ctx.cmd(`review --debt${other ? ` --repo ${other}` : ''}`);
+    const cmd = ctx.cmd(debtReviewCall(b, repo));
     if (open) continue;
     const overdueLooks = b.looksOverdue(d);
     if (ctx.noCheckout(repo) && (b.debtDue(d) || (d.cards && debtStill(b, repo)))) {
