@@ -1,4 +1,6 @@
 name: long
+# the message of the pushed commit is the request, so the run is named after its branch
+run-name: long ${{ github.ref_name }}
 # A long run of one commit, started by scripts/Long run.mjs with a push to long/<name>: the commit on the tip says in its message what each job runs.
 # It is no run of the suite: the workflow and the branches are others than those of ci, which the gate and fetch-junit ask for.
 on:
