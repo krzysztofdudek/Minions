@@ -1,0 +1,143 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { withEnv } from '../board.mjs';
+
+const TAX = '# Tax\nThe rate is 23%.\n';
+const NEW_TAX = '# Tax\nThe rate is 8%.\n';
+
+test('agreeing a requirement pins its document; an agent\'s change to it with cards under it waits as a change above while the earlier text holds, and applied on the owner\'s yes it is the agreed text, which marks no card and frees those not started', withEnv({}, (e) => {
+  e.board('g');
+  e.ok(['add', 'the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'this is what I build']);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--from', '1', '--c', '[see] an invoice shows it', '--doc', '-', '--words', 'agreed'], { input: TAX });
+  e.ok(['add', '--under', '2.1', '--words', 'w']);
+  e.ok(['add', '--under', '2.1', '--again', '--words', 'w']);
+  e.ok(['done', '3', '--note', 'built']);
+  e.ok(['see', '3', '--note', 'looked', '--by', 'tester']);
+  assert.doesNotMatch(e.ok(['show', '2']), /changed since agreed/);
+  assert.doesNotMatch(e.ok(['next']), /requirement 2/);
+
+  const proposed = e.ok(['edit', '2', '--doc', '-'], { input: NEW_TAX });
+  assert.match(proposed, /^C1 proposed: the document of requirement 2 \(invoices show the tax\)\. Nothing of it holds until it is applied: the earlier text holds meanwhile$/m);
+  assert.match(proposed, /^C1 touches 0 requirements, 0 cards in work and 0 checks; 2 other cards hang under it$/m);
+  let show = e.ok(['show', '2']);
+  assert.doesNotMatch(show, /changed since agreed/);
+  assert.match(show, /^a change waits: C1, the document of requirement 2 \(invoices show the tax\); the agreed text holds until it is applied \(minions show C1\)$/m);
+  assert.match(e.ok(['show', '2', '--doc']), /The rate is 23%\./);
+  assert.doesNotMatch(e.ok(['show', '4']), /blocked by/);
+  assert.match(e.ok(['show', 'C1']), /^it would read:\n(?: {2}.*\n)* {2}- The rate is 23%\.\n {2}\+ The rate is 8%\.$/m);
+  const worker = e.run(['change', 'apply', 'C1', '--by', 'w1']);
+  assert.equal(worker.code, 1, worker.all);
+  assert.match(worker.err, /w1 proposes changes and never applies one/);
+
+  assert.match(e.ok(['change', 'apply', 'C1', '--words', 'the new rate holds']), /^C1 applied$/m);
+  show = e.ok(['show', '2']);
+  assert.doesNotMatch(show, /changed since agreed|a change waits/);
+  assert.match(e.ok(['show', '2', '--doc']), /The rate is 8%\./);
+  assert.equal(e.json(['show', '3']).column, 'done');
+  assert.doesNotMatch(e.ok(['show', '4']), /blocked by/);
+  assert.doesNotMatch(e.ok(['next']), /requirement 2|card 3 /);
+  e.ok(['dispatch', '4', '--here']);
+
+  e.ok(['add', 'invoices show the currency', '--kind', 'requirement', '--from', '1', '--c', '[see] shown', '--doc', '-', '--words', 'agreed'], { input: '# Currency\nPLN.\n' });
+  assert.match(e.ok(['edit', '5', '--doc', '-'], { input: '# Currency\nEUR.\n' }), /^5 edited: doc · 5 agreed \(owner\) · changed since agreed · /m, 'nothing hangs under it: the change holds as changed since agreed');
+  e.ok(['add', '--under', '5.1', '--words', 'w']);
+  show = e.ok(['show', '5']);
+  assert.match(show, /^requirement: agreed · changed since agreed · 1 card came from it: 0 done, 0 with a proof the tool saw$/m);
+  assert.match(show, /^changed since agreed: its cards not started wait until the owner agrees it again \(minions accept 5 --words "…"\)\n {2}- PLN\.\n {2}\+ EUR\.$/m);
+  assert.match(e.ok(['show', '6']), /^blocked by: requirement 5, changed since agreed$/m);
+  const d = e.run(['dispatch', '6', '--here']);
+  assert.equal(d.code, 1, d.all);
+  assert.match(d.err, /card 6 is blocked by requirement 5, changed since agreed/);
+  assert.match(e.ok(['next']), /requirement 5 changed since agreed: its cards not started wait until the owner agrees it again +→ minions show 5/);
+  const state = e.state().requirements.find((r) => r.no === 5);
+  assert.deepEqual([state.changed, state.cut.map((c) => c.no)], [true, [6]]);
+  const agentAccepts = e.run(['accept', '5', '--by', 'lead']);
+  assert.equal(agentAccepts.code, 1, agentAccepts.all);
+  assert.match(e.ok(['accept', '5', '--words', 'euro']), /^agreed again 5: its title, plain line, criteria and document as they read now are the agreed text; its cards not started are free/m);
+  assert.doesNotMatch(e.ok(['show', '5']), /changed since agreed/);
+  assert.doesNotMatch(e.ok(['show', '6']), /blocked by/);
+  assert.doesNotMatch(e.ok(['next']), /requirement 5/);
+}));
+
+test("the owner's tick on a requirement as a whole meets its [owner] criteria and no other", withEnv({}, (e) => {
+  e.board('g');
+  e.leaf('invoices show the tax', ['[see] an invoice shows the tax', '[owner] the layout pleases him', '[owner] the accountant takes it'], ['--words', 'agreed']);
+  const agent = e.run(['tick', '2', '--by', 'lead']);
+  assert.equal(agent.code, 1, agent.all);
+  e.ok(['tick', '2', '--words', 'both are fine']);
+  assert.match(e.ok(['show', '2']), /^requirement: agreed · .*its own criteria not proven on the target: 2 of 3 met \(not met: 1\)$/m);
+  e.ok(['see', '2', '--note', 'an invoice shows the tax', '--by', 'tester']);
+  assert.equal(e.json(['show', '2']).column, 'delivered');
+
+  e.leaf('invoices look right', '[owner] the layout pleases him', ['--words', 'agreed']);
+  assert.match(e.ok(['show', '3']), /^requirement: agreed · nothing cut from it yet · waits for the owner's tick: 0 of 1 met \(his: 1\)$/m);
+  assert.match(e.run(['gate']).out, /^not delivered, holding nothing: 1 requirement$/m);
+  e.ok(['tick', '3', '--words', 'it does']);
+  assert.equal(e.json(['show', '3']).column, 'delivered', 'his criteria alone are met by his tick, with no card cut for it');
+
+  e.leaf('invoices are nice', [], ['--words', 'agreed']);
+  assert.match(e.ok(['show', '4']), /^requirement: agreed · nothing cut from it yet · no criterion of its own: nothing says when it is delivered$/m);
+  assert.equal(e.run(['tick', '4', '--words', 'they are']).code, 1);
+}));
+
+test('the agreed text is the title, the plain line, the criteria and the document: an agent changing any of them on a requirement with cards under it waits as a change above, which on the owner\'s yes agrees the new text; the owner\'s own edit agrees the new text at once', withEnv({}, (e) => {
+  e.board('g', ['--check', 'fast=node -e 0']);
+  e.ok(['add', 'the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'this is what I build']);
+  e.ok(['add', 'invoices show the tax in every country', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice shows its tax.', '--c', '[run] the tax tests pass', '--words', 'agreed']);
+  e.ok(['add', '--under', '2.1', '--words', 'w']);
+  e.ok(['add', '--under', '2.1', '--again', '--words', 'w']);
+  e.ok(['done', '3', '--note', 'built']);
+
+  assert.match(e.ok(['edit', '2', '--title', 'invoices show the tax in Poland']), /^C1 proposed: the title of requirement 2 /m);
+  let show = e.ok(['show', '2']);
+  assert.doesNotMatch(show, /changed since agreed/);
+  assert.match(e.ok(['show', 'C1']), /^it would read:\n {2}- title: invoices show the tax in every country\n {2}\+ title: invoices show the tax in Poland$/m);
+  assert.doesNotMatch(e.ok(['show', '4']), /blocked by/);
+  e.ok(['change', 'apply', 'C1', '--words', 'Poland only']);
+  show = e.ok(['show', '2']);
+  assert.match(show, /^requirement: agreed · /m);
+  assert.match(show, /^2 · invoices show the tax in Poland$/m);
+
+  for (const [n, args, part] of [[2, ['--plain', 'Only Polish invoices show the tax.'], 'plain line'], [3, ['--replace-c', '[run:full] the tax tests pass'], 'criteria']]) {
+    assert.match(e.ok(['edit', '2', ...args]), new RegExp(`^C${n} proposed: the ${part} of requirement 2 `, 'm'), args.join(' '));
+    assert.doesNotMatch(e.ok(['show', '2']), /changed since agreed/, args.join(' '));
+    e.ok(['change', 'apply', `C${n}`, '--words', 'yes']);
+  }
+  assert.match(e.ok(['show', '2']), /^ {2}1\. pending: \[run:full\] the tax tests pass: no test of its own: minions probe 2 --test "<test name>" --criterion 1$/m);
+
+  e.ok(['edit', '2', '--doc', '-', '--words', 'credit notes too'], { input: 'Credit notes show the tax too.\n' });
+  show = e.ok(['show', '2']);
+  assert.doesNotMatch(show, /changed since agreed/);
+  assert.doesNotMatch(e.ok(['show', '4']), /blocked by/);
+}));
+
+test('the owner\'s own edit agrees only what he changed: an agent\'s change still waiting stays changed since agreed, with its difference', withEnv({}, (e) => {
+  e.board('g');
+  e.ok(['add', 'the product', '--kind', 'requirement', '--plain', 'The product works.', '--words', 'this is what I build']);
+  e.ok(['add', 'invoices show the tax in every country', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice shows its tax.', '--c', '[see] an invoice shows it', '--words', 'agreed']);
+  e.ok(['edit', '2', '--title', 'invoices show the tax in Poland']);
+  assert.match(e.ok(['edit', '2', '--plain', 'Polish invoices show their tax.', '--words', 'Polish invoices']), /^2 edited: plain · 2 agreed \(owner\) · changed since agreed/m);
+  const show = e.ok(['show', '2']);
+  assert.match(show, /^changed since agreed: .*\n {2}- title: invoices show the tax in every country\n {2}\+ title: invoices show the tax in Poland$/m);
+  assert.doesNotMatch(show, /^ {2}[-+] for the owner:/m);
+  e.ok(['accept', '2', '--words', 'Poland it is']);
+  assert.doesNotMatch(e.ok(['show', '2']), /changed since agreed/);
+}));
+
+test('a delivered requirement made stale by a change above and agreed again with its own text unchanged stays delivered; agreed again with a new text it waits for a new tick', withEnv({}, (e) => {
+  e.board('g');
+  e.leaf('invoices are right', [], ['--words', 'agreed']);
+  e.ok(['add', 'the total adds the lines', '--kind', 'requirement', '--from', '2', '--plain', 'The total is the sum of the lines.', '--c', '[owner] the total is right', '--words', 'agreed']);
+  e.ok(['tick', '3', '--words', 'it is delivered, I checked the invoices']);
+  e.ok(['edit', '2', '--plain', 'Every document adds up.', '--words', 'every document adds up']);
+  assert.match(e.ok(['show', '3']), /^requirement: stale · /m);
+  e.ok(['accept', '3', '--words', 'still true']);
+  assert.match(e.ok(['show', '3']), /^delivered · /m);
+  assert.match(e.ok(['show', '3']), /^requirement: delivered · its own criteria proven on the target on /m);
+
+  e.ok(['edit', '2', '--plain', 'Every invoice adds up again.', '--words', 'back to invoices']);
+  e.ok(['edit', '3', '--replace-c', '[owner] the total is right with taxes', '--words', 'agreed with taxes']);
+  assert.match(e.ok(['show', '3']), /^agreed · /m, 'a new text agreed again waits for a new tick');
+  e.ok(['tick', '3', '--words', 'checked again']);
+  assert.match(e.ok(['show', '3']), /^delivered · /m);
+}));
