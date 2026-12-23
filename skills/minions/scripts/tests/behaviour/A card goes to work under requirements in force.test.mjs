@@ -84,3 +84,60 @@ test('Once a board holds an agreed requirement, another product, or none, takes 
   }
   assert.equal(e.run(['set', 'product', 'none', ...words]).code, 0);
 }));
+
+const PLAIN = 'You would notice it at the till.';
+
+test('A card that names criteria of an agreed requirement enters Ready when it is filed, whether the owner, the lead or the engine files it; one with no agreed requirement behind it enters for nobody, the owner\'s words included; a matter the owner files enters at once; a finding, and a matter the lead or an agent files, waits; a later edit lets nothing in.', withEnv({}, (e) => {
+  e.board('a shop', ['--words', 'go']);
+  const good = e.leaf('receipts print', '[run] a receipt prints');
+  const open = proposed(e, good - 1, 'refunds work');
+  const under = (...flags) => filed(e.ok(['add', '--under', `${good}.1`, '--again', ...flags]));
+
+  assert.equal(column(e, under(...words)), 'ready', 'the owner files it');
+  const lead = under();
+  assert.equal(column(e, lead), 'ready', 'the lead files it');
+  assert.match(e.ok(['show', String(lead)]), /^accepted: under \(lead\)$/m);
+  assert.equal(column(e, under('--by', 'agentA')), 'ideas', 'a finding');
+
+  assert.equal(column(e, filed(e.ok(['add', '--under', `${open}.1`]))), 'ideas');
+  assert.notEqual(e.run(['add', '--under', `${open}.1`, '--again', ...words]).code, 0, 'the owner\'s words included');
+
+  const matter = (title, ...flags) => filed(e.ok(['add', title, '--result', 'record', '--c', '[see] written', '--plain', PLAIN, ...flags]));
+  assert.equal(column(e, matter('a note of prices', ...words)), 'ready');
+  const leads = matter('a note of rents');
+  assert.equal(column(e, leads), 'ideas');
+  assert.equal(column(e, matter('a note of hours', '--by', 'agentA')), 'ideas');
+  e.ok(['edit', String(leads), '--kind', 'defect']);
+  assert.equal(column(e, leads), 'ideas', 'a later edit lets nothing in');
+
+  const cut = e.leaf('totals add up', '[run] totals add up');
+  e.ok(['tag', TAG, '--title', 'The work', ...words]);
+  e.ok(['edit', String(cut), '--tag', TAG, ...words]);
+  e.ok(['set', 'engine.tags', TAG, ...words]);
+  e.ok(['set', 'runner.worker.cmd', 'node -e 0 {prompt}', ...words]);
+  e.ok(['engine', 'on', ...words]);
+  e.round();
+  const opened = e.json(['list', 'cards']).cards.filter((c) => c.brings?.length && c.title.startsWith('totals add up'));
+  assert.ok(opened.length && opened.every((c) => c.column !== 'ideas'), `the engine files it: ${JSON.stringify(opened)}`);
+}));
+
+test('An agent\'s finding waits in Ideas on the list of findings, and enters Ready only by the owner\'s words or a rule of his that selects it.', withEnv({}, (e) => {
+  e.board('a shop', ['--words', 'go']);
+  const good = e.leaf('receipts print');
+  const found = (by) => filed(e.ok(['add', '--under', `${good}.1`, '--again', '--by', by]));
+  const findings = () => e.json(['list', 'findings']).findings.map((c) => c.no);
+
+  const waiting = found('agentA');
+  const after = found('agentA');
+  assert.deepEqual([waiting, after].map((n) => column(e, n)), ['ideas', 'ideas'], 'nothing of the lead selects one');
+  assert.deepEqual(findings(), [waiting, after]);
+  const refused = e.run(['accept', String(waiting), '--note', 'a buyer meets it']);
+  assert.equal(refused.code, 1, refused.all);
+  assert.equal(column(e, waiting), 'ideas');
+
+  e.ok(['accept', String(waiting), ...words]);
+  assert.equal(column(e, waiting), 'ready', 'his words');
+  e.ok(['decide', 'what agentB finds goes in', '--scope', 'all', '--accepts', 'by:agentB', ...words]);
+  assert.equal(column(e, found('agentB')), 'ready', 'a rule of his that selects it');
+  assert.deepEqual(findings(), [after]);
+}));
