@@ -163,7 +163,7 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `numbers.take` | `machine`, `from` (owner only: this clone gives the numbers from now on, 3.3) |
 | `seen` | (an earlier page recorded that the owner looked at the board; it counts for nothing now, 4.1) |
 | `fine` | `label` (the owner looked at a protection change and it is fine) |
-| `engine` | `on`, `machine` (the name of the machine that turned it on, 10.1.1) |
+| `engine` | `on`, `machine` (the name of the machine that turned it on, 10.1.1); off: `why` (one line); an off entry on an engine already off changes nothing of since when, who or why |
 | `agent.start` | `no`, `role` (`worker`, `reviewer`, `lead` in an older record, or `visit`: a caretaking visit of a batch's pull request, 7.7.1 item 10), `ref` (batch or review; a lead call in an older record), `runner`, `model`, `pid`, `attempt` |
 | `agent.end` | `agent`, `state` (`done`, `failed`, `lost`, `timeout`, `limit`, `gap`, `remote`), `exit`, `secs`, `usage` (`{input, output, cost}` when the runner reports it), `limit` (with `limit`: what the platform printed, from the match on), `gap` (with `gap`: `{from, to}`, 11.4) |
 | `remote.down` | `repo`, `remote`, `said` (git's first line), `batch` (the batch whose landing it stopped) (11.4) |

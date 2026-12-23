@@ -36,4 +36,4 @@ A service on macOS (a launchd agent) was not tried, so do not set one up on this
 
 ## Taking the board back
 
-`minions engine off` starts nothing new. Running agents finish and report, and a report that is green still lands by itself while `land.auto` is on. With `push.branch` set, the hub still pushes what landed and reads its CI run onto the board: push nothing by hand. From then on you drive by hand ([Driving by hand](<Driving by hand.md>)): a batch that comes back or stalls is yours, and `minions next` offers its move.
+`minions engine off --why "<one line>"` starts nothing new. Running agents finish and report, and a report that is green still lands by itself while `land.auto` is on. With `push.branch` set, the hub still pushes what landed and reads its CI run onto the board: push nothing by hand. From then on you drive by hand ([Driving by hand](<Driving by hand.md>)): a batch that comes back or stalls is yours, and `minions next` offers its move.

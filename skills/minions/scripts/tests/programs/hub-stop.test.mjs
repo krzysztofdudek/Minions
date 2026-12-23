@@ -128,7 +128,7 @@ test('hub --stop waits for the engine of a board that left the hub while the eng
   try {
     e.ok(['hub', 'find', 'remove', at('unlisted')], cmd);
     fs.renameSync(at('moved'), path.join(e.base, 'elsewhere'));
-    e.ok(['engine', 'off'], { cwd: at('off') });
+    e.ok(['engine', 'off', '--why', 'by hand'], { cwd: at('off') });
     await nextLook();
     await waitsForEach(e, h, names, pids, pushes);
   } finally {

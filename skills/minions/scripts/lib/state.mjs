@@ -4762,7 +4762,9 @@ const HANDLERS = {
   },
   engine(b, e) {
     if (!engineApplies(b.engine, e)) return;
-    b.engine = { on: !!e.on, at: e.at, n: e.n, machine: e.machine ?? null };
+    // switched off a second time: since when, by whom and why stay those of the first
+    if (!e.on && !b.engine.on && b.engine.at) return;
+    b.engine = { on: !!e.on, at: e.at, n: e.n, machine: e.machine ?? null, ...(e.on ? {} : { by: e.by ?? null, why: e.why ?? null }) };
   },
   // a hard stop after a soft one keeps the moment the board stopped, so its start still finds every agent either one ended
   pause(b, e) {
