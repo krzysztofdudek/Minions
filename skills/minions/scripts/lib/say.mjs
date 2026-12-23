@@ -88,10 +88,15 @@ function refusalOf(ctx, call) {
 }
 
 // A text to agree and a task of his own stand on the board itself, not in a question: the item as the list shows it, or as it showed it before it was answered
+// a card or a matter that has ended is brought back whole, or nothing tells how it read
 const thingOf = (b, call) => {
   const x = b.findLabel(call.label);
-  if (call.label.kind === 'duty') return x?.card ? x : null;
-  return x && x.for === 'owner' ? x : null;
+  if (call.label.kind === 'duty') {
+    if (!x?.card) return null;
+    b.wholeOf(b.cards.get(x.card));
+    return b.findLabel(call.label);
+  }
+  return x && x.for === 'owner' ? b.wholeOf(x) : null;
 };
 
 const itemsOf = (ctx, x, call) => (call.label.kind === 'duty' ? [textWaiting(ctx, x)]
