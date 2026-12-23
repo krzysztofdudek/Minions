@@ -5,6 +5,7 @@ import { lengthenRecord } from './Long record kit.mjs';
 import { act } from '../lib/record/use-cases/act.mjs';
 import { ACTS } from '../lib/record/domain/gate.mjs';
 import { NOT_WRITTEN } from '../lib/record/domain/kinds.mjs';
+import { isOfMachine } from '../lib/record/domain/settings.mjs';
 import { changesBetween, readBoard, writeBoard as writeAsItStands } from '../lib/record/domain/board.mjs';
 
 const byKey = (map) => new Map([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -26,7 +27,20 @@ const BY_NAME = {
   lasts: (lasts) => ({ ...lasts, redCi: byKey(lasts.redCi), known: byKey(lasts.known) }),
   proofs: (p) => ({ ...p, last: byKey(p.last), whole: byKey(p.whole), tests: nested(p.tests), waiting: new Map([...filled(p.waiting)].map(([id, slots]) => [id, [...slots].sort((a, b) => (`${a.req} ${a.c.text}` < `${b.req} ${b.c.text}` ? -1 : 1))])), hears: new Map([...filled(p.hears)].map(([check, ids]) => [check, inOrder(ids)])), defects: byKey(p.defects), parents: inOrder([...p.parents].filter((id) => p.requirements.some((req) => req.from_cards.includes(id)))), requirements: byId(p.requirements) }),
 };
-const asKept = { ...WORKED_OUT, ...BY_NAME };
+
+// What a file says in fields of the record's own comes back as the same thing in new objects: a field that holds nothing is one that is missing, and nobody asks
+// for the order of the fields.
+function bare(x) {
+  if (x instanceof Map) return new Map([...x].map(([key, value]) => [key, bare(value)]));
+  if (Array.isArray(x)) return x.map(bare);
+  if (x === null || typeof x !== 'object' || x instanceof Set) return x;
+  return Object.fromEntries(Object.entries(x).filter(([, value]) => value != null).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, value]) => [key, bare(value)]));
+}
+// the settings of the board stand before those of the machine; among each their order says which check is the first
+const byHome = (raw) => new Map(Object.entries(raw).sort(([a], [b]) => isOfMachine(a) - isOfMachine(b)).map(([key, one]) => [key, bare(one)]));
+const TOLD = { decisions: bare, questions: bare, duties: bare, series: bare, init: bare, cfgRaw: byHome, laters: (map) => bare(byKey(map)), waits: (map) => bare(byKey(map)) };
+
+const asKept = { ...WORKED_OUT, ...BY_NAME, ...TOLD };
 
 const shown = (value) => (typeof value === 'object' && value !== null ? value.constructor?.name ?? 'object' : JSON.stringify(value) ?? String(value));
 

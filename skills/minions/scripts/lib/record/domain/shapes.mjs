@@ -32,16 +32,20 @@ function readForms(thing, forms, { after }) {
   return thing;
 }
 
-// parts that share one file, each a field of it
-export const FIELD = {
-  write: ({ part, file, place }, value, { spell }) => [[file, part, spell(value, place)]],
-  read({ part, file }, files, { value }, put) {
-    const fields = files.get(file);
-    if (!fields || !Object.hasOwn(fields, part)) throw new Error(`the board cannot be read: ${file} holds no ${part}`);
-    return value(fields[part], put);
-  },
+// what a file that several parts share holds under this name
+export function fieldOf(files, file, name) {
+  const fields = files.get(file);
+  if (!fields || !Object.hasOwn(fields, name)) throw new Error(`the board cannot be read: ${file} holds no ${name}`);
+  return fields[name];
+}
+
+// parts that share one file, each a field of it, under the name of the part or one of its own
+export const field = (name = null) => ({
+  write: ({ part, file, place }, value, { spell }) => [[file, name ?? part, spell(value, place)]],
+  read: ({ part, file }, files, { value }, put) => value(fieldOf(files, file, name ?? part), put),
   folder: false,
-};
+});
+export const FIELD = field();
 
 // The writes that made two things tell which came first: by their number on the board, and for two machines at one number by the name of the machine.
 export function before(a, b) {
@@ -64,21 +68,53 @@ export function inOrder({ part }, map) {
 
 const folderOf = (no) => String(Math.floor(no / HUNDRED));
 
-// a file of its own for each thing of a map, in folders of a hundred numbers; one whose number another has too, or that waits for its number, is named with its id
-export const numbered = (forms = {}, hereOnly = []) => ({
+// the file of each thing of a map, in folders of a hundred numbers; one whose number another has too, or that waits for its number, is named with its id
+export function filesOf(file, map) {
+  const taken = new Set();
+  return new Map([...map].map(([id, { no }]) => {
+    const own = Number.isInteger(no) && !taken.has(no);
+    taken.add(no);
+    return [id, own ? `${file}/${folderOf(no)}/${no}.json` : `${file}/unnumbered/${encodeURIComponent(id)}.json`];
+  }));
+}
+
+// A file of its own for each thing of a map. beside: the fields that other lines of the list write into the same file, which are no fields of the thing
+export const numbered = (forms = {}, hereOnly = [], beside = []) => ({
   write({ part, file, place }, map, { fields }, { board }) {
-    const taken = new Set();
-    return inOrder({ part }, map).flatMap(([id, thing]) => {
-      const own = Number.isInteger(thing.no) && !taken.has(thing.no);
-      taken.add(thing.no);
-      const name = own ? `${file}/${folderOf(thing.no)}/${thing.no}.json` : `${file}/unnumbered/${encodeURIComponent(id)}.json`;
-      return fields(thing, [...place, id], { forms: formsOf(forms, hereOnly), board }).map(([key, text]) => [name, key, text]);
-    });
+    const names = filesOf(file, map);
+    return inOrder({ part }, map).flatMap(([id, thing]) => fields(thing, [...place, id], { forms: formsOf(forms, hereOnly), board }).map(([key, text]) => [names.get(id), key, text]));
   },
-  read: (kind, files, reader) => new Map([...files.values()].map((thing) => readForms(reader.value(thing), forms, reader)).sort(before).map((thing) => [thing.id, thing])),
+  read: (kind, files, reader) => new Map([...files.values()].map((held) => Object.fromEntries(Object.entries(held).filter(([key]) => !beside.includes(key))))
+    .map((thing) => readForms(reader.value(thing), forms, reader)).sort(before).map((thing) => [thing.id, thing])),
   folder: true,
 });
-export const NUMBERED = numbered();
+
+const still = (value) => {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) Object.values(Object.freeze(value)).forEach(still);
+  return value;
+};
+
+// A file of its own for each thing of a map, which says the thing in fields of the record's own:
+//   tell(thing, board, unknown) -> what the file says; a field with no value is left out
+//   hear(held, board)           -> the thing again, asked when the whole board stands. What it takes from the file as it is stays as it is
+export const told = ({ kind_, tell, hear }) => ({
+  write({ part, file, place }, map, { spell, stands }, { board, unknown }) {
+    const names = filesOf(file, map);
+    return inOrder({ part }, map).flatMap(([id, thing]) => {
+      stands(thing, [...place, id]);
+      return Object.entries(plain(tell(thing, board, unknown))).map(([key, value]) => [names.get(id), key, spell(value, [...place, id, key])]);
+    });
+  },
+  read: (kind, files, reader) => new Map([...files.values()].map((one) => tellLater(still(reader.value(one)), kind_, hear, reader)).sort(before).map((thing) => [thing.id, thing])),
+  folder: true,
+});
+
+// the thing with what tells it from the others, which the rest of the board is read by; all it holds comes when the board stands
+export function tellLater(held, kind_, hear, { after }) {
+  const thing = { id: held.id, kind_, no: held.no, n: held.n };
+  after((board) => Object.assign(thing, hear(held, board)));
+  return thing;
+}
 
 // A file of its own for each thing that has a name and no number. namesOf(key, thing) gives the names its file stands under, keyOf(names of the thing) its key
 // on the board; the things come back in the order of their acts, and those with none in that of their files.

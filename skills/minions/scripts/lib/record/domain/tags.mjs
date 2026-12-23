@@ -1,0 +1,15 @@
+// A tag: its title, its criteria with what was ticked, its parent, and whether it is open, parked or closed.
+import { nameIn, nameOf } from './filenames.mjs';
+import { plain } from './shapes.mjs';
+
+export const TAGS = {
+  folder: true,
+  write: ({ file, place }, tags, { spell, stands }) => [...tags].flatMap(([tag, one]) => {
+    stands(one, [...place, tag]);
+    return Object.entries(plain({ ...one, ticks: [...one.ticks] })).filter(([key]) => key !== 'tag').map(([key, value]) => [`${file}/${nameOf(tag)}.json`, key, spell(value, [...place, tag, key])]);
+  }),
+  read: ({ file }, files, { value }) => new Map([...files].map(([name, held]) => {
+    const { ticks, ...rest } = value(held);
+    return { tag: nameIn(name.slice(file.length + 1).replace(/\.json$/, '')), ...rest, ticks: new Set(ticks) };
+  }).sort((a, b) => a.n - b.n).map((one) => [one.tag, one])),
+};

@@ -222,6 +222,9 @@ export class Board {
     this.endedFindings = new Map();
     this.entries = new Map();
     this.laters = new Map();
+    // whatever waits for a person, by its id: since when and which lead's thread asked, and of an answered question what the person was shown (waits.mjs).
+    // Only a board that holds what stands now keeps it: from the past entries it is worked out
+    this.waits = new Map();
     this.releases = new Map();
     this.owedLines = new Map();
     this.refStates = new Map();
@@ -3907,7 +3910,7 @@ function olderOutside(b) {
 
 const HANDLERS = {
   init(b, e) {
-    b.init = { goal: e.goal, target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, standing: e.standing === true, at: e.at, n: e.n };
+    b.init = { target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, standing: e.standing === true, at: e.at, n: e.n };
     b.goal = e.goal;
   },
   share(b, e) {
@@ -3920,7 +3923,7 @@ const HANDLERS = {
     if (String(e.key).startsWith('runner.')) b.runnerFails.clear();
     const prev = b.cfgRaw[e.key];
     b.cfgHistory.push({ key: e.key, value: e.value, old: prev?.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id, preset: e.preset });
-    b.cfgRaw[e.key] = { value: e.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id, preset: e.preset };
+    b.cfgRaw[e.key] = { value: e.value, by: e.by, words: e.words, n: e.n, at: e.at, preset: e.preset };
   },
   tag(b, e) {
     const s = b.series.get(e.tag) ?? { tag: e.tag, title: null, criteria: [], state: 'open', ticks: new Set(), declared: false, n: e.n, at: e.at };
