@@ -36,7 +36,7 @@ test("a finding that does not block waits on the list of findings whether or not
   assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 1, 'its probe stays with it');
   assert.equal(col(e, 3), 'ideas', 'a finding no probe shows never goes into Ready by itself');
   assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [2, 3]);
-  assert.equal(e.run(['accept', '3', '--note', 'every customer with a credit line pays too much', '--line', 'Taken: credit lines count twice.']).code, 1);
+  assert.equal(e.run(['accept', '3', '--note', 'every customer with a credit line pays too much']).code, 1);
   e.ok(['accept', '3', '--words', 'take the credit lines']);
   assert.equal(col(e, 3), 'ready');
 }));

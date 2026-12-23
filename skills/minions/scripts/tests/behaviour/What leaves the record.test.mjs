@@ -150,7 +150,7 @@ test('a question that was withdrawn leaves no file, and one the answer of which 
 
 test('a setting of the board goes to every machine, one of this machine stays here, and one the form does not have is in no file', withEnv({ env: { MINIONS_TEST_PRESENT: '' } }, (e) => {
   e.board('a shop');
-  for (const [key, value] of [['land.auto', 'false'], ['wip', '3'], ['intake', 'open'], ['sync.push', 'true'], ['sync.keep', '7']]) e.ok(['set', key, value, '--words', 'yes']);
+  for (const [key, value] of [['land.auto', 'false'], ['wip', '3'], ['sync.push', 'true'], ['sync.keep', '7']]) e.ok(['set', key, value, '--words', 'yes']);
   const { shared, own } = writeBoard(boardOf(actsIn(e)));
   const [board, machine] = [shared, own].map((files) => JSON.parse(files.get('settings.json')).settings);
   assert.deepEqual([board['land.auto'].value, board['land.auto'].words, machine.wip.value], [false, 'yes', 3]);
