@@ -904,7 +904,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no result and no command can show (a design or security argument) may come with neither; say exactly what breaks and for whom.';
   if (swaps.length) rule4 += ' This batch replaces a probe of its own card: a finding that the replacement is wrong may block with neither; say what the old probe guarded and the new one does not.';
   if (debt) rule4 += ' A confirmed blocking finding waits on the list the owner reads and holds the release.';
-  const showing = `   Show a finding by "test", a check's result by exact name, or by "probe", one whole command that exits 1 on the defect, another when it cannot look. It names only files ${review.to ? `of ${short(review.to)}` : 'of this folder'}; a script goes inside it (node -e "…"), where {dir} too becomes the checkout's path and {root} names no place. A blocking finding not shown so refuses the verdict.`;
+  const showing = `   Show a finding by "test", a check's result by exact name, or by "probe", one whole command that exits 1 on the defect, another when it cannot look. It names only files ${review.to ? `of ${short(review.to)}` : 'of this folder'}; a script goes inside (node -e "…"); {dir} is the checkout, {root} nothing. A blocking finding not shown so refuses the verdict.`;
   const how = ['', '## How you review'];
   if (delta) {
     how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only ${review.folder ? 'what the scope names' : `the changes since ${short(review.from)}`} and the open findings below. Judge only whether each open finding is resolved. One only described that you do not give again is taken as mended. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`, showing);
@@ -917,8 +917,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     if (open.length) how.push('The open findings came here with their cards from an earlier batch: give one that is not resolved again, as a finding that blocks. One only described that you do not give again is taken as mended.');
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
-      `2. Look first at what was only said: the proof lines and the [see] criteria.`,
-      `3. Hunt for what the proof does not show, inside What you check. Keep what you write in the temp folder.`,
+      `2. Look first at what was only said: proof lines and [see] criteria.`,
+      `3. Hunt for what the proof does not show, inside What you check. Write only in the temp folder.`,
       showing,
       rule4,
       `   A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.`,
@@ -944,11 +944,11 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     '',
     '{"findings": [{"title": "…", "plain": "…", "why": "what a user hits", "where": "file:line", "blocks": true,',
     `               "done": ["[see] …"], "probe": "<command>", "about": ${aboutNo}, "kind": "defect", "difficulty": "…"}],`,
-    ` "covered": "what you read and probed", "not_covered": "what you did not look at"${flags.length ? `,\n "flags": [${(review.flags ?? []).slice(0, 2).map((f, i) => `{"flag": "${b.label(f.ref)}", ${i ? '"doubt": "<one plain line for the lead>"' : '"clear": "<why it is right>"'}}`).join(', ')}]` : ''}${debt ? ',\n "drift": [{"question": "…?", "context": "…", "options": ["<choice> => <what it leads to>", "…"], "recommend": 1, "because": "…", "meanwhile": 1}]}' : '}'}`,
+    ` "covered": "what you read and probed", "not_covered": "what you left"${flags.length ? `,\n "flags": [${(review.flags ?? []).slice(0, 2).map((f, i) => `{"flag": "${b.label(f.ref)}", ${i ? '"doubt": "<one plain line for the lead>"' : '"clear": "<why it is right>"'}}`).join(', ')}]` : ''}${debt ? ',\n "drift": [{"question": "…?", "context": "…", "options": ["<choice> => <what it leads to>", "…"], "recommend": 1, "because": "…", "meanwhile": 1}]}' : '}'}`,
     '',
     `Then run: ${ctx.cmd(`verdict ${lbl}${fromEnv ? '' : ` --code ${code || '<the code from your prompt>'}`}`)}`,
     '',
-    `${k}. Your last message is the tool's answer line and nothing else.`,
+    `${k}. Your last message is the tool's answer line alone.`,
   );
   out.push(...how);
   return out.join('\n');
