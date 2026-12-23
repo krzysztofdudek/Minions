@@ -2233,6 +2233,24 @@ export class Board {
     return { boundaries: this.widestFirst(list.filter((d) => d.boundary), cards), rules: this.widestFirst(list.filter((d) => !d.boundary), cards) };
   }
 
+  // the rules a worker's brief would print for these cards, asked the same way while the record is read and afterwards:
+  // a rule that ends by a card asks whether that card is done, which a replay otherwise answers from less
+  briefRules(cards, at) {
+    const ask = () => this.rulesNear('worker', cards).filter((d) => this.decisionInForce(d, at) && this.reaches(d, 'worker', cards)).map((d) => d.id);
+    return this.folding ? this.settled(ask) : ask();
+  }
+
+  // the agreed text of each criterion of a requirement a card names
+  namedAgreed(card) {
+    return (card.brings ?? []).flatMap((x) => {
+      const agreed = this.cards.get(x.ref)?.agreed?.parts.criteria;
+      return x.points.filter((p) => p.c && p.n != null).map((p) => {
+        const c = agreed ? agreed.find((y) => sameCriterion(y, p.c)) ?? agreed[p.n - 1] : p.c;
+        return `${x.ref} ${c ? `[${c.by}] ${c.text}` : ''}`;
+      });
+    }).sort();
+  }
+
   // a rule recorded over another stands below it, so that the lower of two rules that contradict each other is the one that holds
   widestFirst(list, cards = []) {
     const keys = new Map(list.map((d) => [d.id, this.groundKey(d, cards)]));
@@ -2972,6 +2990,12 @@ function buildsUnder(b, batch, at, near = null) {
 }
 
 // most rules reach no batch in work, so they are left out once for all the batches and not once for each
+// what a worker's turn starts from, which tells later whether a rule or an agreed text is new to its batch
+function metBy(b, batch, at) {
+  const cards = b.cardsOf(batch.active);
+  return Object.fromEntries(cards.map((c) => [c.id, { rules: b.briefRules([c], at), criteria: b.namedAgreed(c) }]));
+}
+
 function workBuildsUnder(b, at) {
   const work = [...b.batches.values()].filter((x) => x.built && (x.state === 'open' || x.state === 'back'));
   if (!work.length) return;
@@ -4761,6 +4785,7 @@ const HANDLERS = {
     b.create('agent', e, { role: e.role, ref: e.ref ?? null, runner: e.runner ?? null, model: e.model ?? null, pid: e.pid ?? null, attempt: e.attempt ?? 1, state: 'running', exit: null, secs: null, usage: null, key: e.key ?? null, machine: e.machine ?? null });
     const batch = e.ref ? b.batches.get(e.ref) : null;
     if (batch) touch(batch, e);
+    if (batch && e.role === 'worker') b.agents.get(e.id).seen = metBy(b, batch, e.at);
   },
   'visit.checkout'(b, e) {
     const a = b.agents.get(e.agent);
@@ -4785,6 +4810,8 @@ const HANDLERS = {
     a.thread = e.thread ?? null;
     a.resumes = (a.resumes ?? 0) + 1;
     a.resumedN = e.n;
+    const batch = a.role === 'worker' ? b.batches.get(a.ref) : null;
+    if (batch) a.seen = metBy(b, batch, e.at);
     if (e.back) a.told = (a.told ?? 0) + 1;
     // an agent the board's stop ended is at work again, in the same thread, under the same number and attempt
     if (e.again) Object.assign(a, { state: 'running', exit: null, endAt: null, endN: null });

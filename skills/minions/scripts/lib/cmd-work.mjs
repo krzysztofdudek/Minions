@@ -172,6 +172,7 @@ export function cmdRun(ctx) {
     return { run: `R${run.no}`, state: 'running' };
   }
   ctx.out(runLine(nb, run));
+  if (chk && w.where === 'other') ctx.out(`R${run.no} proves nothing: ${cwd} is no batch's checkout, no review's and not the checkout of the target${ctx.targetCheckoutIfAny(null) ? ` (${ctx.targetCheckoutIfAny(null)})` : `, which cannot be told here: no checkout of ${nb.branchOf(null)} of ${nb.product ?? 'the repository of this record'} is known`}`);
   if (run.asked) ctx.out(`asked for: ${run.asked.join('; ')}`);
   if (run.tests || chk?.outcomes) testLines(run).forEach((l) => ctx.out(l));
   const told = w.batch ? nb.batches.get(w.batch) : null;

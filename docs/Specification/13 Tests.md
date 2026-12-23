@@ -198,6 +198,7 @@ They carry no numbers, and git merges this file by keeping the lines both sides 
 - The main checkout keeps its dev container when git cannot remove it.
 - A probe that builds an image leaves none behind when it ends or fails.
 - An image the probe did not make stays, and a probe that runs an image without building it leaves that image alone.
+- Which checkout a run is about: on boards at the top of their product, below it, in a plain folder, in a folder of another repository and with a second repository named, a run, a landing, an interval check and a gate run outside the main checkout and see no uncommitted file; a board that cannot tell its product's checkout says that the run proves nothing; a check that lacks its command or a package says it ran in a clean folder of its own.
 - A probe works in a temporary folder of its own, named for the probe. The tool removes the folder when the probe ends or is stopped.
 - In a dev container, a probe keeps its folder there, and the run that started the probe removes it when the probe ends.
 - The engine and the hub each stay under 500 MB on a long board, and the hub answers in a second or two.
