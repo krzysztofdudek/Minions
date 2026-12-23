@@ -2,7 +2,7 @@
 // requirement and is written only when a criterion turns: that a criterion still holds is read from the results of its tests (results.mjs).
 //
 //   now     one for each criterion, in their order; aside: those of words the requirement had and may say again, each with its words
-//   n       since when it says these words, and what is told only where it is so: born, back, runs, move, mended, taken, returned (proofs.mjs says what each is)
+//   n       since when it says these words, and what is told only where it is so: born, back, runs, move, mended, taken, returned, judged, repairs (proofs.mjs says what each is)
 //   marks   the first result that counted for it, where that is another one than the results say: the first of the stretch in which its tests pass
 //   metAt, lostAt   the act that met it and the act that took it away, with the commit, the check and the cards
 //
@@ -10,7 +10,7 @@
 import { mentionOf } from './runs.mjs';
 import { plain } from './shapes.mjs';
 
-const EMPTY = Object.freeze({ born: null, back: 0, runs: 0, move: null, mended: 0 });
+const EMPTY = Object.freeze({ born: null, back: 0, runs: 0, move: null, mended: 0, judged: 0 });
 const PROBE = 'probe';
 const CHECK = 'check';
 
@@ -53,18 +53,18 @@ const readTurn = (held) => held && (({ what, n, at, ...rest }) => Object.freeze(
 
 function slotFields(board, req, slot, index) {
   return {
-    n: slot.n, ...only({ born: slot.born, back: slot.back, runs: slot.runs, move: slot.move, mended: slot.mended }, EMPTY),
-    ...listed({ taken: slot.taken, returned: slot.returned, marks: [...slot.marks].map((mark) => markText(board, req, index, mark)), looks: slot.looks.map(lookText) }),
+    n: slot.n, ...only({ born: slot.born, back: slot.back, runs: slot.runs, move: slot.move, mended: slot.mended, judged: slot.judged }, EMPTY),
+    ...listed({ taken: slot.taken, returned: slot.returned, repairs: slot.repairs, marks: [...slot.marks].map((mark) => markText(board, req, index, mark)), looks: slot.looks.map(lookText) }),
     met: slot.met, ...(slot.ok === slot.met ? {} : { ok: slot.ok }),
     ...only({ metAt: turnText(slot.metAt), lostAt: turnText(slot.lostAt) }, { metAt: null, lostAt: null }),
   };
 }
 
 function readSlot(board, req, find, c, index, held) {
-  const { n, born, back, runs, move, mended, taken = [], returned = [], marks = [], looks = [], met, ok = met, metAt, lostAt } = { ...EMPTY, metAt: null, lostAt: null, ...held };
+  const { n, born, back, runs, move, mended, judged, taken = [], returned = [], repairs = [], marks = [], looks = [], met, ok = met, metAt, lostAt } = { ...EMPTY, metAt: null, lostAt: null, ...held };
   for (const act of [metAt, lostAt]) frozen(act?.cards);
   return {
-    req: req.id, c, n, born: frozen(born), back, runs, move: frozen(move), mended, taken, returned,
+    req: req.id, c, n, born: frozen(born), back, runs, move: frozen(move), mended, taken, returned, judged, repairs,
     marks: new Map(marks.map((mark) => readMark(board, req, index, find, mark))), looks: looks.map((look) => readLook(board, look)), ok, met, metAt: readTurn(metAt), lostAt: readTurn(lostAt),
   };
 }

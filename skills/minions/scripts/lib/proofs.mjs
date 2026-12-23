@@ -53,10 +53,11 @@ function behind(b, r, than) {
 
 // n: since when the criterion reads as it does; born: the landing that brought these words into force. back: the last act that took back what met it; runs:
 // what a run must come after; move: what the code of a run must hold; mended: the last act that brought a returned card's work in again; taken: the cards
-// whose work was taken back; returned: those of them the owner returned; marks: the first result that counted, for each tests it named, when the tests
-// themselves were proven before that.
+// whose work was taken back; returned: those of them the owner returned; judged: the last landing that repaired a fault a person judges, so nothing said before it
+// counts; repairs: the defects that did, whose ticks count here too; marks: the first result that counted, for each tests it named, when the tests themselves
+// were proven before that.
 function fresh(req, c) {
-  return { req: req.id, c, n: null, born: null, back: 0, runs: 0, move: null, mended: 0, taken: [], returned: [], marks: new Map(), looks: [], ok: false, met: false, metAt: null, lostAt: null };
+  return { req: req.id, c, n: null, born: null, back: 0, runs: 0, move: null, mended: 0, taken: [], returned: [], judged: 0, repairs: [], marks: new Map(), looks: [], ok: false, met: false, metAt: null, lostAt: null };
 }
 
 function forget(slot) {
@@ -392,8 +393,35 @@ function moveTo(b, slot, move) {
   else if (move) slot.runs = Math.max(slot.runs, move.n);
 }
 
+// A fault a person judges is mended for him only by what he, or another, says of the repaired work: no look and no tick given before the repair landed counts
+function repaired(b, card, move) {
+  if (card?.kind !== 'defect') return;
+  for (const { req, index } of brokenBy(b, card)) {
+    const slot = req.kind === 'requirement' ? slotsOf(b, req)[index] : null;
+    if (!slot || slot.c.by === 'run') continue;
+    forget(slot);
+    slot.mended = move.n;
+    slot.judged = move.n;
+    slot.repairs = [...slot.repairs.filter((x) => x !== card.id), card.id];
+    b.proofs.touched.add(req.id);
+  }
+}
+
+// his tick on the card that repaired a criterion of his is the tick that criterion waits for
+function repairTicks(b, req, slot, index) {
+  return slot.repairs.flatMap((id) => {
+    const card = b.cards.get(id);
+    if (!card?.brings || card.mark === 'dropped' || !workIn(card)) return [];
+    return (card.whence ?? []).flatMap((_, k) => {
+      const at = b.leafAt(card, k);
+      return at?.req === req && at.index === index ? [card.tickWhen?.[k], card.tickWhen?.all].filter(Boolean) : [];
+    });
+  });
+}
+
 // a card the owner returned has its work in again: what was given before that was at the work he returned
 function mend(b, id, move) {
+  repaired(b, b.cards.get(id), move);
   for (const slot of b.proofs.waiting.get(id) ?? []) {
     if (b.cards.get(id)?.mark === 'dropped') continue;
     forget(slot);
@@ -466,7 +494,8 @@ export function returnProof(b, req, e) {
 export function carryProof(b, from, to, c) {
   const a = slotOf(b, from, c);
   const z = slotOf(b, to, c);
-  for (const k of ['back', 'runs', 'mended']) z[k] = Math.max(z[k], a[k]);
+  for (const k of ['back', 'runs', 'mended', 'judged']) z[k] = Math.max(z[k], a[k]);
+  z.repairs = [...new Set([...z.repairs, ...a.repairs])];
   if (a.move && !(z.move?.n > a.move.n)) z.move = a.move;
   z.taken = [...new Set([...z.taken, ...a.taken])];
   for (const id of a.returned) waitOn(b, z, id);
@@ -507,7 +536,7 @@ function gather(b, card) {
     const looks = given.flatMap((y) => {
       const n = Math.max(y.n, inAt.n);
       const sawIt = !slot.taken.includes(card.id) || (y.review ? y.of === card.landed?.batch || y.opened > inAt.n : y.n > inAt.n);
-      if (y.n <= since || n < slot.mended || !sawIt) return [];
+      if (y.n <= since || y.n <= slot.judged || n < slot.mended || !sawIt) return [];
       return [{ by: y.by, note: y.note, review: y.review?.id ?? null, given: y.n, n, at: y.at, commit: y.commit, tip: y.n < inAt.n ? b.proofs.tips.get(b.repoKey(at.req.repoGiven)) ?? null : y.tip, waits: Object.freeze([...y.waits]), card: card.id }];
     });
     slot.looks = [...slot.looks.filter((y) => y.card !== card.id), ...looks];
@@ -567,8 +596,9 @@ function proven(b, req, slot, index) {
     return { ...at, ok: all.length > 0, see: all.at(-1) ?? null, first: all[0] ?? null, once: all[0] ?? null };
   }
   const after = Math.max(req.agreed?.act ?? req.agreed?.n ?? 0, slot.back, slot.mended);
-  const tick = [req.tickWhen?.[index], req.tickWhen?.all].filter((t) => t && t.n > after).sort((x, y) => x.n - y.n)[0] ?? null;
-  return { ...at, ok: Math.max(req.tickN?.[index] ?? 0, req.tickN?.all ?? 0) > after, first: tick, once: tick };
+  const repairs = repairTicks(b, req, slot, index);
+  const tick = [req.tickWhen?.[index], req.tickWhen?.all, ...repairs].filter((t) => t && t.n > after).sort((x, y) => x.n - y.n)[0] ?? null;
+  return { ...at, ok: Math.max(req.tickN?.[index] ?? 0, req.tickN?.all ?? 0, ...repairs.map((t) => t.n)) > after, first: tick, once: tick };
 }
 
 // the proof of a requirement's own criteria on the target, read from what each of them holds
@@ -846,7 +876,7 @@ function touch(b, card, named = false) {
     const req = b.cards.get(id);
     if (req?.kind !== 'requirement') continue;
     asks.add(id);
-    if (named || hasLook(req)) touched.add(id);
+    if (named || hasLook(req) || card.kind === 'defect') touched.add(id);
   }
 }
 

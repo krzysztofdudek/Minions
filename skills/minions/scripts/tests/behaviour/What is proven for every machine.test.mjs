@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { withEnv, script, commitFile, wtOf } from '../board.mjs';
 import { dice } from '../Random orders kit.mjs';
 import { play } from '../Random orders of the board kit.mjs';
-import { actsIn, boardOf, differences, lookedAtInReview, namesInShared, numberedApart, readFiles, writeBoard, writtenAndRead } from '../Board on files kit.mjs';
+import { actsIn, afterEach, boardOf, differences, goneOnFrom, lookedAtInReview, namesInShared, numberedApart, readFiles, writeBoard, writtenAndRead } from '../Board on files kit.mjs';
 import { begunAgain, board as shop, mend, sentBack } from '../Mended findings kit.mjs';
 import { metOf } from '../../lib/proofs.mjs';
 import { changesBetween } from '../../lib/record/domain/board.mjs';
@@ -201,4 +201,40 @@ test('while an open defect is shown by a result that passes on the target, a mac
   });
   const broken = state('broken');
   assert.deepEqual([broken, elsewhere(broken)].map(met), [[false], [false]]);
+}));
+
+test('a criterion a person judges is given back by what he says of the repaired work alone, on a board gone on from after any act and on a second machine', withEnv({}, (e) => {
+  e.board('a shop', ['--check', `fast=${script(e, 'ok.mjs', '')}`]);
+  const leaf = String(e.leaf('the menu', ['[see] it reads well', '[owner] he likes it']));
+  e.ok(['see', leaf, '--note', 'read']);
+  e.ok(['tick', leaf, '2', '--words', 'good']);
+  const card = e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--under', `${leaf}.2`, '--again', '--seen', 'the menu is cut off', '--words', 'mend it']).match(/^(\d+) /m)[1];
+  const wt = wtOf(e.ok(['dispatch', card]));
+  commitFile(wt, 'menu.txt', 'soup and bread\n', 'the whole menu');
+  e.ok(['see', card, '--note', 'looked before the repair landed']);
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [card]: { state: 'done', no_test: 'a person judges it' } } }) });
+  const landed = actsIn(e);
+  const board = boardOf(landed);
+  const named = (no) => [...board.cards.values()].find((x) => x.no === Number(no)).id;
+  const [req, defect] = [named(leaf), named(card)];
+  const standing = (one) => one.cards.get(req).standing.now;
+  const { n } = landed.findLast((x) => x.do === 'batch.land');
+  assert.deepEqual(standing(board).map((x) => [x.judged, x.repairs]), [[n, [defect]], [n, [defect]]]);
+
+  const { n: last, at } = landed.at(-1);
+  const his = { by: 'owner', words: 'yes' };
+  const more = [
+    { do: 'card.edit', card: req, set: { plain: 'The menu, whole.' }, ...his },
+    { do: 'card.see', cards: [defect], by: 'r9', note: 'the whole menu shows' },
+    { do: 'tick', card: defect, index: null, ...his },
+    { do: 'card.edit', card: defect, set: { why: 'seen by a guest' } },
+  ].map((x, i) => ({ id: `rest.${i + 1}`, n: last + 1 + i, at, by: 'lead', ...x }));
+  const there = elsewhere(board);
+  const met = more.map((act) => {
+    for (const one of [board, there]) one.more([structuredClone(act)]);
+    assert.deepEqual(readings(there), readings(board), `after ${act.do}`);
+    return standing(board).map((x) => x.met);
+  });
+  assert.deepEqual(met, [[false, false], [true, false], [true, true], [true, true]]);
+  assert.deepEqual(goneOnFrom([...landed, ...more], afterEach([...landed, ...more])), []);
 }));
