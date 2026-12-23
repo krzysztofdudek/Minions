@@ -4,10 +4,15 @@ import path from 'node:path';
 import { git, topLevel } from './git.mjs';
 import { insidePath, readJson } from './util.mjs';
 
+// the list of the people of a board and their keys, a file of the repository around the board and no part of its record
+export const PEOPLE = 'people.json';
+// what git leaves out of the folder of a local board: all but that list
+export const LOCAL_IGNORES = `*\n!${PEOPLE}\n`;
+
 // A workspace commits the record folder when it starts a shared board; a code repository never does, even when the board's batches land in it.
 // Not remembered between calls: a long-running engine must see the record once the workspace commits it.
-function carriesRecord(top, rec) {
-  return !!git(top, ['ls-files', '--', rec], { allowFail: true }).out;
+export function carriesRecord(top, rec) {
+  return !!git(top, ['ls-files', '--', rec, `:(exclude)${path.join(rec, PEOPLE).split(path.sep).join('/')}`], { allowFail: true }).out;
 }
 
 // a board that names no repository and sits in a plain folder, or in a workspace that carries its record, has no code to land: its cards are worked in its own folder and finished by their reports

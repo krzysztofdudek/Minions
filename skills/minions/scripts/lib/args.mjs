@@ -22,7 +22,12 @@ export function parseArgs(argv, booleans = new Set()) {
   const add = (k, v) => (flags[k] ??= []).push(v);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a.startsWith('--') && a.length > 2) {
+    // the id of a key can begin with two dashes
+    if (a === '--') {
+      pos.push(...argv.slice(i + 1));
+      break;
+    }
+    if (a.startsWith('--')) {
       const eq = a.indexOf('=');
       const name = eq > 0 ? a.slice(2, eq) : a.slice(2);
       if (eq > 0) { add(name, a.slice(eq + 1)); continue; }

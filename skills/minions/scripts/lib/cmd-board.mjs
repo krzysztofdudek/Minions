@@ -4,6 +4,7 @@ import path from 'node:path';
 import { NEXT, writerId, loopFile, makeRecord, lookThere } from './store.mjs';
 import { isPresent } from './trial.mjs';
 import { machineName } from './machine.mjs';
+import { LOCAL_IGNORES } from './ownfolder.mjs';
 import { notMetJson, notMetText, outcomesFor, namedVerdict, speaksFor, itemsMet, itemsText, namesCheck } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
@@ -102,7 +103,7 @@ export function cmdInit(ctx) {
   const rec = path.join(root, REC);
   ensureDir(path.join(rec, 'local', 'inbox'));
   const kept = makeRecord(root, ctx.env);
-  fs.writeFileSync(path.join(rec, '.gitignore'), shared ? `local/\n/${kept}/\n` : '*\n');
+  fs.writeFileSync(path.join(rec, '.gitignore'), shared ? `local/\n/${kept}/\n` : LOCAL_IGNORES);
   fs.writeFileSync(path.join(rec, '.gitattributes'), '* -text\n');
   ctx.root = root;
   writerId(root);

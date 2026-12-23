@@ -12,6 +12,7 @@ import { SCRIPT } from './context.mjs';
 import { renumber, giveNumbers, handNumbers, handedText, markClone } from './cmd-board.mjs';
 import { tidyLandedElsewhere } from './batches.mjs';
 import { machineName } from './machine.mjs';
+import { carriesRecord } from './ownfolder.mjs';
 import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir, dirLock, randomBase36, sleepSync } from './util.mjs';
 import { realMs } from './clock.mjs';
 import { noteWriter } from './copies.mjs';
@@ -98,7 +99,7 @@ function markUnsynced(root, why) {
   writeJson(file, { at, since: prev.since ?? at, seen: seenAt(prev), why, file: null });
 }
 
-class Stop extends Error {
+export class Stop extends Error {
   constructor(why, file = null) {
     super(why);
     this.file = file;
@@ -219,7 +220,7 @@ function carrierOf(ctx) {
   return { top, remote, line: isPresent(ctx.root) ? lineThere(ctx) : recordLine(loop), loop };
 }
 
-function underSyncLock(ctx, act) {
+export function underSyncLock(ctx, act) {
   const deadline = deadlineOf(ctx.env) ?? ownDeadline(ctx.board().config.get('sync.timeout'));
   const release = dirLock(localDir(ctx.root, 'sync.lock'), { waitMs: deadline ? Math.max(0, Math.min(LOCK_WAIT_MS, deadline.at - realMs())) : LOCK_WAIT_MS, staleMs: null, pidCheck: true });
   try {
@@ -307,7 +308,7 @@ function writeThere(ctx, draft, began) {
 }
 
 // brings the remote's line into this repository; what the clone holds of the record is not touched
-function bringLine(ctx, top, remote, line, deadline) {
+export function bringLine(ctx, top, remote, line, deadline) {
   const theirs = `refs/remotes/${remote}/${line}`;
   const has = remoteGit(ctx.board(), top, ['ls-remote', '--exit-code', remote, `refs/heads/${line}`], deadline);
   if (has.code === 2) git(top, ['update-ref', '-d', theirs], { allowFail: true });
@@ -401,7 +402,7 @@ function syncLocked(ctx, top, remote, loop, deadline) {
 // Hands the commit over on top of the tip `from` and tells what became of it: 'taken', 'late' when another clone was first, 'refused' when the remote said no
 // or lets this clone read and not push, 'away' when nothing was sent and the remote gave no answer, or 'unsure' when it was sent and nobody knows. What git
 // says in words differs between hosts, so the tip there tells.
-function handOver(ctx, top, remote, line, from, tip, deadline) {
+export function handOver(ctx, top, remote, line, from, tip, deadline) {
   const trace = ctx.local('handed-over.trace');
   const ask = (args, env) => {
     try {
@@ -421,7 +422,7 @@ function handOver(ctx, top, remote, line, from, tip, deadline) {
   const look = ask(['ls-remote', remote, `refs/heads/${line}`]);
   const there = look.out.split(/\s/)[0] || null;
   if (look.ok && there === tip) return { came: 'taken' };
-  if (look.ok && there !== from) return { came: 'late', why };
+  if (look.ok && there !== from) return { came: 'late', why, there };
   // a line that starts with ! is the remote's own answer, unless git says there that none came
   if (look.ok && !p.timedOut && (!sent || /^!\t(?!.*\t\[remote failure\])/m.test(p.out))) return { came: 'refused', why };
   return { came: sent ? 'unsure' : 'away', why };
@@ -617,11 +618,6 @@ function codeHome(ctx) {
   if (!top) return null;
   const worked = codeRepository(ctx.root, top);
   return worked ? `${top}, ${worked}` : null;
-}
-
-// A workspace commits the record folder when it starts a shared board; a code repository never does, even when the board's batches land in it.
-function carriesRecord(top, rec) {
-  return !!git(top, ['ls-files', '--', rec], { allowFail: true }).out;
 }
 
 function count(top, range) {
