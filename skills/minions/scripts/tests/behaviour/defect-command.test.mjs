@@ -54,7 +54,7 @@ const reaching = (e) => [
   ["sh -c 'minions ask \"x?\"'", RECORDS],
 ];
 
-test('a command that names a file outside its checkout or in the board\'s folder, or that records on this board, is refused on filing and on a card, with the way to write it, and nothing is recorded', withEnv({}, (e) => {
+test("a command that names a file outside its checkout or in the board's folder, or that records on this board, is refused on filing and on a card, with the way to write it, and nothing is recorded", withEnv({}, (e) => {
   const { card, add } = board(e);
   for (const [cmd, why] of reaching(e)) {
     for (const args of [add(cmd), ['probe', String(card), cmd]]) {
@@ -80,7 +80,7 @@ test('one command of a list that reaches past its checkout refuses the whole lis
   assert.match(r.err, FOLDER);
 }));
 
-test('a command that only mentions the board\'s folder in a text it searches for is taken, whole', withEnv({}, (e) => {
+test("a command that only mentions the board's folder in a text it searches for is taken, whole", withEnv({}, (e) => {
   const { card } = board(e);
   commitFile(e.dir, 'README.md', 'the record lies in .minions/red.mjs, once {probes}/red.mjs\n', 'the readme');
   const taken = [
@@ -199,7 +199,7 @@ test('a command names a file of its checkout from its top, as {dir}/<file>, and 
   }
 }));
 
-test('a relative path that holds the name of the board\'s root inside a longer path does not name the main checkout', async () => {
+test("a relative path that holds the name of the board's root inside a longer path does not name the main checkout", async () => {
   const { reachProblem } = await import('../../lib/faultshown.mjs');
   assert.equal(reachProblem('/app', 'cat src/app/check.txt', '/work/app-copy'), null);
   assert.equal(reachProblem('/app', 'cat /apple/check.txt', '/work/app-copy'), null);
