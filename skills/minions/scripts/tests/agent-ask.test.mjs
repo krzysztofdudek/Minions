@@ -30,7 +30,7 @@ test('a question from an agent goes to the lead, its question to the owner recor
   assert.match(e.ok(['ask', 'Which colour does the menu take?', '--to', 'lead', '--default', 'the colour it has'], call), /^Q1 asked to the lead: /m);
   const [asked] = questions(e);
   assert.deepEqual([asked.to, asked.agent], ['lead', 'A1']);
-  assert.deepEqual(leadMatters(libCtx(e)).map((m) => [m.kind, m.cmd]), [['stuck', 'minions answer Q1 "<your answer>"']], 'it goes to the lead\'s thread, and no agent is raised on it');
+  assert.deepEqual(leadMatters(libCtx(e)).map((m) => [m.kind, m.cmd]), [['stuck', 'minions answer Q1 "<your answer>" --pick <n>|none']], 'it goes to the lead\'s thread, and no agent is raised on it');
 
   const before = e.events().length;
   const refused = e.run(['ask', 'Which colour does the menu take?', '--to', 'owner', ...parts()], call);
