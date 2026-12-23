@@ -516,6 +516,10 @@ function metLine(b, card) {
 }
 
 function criterionEvidence(ctx, card, it) {
+  if (it.defects) {
+    const own = criterionEvidence(ctx, card, { ...it, defects: undefined });
+    return { level: 'pending', text: `${own.text} · not met while ${it.defects.map((d) => `defect ${d.no}`).join(' and ')} is open on it` };
+  }
   const b = ctx.board();
   {
     const t = criterionText(it.c);

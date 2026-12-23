@@ -84,7 +84,32 @@ export function failingTest(ctx, name, brings, { repo = null, where = '' } = {})
   const check = measure ?? checkOfTest(b, brings.flatMap((x) => x.criteria.map((n) => b.cards.get(x.ref).criteria[n - 1])));
   const run = check ? b.runsOfCheck(check).filter((r) => b.outcomeRun(r, check) && coversNames(r, [test]) && b.onTarget(r) && b.sameRepo(r.repo, repo)).pop() : null;
   if (run && namedVerdict(namedOutcomes(run, [test])) === 'green') throw new Refusal(`${where}the test "${cut(test, 100)}" passes on ${b.branchOf(repo)} (R${run.no}): it shows nothing broken; ${NONE}`, ctx.cmd(`show R${run.no}`));
+  sayUnshown(ctx, test, check, { repo, where });
   return { test, check };
+}
+
+const NAMES_OFFERED = 3;
+
+const pairs = (text) => new Set(Array.from({ length: Math.max(0, text.length - 1) }, (_, i) => text.slice(i, i + 2)));
+
+// how alike two names read, from 0 to 1: the pairs of letters they share
+function likeness(a, c) {
+  const x = pairs(a.toLowerCase());
+  const y = pairs(c.toLowerCase());
+  return x.size + y.size ? (2 * [...x].filter((p) => y.has(p)).length) / (x.size + y.size) : 0;
+}
+
+// a result nothing has given yet is taken, since a fix can bring its test; a renamed or mistyped name reads the same, so the answer says which names the run does hold
+function sayUnshown(ctx, test, check, { repo, where }) {
+  const b = ctx.board();
+  const runs = check ? b.runsOfCheck(check).filter((r) => b.outcomeRun(r, check)) : [...b.runs.values()].filter((r) => r.tests?.length);
+  const last = runs.filter((r) => b.onTarget(r) && b.sameRepo(r.repo, repo) && (!r.asked || r.asked.includes(test))).pop();
+  if (last && namedOutcomes(last, [test])[0].outcome !== 'missing') return;
+  const names = [...new Set((last?.tests ?? []).map((t) => t.name))];
+  const score = new Map(names.map((n) => [n, Math.max(likeness(test, n), likeness(test, n.split(' > ').at(-1)))]));
+  const near = names.sort((x, y) => score.get(y) - score.get(x)).slice(0, NAMES_OFFERED);
+  const found = last ? `R${last.no}, the last run of ${last.check} on ${b.branchOf(repo)}, does not list it` : `no run on ${b.branchOf(repo)} lists a result yet`;
+  ctx.after.push(`${where}no run has shown the test "${cut(test, 100)}" yet: ${found}${near.length ? `; the likeliest of its results: ${near.map((n) => `"${cut(n, 100)}"`).join(', ')}` : ''}`);
 }
 
 // the criteria a card names that one check measures over every item of a scope

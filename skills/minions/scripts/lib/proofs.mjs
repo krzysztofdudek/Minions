@@ -3,7 +3,7 @@
 // said of them is kept whoever names them, and a criterion reads it there, so tests named elsewhere for a time are heard all the same. What a criterion holds
 // itself is which results count for it: the act that takes work off the target, or takes a card back, says there and then that only a result given after it, on
 // a commit that holds what the criterion waits for, counts again.
-import { allPassed, outcomesByName, outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet, ownOutcome } from './outcomes.mjs';
+import { allPassed, outcomesByName, outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet, ownOutcome, namedOutcomes, coversNames } from './outcomes.mjs';
 import { notRunOf } from './runs.mjs';
 import { sameWords } from './rebase.mjs';
 import { isNamed, namedEarlier } from './rewording.mjs';
@@ -15,7 +15,7 @@ import { changeParts, namesCriterion, newCriteria } from './state.mjs';
 const KEPT = 20;
 
 export function newProofs() {
-  return { landCheck: null, counted: null, recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), asks: new Set(), requirements: [], changed: new Set(), far: new Set(), parents: new Set(), hears: new Map(), repos: new Set() };
+  return { landCheck: null, counted: null, recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), asks: new Set(), defects: new Map(), requirements: [], changed: new Set(), far: new Set(), parents: new Set(), hears: new Map(), repos: new Set() };
 }
 
 const workIn = (c) => !!(c.landed || c.done);
@@ -268,6 +268,49 @@ function takeCommand(b, r) {
 function takeOnTarget(b, r) {
   if (r.probe) takeCommand(b, r);
   else takeCheck(b, r);
+  for (const [id, reqs] of b.proofs.defects) {
+    const card = b.cards.get(id);
+    if (r.probe ? b.probes.get(r.probe)?.card === id : card.redTest?.check === r.check) for (const req of reqs) b.proofs.touched.add(req);
+  }
+}
+
+// the criteria a defect says it breaks, where they stand now
+function brokenBy(b, card) {
+  if (card.brings) return (card.whence ?? []).map((_, k) => b.leafAt(card, k)).filter(Boolean);
+  const { ref, criterion, quote } = card.breaks ?? {};
+  const req = criterion ? b.cards.get(ref) : null;
+  if (!req) return [];
+  const at = req.criteria.findIndex((c) => c.text === quote);
+  const index = at < 0 ? criterion - 1 : at;
+  return req.criteria[index] ? [{ req, index }] : [];
+}
+
+// whether the named result of a defect passes on the target, by the newest run kept that lists it
+function resultPasses(b, { check, test }, repo) {
+  let last = null;
+  for (const r of b.proofs.recent.get(check) ?? []) if (b.sameRepo(r.repo, repo) && coversNames(r, [test]) && !(last && behind(b, r, last))) last = r;
+  return !!last && namedVerdict(namedOutcomes(last, [test])) === 'green';
+}
+
+// whether everything that shows a defect passes on the target; one that nothing shows is mended by its work alone
+function shownMended(b, card, req) {
+  const commands = b.liveProbes(card).filter((p) => p.card === card.id);
+  if (!card.redTest && !commands.length) return false;
+  return (!card.redTest || resultPasses(b, card.redTest, req.repoGiven)) && commands.every((p) => p.last && sameRepo(b, req, p.last) && p.last.exit === 0);
+}
+
+// the defects in work that hold a criterion: each takes its "met" away until it is mended, whatever its results say
+const openOn = (b, req, index) => [...b.proofs.defects.keys()].map((id) => b.cards.get(id))
+  .filter((card) => brokenBy(b, card).some((x) => x.req === req && x.index === index) && !shownMended(b, card, req));
+
+// a defect is in work from the write that takes it in until it is finished or put away
+function keepDefect(b, card) {
+  const { defects, touched } = b.proofs;
+  const inWork = card.kind === 'defect' && !!card.accepted && !card.mark && !workIn(card);
+  const now = inWork ? [...new Set(brokenBy(b, card).map((x) => x.req.id))] : [];
+  for (const id of [...defects.get(card.id) ?? [], ...now]) touched.add(id);
+  if (now.length) defects.set(card.id, now);
+  else defects.delete(card.id);
 }
 
 // most runs are of a command that guards a card, and prove no criterion of a requirement
@@ -494,7 +537,8 @@ export function proofOf(b, req) {
   const items = slotsOf(b, req).map((slot, i) => {
     const x = proven(b, req, slot, i);
     const held = waitsFor(b, slot);
-    if (!held) return x;
+    const defects = openOn(b, req, i);
+    if (!held) return defects.length ? { ...x, ok: false, first: null, defects } : x;
     return { ...x, ok: false, first: null, once: null, held, ...(x.named ? { named: { ...x.named, kept: null } } : {}) };
   });
   return { items, ok: items.length > 0 && items.every((x) => x.ok) };
@@ -539,7 +583,8 @@ function turnMarks(b, req, e) {
   for (const x of metOf(b, req, own)) {
     const slot = slots[x.index];
     if (x.met && !slot.met) slot.metAt = { ...actOf(b, e), commit: x.since?.commit ?? x.since?.tip ?? null };
-    if (!x.met && slot.met) slot.lostAt = actOf(b, e);
+    const defect = own.items[x.index].defects?.[0];
+    if (!x.met && slot.met) slot.lostAt = { ...actOf(b, e), ...(defect ? { card: defect.id } : {}) };
     if (x.met !== slot.met || x.ok !== slot.ok) {
       b.proofs.changed?.add(req.id);
       b.proofs.far.add(req.id);
@@ -631,7 +676,7 @@ function relabelled(b, e) {
 }
 
 // the writes of cards after which a criterion they name may read otherwise
-const CARDS = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.demote', 'card.mark', 'card.done', 'card.see', 'card.return', 'tick', 'probe.add', 'probe.retire', 'probe.unretire', 'criterion.tests', 'batch.open', 'batch.join', 'batch.cancel', 'batch.takeover', 'batch.land', 'batch.revert', 'review.verdict', 'prune.knock']);
+const CARDS = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.demote', 'card.mark', 'card.done', 'card.see', 'card.return', 'card.under', 'tick', 'probe.add', 'probe.retire', 'probe.unretire', 'criterion.tests', 'batch.open', 'batch.join', 'batch.cancel', 'batch.takeover', 'batch.land', 'batch.revert', 'review.verdict', 'prune.knock']);
 // those after which the product may do another thing under a requirement, also when no criterion turned
 const DOES = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.demote', 'card.mark', 'card.done', 'card.return', 'batch.land', 'batch.revert', 'prune.knock']);
 
@@ -721,6 +766,7 @@ function touch(b, card, named = false) {
     return;
   }
   gather(b, card);
+  keepDefect(b, card);
   // a criterion can wait for a returned card that names another one by now
   for (const slot of b.proofs.waiting.get(card.id) ?? []) touched.add(slot.req);
   for (const id of card.from_cards) {
