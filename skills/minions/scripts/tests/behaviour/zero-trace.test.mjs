@@ -170,39 +170,6 @@ test('a revert that only changes the record first records a landing a stop cut o
   assert.equal(e.json(['show', String(greet)]).column, 'done');
 }));
 
-test('scrub rewrites a landing made with the old marks, and the commit numbered after its card, into commits with none; the record names the new commits', withEnv({}, (e) => {
-  const loop = setup(e);
-  e.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
-  const half = e.card('half', '[run] works', ['--area', 'c', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', String(half)]));
-  commitFile(wt, 'c.txt', 'c\n', `${half}: add c`);
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  const branch = git(wt, 'branch', '--show-current');
-  git(wt, 'checkout', '-q', '--detach', git(e.dir, 'rev-parse', 'main'));
-  git(wt, 'merge', '--no-ff', '-q', '-m', `Land B1: ${half} half`, '-m', `Minions-Batch: B1\nMinions-Loop: ${loop}`, branch);
-  const merge = git(wt, 'rev-parse', 'HEAD');
-  e.ok(['run', 'fast'], { cwd: wt });
-  git(e.dir, 'merge', '--ff-only', '-q', merge);
-  assert.match(e.ok(['land', 'B1']), /^found a landing of B1 that was not recorded: recorded it$/m);
-  const tree = git(e.dir, 'rev-parse', 'main^{tree}');
-  const dry = e.ok(['scrub', '--dry']);
-  assert.match(dry, /^would rewrite 2 commits of main from [0-9a-f]{7}: 1 landing, 0 reverts, 1 commit with card numbers or the board's lines$/m);
-  assert.equal(git(e.dir, 'rev-parse', 'main'), merge);
-  const refused = e.run(['scrub']);
-  assert.notEqual(refused.code, 0);
-  assert.match(refused.all, /needs his exact words/);
-  const out = e.ok(['scrub', '--words', 'clean the history']);
-  assert.match(out, /^rewrote 2 commits of main: 1 landing, 0 reverts, 1 commit with card numbers or the board's lines; main is at [0-9a-f]{7} \(was [0-9a-f]{7}\), with the same files; the record names the new commits$/m);
-  const now = git(e.dir, 'rev-parse', 'main');
-  assert.notEqual(now, merge);
-  assert.equal(git(e.dir, 'rev-parse', 'main^{tree}'), tree);
-  assert.equal(git(e.dir, 'log', '-1', '--format=%B', 'main'), "Merge branch 'half'");
-  assert.equal(git(e.dir, 'log', '-1', '--format=%s', 'main^2'), 'add c');
-  assertNoTrace(e.dir, loop);
-  assert.equal(e.json(['show', 'B1']).landed.commit, now);
-  assert.match(e.ok(['scrub', '--dry']), /^nothing to rewrite/m);
-}));
-
 test('the commits a cancelled batch leaves are kept under a reference that names neither the tool, the loop nor a label, and a reference an older version kept goes when its batch lands', withEnv({}, (e) => {
   const loop = setup(e);
   const greet = e.card('greet the visitor', '[run] it greets', ['--area', 'a', '--words', 'w']);
@@ -241,7 +208,6 @@ test('the skill, its part on driving by hand and every agent definition tell age
   const part = skillPart('Driving by hand');
   assert.match(part, /^## A repository carries no sign of the board$/m);
   assert.match(part, /names Minions, a board label \(B12, P12, V12, D12\) or a board card number: not code, comments, test names, file names, commit messages, branch names, pull requests or changelog lines\. The one exception is the repository of Minions itself/);
-  assert.match(part, /`minions scrub --words "…"`/);
   for (const f of ['agents/worker.md', 'agents/reviewer.md', 'com.github.copilot/agents/worker.agent.md', 'com.github.copilot/agents/reviewer.agent.md']) {
     assert.match(fs.readFileSync(path.join(top, f), 'utf8'), /nothing you write into a repository names Minions, a board label \(B12, P12, V12, D12\) or a board card number/, f);
   }
@@ -272,29 +238,4 @@ test('a requirement\'s places in code come from the commits the record names for
   const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
   ctx.root = e.dir;
   assert.deepEqual(placesOf(ctx, ctx.board().cards.get(e.state().record.find((x) => x.do === 'card.add' && x.no === invoices).id)), { files: ['src/tax.mjs'], cards: [tax] });
-}));
-
-test('scrub leaves every commit a remote already holds as it is', withEnv({}, (e) => {
-  setup(e);
-  const greet = e.card('greet the visitor', '[run] it greets', ['--area', 'a', '--words', 'w']);
-  const bye = e.card('say goodbye', '[run] it says goodbye', ['--area', 'a', '--words', 'w']);
-  const save = (file, text, subject) => {
-    fs.writeFileSync(path.join(e.dir, file), text);
-    git(e.dir, 'add', '--', file);
-    git(e.dir, 'commit', '-q', '-m', subject);
-    return git(e.dir, 'rev-parse', 'HEAD');
-  };
-  const origin = path.join(e.base, 'origin.git');
-  git(e.base, 'init', '-q', '--bare', origin);
-  git(e.dir, 'remote', 'add', 'origin', origin);
-  const held = save('hello.txt', 'hello\n', `${greet}: greet the visitor`);
-  git(e.dir, 'push', '-q', 'origin', 'main');
-  const local = save('bye.txt', 'bye\n', `${bye}: say goodbye`);
-  assert.match(e.ok(['scrub', '--dry']), /^would rewrite 1 commit of main from [0-9a-f]{7}: 0 landings, 0 reverts, 1 commit with card numbers or the board's lines$/m);
-  assert.match(e.ok(['scrub', '--words', 'clean the history']), /^rewrote 1 commit of main: 0 landings, 0 reverts, 1 commit with card numbers or the board's lines; main is at [0-9a-f]{7} \(was [0-9a-f]{7}\)/m);
-  assert.equal(git(e.dir, 'rev-parse', 'origin/main'), held);
-  assert.equal(git(e.dir, 'rev-parse', 'main~1'), held);
-  assert.equal(git(e.dir, 'log', '-1', '--format=%s', 'main~1'), `${greet}: greet the visitor`);
-  assert.notEqual(git(e.dir, 'rev-parse', 'main'), local);
-  assert.equal(git(e.dir, 'log', '-1', '--format=%s', 'main'), 'say goodbye');
 }));

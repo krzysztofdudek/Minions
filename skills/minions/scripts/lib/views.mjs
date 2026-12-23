@@ -50,7 +50,6 @@ import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
 import { lookText, lookParts, ageText, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod, clockSilent } from './care.mjs';
 import { clockMs } from './clock.mjs';
-import { waitFor } from './watch.mjs';
 import { entryLabel } from './flags.mjs';
 import { todayChanges, todayLines } from './planchanges.mjs';
 import { countCards, paceJson } from './pace.mjs';
@@ -1607,7 +1606,6 @@ function periodArg(ctx) {
 }
 
 export function cmdOwner(ctx) {
-  if (ctx.args.bool('wait')) return cmdOwnerWait(ctx);
   ctx.shortName();
   const period = periodArg(ctx);
   const b = ctx.board();
@@ -1697,22 +1695,6 @@ export function ownerItemLines(it) {
   if (it.sifted) out.push(siftedMark(it.sifted));
   if (it.say.length) out.push(`${SAYS}${sayLine(it.say)}`);
   return out;
-}
-
-export async function cmdOwnerWait(ctx) {
-  ctx.shortName();
-  const { replaced, items } = await waitFor(ctx, { name: 'owner-wait', gather: (c) => waitingOnOwner(c).map((it) => ({ ...it, key: `${it.kind}:${it.ref}` })) });
-  if (ctx.json) return { new: items.map((it) => ({ kind: it.kind, item: it.item, line: it.line, ...(it.told ? { told: it.told } : {}), cmd: it.cmd, says: it.say.map((s) => s.said) })), replaced };
-  if (replaced) {
-    ctx.out('replaced by a newer wait on this machine: nothing is printed here');
-    return;
-  }
-  ctx.out(`new, waiting on you: ${items.length}`);
-  items.forEach((it, i) => {
-    const [head, ...rest] = ownerItemLines(it);
-    ctx.out(`${i + 1}. ${head}`);
-    rest.forEach((l) => ctx.out(`   ${l}`));
-  });
 }
 
 export function cmdHealth(ctx) {

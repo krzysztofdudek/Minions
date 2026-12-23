@@ -41,7 +41,6 @@ Nothing the tool or an agent writes into a repository the board works on names M
 - Workers write their commit messages, the message of the commit that lands their work (`landing_message` in the report) and their pull requests by the repository's own rules. The tool keeps which commit serves which card in its record.
 - The tool names the branches it makes by the setting `branches`, which never names the board, and joins a landing as `land.join` says ([The settings](<The settings.md>)).
 - A shared board's record travels only through a repository the board does not work on, such as a workspace; `minions sync` refuses one registered with `minions repo add`.
-- Landings made before this rule, with the board's lines or card numbers, are rewritten in what no remote holds yet with `minions scrub --words "…"` (`--dry` shows what it would do first).
 
 ## What to start
 

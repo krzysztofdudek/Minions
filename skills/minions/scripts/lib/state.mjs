@@ -4493,28 +4493,6 @@ const HANDLERS = {
     batch.reverting = null;
     touch(batch, e);
   },
-  'history.rewrite'(b, e) {
-    const map = e.map && typeof e.map === 'object' ? e.map : {};
-    const to = (c) => (typeof c === 'string' && map[c]) || c;
-    const each = (o, keys) => {
-      if (o) for (const k of keys) if (o[k]) o[k] = to(o[k]);
-    };
-    const lists = (m) => (m ? Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Array.isArray(v) ? v.map(to) : v])) : m);
-    for (const x of b.batches.values()) {
-      if (!b.sameRepo(x.repo, e.repo)) continue;
-      each(x, ['base', 'tip', 'onTip']);
-      each(x.landed, ['commit', 'checked', 'tip', 'from']);
-      for (const k of ['commits', 'stood']) if (x.landed?.[k]) x.landed[k] = lists(x.landed[k]);
-      if (x.landed) x.landed.unnamed = x.landed.unnamed.map(to);
-      each(x.reverted, ['commit', 'checked']);
-      each(x.green, ['commit', 'target', 'tip']);
-      for (const r of x.reports) {
-        each(r, ['tip']);
-        if (r.commits) r.commits = lists(r.commits);
-      }
-    }
-    for (const c of b.cards.values()) if (b.sameRepo(c.repo, e.repo)) each(c.landed, ['commit', 'checked', 'tip']);
-  },
   'batch.revert'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
