@@ -1365,7 +1365,7 @@ export function unbuiltOwner(b) {
   return { changes: labels, since, line: `${plural(list.length, 'change')} you agreed ${list.length === 1 ? 'has' : 'have'} no work: nobody builds ${list.length === 1 ? 'it' : 'them'}${since ? `, ${list.length === 1 ? '' : 'the oldest '}agreed on ${localDay(since)}` : ''} (${labels.slice(0, 10).join(' ')}${labels.length > 10 ? ` and ${labels.length - 10} more` : ''})` };
 }
 
-const OWNER_KIND_ORDER = { question: 0, merge: 1, look: 2, task: 3, idea: 4, change: 5, text: 6 };
+const OWNER_KIND_ORDER = { question: 0, merge: 1, look: 2, idea: 4, change: 5, text: 6, task: 7 };
 
 export const SAYS = 'he answers an agent with: ';
 

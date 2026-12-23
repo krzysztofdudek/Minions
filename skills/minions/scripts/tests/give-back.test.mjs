@@ -9,7 +9,7 @@ function filed(e) {
   e.ok(['add', 'deploy to production', '--for', 'owner', '--plain', PLAIN, '--why', 'slip', '--by', 'agentA']);
 }
 
-test('the agent that filed an owner\'s task hands it back while nobody has taken it: it waits for the owner as an idea, and his daily line says so', withEnv({ git: false }, (e) => {
+test('the agent that filed an owner\'s task hands it back while nobody has taken it: it waits for the owner as a matter, and his daily line says so', withEnv({ git: false }, (e) => {
   filed(e);
   assert.equal(e.json(['show', '1']).column, 'owner');
   assert.match(e.ok(['edit', '1', '--for', 'agents', '--by', 'agentA']), /^1 edited: for · 1 ideas \(waits for the owner: /m);
@@ -35,7 +35,7 @@ test('once the owner has taken it, an agent cannot hand it back; his own words c
   e.ok(['accept', '1', '--words', 'I take it']);
   const taken = e.run(['edit', '1', '--for', 'agents', '--by', 'agentA']);
   assert.equal(taken.code, 1);
-  assert.match(taken.err, /on an accepted card, making card 1 work for an agent is the console's: this call comes from agentA, not the session that leads the board; nothing is recorded/);
+  assert.match(taken.err, /card 1 is a task the owner took: only his exact words hand it back to the agents; nothing is recorded/);
   assert.equal(e.json(['show', '1']).column, 'owner');
   e.ok(['edit', '1', '--for', 'agents', '--words', 'give it to them']);
   assert.equal(e.json(['show', '1']).column, 'ready');
