@@ -21,7 +21,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 
 | Key | Default | What it changes |
 |---|---|---|
-| `checks.<name>.cmd` | none | The shell command of a named check, such as `fast` or `full` |
+| `checks.<name>.cmd` | none | The shell command of a named check, such as `fast` or `full`. A run about the target or a batch starts in a clean folder of its own, made from the commit, without installed packages or anything else git does not track: the command brings what it needs (an install step first, or the dev container) |
 | `checks.<name>.when` | `landing` for the board's first check, `release` for the others | When the check runs as a gate: `landing` (on the merged result before every landing; red sends the batch back), a number N (on the target's tip after every N landings) or `release` (only at `gate`). Every check runs at the release gate |
 | `checks.<name>.heavy` | `false` | A heavy check is never repeated by a reviewer and may run detached |
 | `checks.<name>.exclusive` | `false` | The check runs alone on this machine |

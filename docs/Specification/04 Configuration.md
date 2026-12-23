@@ -11,7 +11,7 @@ Configuration is the fold of `config` events over these defaults.
 | `mode` | `balanced` | review policy preset: `fast`, `balanced`, `strict` (6.6) |
 | `review.routine`, `review.standard`, `review.critical` | from `mode` | `none`, `checkpoint`, `before`; an explicit key overrides the preset |
 | `review.clears` | `false` | a reviewer judges each change to what protects in its range and may clear it (7.6, 9); off, only `fine`, by the session that leads the board, clears a flag |
-| `checks.<name>.cmd` | none | shell command of a named check |
+| `checks.<name>.cmd` | none | shell command of a named check. A run about the target or a batch starts in a clean folder of its own, made from the commit, so the command brings what it needs (an install step, or the dev container); a run that fails there with its command or a package not found says so |
 | `checks.<name>.heavy` | `false` | a heavy check is never repeated by a reviewer and may run detached |
 | `checks.<name>.exclusive` | `false` | the check runs alone on this machine: the tool takes a machine-wide lock for it |
 | `checks.<name>.ci` | `false` | the check reads the CI result of the push branch (`push.branch`): the engine runs it once after each green or red CI result of that branch, whatever its `when` says, with `MINIONS_CI_BRANCH` set to that branch, and a card waiting for it waits for that run; no check that is not set so runs after a CI result. An agent's `run` of it executes nothing: it prints the check's last run and the last CI result and records nothing; a worker's brief lists only the landing checks and the other checks its cards name that are not so set |

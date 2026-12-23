@@ -1779,7 +1779,7 @@ export function gate(ctx, tag) {
   const checkout = () => {
     if (tc === undefined) {
       tc = null;
-      try { tc = ctx.targetCheckout(b.product); } catch {}
+      try { tc = ctx.targetCheckout(null); } catch (e) { lines.push(`no check runs at the tip: ${e.message}`); }
     }
     return tc;
   };
@@ -1787,7 +1787,7 @@ export function gate(ctx, tag) {
   for (const c of tip ? b.config.checks() : []) {
     // a run that read the CI result of the push branch at the tip counts as one made here; a check that reads CI is never started by the gate
     const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.configured && x.state === 'done' && x.commit === tip && !x.dirty);
-    if (!atTip() && !c.ci && checkout()) runCommand(ctx, { check: c.name, cmd: c.cmd, cwd: tc, where: 'target', repo: null, timeout: c.timeout, exclusive: c.exclusive, retries: c.retries });
+    if (!atTip() && !c.ci && checkout()) runCommand(ctx, { check: c.name, cmd: c.cmd, cwd: tc, where: 'target', timeout: c.timeout, exclusive: c.exclusive, retries: c.retries });
     const r = atTip();
     if (r) tipRuns.set(c.name, r);
     const when = whenText(b.config.gateWhen(c.name));

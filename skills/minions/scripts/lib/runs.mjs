@@ -7,7 +7,7 @@ import { spawn, spawnSync, runToEnd } from './spawns.mjs';
 import { fileURLToPath } from 'node:url';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
-import { head, dirtyFiles, topLevel, commonDir } from './git.mjs';
+import { git, head, dirtyFiles, topLevel, commonDir } from './git.mjs';
 import { LockHeld, adoptLock, dirLock, lockHolder, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, shq } from './util.mjs';
 import { imageTagsOf, lockImageTags, removeImages } from './containers.mjs';
 import { endRunIn, enterBox } from './shared-box.mjs';
@@ -118,11 +118,22 @@ export function notRunOf(run) {
 }
 
 // why such a run shows none, the last line of its output named when its command could not start
+const CLEAN_FOLDER_NOTE = 'minions: this check ran in a clean folder of its own, made from the commit: what git does not track, such as installed packages, is not there. The command of the check has to bring what it needs: an install step, or the dev container.';
+const NOT_FOUND = /command not found|: not found\b|is not recognized as|Cannot find (?:module|package)|ERR_MODULE_NOT_FOUND|ModuleNotFoundError|No module named/i;
+
+// a check that failed for want of something a working checkout holds and a clean folder does not
+const lacksWhatItNeeds = (exit, output) => exit !== 0 && (CANNOT_FIND.includes(exit) || NOT_FOUND.test(output));
+const CANNOT_FIND = [127, 9009];
+
+// a folder the tool made for a run stands on a commit and on no branch
+const ownFolder = (top) => !!top && !git(top, ['symbolic-ref', '-q', 'HEAD'], { allowFail: true }).ok;
+
 export function notRunReason(run) {
   if (probeNotRun(run)) return containerNote(run);
   if (run.exit === CUT_OFF) return 'stopped at its time limit';
-  const said = String(run.tail ?? '').trim().split('\n').at(-1).trim();
-  return `its command could not start${said ? `: ${said.slice(0, 200)}` : ''}`;
+  const lines = String(run.tail ?? '').trim().split('\n').map((l) => l.trim());
+  const said = lines.filter((l) => l !== CLEAN_FOLDER_NOTE).at(-1) ?? '';
+  return `its command could not start${said ? `: ${said.slice(0, 200)}` : ''}${lines.includes(CLEAN_FOLDER_NOTE) ? '; it ran in a clean folder of its own, so its command has to bring what it needs: an install step, or the dev container' : ''}`;
 }
 
 // the line that says why a probe did not run for its dev container, or null for any other run
@@ -582,6 +593,7 @@ export async function execMain(arg, parent = null) {
     removeImages(imageTags);
     unlockImages();
   });
+  if ((copy || spec.clean) && spec.check !== 'probe' && lacksWhatItNeeds(result.exit, readText(spec.log))) fs.writeSync(fd, `${CLEAN_FOLDER_NOTE}\n`);
   if (spec.outcomes) {
     try {
       const env = withAgentEnv(withoutCode(process.env), spec.set, spec.bin);
@@ -675,11 +687,8 @@ function batchWorktree(ctx, o, top) {
 function checkFolder(ctx, o, top, commit) {
   if (batchWorktree(ctx, o, top)) return reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`);
   if (!commit || o.where !== 'target' || !ctx.board().config.check(o.check)) return null;
-  let own = false;
-  try {
-    own = samePath(ctx.targetCheckout(o.repo ?? null), top);
-  } catch {}
-  return own ? reserveCheckCopy(ctx, top, `target-${o.check}`, commit) : null;
+  const target = ctx.targetCheckoutIfAny(o.repo ?? null);
+  return target && samePath(target, top) ? reserveCheckCopy(ctx, top, `target-${o.check}`, commit) : null;
 }
 
 // the process that runs the probe (execMain) finds or makes its dev container, from what it is given here
@@ -709,7 +718,7 @@ function suiteOf(ctx, o) {
   return { what, board: path.basename(ctx.root), first };
 }
 
-function execOnce(ctx, { cmd, cwd, set, timeout, lock, check, log, checkCopy, suite, boxed, outcomes }) {
+function execOnce(ctx, { cmd, cwd, set, timeout, lock, check, log, checkCopy, clean, suite, boxed, outcomes }) {
   const token = randomBase36(10);
   const dir = ownerOnlyDir(ctx.local('runs'));
   const specFile = path.join(dir, `.x-${token}.json`);
@@ -717,7 +726,7 @@ function execOnce(ctx, { cmd, cwd, set, timeout, lock, check, log, checkCopy, su
   // the wait is told by this process, whose output reaches the person at the terminal and whoever runs the tool inside its own process; the wrapper then takes the lock over, since it and its check can outlive this process when it is killed
   const release = lock ? takeExclusive(lock, check) : null;
   try {
-    writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy, boxed, suite, outcomes }, { mode: 0o600 });
+    writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy, clean, boxed, suite, outcomes }, { mode: 0o600 });
     ctx.beforeWait?.();
     runToEnd(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   } finally {
@@ -739,9 +748,8 @@ export function whereOf(ctx, dir) {
   const top = topLevel(dir) ?? dir;
   for (const x of b.openBatches()) if (x.worktree && samePath(x.worktree, top)) return { where: 'batch', batch: x.id };
   for (const r of b.reviews.values()) if (!r.verdict && r.kind === 'debt' && r.worktree && samePath(r.worktree, top)) return { where: 'review', review: r.id };
-  try {
-    if (samePath(ctx.targetCheckout(ctx.board().product), top)) return { where: 'target' };
-  } catch {}
+  const target = ctx.targetCheckoutIfAny(null);
+  if (target && samePath(target, top)) return { where: 'target' };
   return { where: 'other' };
 }
 
@@ -786,7 +794,7 @@ export function runCommand(ctx, o) {
       const no = nextNo('run');
       const log = newLog(ctx.root, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
-      writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, boxed, suite, outcomes, only: o.only ?? undefined }, { mode: 0o600 });
+      writeJson(specFile, { cmd, cwd, set, shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, clean: ownFolder(top), boxed, suite, outcomes, only: o.only ?? undefined }, { mode: 0o600 });
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
@@ -808,7 +816,7 @@ export function runCommand(ctx, o) {
   for (let i = 0; i < attempts; i++) {
     if (i > 0) fs.appendFileSync(tmpLog, `\nminions: attempt ${i + 1} of ${attempts}\n`);
     const started = clockMs();
-    r = execOnce(ctx, { cmd, cwd, set, timeout: o.timeout, lock, check: o.check, log: tmpLog, checkCopy: copy ?? undefined, boxed, suite, outcomes });
+    r = execOnce(ctx, { cmd, cwd, set, timeout: o.timeout, lock, check: o.check, log: tmpLog, checkCopy: copy ?? undefined, clean: ownFolder(top), boxed, suite, outcomes });
     if (r.exit === 0) {
       if (sawRed) flaky = true;
       break;
@@ -890,7 +898,7 @@ function together(ctx, prepared, limit, many) {
     const dir = x.copy?.wt ?? x.o.cwd;
     const cmd = commandOf(ctx, x.o, dir);
     fs.writeFileSync(x.log, '');
-    writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, dir), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check, checkCopy: x.copy ?? undefined, boxed: x.boxed, outcomes: readerFor(ctx, x.o) }, { mode: 0o600 });
+    writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, dir), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check, checkCopy: x.copy ?? undefined, clean: ownFolder(x.top), boxed: x.boxed, outcomes: readerFor(ctx, x.o) }, { mode: 0o600 });
   });
   writeJson(many, { limit: Math.max(1, limit), parent: process.pid, jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
   ctx.beforeWait?.();

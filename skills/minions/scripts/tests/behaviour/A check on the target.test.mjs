@@ -27,3 +27,18 @@ test('a check on the target runs in a folder of its own at the commit it asks ab
   const run = e.json(['show', 'R1']);
   assert.equal(run.commit, git(e.dir, 'rev-parse', 'HEAD'));
 }));
+
+test('a check that fails for a command or a package the clean folder does not hold says where it ran and what its command has to bring', withEnv({}, (e) => {
+  commitFile(e.dir, '.gitignore', 'node_modules/\n', 'ignore the installed');
+  e.board('the goal', ['--check', `fast=node -e "require('left-out')"`, '--check', 'full=no-such-command-anywhere']);
+  for (const name of ['fast', 'full']) {
+    const r = e.run(['run', name]);
+    assert.notEqual(r.code, 0);
+    assert.match(r.out, /ran in a clean folder of its own[^\n]*an install step, or the dev container/);
+  }
+}));
+
+test('a check that fails for any other reason says nothing about the folder', withEnv({}, (e) => {
+  e.board('the goal', ['--check', `fast=${inlineScript('process.exit(1);')}`]);
+  assert.doesNotMatch(e.run(['run', 'fast']).out, /clean folder/);
+}));
