@@ -307,3 +307,32 @@ test('the remote of a record reaches the same place inside a hook of another rep
   assert.equal(theirs.tip(), there());
   for (const { dir } of [mine, theirs]) for (const left of ['sending', 'refs/arrived']) assert.deepEqual(fs.existsSync(path.join(dir, left)) ? fs.readdirSync(path.join(dir, left)) : [], []);
 });
+
+test('an act of two writes reaches two other machines whole through one push, also when the host dies after it took it, and one that loses that push is worked out again or refused', { skip: process.platform === 'win32' && 'a hook of git on Windows does not know the process it runs for' }, () => {
+  const shared = world(start());
+  const [mine, theirs] = shared.machines;
+  const third = path.join(shared.home, 'record of Ula');
+  newRecord(third);
+  const look = () => sharedAct({ store: gitStore(third), remote: gitRemote(third, mine.at), redo, putAside() {}, now: realMs, pause: sleepSync, chance: Math.random }, null);
+  look();
+  hook(shared.place, 'post-receive', DIES);
+  const said = mine.does({ do: 'close', no: 1, words: 'yes' });
+  assert.deepEqual([said.tip, said.tries], [mine.tip(), 2]);
+  assert.equal(theirs.does({ do: 'close', no: 1, words: 'no' }).refused, 'question 1 is closed');
+  assert.equal(look().tip, said.tip);
+  assert.deepEqual(theirs.lines().slice(1).map(({ act, second }) => [act, Boolean(second)]), [['closes 1', false], ['finishes the act before: closes 1', true]]);
+  assert.equal(gitStore(third).read().files.has(questionFile(1)), false);
+  assert.equal(JSON.parse(gitStore(third).versions(questionFile(1))[1].text).words, 'yes');
+  let met = false;
+  const remote = gitRemote(theirs.dir, theirs.at);
+  const handOver = (from, to) => {
+    if (!met) mine.does({ do: 'file', title: 'mine' });
+    met = true;
+    return remote.handOver(from, to);
+  };
+  const lost = theirs.does({ do: 'end', no: 2, words: 'done' }, {}, {}, { remote: { ...remote, handOver } });
+  assert.deepEqual([lost.tip, lost.tries], [theirs.tip(), 2]);
+  const files = sameEverywhere(shared);
+  assert.deepEqual([files.has(cardFile(2)), card(files, 25).title], [false, 'mine']);
+  assert.equal(look().tip, lost.tip);
+});
