@@ -52,13 +52,13 @@ function probeArea(b, p) {
 export function debtFlags(b, repo, area) {
   const out = [];
   for (const x of b.batches.values()) {
-    if (x.state !== 'landed' || (x.repo ?? null) !== (repo ?? null) || (area != null && x.area !== area)) continue;
+    if (x.state !== 'landed' || !b.sameRepo(x.repo, repo) || (area != null && x.area !== area)) continue;
     const items = landedItems(x);
     if (!items.length || flagSettled(b, x.id, items) || doubtWaiting(b, x.id)) continue;
     out.push({ ref: x.id, items });
   }
   for (const p of b.probes.values()) {
-    if (!p.retired || probeRepo(b, p) !== (repo ?? null) || (area != null && probeArea(b, p) !== area)) continue;
+    if (!p.retired || !b.sameRepo(probeRepo(b, p), repo) || (area != null && probeArea(b, p) !== area)) continue;
     if (flagSettled(b, p.id) || doubtWaiting(b, p.id)) continue;
     const cited = p.retired.decision ? b.decisions.get(p.retired.decision) : null;
     out.push({ ref: p.id, items: [`retired${p.retired.by ? ` by ${p.retired.by}` : ''}${cited ? ` under D${cited.no}` : ''}: ${p.retired.why ?? 'no reason given'}`] });

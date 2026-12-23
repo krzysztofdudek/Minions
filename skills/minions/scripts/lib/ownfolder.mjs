@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git, topLevel } from './git.mjs';
-import { readJson } from './util.mjs';
+import { insidePath, readJson } from './util.mjs';
 
 // A workspace commits the record folder when it starts a shared board; a code repository never does, even when the board's batches land in it.
 // Not remembered between calls: a long-running engine must see the record once the workspace commits it.
@@ -13,7 +13,7 @@ export function carriesRecord(top, rec) {
 // a board that names no repository and sits in a plain folder, or in a workspace that carries its record, has no code to land: its cards are worked in its own folder and finished by their reports
 export function worksInOwnFolder(ctx) {
   const b = ctx.board();
-  if (b.config.get('product')) return false;
+  if (b.product) return false;
   if ([...b.cards.values()].some((c) => c.repoGiven || c.repo)) return false;
   if (Object.keys(readJson(ctx.local('repos.json'), {})).length) return false;
   const top = topLevel(ctx.root);
@@ -62,4 +62,27 @@ export function folderSnapshot(root) {
 export function changedFiles(before, after) {
   const names = new Set([...Object.keys(before), ...Object.keys(after)]);
   return [...names].filter((n) => before[n] !== after[n]).sort().map((n) => (Object.hasOwn(after, n) ? n : `${n} (removed)`));
+}
+
+// whether a proof, which is prose, names a file that lies in the folder: what is asked of a folder that cannot be compared
+export function namesFileIn(dir, proofs) {
+  const lies = (name) => {
+    const file = path.resolve(dir, name);
+    return fs.existsSync(file) && fs.statSync(file).isFile() && insidePath(file, dir);
+  };
+  return proofs.some((text) => {
+    const words = String(text).split(/\s+/).filter(Boolean);
+    const quoted = [...String(text).matchAll(/[`"']([^`"'\n]+)[`"']/g)].map((m) => m[1]);
+    // a file's name may hold spaces, so each run of up to eight words is asked for too
+    const runs = words.flatMap((_, i) => words.slice(i, i + 8).map((_w, k) => words.slice(i, i + k + 1).join(' ')));
+    return [...quoted, ...runs].some((x) => [x, x.replace(/^[(`"'[]+|[)`"'\].,;:!?]+$/g, '')].some((name) => name && lies(name)));
+  });
+}
+
+// the files of an own folder that changed since its batch was dispatched; where the tool kept no digest then, or the folder is too big to digest, the answer says so
+export function folderChanges(ctx, batch) {
+  if (!batch.snapshot) return { unknown: true };
+  const now = folderSnapshot(matterBatch(batch) ? batch.worktree : ctx.root);
+  if (batch.snapshot.over || now.over) return { over: true };
+  return { changed: changedFiles(batch.snapshot.files, now.files) };
 }
