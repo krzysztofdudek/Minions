@@ -18,7 +18,8 @@ function writeBeforeTracing(dir) {
   fs.writeFileSync(path.join(rec, '.gitattributes'), '* -text\n');
   fs.writeFileSync(path.join(rec, 'local', 'writer'), `${W}\n`);
   const init = { id: `${W}.1`, n: 1, at: '2026-01-01T00:00:00Z', by: 'owner', via: 'cli', words: 'start it', do: 'init', goal: 'A shop written before tracing began', target: 'main', mode: 'local', loop: 'old789', commit: null };
-  fs.writeFileSync(path.join(rec, 'events', `${W}.jsonl`), JSON.stringify(init) + '\n');
+  const product = { id: `${W}.2`, n: 2, at: '2026-01-01T00:00:00Z', by: 'owner', via: 'cli', words: 'start it', do: 'config', key: 'product', value: 'repo' };
+  fs.writeFileSync(path.join(rec, 'events', `${W}.jsonl`), [init, product].map((x) => JSON.stringify(x) + '\n').join(''));
 }
 
 test('a fresh board traces from init with no question asked: a card with no words and no agreed requirement behind it waits in Ideas, and his words do not take it in', withEnv({ traces: true }, (e) => {

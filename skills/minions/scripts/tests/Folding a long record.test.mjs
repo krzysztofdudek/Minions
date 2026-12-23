@@ -44,6 +44,8 @@ function readPlainly(events) {
 
 test('reading a long record works out the order of the requirement tree at most once for each event that changes the tree, and builds the same state', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  // the plain reading below settles no card's repository
+  e.ok(['set', 'product', 'none']);
   lengthenRecord(e.dir, 100000, { tree: true });
   const events = readEvents(e.dir);
   let grown = 0;
