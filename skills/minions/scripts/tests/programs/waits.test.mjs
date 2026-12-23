@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, wtOf, until, track, SCRIPT, PATIENCE } from './helpers.mjs';
-import { HEAD, WORKER, SLOW, setup, tick, of, settle, go } from './engine-kit.mjs';
-import { world, onMachine } from './sync-kit.mjs';
-import { Ctx } from '../lib/context.mjs';
-import { parseArgs } from '../lib/args.mjs';
-import { leadMatters } from '../lib/matters.mjs';
-import { conflictFiles, probeCost } from '../lib/health.mjs';
+import { withEnv, script, wtOf, until, track, SCRIPT, PATIENCE } from '../board.mjs';
+import { HEAD, WORKER, SLOW, runner, tick, settle, go } from '../engine-kit.mjs';
+import { world, onMachine } from '../sync-kit.mjs';
+import { Ctx } from '../../lib/context.mjs';
+import { parseArgs } from '../../lib/args.mjs';
+import { leadMatters } from '../../lib/matters.mjs';
+import { conflictFiles, probeCost } from '../../lib/health.mjs';
 
 function libCtx(e) {
   const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
@@ -19,11 +19,29 @@ function libCtx(e) {
 
 const waitMatters = (e) => leadMatters(libCtx(e)).filter((m) => m.kind === 'wait');
 const waits = (e) => e.json(['health', 'waits']).items;
+const leadCalls = (e) => e.json(['list', 'agents']).agents.filter((a) => a.role === 'lead');
+const questions = (e) => e.json(['list', 'questions']).questions;
+const batches = (e) => e.json(['list', 'batches']).batches;
+
+function setup(e, { worker = WORKER } = {}) {
+  e.board('the goal', ['--local', ...e.passing(script(e, 'ok.mjs', 'process.exit(0)\n'))]);
+  e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', worker), '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+}
+
+const work = (e, title, criterion, flags = []) => e.card(title, criterion, ['--tag', 'feature:work', ...flags, '--words', 'w']);
+// a defect of the leaf's criterion, shown by a named test that no run lists, so no command shows it
+function jumps(e, criterion = '[see] the search box stays on its row') {
+  const leaf = e.leaf('the search box', criterion);
+  return Number(e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'the search box jumps', '--tag', 'feature:work', '--words', 'w']).match(/^(\d+) /m)[1]);
+}
 
 test('a reported batch the engine has not landed shows in health with how long and the move; past wait.limit it goes to the lead once, with the move as its command', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
-  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[run] it works', '--area', 'a', '--words', 'w']);
+  work(e, 'one', '[run] it works', ['--area', 'a']);
   tick(e);
   await settle(e);
   assert.equal(e.json(['show', 'B1']).state, 'reported');
@@ -39,7 +57,7 @@ test('a reported batch the engine has not landed shows in health with how long a
   assert.match(m.line, /^B1 reported and not landed for /);
   assert.equal(m.cmd, 'minions land B1');
   tick(e);
-  assert.equal(of(e, 'lead.open').length, 0, 'no agent is raised for it');
+  assert.equal(leadCalls(e).length, 0, 'no agent is raised for it');
   assert.equal(waitMatters(e).length, 1, 'one matter for one wait');
   e.ok(['land', 'B1']);
   assert.equal(e.json(['health']).waits.value, 0);
@@ -48,15 +66,15 @@ test('a reported batch the engine has not landed shows in health with how long a
 }));
 
 test("a card that stopped twice on a question is no wait: each stop goes to the lead, its answer frees the card, and only a question of the owner's holds it", withEnv({}, async (e) => {
-  setup(e, { check: true });
+  setup(e);
   e.ok(['engine', 'off', '--words', 'by hand']);
-  e.ok(['add', '--tag', 'feature:work', 'pick a db', '--c', '[run] it works', '--area', 'db', '--words', 'w']);
+  const db = work(e, 'pick a db', '[run] it works', ['--area', 'db']);
   const inbox = path.join(e.dir, '.minions', 'local', 'inbox');
   let wt = null;
   const stop = (note) => {
-    wt ??= wtOf(e.ok(['dispatch', '1']));
+    wt ??= wtOf(e.ok(['dispatch', String(db)]));
     fs.mkdirSync(inbox, { recursive: true });
-    fs.writeFileSync(path.join(inbox, 'B1.json'), JSON.stringify({ cards: { 1: { state: 'stuck', note } } }));
+    fs.writeFileSync(path.join(inbox, 'B1.json'), JSON.stringify({ cards: { [db]: { state: 'stuck', note } } }));
     e.ok(['report', 'B1'], { cwd: wt });
   };
   stop('postgres or sqlite?');
@@ -66,11 +84,11 @@ test("a card that stopped twice on a question is no wait: each stop goes to the 
   assert.deepEqual(waits(e), [], 'its question waits for the lead, which is no wait for the owner');
   e.ok(['answer', 'Q2', 'sqlite, as before']);
   assert.deepEqual(waits(e), [], 'the lead\'s answer frees it: the second stop leaves no wait behind');
-  assert.equal(e.json(['show', '1']).blocked, false);
+  assert.equal(e.json(['show', String(db)]).blocked, false);
   e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
   assert.deepEqual(waitMatters(e), [], 'no matter is raised for a wait');
-  e.ok(['ask', 'Which database does the app use?', '--context', 'Its worker asked twice.', '--option', 'sqlite => one file', '--option', 'postgres => a server', '--recommend', '1', '--because', 'it is simpler', '--blocks', '1']);
-  assert.equal(e.json(['show', '1']).blocked, true, 'only his question holds it');
+  e.ok(['ask', 'Which database does the app use?', '--context', 'Its worker asked twice.', '--option', 'sqlite => one file', '--option', 'postgres => a server', '--recommend', '1', '--because', 'it is simpler', '--blocks', String(db)]);
+  assert.equal(e.json(['show', String(db)]).blocked, true, 'only his question holds it');
   assert.deepEqual(waits(e), [], 'and no wait shows for it');
 }));
 
@@ -78,7 +96,7 @@ test('an agent silent past agent.silent shows in health with how long and its lo
   setup(e, { worker: SLOW });
   e.ok(['set', 'agent.silent', '0', '--words', 'at once']);
   e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
-  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[run] it works', '--area', 'a', '--words', 'w']);
+  work(e, 'one', '[run] it works', ['--area', 'a']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   const [w] = waits(e);
   assert.equal(w.kind, 'silent');
@@ -86,7 +104,7 @@ test('an agent silent past agent.silent shows in health with how long and its lo
   for (let i = 0; i < 3; i++) assert.doesNotMatch(tick(e), /wait on|to the owner/);
   const [m] = waitMatters(e);
   assert.deepEqual([m.wait.kind, m.cmd], ['silent', 'minions log A1']);
-  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length], [0, 0], 'no call and no question');
+  assert.deepEqual([leadCalls(e).length, questions(e).length], [0, 0], 'no call and no question');
   go(e, 'B1');
   await settle(e);
 }));
@@ -141,70 +159,70 @@ test('health counts the files of landing conflicts over the last 7 days, the mos
 
 test('a defect with no probe and no check of its own shows no wait in health, raises no lead call, and the engine gives it to a worker at once', withEnv({}, async (e) => {
   setup(e);
-  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
-  assert.doesNotMatch(e.ok(['health', 'waits']), /card 1/);
+  const box = jumps(e);
+  assert.doesNotMatch(e.ok(['health', 'waits']), new RegExp(`card ${box}\\b`));
   const first = tick(e);
   assert.doesNotMatch(first, /L\d+ wait/);
   assert.match(first, /B1 dispatched: 1 card/);
   assert.deepEqual(waitMatters(e), []);
-  assert.equal(of(e, 'lead.open').length, 0);
+  assert.equal(leadCalls(e).length, 0);
   await settle(e);
 }));
 
 test('a defect whose check is green on the target gets no lead call and goes to a worker', withEnv({}, async (e) => {
   setup(e);
-  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[run] the search box stays on its row', '--words', 'w']);
+  jumps(e, '[run] the search box stays on its row');
   const first = tick(e);
   assert.doesNotMatch(first, /L\d+ wait/);
   assert.match(first, /B1 dispatched: 1 card/);
   await settle(e);
   assert.deepEqual(waitMatters(e), []);
-  assert.equal(of(e, 'lead.open').length, 0);
+  assert.equal(leadCalls(e).length, 0);
 }));
 
 test('a ready defect no command shows is called on by no lead over several rounds, so no count of calls starts on it and the owner is asked nothing', withEnv({}, async (e) => {
   setup(e);
-  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
+  const box = jumps(e);
   for (let i = 0; i < 3; i++) {
     tick(e);
     await settle(e);
   }
   assert.deepEqual(waitMatters(e), []);
-  assert.equal(of(e, 'lead.open').length, 0);
-  assert.equal(of(e, 'question').length, 0);
-  assert.equal(of(e, 'batch.open').length, 1);
+  assert.equal(leadCalls(e).length, 0);
+  assert.equal(questions(e).length, 0);
+  assert.equal(batches(e).length, 1);
 }));
 
 test('a defect no command shows goes to a worker with no lead call, so no lead takes it into work and the owner is asked nothing', withEnv({}, async (e) => {
   setup(e);
-  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
+  const box = jumps(e);
   assert.match(tick(e), /B1 dispatched: 1 card/);
   await settle(e);
-  assert.equal(of(e, 'lead.open').length, 0);
-  assert.equal(of(e, 'question').length, 0, 'nobody asked the owner');
-  assert.match(e.ok(['show', '1']), /^accepted: owner$/m, 'it stays taken in by the owner\'s words alone');
+  assert.equal(leadCalls(e).length, 0);
+  assert.equal(questions(e).length, 0, 'nobody asked the owner');
+  assert.match(e.ok(['show', String(box)]), /^accepted: owner$/m, 'it stays taken in by the owner\'s words alone');
 }));
 
 test('a defect no command shows is dropped by no lead: no call is raised, and it stays in work', withEnv({}, async (e) => {
   setup(e);
-  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
+  const box = jumps(e);
   assert.match(tick(e), /B1 dispatched: 1 card/);
   await settle(e);
-  assert.equal(of(e, 'lead.open').length, 0);
-  assert.equal(of(e, 'card.drop').length, 0);
-  assert.notEqual(e.json(['show', '1']).column, 'dropped');
+  assert.equal(leadCalls(e).length, 0);
+  assert.deepEqual(e.json(['list', 'cards', '--column', 'dropped']).cards, []);
+  assert.notEqual(e.json(['show', String(box)]).column, 'dropped');
 }));
 
 test('a question to the owner about a defect no command shows holds the card until he answers, with no wait call, and his answer lets a worker take it', withEnv({}, async (e) => {
   setup(e);
-  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
-  e.ok(['ask', 'Does the search box jump on a phone?', '--context', 'No command shows the jump.', '--option', 'yes => the card is worked', '--option', 'no => the card is dropped', '--recommend', '1', '--because', 'phone users report it', '--blocks', '1']);
-  const refused = e.run(['dispatch', '1']);
+  const box = jumps(e);
+  e.ok(['ask', 'Does the search box jump on a phone?', '--context', 'No command shows the jump.', '--option', 'yes => the card is worked', '--option', 'no => the card is dropped', '--recommend', '1', '--because', 'phone users report it', '--blocks', String(box)]);
+  const refused = e.run(['dispatch', String(box)]);
   assert.equal(refused.code, 1);
-  assert.match(refused.err, /card 1 is blocked by Q1/);
+  assert.match(refused.err, new RegExp(`card ${box} is blocked by Q1`));
   assert.doesNotMatch(tick(e), /L\d+ wait|B1 dispatched/, 'the question holds the card');
   assert.deepEqual(waitMatters(e), []);
-  assert.equal(of(e, 'lead.open').length, 0);
+  assert.equal(leadCalls(e).length, 0);
   e.ok(['answer', 'Q1', 'it jumps on phones too', '--words', 'it jumps on phones too']);
   assert.match(tick(e), /B1 dispatched: 1 card/);
   await settle(e);
@@ -234,7 +252,7 @@ test('an agent whose batch has a command that waits for a resource of this machi
   fs.writeFileSync(wait, WAIT_FOR_FILE);
   setup(e, { worker: WAITS_FOR_GPU(wait) });
   e.ok(['set', 'agent.silent', '0', '--words', 'at once']);
-  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[run] it works', '--area', 'a', '--words', 'w']);
+  work(e, 'one', '[run] it works', ['--area', 'a']);
   const nowhere = path.join(e.base, 'nowhere');
   fs.mkdirSync(nowhere);
   track(spawn(process.execPath, [SCRIPT, 'use', 'gpu', '--', process.execPath, wait, path.join(e.base, 'go-holder')], { cwd: nowhere, env: e.env(), stdio: 'ignore' }));
