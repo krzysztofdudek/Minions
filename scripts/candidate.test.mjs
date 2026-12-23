@@ -411,13 +411,22 @@ test('a name of two words is found across a hyphen, an underscore, a dot, nothin
 
 test('an address of a computer is refused but for the invented one of the tests', onPosix, () => {
   world((w) => {
-    for (const [name, text] of [['name', `https://${'box'}.tail-1.ts.${'net'}:443/`], ['number', `100.${100}.3.4`]]) {
+    for (const [name, text] of [['name', `https://${'box'}.tail-1.ts.${'net'}:443/`], ['number', `100.${100}.3.4`], ['like', `an-example.ts.${'net'}`], ['deeper', `a.b.example.ts.${'net'}`]]) {
       assert.match(refusedStart(w, 'B1', w.branch(name, `${name}.txt`, text)), /adds an address of a computer in/);
     }
     const made = w.run('start', 'B1', w.branch('clean', 'clean.txt', `100.${64}.0.7 and 100.200.0.1 and <tailnet>.ts.net`));
     assert.equal(made.code, 0, made.out);
   });
 });
+
+for (const [what, host] of [['the address named for examples', `example.ts.${'net'}`], ['a name under the address named for examples', `alice.example.ts.${'net'}`]]) {
+  test(`${what} goes to the public repository`, onPosix, () => {
+    world(({ branch, run }) => {
+      const made = run('start', 'B1', branch('example', 'example.txt', `https://${host}:443/`));
+      assert.equal(made.code, 0, made.out);
+    });
+  });
+}
 
 test('nothing goes to an origin that holds none of the commits, because what is public cannot be told', onPosix, () => {
   world((w) => {
