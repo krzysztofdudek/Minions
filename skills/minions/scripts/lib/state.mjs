@@ -1482,6 +1482,11 @@ export class Board {
     return r.asked ? !!chk.only && r.cmd === chk.only : r.cmd === chk.cmd;
   }
 
+  // asked for every criterion with named tests, over every run of the check
+  outcomeRunsOf(check) {
+    return this.m(`outcomes:${check}`, () => this.runsOfCheck(check).filter((r) => this.outcomeRun(r, check)));
+  }
+
   // the named tests of a requirement's criterion, as testsProof does for a test by command: a run on the target after the moment its proof counts from that speaks for
   // all of them and lists every one as passed proves it; until one does, the last such run says which failed, which it does not list and which it skipped
   // a later run that lists one of them failed or does not list it at all takes the proof away until a run lists them all as passed again; kept is the green
@@ -1493,8 +1498,8 @@ export class Board {
     let once = null;
     let kept = null;
     let broken = null;
-    for (const r of this.runsOfCheck(named.check)) {
-      if (!counts(r) || !this.outcomeRun(r, named.check) || !speaksFor(r, named)) continue;
+    for (const r of this.outcomeRunsOf(named.check)) {
+      if (!counts(r) || !speaksFor(r, named)) continue;
       if (!this.onTarget(r) || !this.sameRepo(r.repo, card.repo)) continue;
       const said = { run: r, outcomes: outcomesFor(r, named) };
       const decided = (green ?? broken)?.run;
@@ -1519,7 +1524,7 @@ export class Board {
 
   // a card's named tests, where a run of its check would count for it (greenAt): a run there that lists every one as passed proves them, else the last run there says how they went
   namedAt(card, named) {
-    const runs = this.runsOfCheck(named.check).filter((r) => this.outcomeRun(r, named.check) && speaksFor(r, named)).reverse();
+    const runs = this.outcomeRunsOf(named.check).filter((r) => speaksFor(r, named)).reverse();
     const run = this.greenAt(card, (r) => namedVerdict(outcomesFor(r, named)) === 'green', runs) ?? this.greenAt(card, () => true, runs);
     const outcomes = run ? outcomesFor(run, named) : null;
     const verdict = namedVerdict(outcomes);
@@ -1788,6 +1793,7 @@ export class Board {
   }
 
   placeOf(card) {
+    if (this.startedAs(card)) return null;
     return this.m('places', () => new Map(this.wholeOrder().map((c, i) => [c.id, i + 1]))).get(card.id) ?? null;
   }
 
