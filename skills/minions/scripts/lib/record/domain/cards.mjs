@@ -1,4 +1,4 @@
-// The cards of a board and its requirements, each in the form the specification gives it (13 Tests.md, "What a card looks like"):
+// The cards of a board and its requirements, each in the form the specification gives it (03 The record.md, 3.7):
 //
 //   cards/28/2816.json          a card that has not ended, a matter too
 //   requirements/15/1549.json   a requirement
@@ -37,6 +37,8 @@ const NONE = undefined;
 
 // The forms of the fields that are told in another way than the board has them, by the name in the file: from which fields of the card, and back to them.
 const FORMS = {
+  // which act gave each criterion its words, and with which change
+  worded: { of: ['said'], write: ({ said }) => said ?? NONE, read: (x) => ({ said: x }) },
   accepted: { of: ['accepted'], write: ({ accepted }) => (accepted ? ruled(accepted) : NONE), read: (x) => ({ accepted: readRuled(x) }) },
   shelved: { of: ['shelved'], write: ({ shelved }) => (shelved ? ruled(shelved) : NONE), read: (x) => ({ shelved: readRuled(x) }) },
   demoted: { of: ['demoted'], write: ({ demoted }) => (demoted ? { ...demoted, was: ruled(demoted.was) } : NONE), read: (x) => ({ demoted: { ...x, was: readRuled(x.was) } }) },
@@ -268,6 +270,7 @@ const ENDING = leavingLines({
   takes: (name) => /^(?:cards|requirements)\/(?:\d+|unnumbered)\/[^/]+\.json$|^finished\/(?:\d+|unnumbered)\.jsonl$/.test(name),
   ended: /^finished\//,
   linesIn: (folder) => `finished/${folder}.jsonl`,
+  lineOnly: ['over', 'found'],
   more: {
     write(card, { spell, place }, board) {
       const not = Object.entries(NOT_SO).filter(([, isSo]) => isSo(card)).map(([key]) => [key, 'null']);
@@ -280,3 +283,4 @@ const ENDING = leavingLines({
 });
 export const CARDS = ENDING.shape;
 export const cardKept = ENDING.keptOf;
+export const CARD_TELLS = ENDING.names;

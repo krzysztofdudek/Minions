@@ -1,4 +1,4 @@
-// What changes the plan as a whole, each in the form the specification gives it (13 Tests.md, "What a card looks like"): a change of the text of requirements, and
+// What changes the plan as a whole, each in the form the specification gives it (03 The record.md, 3.7): a change of the text of requirements, and
 // a pruning, which cuts something out of the product.
 import { leavingLines } from './ended.mjs';
 import { flat } from './shapes.mjs';
@@ -54,9 +54,11 @@ const ENDING = leavingLines({
   takes: (name) => /^changes\/(?:unnumbered\/)?[^/]+\.json$|^finished\/changes\/[^/]+\.jsonl$/.test(name),
   ended: /^finished\//,
   linesIn: (folder) => `finished/changes/${folder}.jsonl`,
+  lineOnly: ['over', 'tookOver'],
 });
 export const CHANGES = ENDING.shape;
 export const changeKept = ENDING.keptOf;
+export const CHANGE_TELLS = ENDING.names;
 
 // A proposal it closed when it was recorded says so on its own line, so the pruning tells only of the findings that fell under it, and of a proposal brought back since.
 const closedBy = (board, pruning, { card, standing }) => {

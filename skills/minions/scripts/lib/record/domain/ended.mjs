@@ -13,9 +13,11 @@ import { same, teller as tellerOf } from './told.mjs';
 // files               the file of the thing, by the folder and the name its number gives
 // takes, ended        which files are of this kind, and which of those hold lines
 // linesIn(folder)     the file of its line
+// lineOnly            the fields the board has only of one that ended, so its file never tells them
 // more                { write(thing, board) -> what else its file tells, read(content, reader) -> the content without it and what is still to be done with the thing }
 const NOTHING_AFTER = { after() {} };
-export function leavingLines({ kind, fields: all, here = {}, teller, line, endOf, lineOf = (thing) => thing, files, takes, ended, linesIn, more = null }) {
+export function leavingLines({ kind, fields: all, here = {}, teller, line, endOf, lineOf = (thing) => thing, files, takes, ended, linesIn, lineOnly = ['over'], more = null }) {
+  const ownForms = new Set(Object.values(line.forms).flatMap(({ of }) => of));
   const lines = tellerOf({ kind, fields: { ...all, ...line.fields }, forms: line.forms, here, implied: (key, thing) => !Object.hasOwn(line.fields, key) || !!line.implied?.(key, thing), settle: line.settle });
   const onLine = new Set([...Object.keys(line.fields), ...Object.values(line.forms).flatMap(({ of }) => of), ...line.quiet ?? []]);
   const tellLine = (thing, over, board) => lines.tell({ ...lineOf(thing, board), over }, board);
@@ -29,6 +31,8 @@ export function leavingLines({ kind, fields: all, here = {}, teller, line, endOf
     return thing;
   };
   return {
+    // the names of what its file may tell and of what its line may
+    names: Object.freeze({ file: Object.freeze(teller.names.filter((key) => !lineOnly.includes(key))), line: Object.freeze([...Object.keys(line.fields).filter((key) => !ownForms.has(key)), ...Object.keys(line.forms)]) }),
     // what the board keeps of a thing: all of it, or the line of one that ended
     keptOf(thing, board) {
       const over = endOf(thing, board);

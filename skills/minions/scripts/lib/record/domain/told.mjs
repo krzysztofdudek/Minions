@@ -18,6 +18,8 @@ export function teller({ kind, fields, forms = {}, here = {}, implied = () => fa
   const isUsual = (value, key) => value === undefined || value === null || same(value, fields[key]);
   const odd = (thing) => Object.keys(thing).filter((key) => !known.has(key));
   return {
+    // every name a file may tell something of such a thing under, but for what every thing has
+    names: Object.freeze([...Object.keys(fields).filter((key) => !instead.has(key)), ...Object.keys(forms)]),
     // the names of the fields that no list has
     odd,
     tell(thing, board) {
