@@ -23,7 +23,7 @@ test('difficulty: add, a list and edit take it, ordinary when not given, another
   assert.doesNotMatch(e.ok(['show', String(plain)]), /difficulty/);
   e.ok(['edit', String(plain), '--difficulty', 'mechanical']);
   assert.equal(show(e, plain), 'mechanical');
-  assert.match(e.run(['add', '--tag', 'feature:work', 'x', '--c', '[see] ok', '--difficulty', 'easy', ...words]).err, /difficulty is mechanical, ordinary, hard or hardest, got easy/);
+  assert.match(e.run(['add', '--tag', 'feature:work', '--under', `${e.leaf('x')}.1`, '--difficulty', 'easy', ...words]).err, /difficulty is mechanical, ordinary, hard or hardest, got easy/);
   assert.match(e.run(['edit', String(plain), '--difficulty', 'easy']).err, /difficulty is mechanical/);
 }));
 
