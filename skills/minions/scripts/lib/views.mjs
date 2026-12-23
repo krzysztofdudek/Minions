@@ -258,14 +258,19 @@ export function laterTarget(ctx, target, lacking = 'to put off') {
   return { name, keys: [found.key], cards: asked ? [ent.id] : found.cards, question: found.question ?? null };
 }
 
-// The owner names a question asked about one card by that card's number, as he names its tick, in what waits on him and on the put-off list alike. A tick keeps that name; any other question about a card that has another open question keeps its own number, so no two items share a name.
+function asksTickOf(q) {
+  const acts = (q.acts ?? []).filter((a) => a?.cards?.includes(q.card)).map((a) => a.do);
+  return !q.series && acts.includes('tick') && acts.includes('return');
+}
+
+// The owner names a question asked about one card by that card's number, as he names its tick, in what waits on him and on the put-off list alike.
+// No two items share a name: the card's first tick question keeps the number, and any other question about a card that has another one keeps its own.
 function questionName(b, q) {
   const card = q.card ? b.cards.get(q.card) : null;
   if (!card) return `Q${q.no}`;
-  const acts = (q.acts ?? []).filter((a) => a?.cards?.includes(q.card)).map((a) => a.do);
-  const tick = !q.series && acts.includes('tick') && acts.includes('return');
-  const others = b.questionsOpen().some((x) => x.id !== q.id && x.to === 'owner' && x.card === q.card);
-  return tick || !others ? String(card.no) : `Q${q.no}`;
+  const tick = asksTickOf(q);
+  const others = b.questionsOpen().some((x) => x.id !== q.id && x.to === 'owner' && x.card === q.card && (!tick || (asksTickOf(x) && x.n < q.n)));
+  return others ? `Q${q.no}` : String(card.no);
 }
 
 function putOffLabel(b, x) {
@@ -1303,7 +1308,7 @@ function broughtByChange(b) {
 function ownerIdeas(b) {
   const brought = broughtByChange(b);
   return b.cardsIn('ideas').filter((c) => {
-    if (!c.plain || brought.has(c.id)) return false;
+    if (!c.plain || brought.has(c.id) || b.namesAgreed(c)) return false;
     const matter = filedMatter(b, c);
     // a card from a remark on a pull request is a finding that waits on him or the session that leads the board, not on the list read at the release
     if (c.finding && !matter) return !!c.remark;
