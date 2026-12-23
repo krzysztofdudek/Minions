@@ -4,7 +4,7 @@ import { withEnv } from '../board.mjs';
 
 const PLAIN = 'Invoices would show the tax, so a customer sees what he pays.';
 
-test('a command lists the agreed requirements no done card delivers', withEnv({ git: false }, (e) => {
+test('a command lists the agreed requirements no done card delivers', withEnv({}, (e) => {
   e.board('g');
   e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'x in 2.2.0']);
   e.ok(['tag', 'feature:y', '--parent', 'release:2.2.0', '--words', 'y in 2.2.0']);

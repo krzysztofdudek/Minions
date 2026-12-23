@@ -2,8 +2,7 @@
 import { couldNotStart } from './outcomes.mjs';
 
 const KEPT_RESULTS = 20;
-const keyOf = (repo) => repo ?? '';
-const deliveryKey = (repo, branch) => `${keyOf(repo)}\0${branch}`;
+const deliveryKey = (b, repo, branch) => `${b.repoKey(repo)}\0${branch}`;
 
 export function newLasts() {
   return { deliveries: new Map(), carriers: new Map(), redCi: new Map(), results: new Map(), greens: new Map(), ran: new Map(), known: new Map(), workedN: 0 };
@@ -12,12 +11,13 @@ export function newLasts() {
 const NOTHING = { pushes: [], commits: new Map(), seen: new Set(), green: 0, concluded: null };
 
 export function delivery(b, repo, branch) {
-  return b.lasts.deliveries.get(deliveryKey(repo, branch)) ?? NOTHING;
+  return b.lasts.deliveries.get(deliveryKey(b, repo, branch)) ?? NOTHING;
 }
 
-function ownDelivery(l, repo, branch) {
-  const key = deliveryKey(repo, branch);
-  if (!l.deliveries.has(key)) l.deliveries.set(key, { repo: keyOf(repo), pushes: [], commits: new Map(), seen: new Set(), green: 0, concluded: null });
+function ownDelivery(b, repo, branch) {
+  const l = b.lasts;
+  const key = deliveryKey(b, repo, branch);
+  if (!l.deliveries.has(key)) l.deliveries.set(key, { repo: b.repoKey(repo), pushes: [], commits: new Map(), seen: new Set(), green: 0, concluded: null });
   return l.deliveries.get(key);
 }
 
@@ -33,15 +33,16 @@ function prune(d) {
   }
 }
 
-function keepPush(l, e) {
-  const d = ownDelivery(l, e.repo, e.branch);
+function keepPush(b, e) {
+  const d = ownDelivery(b, e.repo, e.branch);
   d.pushes = d.pushes.filter((p) => p.commit !== e.commit);
   d.pushes.unshift({ repo: e.repo ?? null, remote: e.remote, branch: e.branch, target: e.target ?? null, commit: e.commit, at: e.at, n: e.n, prev: d.pushes[0]?.n ?? 0 });
   prune(d);
 }
 
-function keepCi(l, e) {
-  const d = ownDelivery(l, e.repo, e.branch);
+function keepCi(b, e) {
+  const l = b.lasts;
+  const d = ownDelivery(b, e.repo, e.branch);
   d.commits.set(e.commit, { state: e.state, said: e.said ?? null, absent: !!e.absent, none: !!e.none, first: !!e.first, card: e.card ?? null, asks: Math.max(d.commits.get(e.commit)?.asks ?? 0, e.asks ?? 0) });
   if (concludedCi(e.state)) d.seen.add(e.commit);
   if (e.state === 'green') d.green = e.n;
@@ -59,11 +60,11 @@ function keepCi(l, e) {
 
 export const resultKey = (check, probe) => (probe ? `probe\0${probe}` : `check\0${check}`);
 
-function keepNewest(map, key, r) {
+function keepNewest(b, map, key, r) {
   const list = (map.get(key) ?? []).filter((x) => x.id !== r.id);
   const at = list.findIndex((x) => x.n < r.n);
   list.splice(at < 0 ? list.length : at, 0, r);
-  const mine = list.filter((x) => x.repo === r.repo);
+  const mine = list.filter((x) => b.sameRepo(x.repo, r.repo));
   map.set(key, mine.length > KEPT_RESULTS ? list.filter((x) => x !== mine.at(-1)) : list);
 }
 
@@ -74,28 +75,28 @@ function keepRun(b, r) {
   if (r.state !== 'done' || r.tampered || r.dirty || !['target', 'landing'].includes(r.where)) return;
   if ((!r.probe && !r.configured) || couldNotStart(r)) return;
   const key = resultKey(r.check, r.probe);
-  keepNewest(l.results, key, r);
-  if (r.exit === 0) keepNewest(l.greens, key, r);
+  keepNewest(b, l.results, key, r);
+  if (r.exit === 0) keepNewest(b, l.greens, key, r);
 }
 
 const KEEP = {
   push(b, e) {
     if (e.state !== 'pushed') return;
-    keepPush(b.lasts, e);
-    b.lasts.carriers.set(keyOf(e.repo), e.id);
+    keepPush(b, e);
+    b.lasts.carriers.set(b.repoKey(e.repo), e.id);
   },
   'batch.land'(b, e) {
-    if (e.commit) b.lasts.carriers.set(keyOf(b.batches.get(e.batch)?.repo), e.id);
+    if (e.commit) b.lasts.carriers.set(b.repoKey(b.batches.get(e.batch)?.repo), e.id);
   },
   ci(b, e) {
-    keepCi(b.lasts, e);
+    keepCi(b, e);
   },
   'ci.seen'(b, e) {
-    ownDelivery(b.lasts, e.repo, e.branch).seen.add(e.commit);
+    ownDelivery(b, e.repo, e.branch).seen.add(e.commit);
   },
   run(b, e) {
     const r = b.runs.get(e.id);
-    for (const d of b.lasts.deliveries.values()) if (d.repo === keyOf(r.repo) && d.concluded?.commit === r.commit) d.concluded.read.add(r.check);
+    for (const d of b.lasts.deliveries.values()) if (d.repo === b.repoKey(r.repo) && d.concluded?.commit === r.commit) d.concluded.read.add(r.check);
     keepRun(b, r);
   },
   'run.end'(b, e) {

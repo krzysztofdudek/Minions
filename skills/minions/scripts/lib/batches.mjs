@@ -39,14 +39,14 @@ import { descriptionFile, guardedDescription, fileTouched, fileMerged, descripti
 import { Refusal, UsageError, LockHeld, dirLock, lockHolder, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 import { checkMissing } from './input.mjs';
 import { siftFindings, readFiled } from './sift.mjs';
-import { doorOn, unbackedText, mendLines, isMatter, matterNames, requirementsNamed } from './door.mjs';
+import { holdsMatters, namesRequirements, unbackedText, mendLines, isMatter, matterNames, requirementsNamed } from './door.mjs';
 import { doorHold, needsReading, checkWithin, withinText, withinMend } from './within.mjs';
 import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, remadeCommits, landedAccount, oldSubjectCards } from './traces.mjs';
 import { checkReport, servedRecord } from './served.mjs';
 import { askGit } from './history.mjs';
 import { shapeCmd, cutForm } from './bring.mjs';
 import { foundForm } from './found.mjs';
-import { worksInOwnFolder, folderSnapshot, matterFolder, matterBatch } from './ownfolder.mjs';
+import { worksInOwnFolder, folderSnapshot, folderChanges, namesFileIn, matterFolder, matterBatch } from './ownfolder.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code, root = '') {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}${root}. Do what it prints. End with the one line the tool gives you.`;
@@ -226,7 +226,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   const windows = [...new Set(cards.map((c) => b.windowKey(c)))];
   if (windows.length > 1) throw new Refusal(`a batch never mixes cards of different windows: ${windows.map((w) => `${w ? `window ${w}` : 'no window'} for ${cardsNos(cards.filter((c) => b.windowKey(c) === w))}`).join(', ')}`, ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => b.windowKey(c) === windows[0]))}`));
   const repos = new Set(cards.map((c) => (matter ? null : c.repo ?? null)));
-  if (repos.size > 1) throw new Refusal('the cards belong to different repositories: one batch works one repository', ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => (c.repo ?? null) === (cards[0].repo ?? null)))}`));
+  if (repos.size > 1) throw new Refusal('the cards belong to different repositories: one batch works one repository', ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => b.sameRepo(c.repo, cards[0].repo)))}`));
   const repo = matter ? null : cards[0].repo ?? null;
   if (!here && deliversPr(b, cards[0].repo ?? null)) refuseMix(ctx, cards);
   if (ctx.noCheckout(repo)) throw new Refusal(`no checkout of ${repo} here: card${cards.length > 1 ? 's' : ''} ${cardsNos(cards)} stay${cards.length > 1 ? '' : 's'} in Ready`, `do: tell the record where ${repo} is checked out: ${ctx.cmd(`repo add ${repo} <its folder>`)}`);
@@ -470,6 +470,12 @@ const STUCK_NOTE_WORDS = 3;
 
 const PRODUCT_KEYS = ['commits', 'landing_message', 'test_rewrites', 'probe_twins'];
 
+// a folder that cannot be compared is not an unchanged one: there the proof says which file holds the result
+function wroteInFolder(ctx, batch, cards) {
+  const { changed } = folderChanges(ctx, batch);
+  return changed ? changed.length > 0 : namesFileIn(batch.worktree ?? ctx.root, Object.values(cards).map((c) => c.proof ?? ''));
+}
+
 function refuseProductChange(ctx, batch, data) {
   const given = PRODUCT_KEYS.filter((k) => data[k] != null && Object.keys(data[k]).length);
   if (!given.length) return;
@@ -657,7 +663,7 @@ function foundEntries(ctx, found, batch) {
   };
   if (found == null) return [];
   if (!Array.isArray(found)) refuse('found is a list of entries');
-  const forms = doorOn(ctx.board());
+  const forms = namesRequirements(ctx.board());
   return found.map((raw, i) => {
     const at = `found entry ${i + 1}`;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) refuse(`${at} is not an object`);
@@ -829,8 +835,8 @@ function reportBatch(ctx, batch, data) {
   if (result === 'show' && !links.length && !exhibits.some((x) => fs.existsSync(path.resolve(wt, x.path)) && fs.statSync(path.resolve(wt, x.path)).isFile())) {
     throw reportRefusal(ctx, `B${batch.no} is shown, not merged, and its report gives nothing to look at: hand in an exhibit (a file in ${wt}) or a link in "links"`);
   }
-  if (result === 'record' && !Object.keys(docs).length && !exhibits.length && !found.length) {
-    throw reportRefusal(ctx, `B${batch.no} is only recorded, and its report records nothing: hand in a document ("doc" of a card), an exhibit or a found card`);
+  if (result === 'record' && !Object.keys(docs).length && !exhibits.length && !found.length && !wroteInFolder(ctx, batch, cards)) {
+    throw reportRefusal(ctx, `B${batch.no} is only recorded, and its report records nothing: hand in a document ("doc" of a card), an exhibit or a found card, or write the result in ${batch.worktree} and name the file in "proof"`);
   }
   const notes = {};
   for (const [area, text] of noted) {
@@ -932,7 +938,7 @@ function reportBatch(ctx, batch, data) {
     // a finding beyond or against what is written is a task that waits for a yes: it hangs where a proposal would, and carries no probe, which would take it in
     const inputs = filed.map((f) => ({
       title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, brings: f.brings, redTest: f.redTest, fallback: !f.brings, probe: proposes(f) ? null : f.probe ?? null, class: f.class ?? null, kind: f.kind ?? (proposes(f) ? 'task' : f.test ? 'idea' : 'defect'), difficulty: f.difficulty ?? null,
-      area: f.area ?? null, tags: b.findingTagsOf(f.tags), workTags: [...f.tags, ...b.inheritedTagsOf(b.cardsOf(batch.cards))], refs: f.refs, for: f.for ?? null, needs: f.needs ?? [], result: f.result ?? null, on: f.on ?? null, after: [], caused_by: [],
+      area: f.area ?? null, tags: b.findingTagsOf(f.tags), workTags: [...f.tags, ...b.inheritedTagsOf(b.cardsOf(batch.cards))], refs: f.refs, for: f.for ?? null, needs: f.needs ?? [], result: f.result ?? (holdsMatters(b) ? 'record' : null), on: f.on ?? null, after: [], caused_by: [],
       from: [`B${batch.no}`, ...new Set([...linkTokens(f.from), ...(f.requirement ? [String(f.requirement.no)] : []), ...(proposes(f) ? branchOf(b, f, within).map((id) => String(b.cards.get(id).no)) : [])])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
       repo: batch.repo ?? null, top: false, done: false, breaks: f.breaks, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined, finding: true,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
@@ -1783,7 +1789,7 @@ function debtLine(ctx, repo) {
   const b = ctx.board();
   const d = b.debt(repo);
   if (!b.debtDue(d)) return null;
-  return `debt ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}: review due (${ctx.cmd(`review --debt${repo ? ` --repo ${repo}` : ''}`)})`;
+  return `debt ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}: review due (${ctx.cmd(`review --debt${b.otherRepo(repo) ? ` --repo ${repo}` : ''}`)})`;
 }
 
 function keptRef(b, batch) {
@@ -1917,7 +1923,7 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   if (protect.length) lines.push(`protection changes: ${protect.join('; ')}`);
   lines.push(...forceLines(ctx.board(), nb));
   lines.push(...tipLines);
-  const loose = (batch.repo ?? null) === null ? notIntegratedLine(ctx) : null;
+  const loose = b.sameRepo(batch.repo, null) ? notIntegratedLine(ctx) : null;
   if (loose) lines.push(loose);
   const dl = debtLine(ctx, batch.repo ?? null);
   if (dl) lines.push(dl);
@@ -1993,7 +1999,7 @@ function waitingConflicts(ctx, landed, repoDir) {
   if (!tip) return [];
   const lines = [];
   for (const x of b.openBatches()) {
-    if (x.id === landed.id || x.state !== 'reported' || (x.repo ?? null) !== repo || x.here || (x.result ?? 'merge') !== 'merge' || !x.tip || !x.branch) continue;
+    if (x.id === landed.id || x.state !== 'reported' || !b.sameRepo(x.repo, repo) || x.here || (x.result ?? 'merge') !== 'merge' || !x.tip || !x.branch) continue;
     if (x.busy || b.landing?.has(x.id) || b.batchHold(x) || b.orphanOf(x) || b.standsOn(x) || ctx.awayBatch(x) || !revParse(repoDir, x.tip)) continue;
     const r = git(repoDir, ['merge-tree', '--write-tree', '--name-only', '--no-messages', tip, x.tip], { allowFail: true });
     if (r.code !== 1) continue;
@@ -2045,7 +2051,7 @@ function recordMissedLanding(ctx, repoDir, repo) {
   if (!b.branchOf(repo)) return [];
   const tip = revParse(repoDir, targetRef(b, repo));
   if (!tip) return [];
-  const intended = [...b.batches.values()].find((x) => x.state === 'reported' && (x.repo ?? null) === (repo ?? null) && x.landing?.commit === tip);
+  const intended = [...b.batches.values()].find((x) => x.state === 'reported' && b.sameRepo(x.repo, repo) && x.landing?.commit === tip);
   if (intended) return recordIntended(ctx, repoDir, repo, intended, tip);
   const info = commitInfo(repoDir, tip);
   if (!info || info.parents.length < 2 || info.trailers['Minions-Loop'] !== b.loop) return [];
@@ -2872,7 +2878,8 @@ export function startOf(b, batch) {
 }
 
 export function targetHint(ctx, repo) {
-  return ctx.cmd(`set ${repo ? `target.${repo}` : 'target'} <branch> --words "<the owner's exact words>"`);
+  const name = ctx.board().config.has(`target.${repo}`) ? repo : ctx.board().otherRepo(repo);
+  return ctx.cmd(`set ${name ? `target.${name}` : 'target'} <branch> --words "<the owner's exact words>"`);
 }
 
 export function targetOf(b, repo = null) {
@@ -2883,7 +2890,7 @@ export function targetOf(b, repo = null) {
 function noteRemote(ctx, repoDir, { remote, repo, batch, failed, hung }) {
   const where = repo ?? undefined;
   if (!failed) {
-    if (ctx.board().remotes.has(repo ?? '')) ctx.append([{ do: 'remote.up', repo: where }]);
+    if (ctx.board().remotes.has(ctx.board().repoKey(repo))) ctx.append([{ do: 'remote.up', repo: where }]);
     return;
   }
   // a remote that answers and refuses the fetch, such as for a branch it lacks, is no hold
@@ -3378,7 +3385,7 @@ export function landHere(ctx, cards, { since } = {}) {
       base = revParse(tc, since);
       if (!base) throw new Refusal(`no commit ${since}`, ctx.retry());
     } else {
-      const landed = [...b.batches.values()].filter((x) => x.landed?.commit && (x.repo ?? null) === repo).sort((x, y) => y.landed.n - x.landed.n)[0];
+      const landed = [...b.batches.values()].filter((x) => x.landed?.commit && b.sameRepo(x.repo, repo)).sort((x, y) => y.landed.n - x.landed.n)[0];
       base = landed?.landed.commit ?? b.init?.commit ?? null;
     }
   }

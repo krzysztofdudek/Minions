@@ -35,9 +35,9 @@ function bringersOf(b, repo, parents, shallow) {
       next.push(...parents.get(sha));
     }
   };
-  const own = [...b.batches.values()].filter((x) => (x.repo ?? null) === repo);
+  const own = [...b.batches.values()].filter((x) => b.sameRepo(x.repo, repo));
   const based = own.filter((x) => x.base && (shallow || parents.has(x.base))).sort((x, y) => x.n - y.n)[0]?.base;
-  const start = [repo ? null : b.init?.commit, based].find((x) => parents.has(x));
+  const start = [b.sameRepo(repo, null) ? b.init?.commit : null, based].find((x) => parents.has(x));
   if (start) claim(start, BEFORE);
   const none = start ? OUTSIDE : shallow ? UNREAD : BEFORE;
   for (const x of own.filter((y) => parents.has(y.landed?.commit) && !b.broughtNothing(y)).sort((p, q) => p.landed.n - q.landed.n)) {
@@ -184,7 +184,7 @@ class LineMap {
     this.named = new Map();
     this.back = new Map();
     for (const x of this.b.batches.values()) {
-      if ((x.repo ?? null) !== repo) continue;
+      if (!this.b.sameRepo(x.repo, repo)) continue;
       if (!x.landed?.commit) {
         // work of a batch that never landed, merged past the board, whose card another batch landed
         for (const [sha, ids] of servesOf(x)) {
@@ -393,16 +393,17 @@ function planOf(ctx, r, only) {
   const b = ctx.board();
   const under = (q) => q.id === r.id || b.lineage(q).has(r.id);
   const landed = [...b.batches.values()].filter((x) => x.landed?.commit && !x.reverted && (x.active ?? x.cards).some((id) => b.cards.get(id) && b.lineage(b.cards.get(id)).has(r.id) || (x.landed.served?.[id]?.requirements ?? []).some((q) => b.cards.get(q.requirement) && under(b.cards.get(q.requirement)))));
-  const repos = only ? [only] : [...new Set(landed.map((x) => x.repo ?? null))];
+  const repos = only ? [only] : [...new Set(landed.map((x) => x.repo ?? b.product))];
   const targets = [];
   const maps = [];
   for (const repo of repos) {
     const map = new LineMap(ctx, repo);
-    targets.push({ ...(repo ? { repo } : {}), target: map.branch, at: map.tip });
-    for (const x of landed) if ((x.repo ?? null) === repo && map.tip) map.told({ why: map.history.below(x) });
+    const other = b.otherRepo(repo);
+    targets.push({ ...(other ? { repo: other } : {}), target: map.branch, at: map.tip });
+    for (const x of landed) if (b.sameRepo(x.repo, repo) && map.tip) map.told({ why: map.history.below(x) });
     const serves = (sha) => map.about(sha).reqs.some(under);
     const shas = [...map.parents.keys()].filter(serves);
-    maps.push({ repo, map, serves, may: shas.length ? map.candidates(shas) : [] });
+    maps.push({ repo: other, map, serves, may: shas.length ? map.candidates(shas) : [] });
   }
   return { card: r, what: { kind: 'requirement', no: r.no, title: r.title }, targets, landed: landed.length, maps };
 }

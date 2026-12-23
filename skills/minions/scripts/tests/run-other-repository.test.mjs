@@ -37,15 +37,18 @@ test('a check of a board started from a checkout of its own repository runs ther
 
 test('a board that names its repository runs its check there, and refuses one started from its record folder', withEnv({}, (e) => {
   const mark = path.join(e.base, 'ran.txt');
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${marking(e, mark)}`]);
+  const at = { cwd: path.join(e.dir, 'Topics') };
+  fs.mkdirSync(at.cwd);
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${marking(e, mark)}`], at);
   const code = makeRepo(path.join(e.base, 'code'));
-  e.ok(['repo', 'add', 'code', code]);
-  e.ok(['add', 'make it', '--repo', 'code', '--c', 'it works', '--words', 'w']);
-  const there = e.json(['run', 'fast', '--root', e.dir], { cwd: code });
+  e.ok(['repo', 'add', 'code', code], at);
+  e.ok(['set', 'product', 'code'], at);
+  e.ok(['add', 'make it', '--c', 'it works', '--words', 'w'], at);
+  const there = e.json(['run', 'fast', '--root', at.cwd], { cwd: code });
   assert.equal(there.exit, 0);
   assert.equal(there.commit, git(code, 'rev-parse', 'HEAD'));
-  const here = e.run(['run', 'fast']);
+  const here = e.run(['run', 'fast'], at);
   assert.equal(here.code, 1, here.all);
   assert.match(here.all, /is no repository the board works in/);
-  assert.equal(e.events().filter((x) => x.do === 'run').length, 1);
+  assert.equal(e.json(['list', 'runs'], at).runs.length, 1);
 }));

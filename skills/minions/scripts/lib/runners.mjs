@@ -483,7 +483,7 @@ function remoteGone(ctx, a) {
   const dir = ctx.repoDir(repo, { quiet: true });
   if (!dir) return false;
   freshTarget(ctx, dir, { repo });
-  return ctx.board().remotes.has(repo ?? '');
+  return ctx.board().remotes.has(ctx.board().repoKey(repo));
 }
 
 function excuse(ctx, a, endMs) {
