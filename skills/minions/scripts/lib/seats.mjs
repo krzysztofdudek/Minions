@@ -31,7 +31,7 @@ function read(env) {
 }
 
 function locked(env, fn) {
-  const release = dirLock(lockDir(env), { waitMs: 10000, staleMs: null, pidCheck: true });
+  const release = dirLock(lockDir(env));
   try {
     const t = read(env);
     const r = fn(t);

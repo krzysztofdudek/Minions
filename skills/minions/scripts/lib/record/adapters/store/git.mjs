@@ -198,7 +198,7 @@ export function takeOldLock(dir, name, age = OLD.lock) {
   if (!isOld()) return false;
   let release;
   try {
-    release = dirLock(path.join(dir, 'taking'), { waitMs: 0, pidCheck: true });
+    release = dirLock(path.join(dir, 'taking'), { waitMs: 0, staleMs: 60000 });
   } catch (e) {
     if (e instanceof LockHeld) return false;
     throw e;
