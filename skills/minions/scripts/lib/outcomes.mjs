@@ -13,6 +13,10 @@ export const CUT_OFF = 124;
 const CANNOT_START = [126, 127, 9009];
 
 // a check whose command could not start, a missing program for one: it said nothing of the work. A probe is no check: it says that it could not look by any exit but 0 and 1
+// The one reading of what a command that shows a defect ended with: only exit 1 says the fault is there and only exit 0 that it is not; every other end
+// (a signal, a time limit, a command or a shell that did not start, an error it did not catch) looked at nothing.
+export const readShown = (run) => (run?.state !== 'done' ? 'blind' : run.exit === 0 ? 'passed' : run.exit === 1 && !run.uncaught ? 'fault' : 'blind');
+
 export const couldNotStart = (run) => !run.probe && run.check !== 'probe' && CANNOT_START.includes(run.exit);
 
 // the one result a check has under its own name, whatever its reader lists: none when it could not start, was cut off, or ran only chosen tests

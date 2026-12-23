@@ -20,7 +20,7 @@ import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
 import { takeSuite, inSuite, suiteEnv } from './suites.mjs';
 import { FAMILY, RUN_MARK, endedRunProcesses, runMarkFor, markedPids, signalMarked } from './marks.mjs';
 import { OF_RUN, ofRun, takeRefused } from './ofrun.mjs';
-import { readerOf, readOutcomes, fillTests, CUT_OFF, couldNotStart } from './outcomes.mjs';
+import { readerOf, readOutcomes, fillTests, CUT_OFF, couldNotStart, readShown } from './outcomes.mjs';
 
 export { CUT_OFF };
 
@@ -948,7 +948,7 @@ export function reconcileRuns(ctx) {
 
 // the word a run's verdict is shown with: a run its time limit stopped or that could not start is not run
 export function verdictWord(run) {
-  return run.exit === 0 ? 'green' : notRunOf(run) ? 'not run' : 'RED';
+  return run.exit === 0 ? 'green' : notRunOf(run) ? 'not run' : (run.probe || run.check === 'probe') && readShown(run) === 'blind' ? 'could not look' : 'RED';
 }
 
 export function runLine(b, r) {

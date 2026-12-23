@@ -620,7 +620,7 @@ function evidence(ctx, card) {
       if (it.ok) ev.push({ level: 'seen', text: `probe P${p.no} green at ${short(it.detail.run.commit)} (R${it.detail.run.no})` });
       else {
         const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id));
-        if (last && (notRunOf(last) || (last.expect === 'pass' && cannotLook(last))) && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: 'pending', text: `probe P${p.no} not run (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
+        if (last && (notRunOf(last) || cannotLook(last)) && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: 'pending', text: `probe P${p.no} not run (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
         else if (last && last.exit !== 0 && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: last.expect === 'fail' ? 'pending' : 'failed', text: `probe P${p.no} red (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
         else ev.push({ level: 'pending', text: `probe P${p.no}: \`${cut(p.cmd, 80)}\`` });
       }
@@ -983,6 +983,11 @@ export function cmdShow(ctx) {
     }
     case 'probe': {
       const cards = b.guardedCards(ent);
+      if (ent.retired?.mended) {
+        out.push(`P${ent.no} of ${guardText(cards)}: the defect was shown by a command and is mended (${b.label(ent.retired.mended)})`);
+        json = { ...json, card: cards[0]?.no ?? null, cards: cards.map((c) => c.no), mended: true, retired: true };
+        break;
+      }
       out.push(`P${ent.no} guards ${guardText(cards)}${ent.retired ? ' · retired' : ''}`);
       out.push(`\`${ent.cmd}\``);
       for (const r of b.runs.values()) if (r.probe === ent.id || r.id === ent.run) out.push(`  ${runLine(b, r)}`);
@@ -1302,9 +1307,13 @@ export function cmdProbes(ctx) {
   const rows = [];
   for (const p of b.probes.values()) {
     const cards = b.guardedCards(p);
+    if (p.retired?.mended) {
+      rows.push({ line: `P${p.no} ${cardsPhrase(cards)} · a defect shown by a command, mended`, json: { label: `P${p.no}`, card: cards[0]?.no ?? null, cards: cards.map((c) => c.no), mended: true, retired: true, last: null } });
+      continue;
+    }
     const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id)) ?? b.runs.get(p.run);
     rows.push({
-      line: `P${p.no} ${cardsPhrase(cards)}${p.retired ? ' · retired' : ''} · last ${last ? (last.exit === 0 ? 'green' : notRunOf(last) ? 'not run' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
+      line: `P${p.no} ${cardsPhrase(cards)}${p.retired ? ' · retired' : ''} · last ${last ? (last.exit === 0 ? 'green' : notRunOf(last) ? 'not run' : cannotLook(last) ? 'could not look' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
       json: { label: `P${p.no}`, card: cards[0]?.no ?? null, cards: cards.map((c) => c.no), cmd: p.cmd, retired: !!p.retired, last: last ? { run: `R${last.no}`, exit: last.exit } : null },
     });
   }

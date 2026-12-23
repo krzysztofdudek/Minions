@@ -9,8 +9,8 @@ import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainChecko
 import { containersHolding, removeDevContainers, removeDevImages } from './containers.mjs';
 import { runCommand, notRunOf } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
-import { runProbe, runProbes, showsFault, unrunText } from './probes.mjs';
-import { findingLooks, looksNow, sortLooks, backKind, keysOf, unmendedText, mendedText, heldProbe, notRunWhy } from './mended.mjs';
+import { runProbe, runProbes, showsFault, unrunText, cannotLook, saidBy } from './probes.mjs';
+import { findingLooks, looksNow, sortLooks, backKind, keysOf, unmendedText, mendedText, heldProbe, notRunWhy, leaveMended } from './mended.mjs';
 import { reachProblem, wayOf } from './faultshown.mjs';
 import { listFinding, listStranded, endedLine } from './reviews.mjs';
 import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitText, ofCard } from './named.mjs';
@@ -37,6 +37,7 @@ import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingering
 import { gatesAfter } from './gates.mjs';
 import { dropBranch, keepCommits, onNoOtherBranch, keptText, refsText, staysText } from './branches.mjs';
 import { CHANGELOG, noCardLine, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
+import { proveRedBefore } from './redbefore.mjs';
 import { descriptionFile, guardedDescription, fileTouched, fileMerged, descriptionRefusal, descriptionUndo } from './description.mjs';
 import { Refusal, UsageError, LockHeld, dirLock, lockHolder, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 import { checkMissing } from './input.mjs';
@@ -459,7 +460,7 @@ function normReport(ctx, batch, data, docs = {}) {
     if (val.state === 'done' && reworded.has(card.id) && !hasWords(val.wording ?? '')) {
       throw reportRefusal(ctx, `${reworded.get(card.id).detail}, and this report answers the title and why as they read now: read ${ctx.cmd(`brief B${batch.no}`)}, build what they ask and commit; then report card ${card.no} in the JSON report with "wording": how the work meets them now`);
     }
-    out[card.id] = { state: val.state, note: val.note ?? undefined, proof: val.proof ?? undefined, reproduced: val.reproduced === false ? false : undefined, criteria: hasWords(val.criteria ?? '') ? val.criteria.trim() : undefined, wording: hasWords(val.wording ?? '') ? val.wording.trim() : undefined };
+    out[card.id] = { state: val.state, note: val.note ?? undefined, proof: val.proof ?? undefined, reproduced: val.reproduced === false ? false : undefined, no_test: hasWords(val.no_test ?? '') ? String(val.no_test).trim() : undefined, criteria: hasWords(val.criteria ?? '') ? val.criteria.trim() : undefined, wording: hasWords(val.wording ?? '') ? val.wording.trim() : undefined };
     if (val.changelog != null) throw reportRefusal(ctx, `card ${card.no}: ${noCardLine}; take "changelog" out of the report`);
     if (val.doc != null) {
       if ((batch.result ?? 'merge') !== 'record') throw reportRefusal(ctx, `card ${card.no}: a document comes in the report only from a batch whose result is record; B${batch.no}'s is ${batch.result ?? 'merge'}`);
@@ -927,6 +928,9 @@ function reportBatch(ctx, batch, data) {
   }
   const twins = keptTwins(proveTwins(ctx, batch, twinsGiven, wt), twinsOf(batch), cards, ctx.board(), withdrawn);
   const tree = inGit && result === 'merge' && tip ? treeCheck(ctx, batch, data, cards, wt, tip) : null;
+  const shownLines = inGit && result === 'merge' && tip ? proveRedBefore(ctx, batch, { data, cards, wt, tip, tree, refuse: (what) => {
+    throw reportRefusal(ctx, what);
+  } }) : [];
   const who = { by: batch.worker };
   const answered = answeredStuck(b, batch);
   const ruledOut = batch.active.filter((id) => cards[id]?.state === 'stuck' && cards[id].reproduced === false && answered.has(id));
@@ -960,6 +964,7 @@ function reportBatch(ctx, batch, data) {
   b = ctx.board();
   batch = b.batches.get(batch.id);
   const lines = sendUppersBack(ctx, batch);
+  lines.push(...shownLines);
   lines.push(...reportTwinLines(ctx.board(), batch, new Set(twinsGiven.map((t) => t.probe.id)), withdrawn));
   for (const q of stuckEvents) {
     const no = b.cards.get(q.card).no;
@@ -1083,8 +1088,8 @@ function reportBatch(ctx, batch, data) {
   for (const p of new Set(b.cardsOf(batch.active).flatMap((c) => c.probes).map((pid) => b.probes.get(pid)))) {
     if (!p || p.retired || swapped.has(p.id) || looks.some((x) => x.probe?.id === p.id)) continue;
     const r = runProbe(ctx, p, wt, { expect: 'pass', where: 'batch', batch: batch.id });
-    if (heldProbe(r)) return waitsForRun(`P${p.no} not run, ${notRunWhy(r)} (R${r.no})`);
-    if (r.exit !== 0) return sentBack({ kind: 'probe', detail: `P${p.no}`, run: r.id }, `P${p.no} still fails`, [r.tail]);
+    if (heldProbe(r)) return waitsForRun(`P${p.no} not run, ${notRunWhy(r)} (R${r.no})${saidBy(p.cmd, r)}`);
+    if (r.exit !== 0) return sentBack({ kind: 'probe', detail: `P${p.no}`, run: r.id }, `P${p.no} still fails (R${r.no})${saidBy(p.cmd, r)}`, []);
   }
   if (blind.length) {
     // what did not run has shown nothing: the pass this tip would have on what showed its findings is not there
@@ -1287,9 +1292,12 @@ function runLandingChecks(ctx, batch, dir, { skipOwn = false, group = null, onTi
   const commands = went.filter((x) => !x.check).length;
   out.probes = { total: mine.length + commands, green: commands };
   for (const [k, r] of runProbes(ctx, mine, dir, { where, ...of }).entries()) {
-    if (heldProbe(r)) return holdOn(`P${mine[k].no}`, r);
+    if (heldProbe(r)) {
+      out.held = { name: `P${mine[k].no}`, run: r, text: `P${mine[k].no} not run, ${notRunWhy(r)} (R${r.no})${saidBy(mine[k].cmd, r)}` };
+      return out;
+    }
     if (r.exit !== 0) {
-      out.red = { kind: 'probe', run: r, text: `P${mine[k].no} still fails after the merge`, detail: `P${mine[k].no}` };
+      out.red = { kind: 'probe', run: r, text: `P${mine[k].no} still fails after the merge (R${r.no})${saidBy(mine[k].cmd, r)}`, detail: `P${mine[k].no}` };
       return out;
     }
     out.probes.green++;
@@ -2009,6 +2017,7 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, depth: depthOf(repoDir, commit) ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(nowBatch), from: from && from !== commit ? from : undefined, commits: account.commits ?? undefined, stood: account.stood, untold, unnamed: unnamed.shas?.length ? unnamed.shas : undefined, served: commit ? servedRecord(b, nowBatch, account) : undefined, renames: commit && renames.length ? renames : undefined, files: commit ? (files ?? changed ?? undefined) : undefined }]);
   releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
+  leaveMended(ctx);
   if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);
   if (repoDir) dropKeptRef(repoDir, ctx.board().loop, `B${batch.no}`);
   dropScopeRefs(ctx.board(), batch, repoDir);
@@ -2992,6 +3001,7 @@ function keepResult(ctx, batch, { repoDir, auto }) {
   ctx.append([{ do: 'batch.land', batch: batch.id, commit: null, auto: !!auto, protect: [], lines: 0, req: b.batchRequirement(batch), result: batch.result, kept: kept ?? undefined, tip: batch.tip ?? undefined }]);
   releaseBatchEnvironment(ctx, batch);
   lines.push(...settleTwins(ctx, batch, null, null, b.swaps(batch)));
+  leaveMended(ctx);
   if (repoDir && batch.worktree && !batch.here) {
     const extra = batch.branch && batch.base ? Number(git(repoDir, ['rev-list', '--count', `${batch.tip ?? batch.base}..${batch.branch}`], { allowFail: true }).out || 0) : 0;
     const own = show ? 0 : commitsBeyondBase(repoDir, batch);
@@ -3523,6 +3533,7 @@ function finishOwn(ctx, batch, { auto }) {
   ctx.append([{ do: 'batch.land', batch: batch.id, commit: null, run: v.check?.id, auto: !!auto, protect: ownChecks(b, batch), lines: 0, req: b.batchRequirement(batch), result: 'report' }]);
   releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, null, v.twins);
+  leaveMended(ctx);
   const nb = ctx.board().batches.get(batch.id);
   const runs = v.checks?.length || v.probes.total ? ` · ${checksLine(v)}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''}` : '';
   lines.unshift(`B${batch.no} finished by its report in ${nb.worktree}: nothing lands${runs} · ${doneLine(ctx, nb)}`);
@@ -3634,8 +3645,13 @@ function undoTwins(ctx, batch) {
       if (!t.retired) lines.push(`P${t.no} stays on guard: the probe it replaced was retired without it`);
       continue;
     }
-    if (!t.retired) events.push({ do: 'probe.retire', probe: t.id, why: `B${batch.no} was reverted` });
+    if (!t.retired || t.retired.mended) events.push({ do: 'probe.retire', probe: t.id, why: `B${batch.no} was reverted` });
     unwind(t, old);
+  }
+  // what a reverted fix had mended shows its defect again
+  for (const p of b.probes.values()) {
+    if (p.retired?.mended !== batch.id || (p.batch === batch.id && p.replaces)) continue;
+    events.push({ do: 'probe.unretire', probe: p.id, why: `B${batch.no} was reverted` });
   }
   return { events, lines };
 }
