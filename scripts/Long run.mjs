@@ -78,14 +78,22 @@ function timesOf(tip) {
 
 const label = (job) => job.files.map((file) => path.posix.basename(file)).join(', ');
 
+// why a count that ended red did: the failed tests by name, else the last lines of what the run said
+function reasons(side, ran) {
+  const names = [...ran.stdout.matchAll(/^\s*not ok \d+ - (.*)$/gm)].map((match) => match[1]);
+  if (names.length) return [...new Set(names)].map((name) => `costs: ${side}: failed: ${name}\n`).join('');
+  const last = `${ran.stdout}\n${ran.stderr}`.split('\n').filter((line) => line.trim() && !line.startsWith('#')).slice(-5);
+  return `costs: ${side}: no test is reported failed, and the run ended with ${ran.code}:\n${last.map((line) => `  ${line}\n`).join('')}`;
+}
+
 // what the files of a checkout cost, one row for each: starts of git, Node and docker and seconds of processor
 function measure(files, side) {
   const present = files.filter((file) => fs.existsSync(file));
   const rows = {};
-  if (!present.length) return { rows, code: 0 };
+  if (!present.length) return { rows, code: 0, why: '' };
   // in /tmp, which the dev container shares with the runner; scripts/test.sh makes the folder
   const calls = `/tmp/minions-costs-${process.pid}-${side}`;
-  const ran = testSh([...testsOptions(), ...present], { MINIONS_CALLS: calls });
+  const ran = testSh([...testsOptions(), '--test-reporter=tap', ...present], { MINIONS_CALLS: calls });
   process.stderr.write(ran.stdout);
   process.stderr.write(ran.stderr);
   const { counts, seconds } = readCounts(calls);
@@ -94,7 +102,7 @@ function measure(files, side) {
   try {
     fs.rmSync(calls, { recursive: true, force: true });
   } catch { /* the user of the dev container made it; the runner is thrown away */ }
-  return { rows, code: ran.code };
+  return { rows, code: ran.code, why: ran.code ? reasons(side, ran) : '' };
 }
 
 const COLUMNS = ['git', 'node', 'docker', 'seconds'];
@@ -160,7 +168,7 @@ export const KINDS = {
           must('git', ['checkout', '--quiet', '--detach', head]);
         }
       }
-      return { code: Math.max(tip.code, base?.code ?? 0), stdout: JSON.stringify({ tip: tip.rows, base: base?.rows }), stderr: '' };
+      return { code: Math.max(tip.code, base?.code ?? 0), stdout: JSON.stringify({ tip: tip.rows, base: base?.rows }), stderr: tip.why + (base?.why ?? '') };
     },
     gather(jobs, outputs) {
       const rows = (side) => Object.assign({}, ...outputs.map((text) => JSON.parse(text)[side] ?? {}));

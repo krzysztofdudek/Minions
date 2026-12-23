@@ -70,6 +70,7 @@ const SOFT = TAKE.replace("assert.throws(() => take(-1), /below zero/);", 'asser
 // scripts/test.sh without its dev container: the named program or test files, and with MINIONS_CALLS one counted start of each kind for each file
 const TEST_SH = `#!/bin/sh
 if [ "$1" = --program ]; then shift; exec node "$@"; fi
+[ -z "\${BROKEN:-}" ] || { echo "the Docker of the dev container does not answer" >&2; exit 1; }
 if [ -n "\${MINIONS_CALLS:-}" ]; then
   mkdir -p "$MINIONS_CALLS"
   for file in "$@"; do
@@ -342,5 +343,60 @@ test('tidy takes away the branch of an ended long run whose tip landed or is on 
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.deepEqual(onOrigin(), ['long/kept']);
     assert.equal(git('ls-remote', 'origin', 'refs/heads/candidate/*'), '');
+  });
+});
+
+test('a board file is seen from whatever folder a run on GitHub is started in: the root, a folder below it and a working copy', onPosix, (t) => {
+  world(t, ({ base, dir, env, git, write, commit, onOrigin }) => {
+    const clean = git('rev-parse', 'HEAD');
+    git('checkout', '-q', '-b', 'work');
+    write('.minions/board.json', '{}');
+    const held = commit('board');
+    git('rm', '-q', '-r', '.minions');
+    const taken = commit('board gone');
+    const copy = path.join(base, 'copy');
+    git('worktree', 'add', '-q', '--detach', copy, clean);
+    const refused = (cwd, script, args, commit = held.slice(0, 7)) => {
+      const r = spawnSync(process.execPath, [path.join(dir, 'scripts', script), ...args], { cwd, env, encoding: 'utf8' });
+      const said = r.stdout + r.stderr;
+      assert.equal(r.status, 2, `${cwd} ${args.join(' ')}: ${said}`);
+      assert.match(said, new RegExp(`${commit} holds \\.minions/board\\.json`), args.join(' '));
+    };
+    const folders = [copy, path.join(copy, 'tests')];
+    git('checkout', '-q', '--detach', clean);
+    for (const cwd of [dir, path.join(dir, 'tests'), ...folders]) {
+      const root = cwd.startsWith(copy) ? copy : dir;
+      const file = path.relative(cwd, path.join(root, 'tests', 'take.test.mjs'));
+      const kinds = [['tests', file], ['rounds', '1', file], ['costs', file], ['faults', file]];
+      for (const tip of [held, taken]) {
+        for (const kind of kinds) refused(cwd, 'Long run.mjs', ['x', tip, ...kind]);
+        // a candidate of a tip that holds the file holds it itself, and it is the commit that would be pushed
+        refused(cwd, 'candidate.mjs', ['start', 'B1', tip], tip === held ? '[0-9a-f]{7}' : undefined);
+      }
+      for (const kind of [['costs', file], ['faults', file]]) {
+        for (const from of [held, taken]) refused(cwd, 'Long run.mjs', ['x', clean, ...kind, '--base', from]);
+      }
+      git('branch', '-q', '-f', 'main', taken);
+      refused(cwd, 'candidate.mjs', ['start', 'B1', clean]);
+      git('branch', '-q', '-f', 'main', clean);
+    }
+    assert.deepEqual(onOrigin(), []);
+    assert.equal(git('ls-remote', 'origin', 'refs/heads/candidate/*'), '');
+  });
+});
+
+test('a count of costs that ends red names each failed test, or says why the tests did not run, beside its table', onPosix, (t) => {
+  world(t, ({ env, git, write, commit, run }) => {
+    const base = git('rev-parse', 'HEAD');
+    write('tests/take.test.mjs', RED);
+    const red = run('c', commit('red'), 'costs', 'tests/take.test.mjs', '--base', base);
+    assert.equal(red.code, 1, red.out + red.said);
+    assert.match(red.out, /^file .*tip git/m);
+    assert.match(red.said, /^costs: tip: failed: one is two$/m);
+    assert.doesNotMatch(red.said, /costs: base/);
+    env.BROKEN = '1';
+    const broken = run('d', base, 'costs', 'tests/take.test.mjs');
+    assert.equal(broken.code, 1, broken.out + broken.said);
+    assert.match(broken.said, /^costs: tip: no test is reported failed, and the run ended with 1:\n {2}the Docker of the dev container does not answer$/m);
   });
 });

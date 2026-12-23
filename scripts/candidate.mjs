@@ -60,13 +60,14 @@ export function push(sha, branch) {
 // the repository is public: no push may bring a commit that holds a file of a board, one that a later commit took away included. The commits
 // origin has not got are read in one pass of git; the named ones are read whole, since one of them may hold a file it did not change.
 export function publicOnly(commits) {
-  const BOARD = ['.minions', ':(glob)**/.minions/**'];
+  // both looks count paths from the root, not from the folder the command was started in
+  const BOARD = [':(top).minions', ':(top,glob)**/.minions/**'];
   const held = (commit, file) => `${short(commit)} holds ${file}: the repository is public, so nothing under .minions is pushed`;
   for (const commit of commits) {
-    const [file] = must('git', ['ls-tree', '-r', '-z', '--name-only', commit]).split('\0').filter((f) => f.split('/').includes('.minions'));
+    const [file] = must('git', ['ls-tree', '-r', '-z', '--full-tree', '--name-only', commit]).split('\0').filter((f) => f.split('/').includes('.minions'));
     if (file) return held(commit, file);
   }
-  const brought = must('git', ['log', '-m', '--root', '--no-renames', '--diff-filter=d', '--format=%x01%H', '--name-only', ...commits, '--not', '--remotes=origin', '--', ...BOARD]);
+  const brought = must('git', ['log', '-m', '--root', '--no-renames', '--no-relative', '--diff-filter=d', '--format=%x01%H', '--name-only', ...commits, '--not', '--remotes=origin', '--', ...BOARD]);
   const first = brought.split('\x01').find((part) => part.trim());
   if (!first) return null;
   const [commit, ...files] = first.split('\n').filter(Boolean);
