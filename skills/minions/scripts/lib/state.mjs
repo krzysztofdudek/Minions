@@ -151,6 +151,8 @@ function bringBack(b, e) {
   const back = (things) => things.forEach((thing) => makeWhole(b, thing));
   const ids = REACHES.test(e.do) ? NAMES.flatMap((key) => [e[key]].flat()) : [];
   if (e.do === 'batch.land' || e.do === 'batch.revert') ids.push(...(b.batches.get(e.batch)?.cards ?? []));
+  // a verdict looks at the finished cards it covers
+  if (e.do === 'review.verdict' && b.reviews.has(e.review)) ids.push(...b.reviewScope(b.reviews.get(e.review)));
   back(ids.flatMap(over));
   // a revert puts back what the changes in force that these cards built had replaced, and a new name of a test holds for that too
   const inForce = e.do === 'batch.revert' || e.renames?.length ? [...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch.over && ch.cards.some((id) => ids.includes(id) || e.renames?.some((r) => r.card === id))) : [];

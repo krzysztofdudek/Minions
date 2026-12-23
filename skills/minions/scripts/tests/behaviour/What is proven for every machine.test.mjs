@@ -265,3 +265,16 @@ test('a criterion a person judges is given back by what he says of the repaired 
   assert.deepEqual(met, [[false, false], [true, false], [true, true], [true, true]]);
   assert.deepEqual(goneOnFrom([...landed, ...more], afterEach([...landed, ...more])), []);
 }));
+
+test('a look that the review of one machine gave still meets its criterion on another machine after an act on the card, until the work is taken back', () => {
+  const acts = lookedAtInReview();
+  const board = boardOf(acts);
+  const there = elsewhere(board);
+  const met = () => [board, there].map((one) => metOf(one, one.cards.get('m.3')).map((x) => x.met));
+  assert.deepEqual(met(), [[true], [true]]);
+  const say = (no, act) => [board, there].forEach((one) => one.more([{ id: `more.${no}`, n: acts.length + no, at: acts.at(-1).at, by: 'owner', words: 'yes', ...act }]));
+  say(1, { do: 'card.edit', card: 'm.4', set: { area: 'pages' } });
+  assert.deepEqual(met(), [[true], [true]]);
+  say(2, { do: 'card.return', card: 'm.4', why: 'the page is cut off' });
+  assert.deepEqual(met(), [[false], [false]]);
+});

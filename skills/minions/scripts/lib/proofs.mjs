@@ -542,7 +542,9 @@ function gather(b, card) {
       if (y.n <= since || y.n <= slot.judged || n < slot.mended || !sawIt) return [];
       return [{ by: y.by, note: y.note, review: y.review?.id ?? null, given: y.n, n, at: y.at, commit: y.commit, tip: y.n < inAt.n ? b.proofs.tips.get(b.repoKey(at.req.repoGiven)) ?? null : y.tip, waits: Object.freeze([...y.waits]), card: card.id }];
     });
-    slot.looks = [...slot.looks.filter((y) => y.card !== card.id), ...looks];
+    // a look of a review that only another machine has stays while the work it saw does
+    const elsewhere = slot.looks.filter((y) => y.card === card.id && y.given > Math.max(since, slot.judged, card.resetN) && y.n >= slot.mended && !y.review && !card.sees.some((x) => x.n === y.given));
+    slot.looks = [...slot.looks.filter((y) => y.card !== card.id), ...elsewhere, ...looks];
   });
 }
 
