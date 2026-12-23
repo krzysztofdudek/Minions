@@ -168,7 +168,7 @@ test('stats shows a dash, not zero, for the tokens and cost of a T3 agent, since
     assert.ok(Date.now() < end, 'the agent did not end');
     await new Promise((r) => setTimeout(r, 100));
   }
-  e.ok(['engine', 'off']);
+  e.ok(['engine', 'off', '--why', 'by hand']);
   e.ok(['_engine', '--once']);
   const line = e.ok(['stats']).split('\n').find((l) => l.startsWith('agents worker'));
   assert.match(line, /^agents worker \?: 1 · .+ · tokens - · cost -$/);

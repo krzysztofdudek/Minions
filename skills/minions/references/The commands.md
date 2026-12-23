@@ -1195,10 +1195,10 @@ minions duty done <n> --where "<its link or place>" [--at "<yyyy-mm-dd hh:mm>"]
 
 Console, with no words. Turns the engine on or off; the hub drives a board whose engine is on (`hub`). Off starts nothing new and lets running agents finish. On is refused without a worker runner.
 
-`minions engine on|off`
+`minions engine on`   or   `minions engine off --why "<one line>"`
 
 - `on`: turns it on. On a shared board it also moves the engine to this machine. On a board that traces its work, the first start marks the first day (The first day, in [Keeping the requirements](<Keeping the requirements.md>)) and says how many requirements are in force and how many are listed.
-- `off`: turns it off.
+- `off`: turns it off. It takes one line of why, `--why`; with his words, `--words` serve as the line. Without either, or with a `--why` of more than one line, it is refused and the engine stays as it was. `next` and the session start then say since when, who and why. On an engine already off it says so and changes neither.
 
 #### `hub`
 

@@ -122,6 +122,12 @@ export function enginePlan(ctx, { gated = true } = {}) {
   return out;
 }
 
+// only the command switches an engine off: a stop of the board, a stop of the hub and a setting leave it on
+export function offText(engine) {
+  const who = { owner: 'the owner', lead: 'the session that leads the board' }[engine.by] ?? engine.by;
+  return `off since ${engine.at.slice(0, 16).replace('T', ' ')} UTC, switched off by ${who}: ${engine.why ?? 'no reason was given'}`;
+}
+
 // the owner may say these in any language: what counts is what he means
 export function stopIntents() {
   return 'a plain stop of his is a soft stop (stop --words: each agent ends at its next safe point, its work committed), stop now or kill a hard stop (stop --hard --words: all at once, T3 runs cancelled), go on or resume a start (start --words: each goes on in its own T3 thread); engine off is none of these';

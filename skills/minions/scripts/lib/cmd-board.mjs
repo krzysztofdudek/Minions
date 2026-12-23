@@ -1,3 +1,4 @@
+import { offText } from './live.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile } from './store.mjs';
@@ -380,11 +381,7 @@ export function cmdEngine(ctx) {
     if (!b.config.has('runner.worker.cmd')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset t3-workflow --words "<the owner's exact words>"`));
     if (removedRunnerLine(ctx)) throw new Refusal(`${removedRunnerLine(ctx)}; the engine stays off`, ctx.cmd(SWITCH));
   }
-  if (v === 'off') {
-    ctx.append([{ do: 'engine', on: false }]);
-    ctx.out('engine off');
-    return;
-  }
+  if (v === 'off') return engineOff(ctx, b);
   const machine = machineName(ctx.env);
   const moved = b.engine.on && b.engine.machine && b.engine.machine !== machine ? b.engine.machine : null;
   if (!b.engine.on || b.engine.machine !== machine) ctx.append([{ do: 'engine', on: true, machine }]);
@@ -393,6 +390,16 @@ export function cmdEngine(ctx) {
   ctx.out(`engine on${moved ? `: moved here from ${moved}` : ''}${b.mode === 'shared' ? ` · driven on ${machine}` : ''}: it runs while ${ctx.m} hub runs`);
   if (swept && (swept.removed || swept.stays)) ctx.out(sweptText(swept));
   if (day) ctx.out(day);
+}
+
+function engineOff(ctx, b) {
+  const given = ctx.args.get('why');
+  if (given != null && /[\r\n]/.test(given.trim())) throw new Refusal('why the engine goes off is one line; nothing is switched', ctx.retry('--why "<one line>"', { drop: ['why'] }));
+  const why = String(given ?? ctx.args.get('words') ?? '').replace(/\s+/g, ' ').trim();
+  if (!why) throw new Refusal('switching the engine off takes one line of why; the engine stays as it was', ctx.retry('--why "<one line>"', { drop: ['why'] }));
+  const already = !b.engine.on && b.engine.at;
+  ctx.append([{ do: 'engine', on: false, why }]);
+  ctx.out(already ? `the engine is off already: ${offText(b.engine)}` : 'engine off');
 }
 
 function sweptText(s) {

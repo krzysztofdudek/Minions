@@ -113,9 +113,11 @@ function sessionBody(ctx, limit) {
       : [];
     return page(shownMoves(k), d.parts.work.slice(0, j), nothingLeft ? [...leftOut, NOTHING_LEFT] : leftOut, `${CLOSING} ${ctx.m} next prints the page whole.`);
   };
+  // the move that names a lead thread stays: without it nothing of the board's watch reaches anybody
+  const least = entries.length && d.moves[0].thread ? 1 : 0;
   let k = Math.min(9, entries.length);
   let j = d.parts.work.length;
-  while (cut(k, j, false).length > limit && k > 0) k--;
+  while (cut(k, j, false).length > limit && k > least) k--;
   while (cut(k, j, false).length > limit && j > 0) j--;
   return cut(k, j, cut(k, j, false).length > limit);
 }
