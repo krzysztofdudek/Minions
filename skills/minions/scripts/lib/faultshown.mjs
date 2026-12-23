@@ -167,7 +167,8 @@ function strayHolding(dir, commit, name) {
 // a letter, a colon and a slash start a path on Windows alone: elsewhere they are a text
 const DRIVE = process.platform === 'win32' ? '|[A-Za-z]:[\\\\/]|\\\\' : '';
 const FULL = new RegExp(`^(?:~|\\$HOME\\b|\\$\\{HOME\\}|/${DRIVE})`);
-const boardText = (name) => `its command names ${name}, in the board's own folder, where nothing of it is kept: a command stands whole as text`;
+const boardText = (name) => (/\{root\}|MINIONS_ROOT/.test(name) ? `its command names ${name}, a place in the folder this board lives in: it reaches only the checkout it runs in, whose files it names from their top or as {dir}/<the file>`
+  : `its command names ${name}, in the board's own folder, where nothing of it is kept: a command stands whole as text`);
 const mainText = (root) => `its command names the main checkout, ${root}: it runs in a checkout of its own, whose files it names from their top or as {dir}/<the file>`;
 const outsideText = (file) => `its command names ${file}, a file outside the checkout it judges`;
 

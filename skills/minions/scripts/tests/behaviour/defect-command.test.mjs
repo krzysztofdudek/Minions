@@ -20,6 +20,7 @@ function board(e) {
 }
 
 const FOLDER = /in the board's own folder/;
+const ROOT = /a place in the folder this board lives in/;
 const OUTSIDE = /a file outside the checkout it judges/;
 const MAIN = /its command names the main checkout, /;
 const RECORDS = /the probe runs ask, a command that records, on the board it belongs to/;
@@ -27,9 +28,10 @@ const RECORDS = /the probe runs ask, a command that records, on the board it bel
 // each way a command can reach past its checkout, with the reason the refusal gives
 const reaching = (e) => [
   ['node {probes}/V1/red.mjs', FOLDER],
-  ['node {root}/red.mjs', FOLDER],
-  ['cd {root} && grep -q "a title" README.md', FOLDER],
-  ['node "$MINIONS_ROOT/red.mjs"', FOLDER],
+  ['node {root}/red.mjs', ROOT],
+  ['cd {root} && grep -q "a title" README.md', ROOT],
+  ['node "$MINIONS_ROOT/red.mjs"', ROOT],
+  ['node -e "require(process.env.MINIONS_ROOT + \'/red.mjs\')"', ROOT],
   ['node .minions/red.mjs', FOLDER],
   ['node ./.minions/./red.mjs', FOLDER],
   ['node .minions/x/../red.mjs', FOLDER],
