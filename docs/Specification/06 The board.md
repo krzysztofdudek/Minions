@@ -586,7 +586,7 @@ The tool never contacts the system (1.1): it records the reference, answers what
   With several, `--out` of `add` or `edit` (the key `out` of a card in a list) names one of them; naming any other is refused, and a choice that is no longer among the card's references counts for nothing.
   Once any card that is not dropped carries a reference, the cards in `ready` and `doing` whose result is merged and that would go out under none, or under one of two or more with none chosen, are one item for the owner in `owner`, `next`, the session start and `board --json`.
   The item stops no work.
-- A question holds references as it holds cards: `ask --blocks <system>:<key>` holds every card that carries the reference, those that come to carry it later included, until it is answered.
+- A question holds references as it holds cards: `ask --blocks <system>:<key>` holds every card that carries the reference or was cut from a requirement that carries it, those that come to later included, until it is answered.
 - A held card is neither started nor merged; a result that is only shown or recorded is not a merge.
   A batch with a card that an open question holds does not land: `land` and the automatic landing refuse and name the question, and with `deliver pr` the tool makes no check for a pull request.
   A batch that stands on a held one (7.7.1, item 8) is held with it.

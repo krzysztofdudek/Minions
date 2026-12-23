@@ -142,7 +142,7 @@ test('a question may name things to look at: an exhibit of a card or a web addre
   const shot = path.join(e.base, 'shot.png');
   fs.writeFileSync(shot, 'png');
   e.ok(['exhibit', '1', shot, '--caption', 'the page now']);
-  e.ok(['ask', '--scope', 'once', ...FULL, '--nothing-waits', '--look', '1/shot.png', '--look', 'https://example.com/logo']);
+  e.ok(['ask', '--scope', 'once', ...FULL, '--blocks', '1', '--look', '1/shot.png', '--look', 'https://example.com/logo']);
   assert.deepEqual(e.events().find((x) => x.do === 'question').look, ['1/shot.png', 'https://example.com/logo']);
   assert.deepEqual(e.json(['show', 'Q1']).parts.look, [{ exhibit: '1/shot.png' }, { url: 'https://example.com/logo' }]);
   assert.deepEqual(e.json(['board']).waiting[0].parts.look, [{ exhibit: '1/shot.png' }, { url: 'https://example.com/logo' }]);

@@ -33,7 +33,7 @@ test('a question that would hold only finished work is refused with the flag tha
     const refused = e.run(['ask', 'Which way?', ...parts({ blocks })]);
     assert.notEqual(refused.code, 0, `a question that holds ${blocks} is refused`);
     assert.match(refused.all, /would hold only finished work \(card 1\)/);
-    assert.match(refused.all, /--nothing-waits/);
+    assert.match(refused.all, /^try: (?!.*(--blocks|--nothing-waits)).* --scope card:1$/m);
   }
   assert.doesNotMatch(e.ok(['owner']), /Which way\?/, 'nothing was recorded');
   assert.match(e.ok(['ask', '--scope', 'once', 'Which way?', ...parts()]), /^Q1 asked to the owner: holds nothing$/m);

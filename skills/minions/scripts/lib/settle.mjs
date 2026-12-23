@@ -1,3 +1,4 @@
+import { holds } from './about.mjs';
 import { markersHeld, noOneRefText } from './moves.mjs';
 import { awayCards } from './views.mjs';
 import { cut, plural } from './util.mjs';
@@ -36,13 +37,13 @@ function accepts(q, c) {
 }
 
 // a tick is written up as a question naming its card (--blocks) or its tag (--tag); everything else as one holding its cards (--blocks)
-function writes(q, t) {
+function writes(b, q, t) {
   if (t.kind === 'tick') return t.tag ? q.series === t.tag : t.cards.some((c) => q.card === c.id);
-  return (q.waits !== 'option' && q.blocks.some((id) => t.about.some((c) => c.id === id))) || t.about.some((c) => accepts(q, c));
+  return t.about.some((c) => holds(b, q, c) || accepts(q, c));
 }
 
 function ownerQuestionsOn(b, t) {
-  return [...b.questions.values()].filter((q) => q.to === 'owner' && writes(q, t));
+  return [...b.questions.values()].filter((q) => q.to === 'owner' && writes(b, q, t));
 }
 
 function lastAnswer(b, t) {
@@ -60,9 +61,9 @@ function finished(c) {
 }
 
 function writtenUp(b, t) {
-  const open = [...b.questions.values()].filter((q) => q.to === 'owner' && writes(q, t) && b.awaitsAnswer(q));
+  const open = [...b.questions.values()].filter((q) => q.to === 'owner' && writes(b, q, t) && b.awaitsAnswer(q));
   if (t.kind === 'tick') return open.length > 0;
-  return t.about.length > 0 && t.about.every((c) => open.some((q) => q.blocks.includes(c.id) || accepts(q, c)));
+  return t.about.length > 0 && t.about.every((c) => open.some((q) => holds(b, q, c) || accepts(q, c)));
 }
 
 export { rawThings as settleThings };
