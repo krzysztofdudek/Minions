@@ -94,3 +94,20 @@ test('with the decision model on, each of the likeliest criteria and rules of a 
   assert.deepEqual(e.json(['list', 'changes']).changes.map((c) => [c.label, c.state]), [['C1', 'proposed']], 'nothing applied');
   assert.deepEqual(links(e).filter(([no]) => no <= 6), before, 'no link changed');
 }));
+
+test('a pick the decision model refuses alone for its size gets no answer, and the other picks of its change are made', withEnv({}, (e) => {
+  tree(e, script(e, 'refuses.cjs', `
+const req = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+if (req.questions.D1) { process.stderr.write('the request is too long for the token limit\\n'); process.exit(1); }
+const answers = {};
+for (const [id, q] of Object.entries(req.questions)) {
+  const pick = 'unrelated' in q.criteria ? 'unrelated' : Object.keys(q.criteria)[0];
+  answers[id] = { choice: pick, p: 0.8, top: [[pick, 0.8]] };
+}
+process.stdout.write(JSON.stringify({ answers, usage: { input_tokens: 10, output_tokens: 1 } }));
+`));
+  const proposed = e.ok(['edit', '3', '--add-c', '[run] a refund names its days']);
+  assert.match(proposed, /^sifted, C1: of 3 criteria and rules it was asked about, all are unrelated; 1 call got no answer; a call refused for its size was asked again in halves /m);
+  assert.deepEqual(e.json(['list', 'changes']).changes.map((c) => [c.label, c.state]), [['C1', 'proposed']], 'the work goes on');
+}));
+
