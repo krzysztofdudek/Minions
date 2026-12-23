@@ -126,6 +126,8 @@ export function sharedRecord(root, hands) {
       const tip = held.make(write);
       if (tip === null) return null;
       madeOn = write.from;
+      // it was made on that tip, so nothing there is missing in it
+      between.set(`${tip}..${write.from}`, []);
       keepOwn(known({ tip, files: next.files, own: next.own }));
       if (next.events) states.get(tip).waits = { events: next.events, from: write.from };
       return tip;

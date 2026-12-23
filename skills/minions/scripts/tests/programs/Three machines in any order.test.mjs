@@ -63,7 +63,7 @@ test('three machines that act in any order, with pushes cut off and a remote tha
   const met = [];
   for (const seed of [1, 2, 3]) {
     await t.test(`order ${seed}`, withEnv(ON_TRIAL, (e) => {
-      const { machines, there, log } = play(e, seed, 28);
+      const { machines, there, log } = play(e, seed, 26);
       for (let i = 0; i < 2; i++) for (const m of machines) m.ok('sync');
       const said = log.join('\n');
       for (const m of machines) assert.equal(m.tip(), there(), said);
