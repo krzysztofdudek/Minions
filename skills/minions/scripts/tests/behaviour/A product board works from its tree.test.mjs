@@ -5,7 +5,7 @@ import { withEnv } from '../board.mjs';
 const words = ['--words', 'yes'];
 const REFUSED = /a card that changes the product holds no text of its own: .*nothing is recorded/;
 
-test('on a board that names a product repository add refuses every card with words of its own that is no matter, from init on and with the owner\'s words too', withEnv({}, (e) => {
+test('on a board that names a product repository add refuses every card with words of its own that is no matter, from init on and also with words of the owner', withEnv({}, (e) => {
   e.board('a shop that sells', words);
   assert.equal(e.json(['config']).product, 'repo', 'init at the top of a repository names it as the product');
   for (const card of [['a till', '--c', '[see] a till'], ['a fault', '--kind', 'defect', '--c', '[see] fixed'], ['a whim', '--kind', 'idea'], ['a merge', '--result', 'merge']]) {
