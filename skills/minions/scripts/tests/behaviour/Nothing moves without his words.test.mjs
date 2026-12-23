@@ -1,85 +1,187 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { withEnv } from '../board.mjs';
 import { COMMANDS } from '../../lib/commands.mjs';
 
 const WHY = ['--why', 'not now'];
 const WORDS = ['--words', 'do that'];
 const agent = { env: { MINIONS_BY: 'w9' } };
-const TAGS = ['held', 'under', 'his', 'spare', 'shelf', 'work'];
 
-// the things of one board by what the session that leads it may do to each without his words: nothing, or only drop it
+// Every act is made from the usage lines of the tool's own table, so a new command is in here by itself. What stands in a <…> there is a thing of the
+// board, or one of these, which name none; a name that is neither has to be put on one side.
+const THINGS = { card: /\b(cards?|matter)\b/, requirement: /\brequirement\b/, tag: /\btag\b/, change: /\bC\b/, pruning: /\bX\b/ };
+const NO_THING = ['key', 'value', 'fast|balanced|strict', 'goal', 'name', 'path', 'card>.<point', 'system', 'moment', 'n', 'D', 'P', 'Q', 'B', 'V', 'A', 'B|V', 'B|P', 'entry', 'version', 'check', 'address', 'folder pattern', 'role', 'resource', 'command', 'file', 'new path', 'argument', 'text', 'from', 'to', 'lines'];
+
+const PLACEHOLDER = /<((?:[^<>]|<[^<>]*>)*)>/g;
+const WORD = /\[|\]|\||(?:"[^"]*"|<(?:[^<>]|<[^<>]*>)*>|[^\s[\]|"<>])+/g;
+const kindsIn = (word) => (word.startsWith('"') ? [] : [...word.matchAll(PLACEHOLDER)].flatMap(([, name]) => Object.keys(THINGS).filter((kind) => THINGS[kind].test(name))));
+
+// the ways to call a command, each as the lists of words it may start with and the lists it may take besides
+function formsOf(command) {
+  const usage = COMMANDS[command].usage.replace(/\((?:[^()]|\([^()]*\))*\)/g, '').replace(/…/g, '');
+  return usage.split(new RegExp(`(?:^|\\s{2,}|, )${command}(?= |$)`)).slice(1).map((text) => {
+    const optional = [];
+    const read = (words, before) => {
+      const units = [];
+      while (words.length) {
+        const word = words.shift();
+        if (word === ']') break;
+        if (word === '[') {
+          optional.push(...read(words, before && units.length ? [...before, ...units.at(-1).at(-1)] : []));
+          continue;
+        }
+        if (word === 'or') continue;
+        const unit = units.at(-1);
+        if (word === '|') {
+          const next = words.shift();
+          if (!next || next === ']' || next === '[') continue;
+          if (next.startsWith('--')) unit.push([next]);
+          else unit.push([...unit.at(-1).slice(0, -1), next]);
+        } else if (word.startsWith('--') || !unit?.at(-1)[0].startsWith('--') || unit.at(-1).length > 1) units.push([[word.replace(/,$/, '')]]);
+        else unit.at(-1).push(word.replace(/,$/, ''));
+      }
+      // what stands in brackets is one thing a call may add, and each of its ways is a call
+      return before ? units.flatMap((ways) => ways.map((way) => [...before, ...way])).filter((way) => way[0].startsWith('--')) : units;
+    };
+    const flagsOf = /the (\w+) flags/.exec(text)?.[1];
+    const needed = read(text.replace(/\[the \w+ flags\]/, '').match(WORD) ?? [], null);
+    if (flagsOf) optional.push(...formsOf(flagsOf).flatMap((form) => form.optional));
+    return { needed, optional };
+  });
+}
+
+const product = (lists) => lists.reduce((all, list) => all.flatMap((one) => list.map((x) => [...one, ...x])), [[]]);
+const without = (flag, ways) => ways.filter((way) => !way.includes(flag));
+
+// the acts of the table on one thing, with nothing or one flag beside what each needs; every act is written with the thing as {}
+function templates(kind, { others, texts }) {
+  const fill = (word, flag) => {
+    if (word.startsWith('"')) return [texts[flag] ?? 'some words'];
+    const [first] = kindsIn(word);
+    if (first) return first === 'requirement' && /\.</.test(word) ? [`${others.requirement[0]}.1`] : others[first];
+    return [word.replace(PLACEHOLDER, (_, name) => (name === 'n' ? '1' : name === 'criterion' ? texts['--c'] : 'words'))];
+  };
+  const out = new Map();
+  for (const command of Object.keys(COMMANDS)) {
+    if (COMMANDS[command].read === true) continue;
+    for (const { needed, optional } of formsOf(command)) {
+      const ways = needed.map((unit) => without('--words', unit)).filter((unit) => unit.length);
+      const at = ways.findIndex((unit) => unit.some((way) => !way[0].startsWith('--') && kindsIn(way[0]).includes(kind)));
+      if (at < 0) continue;
+      const filled = (way) => product(way.map((word, i) => (word.startsWith('--') && way[i + 1] === undefined && !COMMANDS[command].booleans?.includes(word.slice(2)) ? [[word, texts[word] ?? 'some words']] : fill(word, way[i - 1]).map((x) => [x]))));
+      const base = product(ways.map((unit, i) => (i === at ? [['{}']] : unit.flatMap(filled))));
+      for (const extra of [[], ...without('--words', optional).flatMap(filled)]) for (const act of base) out.set([command, ...act, ...extra].join('\0'), [command, ...act, ...extra]);
+    }
+  }
+  return [...out.values()];
+}
+
+// The things of one board, each with the places the session that leads it may bring it to without the owner's words: where it is, and for a card that
+// names criteria also dropped.
 function board(e) {
   e.board('a shop');
-  const top = e.leaf('it is safe', '[see] nobody sees it');
-  for (const tag of TAGS) e.ok(['tag', tag, '--title', tag, ...WORDS]);
+  const no = (args, opts) => Number(e.ok(['add', ...args], opts).match(/^(\d+) /m)[1]);
+  for (const tag of ['work', 'held', 'under', 'his', 'both', 'shelf', 'spare']) e.ok(['tag', tag, '--title', tag, ...WORDS]);
   e.ok(['tag', 'under', '--parent', 'held', ...WORDS]);
-  const card = (title, more) => e.card(title, '[see] it is', more);
-  const matter = (title, more) => e.matter(title, ['--result', 'record', '--c', '[see] ok', ...more]);
-  const filed = (args) => Number(e.ok(['add', ...args], agent).match(/^(\d+) /m)[1]);
-  const things = {
-    'an accepted card': { no: card('it is quick', ['--tag', 'work']), mayDrop: true },
-    'a matter he ordered': { no: matter('write to them', ['--tag', 'work']) },
-    'a finding of an agent': { no: filed(['tell them', '--plain', 'The owner meets this.', '--result', 'record', '--c', '[see] ok', '--tag', 'spare']) },
-    'a card his words put away': { no: card('it is small', []) },
-    'a card his words dropped': { no: card('it is new', []) },
-    'a card in a tag his words put away': { no: card('it is old', ['--tag', 'his']) },
-    'a card under a tag under one his words put away': { no: card('it is red', ['--tag', 'under']) },
-  };
-  e.ok(['defer', String(things['a card his words put away'].no), ...WHY, ...WORDS]);
-  e.ok(['drop', String(things['a card his words dropped'].no), ...WHY, ...WORDS]);
-  e.ok(['tag', 'his', '--park', ...WORDS]);
-  e.ok(['tag', 'held', '--park', ...WORDS]);
   e.ok(['tag', 'shelf', '--park']);
-  const proposal = e.ok(['prune', String(top), 'on a phone', '--why', 'nobody does'], agent).match(/\bX\d+\b/)[0];
-  return { things, proposal };
+  e.ok(['tag', 'both', '--park']);
+  e.ok(['tag', 'both', '--park', ...WORDS]);
+  const card = (title, flags = []) => e.card(title, '[see] it is', flags);
+  const things = {
+    'a card he agreed the criteria of': { kind: 'card', id: card('it is quick', ['--tag', 'work']), may: ['in', 'dropped'] },
+    'a matter he ordered': { kind: 'card', id: e.matter('write to them', ['--c', '[see] ok']) },
+    'a task of his': { kind: 'card', id: e.matter('sign it', ['--for', 'owner']) },
+    'an idea of his': { kind: 'card', id: no(['a new page', '--kind', 'idea', '--plain', 'He gave it.', ...WORDS]) },
+    'a matter an agent filed': { kind: 'card', id: no(['tell them', '--plain', 'The owner meets this.', '--result', 'record', '--c', '[see] ok', '--tag', 'spare'], agent) },
+    'a card his words put away': { kind: 'card', id: card('it is small') },
+    'a card his words dropped': { kind: 'card', id: card('it is new') },
+    'a card the lead dropped before his words did': { kind: 'card', id: card('it is loud') },
+    'a card in a tag his words put away': { kind: 'card', id: card('it is old', ['--tag', 'his']) },
+    'a card under a tag under one his words put away': { kind: 'card', id: card('it is red', ['--tag', 'under']) },
+    'a requirement he agreed': { kind: 'requirement', id: e.leaf('it is safe', '[see] nobody sees it') },
+    'the one card of a change he agreed': { kind: 'card', id: card('it is blue') },
+    'the tag of work he ordered': { kind: 'tag', id: 'work' },
+    'a tag his words put away': { kind: 'tag', id: 'his' },
+    'a tag the lead put away before his words did': { kind: 'tag', id: 'both' },
+  };
+  const id = (name) => String(things[name].id);
+  e.ok(['defer', id('a card his words put away'), ...WHY, ...WORDS]);
+  e.ok(['drop', id('a card his words dropped'), ...WHY, ...WORDS]);
+  e.ok(['drop', id('a card the lead dropped before his words did'), ...WHY]);
+  e.ok(['drop', id('a card the lead dropped before his words did'), ...WHY, ...WORDS]);
+  for (const tag of ['his', 'held']) e.ok(['tag', tag, '--park', ...WORDS]);
+  e.ok(['edit', id('a requirement he agreed'), '--add-c', '[see] a second promise', '--with', id('the one card of a change he agreed'), ...WORDS]);
+  things['a change he agreed'] = { kind: 'change', id: 'C1' };
+  things['a proposal of an agent'] = { kind: 'pruning', id: e.ok(['prune', id('a requirement he agreed'), 'on a phone', ...WHY], agent).match(/\bX\d+\b/)[0] };
+  const spare = card('it is plain');
+  return { things, others: { card: [String(spare)], requirement: [id('a requirement he agreed')], tag: ['shelf', 'his', 'work'], change: ['C1'], pruning: ['X1'] } };
 }
 
-const eachCard = (things, make) => Object.values(things).map(({ no }) => make(String(no)));
-const eachTag = (make) => TAGS.map(make);
+function places(e) {
+  const of = {};
+  for (const c of e.json(['list', 'cards', '--all']).cards) of[c.no] = ['parked', 'dropped'].includes(c.column) ? c.column : 'in';
+  for (const t of e.json(['tag']).tags) of[t.tag] = t.state === 'parked' ? 'parked' : 'in';
+  for (const c of e.json(['list', 'changes', '--all']).changes) of[c.label] = c.dropped ? 'dropped' : 'in';
+  for (const p of e.json(['list', 'prunings', '--all']).prunings) of[p.label] = p.dropped ? 'dropped' : 'in';
+  return of;
+}
 
-// every command of the tool that can put away, drop or bring back, in every form of it
-const WALKS = {
-  drop: ({ things }) => eachCard(things, (no) => ['drop', no, ...WHY]),
-  defer: ({ things }) => eachCard(things, (no) => ['defer', no, ...WHY]),
-  reopen: ({ things }) => eachCard(things, (no) => ['reopen', no, ...WHY]),
-  mark: ({ things }) => ['open', 'deferred', 'dropped', 'deferred', 'open'].flatMap((state) => eachCard(things, (no) => ['mark', no, state, ...WHY])),
-  edit: ({ things }) => ['shelf', 'work', 'his'].flatMap((tag) => eachCard(things, (no) => ['edit', no, '--tag', tag])),
-  accept: ({ things }) => eachCard(things, (no) => ['accept', no]),
-  tag: () => [
-    ...['--park', '--unpark', '--reopen', '--park', '--unpark', '--unparent', '--close', '--reopen'].flatMap((flag) => eachTag((tag) => ['tag', tag, flag])),
-    ...eachTag((tag) => ['tag', tag, '--parent', 'shelf']),
-    ...eachTag((tag) => ['tag', tag, '--parent', 'work']),
-  ],
-  prune: ({ proposal }) => [['prune', 'drop', proposal, ...WHY]],
-};
+const texts = { '--c': '[see] some words', '--add-c': '[see] some words', '--replace-c': '[see] some words' };
+const onIt = (act, id) => act.map((word) => (word === '{}' ? String(id) : word));
 
-// the commands that put nothing away and bring nothing back; a command the tool gains stands in neither list until somebody says which it is
-const LEAVES_ALONE = `init set mode config goal repo reach engine add pick move probe exhibit decide change requirements source trace outside impact home sift quote overturn
-  ask answer withdraw later done carry see form retire tick return renumber sync share owed duties duty fine stop pause start resume next show rules list plan watch owner
-  filed health stats pace release gate board dispatch brief ended takeover cancel tidy run runs log report land keep pr visit scrub revert review verdict drift doubt close
-  doctor hub runner _engine use hook help`.split(/\s+/);
-
-const place = (e, no) => {
-  const column = e.thing(String(no)).column;
-  return ['parked', 'dropped'].includes(column) ? column : 'in';
-};
-
-test('no command of the tool is left out of the walk of what puts away, drops and brings back', () => {
-  assert.deepEqual([...Object.keys(WALKS), ...LEAVES_ALONE].sort(), Object.keys(COMMANDS).sort());
+test('every name in the usage lines of the tool is a thing of the board or known to be none', () => {
+  const unknown = Object.keys(COMMANDS).filter((command) => COMMANDS[command].read !== true)
+    .flatMap((command) => formsOf(command).flatMap(({ needed }) => needed.flat(1).filter((way) => !way[0].startsWith('--')).flatMap((way) => way.filter((word) => !word.startsWith('"') && !kindsIn(word).length)))
+      .flatMap((word) => [...word.matchAll(PLACEHOLDER)].map(([, name]) => name)).filter((name) => !NO_THING.includes(name)).map((name) => `${command} <${name}>`));
+  assert.deepEqual(unknown, []);
 });
 
-for (const [command, acts] of Object.entries(WALKS)) {
-  test(`${command}: no act without his words changes the state of a thing that needs them`, withEnv({}, (e) => {
-    const made = board(e);
-    const was = Object.entries(made.things).map(([name, x]) => ({ name, ...x, place: place(e, x.no) }));
-    for (const args of acts(made)) {
-      if (!e.wrote(() => e.run(args))) continue;
-      for (const x of was) {
-        const now = place(e, x.no);
-        if (now !== x.place) assert.ok(x.mayDrop && now === 'dropped', `${args.join(' ')} moved ${x.name} from ${x.place} to ${now}`);
-      }
-      assert.ok(command === 'prune' ? e.thing(made.proposal).proposed : true, `${args.join(' ')} dropped the proposal`);
+test('whatever two acts the lead does without his words, nothing of his is put away, dropped or brought back', withEnv({}, (e, t) => {
+  const { things, others } = board(e);
+  const saved = path.join(e.base, 'the board as made');
+  const record = path.join(e.dir, '.minions');
+  fs.cpSync(record, saved, { recursive: true });
+  const again = () => {
+    fs.rmSync(record, { recursive: true });
+    fs.cpSync(saved, record, { recursive: true });
+  };
+  const first = places(e);
+  const moved = [];
+  // one act: whether it wrote, and whether it is one that can put away, drop or bring back
+  const tried = (done, args) => {
+    const r = e.run(args);
+    if (r.code !== 0) return { wrote: false, closes: / is the owner's: /.test(r.err) };
+    const now = places(e);
+    for (const [name, { id, may = [first[id]] }] of Object.entries(things)) if (!may.includes(now[id])) moved.push(`${[...done, args].map((x) => x.join(' ')).join(', then ')}: ${name} went from ${first[id]} to ${now[id]}`);
+    return { wrote: true, closes: Object.keys(first).some((id) => now[id] !== first[id]) };
+  };
+  const acts = Object.fromEntries(Object.keys(THINGS).map((kind) => [kind, templates(kind, { others, texts })]));
+  const of = { ...acts, requirement: [...new Map([...acts.card, ...acts.requirement].map((act) => [act.join('\0'), act])).values()] };
+  const began = [];
+  const closing = new Set();
+  for (const { kind, id } of Object.values(things)) {
+    for (const act of of[kind]) {
+      const { wrote, closes } = tried([], onIt(act, id));
+      if (closes) closing.add(act.join('\0'));
+      if (!wrote) continue;
+      began.push({ kind, id, act });
+      again();
     }
-  }));
-}
+  }
+  let pairs = 0;
+  for (const { kind, id, act } of began) {
+    const one = onIt(act, id);
+    e.run(one);
+    for (const next of of[kind].filter((x) => closing.has(x.join('\0')))) {
+      pairs += 1;
+      if (!tried([one], onIt(next, id)).wrote) continue;
+      again();
+      e.run(one);
+    }
+    again();
+  }
+  t.diagnostic(`${Object.values(of).flat().length} acts, ${began.length} of them written, ${closing.size} that close, ${pairs} pairs`);
+  assert.deepEqual(moved, []);
+}));
