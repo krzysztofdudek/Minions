@@ -276,7 +276,7 @@ test('push: a red CI run on a job that a defect awaiting its look names is added
   assert.equal(e.json(['show', held]).column, 'checking');
   ci.red(git(e.dir, 'rev-parse', 'HEAD'), 12, ['test (windows-latest)'], ['hub restarts on a new plugin']);
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`is red: card ${held} holds it already`));
-  assert.equal(e.json(['list', 'cards', '--all']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'a red run on a job the defect awaiting its look names files nothing');
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'a red run on a job the defect awaiting its look names files nothing');
   assert.equal(e.json(['show', held]).column, 'checking');
 }));
 
@@ -338,7 +338,7 @@ test('A test red then green in two concluded runs files no card; red in two runs
   bareRemote(e);
   const ci = fakeCi(e);
   const TEST = 'hub restarts on a new plugin';
-  const testCards = () => e.json(['list', 'cards', '--all']).cards.filter((c) => /^(CI fails|Test )/.test(c.title));
+  const testCards = () => e.json(['list', 'cards']).cards.filter((c) => /^(CI fails|Test )/.test(c.title));
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', ci.env);
@@ -395,7 +395,7 @@ test('A first red result of a test that only a put-away defect names waits after
   ci.red(git(e.dir, 'rev-parse', 'HEAD'), 13, ['test (windows-latest)'], [TEST]);
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: no new card, as 1 test failed here for the first time/);
   assert.equal(e.json(['show', held]).column, 'parked');
-  assert.equal(e.json(['list', 'cards', '--all']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'the first red result after a green run files no card, and the put-away defect is not reopened');
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'the first red result after a green run files no card, and the put-away defect is not reopened');
 }));
 
 test('A first red result of a test that a defect in Checking names, once the commit carries its fix, waits: it files no new defect', withEnv({}, async (e) => {
@@ -427,7 +427,7 @@ test('A first red result of a test that a defect in Checking names, once the com
   await landCard(e, 'make third', ci.env);
   ci.red(git(e.dir, 'rev-parse', 'HEAD'), 13, ['test (ubuntu-latest)'], [TEST]);
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: no new card, as 1 test failed here for the first time/);
-  assert.equal(e.json(['list', 'cards', '--all']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'the first red result files no new defect');
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'the first red result files no new defect');
   assert.equal(e.json(['show', held]).column, 'checking', 'the defect in Checking stays in Checking');
 }));
 
@@ -436,7 +436,7 @@ test('A red run of a test that an open card holds is recorded against that card 
   bareRemote(e);
   const ci = fakeCi(e);
   const TEST = 'hub restarts on a new plugin';
-  const testCards = () => e.json(['list', 'cards', '--all']).cards.filter((c) => /^(CI fails|Test )/.test(c.title));
+  const testCards = () => e.json(['list', 'cards']).cards.filter((c) => /^(CI fails|Test )/.test(c.title));
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', ci.env);
@@ -467,7 +467,7 @@ test('A red run whose failing job an open defect already names is recorded again
   bareRemote(e);
   const ci = fakeCi(e);
   const JOB = 'test (windows-latest)';
-  const testCards = () => e.json(['list', 'cards', '--all']).cards.filter((c) => /^(CI fails|Test )/.test(c.title));
+  const testCards = () => e.json(['list', 'cards']).cards.filter((c) => /^(CI fails|Test )/.test(c.title));
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', ci.env);

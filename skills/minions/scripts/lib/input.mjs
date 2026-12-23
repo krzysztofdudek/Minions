@@ -77,6 +77,13 @@ const SEE_RE = /^\s*\[(see|read|review)\]\s*/i;
 const OWNER_RE = /^\s*\[owner\]\s*/i;
 
 export function parseCriterion(text, landCheck) {
+  const r = read(text, landCheck);
+  // a missing value written into a text reads as its name
+  if (/^(undefined|null)?$/i.test(String(r.c.text))) r.nothing = true;
+  return r;
+}
+
+function read(text, landCheck) {
   let m;
   if ((m = String(text).match(RUN_RE))) {
     const c = { text: text.slice(m[0].length).trim(), by: 'run' };
@@ -86,6 +93,19 @@ export function parseCriterion(text, landCheck) {
   if ((m = String(text).match(SEE_RE))) return { c: { text: text.slice(m[0].length).trim(), by: 'see' } };
   if ((m = String(text).match(OWNER_RE))) return { c: { text: text.slice(m[0].length).trim(), by: 'owner' } };
   return { c: { text: String(text).trim(), by: landCheck ? 'run' : 'see' }, guessed: true };
+}
+
+const saysNothing = (t) => {
+  const text = t != null && typeof t === 'object' ? t.text : t;
+  return text == null || !!parseCriterion(String(text), false).nothing;
+};
+
+// the refusal of a list with a criterion that says nothing, or null: every way in asks it before it records anything
+export function emptyCriterion(list) {
+  const all = list ?? [];
+  const i = all.findIndex(saysNothing);
+  if (i < 0) return null;
+  return `criterion ${i + 1}, ${JSON.stringify(all[i]) ?? 'undefined'}, says nothing: a criterion says what must hold, in words a check can prove`;
 }
 
 // a finding is filed ready to decide: it names how its fix is checked, by a [run] or [see] criterion, or, where it may, by a probe that fails now
@@ -101,8 +121,9 @@ export function checkMissing(list, landCheck, { probe = null, probeCounts = true
 export function parseCriteria(ctx, list, landCheck) {
   const out = [];
   const guessed = [];
+  const empty = emptyCriterion(list);
+  if (empty) throw new Refusal(`${empty}; nothing is recorded`, ctx.retry('', { map: Object.fromEntries(['c', 'add-c', 'replace-c'].map((f) => [f, (v) => (saysNothing(v) ? '<the criterion as a sentence, with its marker>' : v)])) }));
   for (const t of list ?? []) {
-    if (t == null || String(t).trim() === '') continue;
     if (typeof t === 'object') {
       out.push({ text: t.text, by: t.by ?? (landCheck ? 'run' : 'see'), ...(t.check ? { check: t.check } : {}) });
       continue;
@@ -119,6 +140,13 @@ export function parseCriteria(ctx, list, landCheck) {
 function bareNumber(ctx, text) {
   const map = Object.fromEntries(['c', 'add-c', 'replace-c'].map((f) => [f, (v) => (/^(\[[a-z:]+\]\s*)?\d+$/.test(String(v).trim()) ? '<the criterion as a sentence, with its marker>' : v)]));
   return new Refusal(`"${text}" is a bare number, and a criterion says what must hold, in words a check can prove; nothing is recorded`, ctx.retry('', { map }));
+}
+
+// an option the form of a command does not read, where only the record says which form this is
+export function refuseDropped(ctx, names, what) {
+  const given = names.filter((f) => ctx.args.has(f));
+  if (!given.length) return;
+  throw new UsageError(`${ctx.command} takes ${given.map((f) => `--${f}`).join(' ')} only for ${what}: it would be dropped here; nothing is recorded`, ctx.retry('', { drop: given }));
 }
 
 export function criterionText(c) {

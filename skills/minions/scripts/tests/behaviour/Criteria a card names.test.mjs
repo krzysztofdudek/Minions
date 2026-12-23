@@ -6,7 +6,7 @@ import { withEnv } from '../board.mjs';
 
 const WORDS = ['--words', 'w'];
 const under = (...at) => at.flatMap((x) => ['--under', x]);
-const cards = (e) => e.json(['list', 'cards', '--all']).cards.length;
+const cards = (e) => e.json(['list', 'cards']).cards.length;
 const filed = (out) => Number(out.match(/^(\d+) /m)[1]);
 
 function two(e) {

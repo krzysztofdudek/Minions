@@ -9,7 +9,7 @@ function ask(e, extra, { options = ['A rule. => it is recorded', 'Keep asking me
     ...options.flatMap((o) => ['--option', o]), '--recommend', '1', '--because', 'the card asks for it', '--nothing-waits', ...extra], AGENT);
 }
 
-const asked = (e) => e.json(['list', 'questions', '--all']).questions;
+const asked = (e) => e.json(['list', 'questions']).questions;
 
 test('an option of a question to the owner may make a rule: picking it records the rule for the place it names', withEnv({}, (e) => {
   e.board('g', ['--words', 'make it nice']);

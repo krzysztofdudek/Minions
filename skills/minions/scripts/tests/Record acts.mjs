@@ -43,8 +43,18 @@ const DOES = {
     if (!files.has(questionFile(no))) return { refused: `question ${no} was answered with "${JSON.parse(files.get(ruleFile(no))).words}"` };
     return { changes: new Map([[questionFile(no), null], [ruleFile(no), JSON.stringify({ no, words, by: person })]]), act: `answers ${no}` };
   },
+  // an answer is written into the question and the question goes, so its last version in the history holds the answer
+  close(files, { no, words }, person) {
+    if (!files.has(questionFile(no))) return { refused: `question ${no} is closed` };
+    return { changes: changed(questionFile(no), { no, words, by: person }), after: new Map([[questionFile(no), null]]), act: `closes ${no}` };
+  },
+  end(files, { no, words }) {
+    const now = card(files, no);
+    if (!now) return missing(no);
+    return { changes: changed(cardFile(no), { ...now, ending: words }), after: new Map([[cardFile(no), null]]), act: `ends ${no}` };
+  },
 };
-const ONCE = ['take', 'answer'];
+const ONCE = ['take', 'answer', 'close'];
 
 // An act of a shared board, as sharedAct() asks for it: does is { do, … }, and its line carries it, so that it can be done again.
 export function deedOf(does, person, id = `${person}-${JSON.stringify(does)}`) {
@@ -52,8 +62,8 @@ export function deedOf(does, person, id = `${person}-${JSON.stringify(does)}`) {
   return {
     once: ONCE.includes(does.do),
     decide(files) {
-      const { refused, changes, act } = DOES[does.do](files, does, person);
-      return refused === undefined ? { changes, lines: [lineOf(person, id, act, { does })] } : { refused };
+      const { refused, changes, after, act } = DOES[does.do](files, does, person);
+      return refused === undefined ? { changes, after, lines: [lineOf(person, id, act, { does })] } : { refused };
     },
   };
 }

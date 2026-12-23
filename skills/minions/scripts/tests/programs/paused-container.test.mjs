@@ -23,7 +23,7 @@ function hiddenMarker(e) {
 }
 
 const text = (r) => r.stdout + r.stderr;
-const probeRuns = (e) => e.json(['list', 'runs', '--all']).runs.map((r) => e.thing(r.label)).filter((r) => r.check === 'probe');
+const probeRuns = (e) => e.json(['list', 'runs']).runs.map((r) => e.thing(r.label)).filter((r) => r.check === 'probe');
 const cards = (e) => e.json(['list', 'cards']).cards;
 const okFast = (e) => e.passing(script(e, 'ok.mjs', 'process.exit(0)\n'));
 const defect = (leaf, probe) => ['add', '--under', `${leaf}.1`, '--kind', 'defect', '--probe', probe, '--words', 'w'];

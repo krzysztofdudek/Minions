@@ -7,6 +7,9 @@
 // otherwise each is done again on the newest state, and one that no longer fits is put aside. A waiting write whose ids stand in the
 // line there went in before and is dropped.
 //
+// An act of two writes is one act here: both go over in one hand, and when it is done again both are made anew from the lines of the
+// first, or neither is.
+//
 // Several writes go as one, but another command of this machine can send some of them again without the others. So what became of an
 // act is told by its own ids in the line there and by nothing else, never by those of a write that was sent beside it.
 //
@@ -34,7 +37,7 @@
 //   { unanswered: { from, to, ids }, words }   it was sent and nobody knows whether it went in: it is neither made nor refused until a
 //                               later try of the same deed, given this as asked, finds its ids in the line there or makes it.
 // unanswered also stands beside moved and byHand, when the deed had been sent before.
-import { LONGEST_ACT, act } from './act.mjs';
+import { LONGEST_ACT, act, written } from './act.mjs';
 import { patience } from './patience.mjs';
 
 const NO_ANSWER = 'the writes were sent and no answer came';
@@ -44,16 +47,16 @@ const NO_PAUSES = [1_000, 2_000];
 
 const idsOf = (lines) => lines.map(({ id }) => id);
 
-// the lines of several writes, write by write
+// the lines of several writes, act by act: the second write of an act adds nothing to the lines of its first
 function writesOf(lines) {
   const writes = new Map();
-  for (const { tip, ...line } of lines) writes.set(tip, [...(writes.get(tip) ?? []), line]);
+  for (const { tip, ...line } of lines) if (!line.second) writes.set(tip, [...(writes.get(tip) ?? []), line]);
   return [...writes.values()];
 }
 
-// the write that carries all these ids among the lines of a line, null when there is none
+// the last write that carries all these ids among the lines of a line, null when there is none
 function writeWith(ids, lines) {
-  const tips = ids.map((id) => lines.find((line) => line.id === id)?.tip ?? null);
+  const tips = ids.map((id) => lines.findLast((line) => line.id === id)?.tip ?? null);
   return tips.includes(null) ? null : tips[0];
 }
 
@@ -89,7 +92,7 @@ export function sharedAct({ store, remote, redo, putAside, ...hands }, deed, { a
     const own = idsOf(write.lines);
     // without its ids nobody could tell later whether it went in
     if (own.length === 0 || (ids && ids.join('\n') !== own.join('\n'))) throw new Error(`an act of a shared board keeps the ids of its lines: ${ids?.join(', ') ?? 'it had none'} became ${own.join(', ') || 'none'}`);
-    return { tip: store.make({ from: tip, ...write }), ids: own };
+    return { tip: written(store, tip, write), ids: own };
   }
 
   // the writes to hand over on the tip there: what waits here and then the deed, whose ids they name
