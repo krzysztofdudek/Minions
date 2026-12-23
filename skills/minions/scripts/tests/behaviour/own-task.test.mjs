@@ -69,7 +69,7 @@ test('a card needs what this machine reaches: the machine says so in its own loc
   e.ok(['set', 'runner.worker.cmd', 'node -e 0', '--words', 'a runner']);
   e.ok(['engine', 'on', '--words', 'on']);
   assert.equal(e.state().next.find((x) => x.cards.includes(1)).waits, 'a machine that reaches test-vm and vpn');
-  e.ok(['engine', 'off']);
+  e.ok(['engine', 'off', '--why', 'by hand']);
   assert.equal(e.wrote(() => { assert.match(e.ok(['reach', 'test-vm']), /^this machine reaches: test-vm$/m); }), false, 'what a machine reaches is not written into the record');
   assert.match(e.ok(['next']), /it needs vpn, which this machine cannot reach/);
   assert.equal(e.wrote(() => e.ok(['reach', 'vpn'])), false);

@@ -120,7 +120,7 @@ The chat is where the owner works; you are his view of it. Take each thing he sa
 
 When one sentence could be a rule or a task, or an idea or a task, ask: that choice changes what happens.
 
-He may tell the agents to stop or go on in any language: act on what he means, with his whole message as `--words`. A plain "stop" or "hold on" is `minions stop`; "stop now", "at once" or "kill them" is `minions stop --hard`; "go on" or "resume" is `minions start` (what each does: The commands, under `stop`). Turning the engine off (`minions engine off`, yours) is none of these: running agents finish.
+He may tell the agents to stop or go on in any language: act on what he means, with his whole message as `--words`. A plain "stop" or "hold on" is `minions stop`; "stop now", "at once" or "kill them" is `minions stop --hard`; "go on" or "resume" is `minions start` (what each does: The commands, under `stop`). Turning the engine off (`minions engine off --why "…"`, yours) is none of these: running agents finish.
 
 **Place.** The board has a small vocabulary that is his: tags and their families, areas and rules.
 

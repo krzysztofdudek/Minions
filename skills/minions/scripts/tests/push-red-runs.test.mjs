@@ -79,7 +79,7 @@ test('push: with the engine off, next reads the CI of the pushed branch and file
   await landCard(e, 'make more', gh.env);
   const two = git(e.dir, 'rev-parse', 'HEAD');
   assert.deepEqual(of(e, 'ci'), [], 'no run has concluded while the engine ran');
-  e.ok(['engine', 'off']);
+  e.ok(['engine', 'off', '--why', 'by hand']);
   const fails = () => e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title));
   gh.setFor(one, 'failure');
   assert.match(e.ok(['next'], { env: gh.env }), new RegExp(`CI of ${one.slice(0, 7)} on origin/next is red: no new card`));

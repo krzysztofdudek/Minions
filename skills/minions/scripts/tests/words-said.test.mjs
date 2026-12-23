@@ -7,7 +7,7 @@ test("the engine switched off by the console carries no words and is recorded ag
   e.ok(['init', 'g', '--words', 'go']);
   try {
     for (let day = 0; day < 2; day++) {
-      e.ok(['engine', 'off']);
+      e.ok(['engine', 'off', '--why', 'by hand']);
       testClock.shift(86400000);
     }
     assert.deepEqual(e.events().filter((x) => x.do === 'engine').map((x) => [x.by, x.words]), [['lead', undefined], ['lead', undefined]]);
