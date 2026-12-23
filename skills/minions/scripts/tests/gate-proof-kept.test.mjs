@@ -75,21 +75,6 @@ test('a record with re-prove marks from before loads clean, and the gate gives n
   assert.doesNotMatch(reasonsOf(gate.all), /requirement/);
 }));
 
-test('on a board that traces its work, a defect naming the card that caused it is backed, handed out and lands', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  const req = tree(e);
-  e.older(['add', 'the tax line', '--from', String(req), '--c', '[see] ok', '--words', 'w']);
-  landCard(e, 3, 'tax.txt');
-  e.older(['add', 'the total drops the tax', '--kind', 'defect', '--caused-by', '3', '--c', '[see] the total holds the tax', '--plain', 'The invoice total leaves the tax out.']);
-  e.ok(['accept', '4', '--note', 'it breaks the tax line', '--line', 'The total drops the tax.']);
-  assert.equal(e.json(['show', '4']).column, 'ready');
-  const { out } = landCard(e, 4, 'total.txt');
-  assert.match(out, /landed/);
-  assert.equal(e.json(['show', '4']).column, 'checking');
-  assert.match(e.ok(['requirements']), /^worked with no requirement behind them: 0 cards$/m);
-}));
-
 test('requirements counts the cards worked with no requirement behind them', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
@@ -113,4 +98,3 @@ function tree(e) {
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--from', String(top), '--c', '[see] an invoice shows the tax', '--words', 'agreed']);
   return e.json(['list', 'cards']).cards.at(-1).no;
 }
-

@@ -72,3 +72,15 @@ test('On a new board a card that names a criterion of the first requirement the 
   e.ok(['dispatch', String(card), '--here']);
   assert.equal(column(e, card), 'doing');
 }));
+
+test('Once a board holds an agreed requirement, another product, or none, takes the owner\'s words', withEnv({}, (e) => {
+  e.board('a shop', ['--words', 'go']);
+  assert.equal(e.run(['set', 'product', 'other']).code, 0, 'the first product of a board stays free to name');
+  e.leaf('receipts print');
+  for (const value of ['none', 'repo']) {
+    const out = e.run(['set', 'product', value]);
+    assert.equal(out.code, 1, out.all);
+    assert.match(out.err, /setting product is the owner's: it needs his exact words/);
+  }
+  assert.equal(e.run(['set', 'product', 'none', ...words]).code, 0);
+}));

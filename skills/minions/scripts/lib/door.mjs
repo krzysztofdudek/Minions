@@ -142,10 +142,12 @@ function bringsFirstCriteria(b, card, r) {
   });
 }
 
-// A card names the criteria it brings the code to. One with words of its own, from before every card did, names the requirement it breaks or hangs under by a link; a link `home` made only places it in the tree.
+// A card names the criteria it brings the code to. One with words of its own, from before every card did, names the requirement it breaks or hangs under by a link, a link `home` made only places it in the tree.
 function namedRequirements(b, card) {
   if (card.brings) return b.cardsOf([...new Set(card.brings.map((x) => x.ref))]);
-  const ids = [card.breaks?.ref, ...card.from_cards.filter((id) => !card.linked?.[id]?.home)].filter(Boolean);
+  // a finding may name the criterion of a card, which is a criterion of the requirement that card brings the code to
+  const broken = b.cards.get(card.breaks?.ref)?.brings?.map((x) => x.ref) ?? [card.breaks?.ref];
+  const ids = [...broken, ...card.from_cards.filter((id) => !card.linked?.[id]?.home)].filter(Boolean);
   return b.cardsOf([...new Set(ids)]).filter((c) => c.kind === 'requirement');
 }
 

@@ -33,7 +33,7 @@ const refused = (e, args, what) => {
 
 const matterOnBoard = (e, named = true) => {
     tree(e);
-    if (!named) e.ok(['set', 'product', 'none']);
+    if (!named) e.ok(['set', 'product', 'none', '--words', 'no product']);
     owner(e, ['add', 'call the supplier', '--for', 'owner', '--plain', 'Only you have the number.', '--c', '[owner] the price is agreed']);
     owner(e, ['add', 'a note of prices', ...NOTE]);
     const his = card(e, 5);
