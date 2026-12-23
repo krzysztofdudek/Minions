@@ -19,7 +19,7 @@ const workIn = (c) => !!(c.landed || c.done);
 
 const repoOf = (b, card) => card.repoGiven ?? b.proofs.product;
 const sameRepo = (b, req, x) => (x.repo ?? null) === (repoOf(b, req) ?? null);
-const kept = (r) => ({ kind_: 'run', id: r.id, no: r.no, n: r.n, at: r.at, commit: r.commit, depth: r.depth, repo: r.repo, check: r.check, probe: r.probe, exit: r.exit, tampered: r.tampered });
+const kept = (r) => ({ kind_: 'run', id: r.id, no: r.no, n: r.n, at: r.at, commit: r.commit, depth: r.depth, repo: r.repo, check: r.check, cmd: r.cmd, asked: r.asked, probe: r.probe, exit: r.exit, tampered: r.tampered });
 
 // whether a run was made at code that holds a move of the target, a landing or a revert. The target only grows, so of two of its commits the one with more
 // commits in it holds the other. The number of a run says when it was written, not which code it ran at: it answers only where git counted no commits.
@@ -127,14 +127,21 @@ function takeNamed(b, x, r) {
 }
 
 const readsNow = (b, req, x, named) => x?.tests === named.tests && x.settings === b.proofs.settings && x.repo === repoOf(b, req);
-const namesOf = (b, req, named) => JSON.stringify([named.check, !!named.every, named.tests, repoOf(b, req), b.config.check(named.check)?.cmd, b.config.check(named.check)?.only]);
+const namesOf = (b, req, named) => JSON.stringify([named.check, !!named.every, named.tests, repoOf(b, req)]);
 
-// The values for these names, begun again from the results the board keeps when the names, the check's command or the repository are others than they were.
+// whether the runs these values stand on are still runs of the check as it is set now
+function stillSet(b, x) {
+  const chk = b.config.check(x.of.check);
+  return [x.green?.run, x.broken?.run, x.last?.run, x.first, x.once].every((r) => !r || (!!chk && r.cmd === (r.asked ? chk.only : chk.cmd)));
+}
+
+// The values for these names, begun again from the results the board keeps when the names or the repository are others than they were, or a run they stand on is no
+// longer one of the check as it is set.
 function namedOn(b, req, was, named, takes) {
   if (readsNow(b, req, was, named)) return was.of === named ? was : Object.assign(was, { of: named });
   const key = namesOf(b, req, named);
   const mark = { of: named, tests: named.tests, settings: b.proofs.settings, repo: repoOf(b, req), key };
-  if (was?.key === key) return Object.assign(was, mark);
+  if (was?.key === key && (was.settings === b.proofs.settings || stillSet(b, was))) return Object.assign(was, mark);
   const x = { ...mark, last: null, green: null, first: null, once: null, kept: null, broken: null };
   for (const r of b.proofs.recent.get(named.check) ?? []) if (sameRepo(b, req, r) && takes(r)) takeNamed(b, x, r);
   return x;
@@ -528,7 +535,7 @@ function relabelled(b, e) {
 const CARDS = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.demote', 'card.mark', 'card.done', 'card.see', 'card.return', 'tick', 'probe.add', 'probe.retire', 'probe.unretire', 'criterion.tests', 'batch.open', 'batch.join', 'batch.cancel', 'batch.takeover', 'batch.land', 'batch.revert', 'review.verdict']);
 
 function cardsOf(b, e) {
-  const ids = [e.card, ...(e.cards && !Array.isArray(e.cards) ? [] : e.cards ?? []), b.probes.get(e.probe)?.card];
+  const ids = [e.card, ...(Array.isArray(e.cards) ? e.cards : []), ...(Array.isArray(e.renames) ? e.renames : []).map((r) => r.card), b.probes.get(e.probe)?.card];
   if (e.do === 'card.add') ids.push(e.id);
   const r = e.do === 'review.verdict' ? b.reviews.get(e.review) : null;
   for (const id of r ? [r.batch, ...r.covered] : [e.batch]) ids.push(...(b.batches.get(id)?.cards ?? []));
