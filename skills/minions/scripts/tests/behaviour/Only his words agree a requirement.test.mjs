@@ -103,7 +103,8 @@ const WAYS = {
     const dir = path.join(e.base, 'files');
     e.ok(['requirements', 'export', dir]);
     rewrite(dir, (text) => text.replace('totals add up', 'totals add up twice'));
-    e.run(['requirements', 'import', dir]);
+    e.ok(['requirements', 'import', dir]);
+    assert.equal(e.json(['show', 'C1']).state, 'proposed');
     return { reads: [req, [SUM]] };
   },
 };
