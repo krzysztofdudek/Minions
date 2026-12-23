@@ -39,9 +39,16 @@ function whyResult({ c, named, tests, untested }) {
 
 // Everything a criterion that is not met lacks, told by itself alone: each open defect, and what its results lack. Each is a gap of its own, so words over
 // one let out nothing that comes after them. The gap names a defect by its id: its number changes when a shared board gives it one, and it is only printed.
+// A criterion of a card he sent back lacks its landing whatever its results say, so his words are the reason he is told. The gap itself stays the one of its
+// result: his words over it still hold once that card is put away
+const returnedWhy = (card) => {
+  const back = card.returns.at(-1);
+  return `${back?.by === 'owner' || back?.words ? 'you' : 'the lead'} sent its card back: "${back?.words ?? back?.why ?? ''}"`;
+};
+
 const lacksOf = (item) => [...(item.defects ?? []).map((d) => ({ defect: d })), ...(!item.defects || item.lacksResult ? [{ why: whyResult(item) }] : [])];
 
-export const whyUnproven = (item) => lacksOf(item).map((x) => x.why ?? `defect ${x.defect.no} is open on it`).join(', and ');
+export const whyUnproven = (item) => (item.held ? returnedWhy(item.held) : lacksOf(item).map((x) => x.why ?? `defect ${x.defect.no} is open on it`).join(', and '));
 
 const testsOn = (named, probes = []) => ({ check: named?.check ?? null, tests: named?.every ? 'every' : named?.tests ?? [], probes: probes.map((p) => p.id) });
 

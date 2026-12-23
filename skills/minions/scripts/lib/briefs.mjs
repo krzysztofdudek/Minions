@@ -488,6 +488,15 @@ function codeLines(ctx, b, cards) {
   return out;
 }
 
+// what a card sent back starts from: why it came back, and the work it landed that is still in the code
+function returnedLines(b, card) {
+  const back = card.returns.at(-1);
+  if (!back) return [];
+  const landed = [...b.batches.values()].filter((x) => x.landed && !x.reverted && x.active.includes(card.id) && x.landed.n < back.n && !b.broughtNothing(x));
+  const stays = landed.map((x) => `B${x.no} at ${short(x.landed.commit)}`).join(' and ');
+  return [`   sent back ${back.by === 'owner' || back.words ? 'by the owner' : 'by the lead'}: "${back.words ?? back.why}"${stays ? ` · the work it landed (${stays}) stays in the code: change it from there` : ''}`];
+}
+
 export function workerBrief(ctx, batch) {
   const b = ctx.board();
   const cards = b.cardsOf(batch.active);
@@ -514,6 +523,7 @@ export function workerBrief(ctx, batch) {
     cl.push(c.redTest && c.brings ? cardHead(b, c).replace(`: the test "${c.redTest.test}" `, ': a test ') : cardHead(b, c));
     if (c.why) cl.push(`   why: ${c.why}`);
     if (c.seen) cl.push(`   seen broken: ${c.seen}`);
+    cl.push(...returnedLines(b, c));
     if (c.unshownWork) cl.push(`   no command shows its fault: the lead took it into work on "${c.unshownWork.note}"`);
     cl.push(...docLines(ctx, c, budget));
     cl.push(...(c.brings ? leafLines(ctx, c, budget, reqShown) : requirementLines(ctx, c, budget, reqShown)));

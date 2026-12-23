@@ -125,7 +125,7 @@ export function shownBy(ctx, raw, brings, { repo, where, refuse }) {
   const [key] = keys;
   const value = raw[key];
   if (typeof value !== 'string' || !hasWords(value)) refuse(`gives "${key}", which is not one string with words: give it ${SHOWS_HOW}`);
-  if (key === 'seen' && brings.some((x) => x.criteria.some((n) => b.cards.get(x.ref).criteria[n - 1].by !== 'see'))) refuse('gives "seen" on a criterion no person judges: only a [see] criterion takes what was seen, so give "test" or "cmd"');
+  if (key === 'seen' && brings.some((x) => x.criteria.some((n) => b.cards.get(x.ref).criteria[n - 1].by === 'run'))) refuse('gives "seen" on a criterion no person judges: only a [see] or [owner] criterion takes what was seen, so give "test" or "cmd"');
   return {
     redTest: key === 'test' ? failingTest(ctx, value, brings, { repo, where }) : null,
     cmd: key === 'cmd' ? value.trim() : null,
@@ -211,9 +211,16 @@ export function takeBrings(ctx, inputs, { list = false } = {}) {
     inp.brings = leavesNamed(ctx, inp.under, { where, ...(list ? { fix: inList('"under": ["<requirement>.<n>"]') } : {}) });
     if (about) inp.about = itemsNamed(ctx, inp.about, inp.brings, { where, fix: list ? inList('"about": ["<item>"]') : () => ctx.retry('--about "<item>"', { drop: ['about'] }) });
     const defect = inp.kind === 'defect';
-    if (defect && !given(inp.test) && !given(inp.probe)) throw new Refusal(`${where}a defect names the requirement it breaks and what shows it broken: the failing test, or a command that exits 1 while the fault is there; ${NONE}`, list ? inList('"test": "<test name>" or "probe": "<command>"')() : ctx.retry('--test "<test name>"'));
+    if (defect && !given(inp.test) && !given(inp.probe) && !given(inp.seen)) throw new Refusal(`${where}a defect names the requirement it breaks and what shows it broken: the failing test, or a command that exits 1 while the fault is there; ${NONE}`, list ? inList('"test": "<test name>" or "probe": "<command>"')() : ctx.retry('--test "<test name>"'));
+    if (!defect && given(inp.seen)) throw new Refusal(`${where}--seen says what was seen of a defect: give --kind defect, or leave it out; ${NONE}`, list ? inList('"kind": "defect"')() : ctx.retry('--kind defect', { drop: ['kind'] }));
     if (!defect && given(inp.test)) throw new Refusal(`${where}--test names the failing test of a defect: give --kind defect, or leave it out; ${NONE}`, list ? inList('"kind": "defect"')() : ctx.retry('--kind defect', { drop: ['kind'] }));
     if (defect) {
+      if (given(inp.seen)) {
+        const refuse = (what) => {
+          throw new Refusal(`${where}a defect ${what}; ${NONE}`, list ? inList('one of "test", "probe" or "seen"')() : ctx.retry('', { drop: ['seen'] }));
+        };
+        inp.seen = shownBy(ctx, { test: inp.test, cmd: inp.probe, seen: inp.seen }, inp.brings, { repo: inp.repo, where, refuse }).seen;
+      }
       if (given(inp.test)) inp.redTest = failingTest(ctx, inp.test, inp.brings, { repo: inp.repo, where });
       Object.assign(inp, brokenBy(ctx, inp.brings));
     } else inp.under = null;
