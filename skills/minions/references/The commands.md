@@ -1020,7 +1020,7 @@ The visit agent. Prints the brief of a short visit that looks after a batch's pu
 
 #### `review`
 
-Console. With the engine on, the engine opens reviews, debt reviews included, and raises their reviewers; the tool does not refuse a review opened by hand then, and the engine still raises its reviewer. Opens a review and prints the reviewer's prompt with its one-time code. The reviewer's name must differ from the worker's, and a worker does not open a review of its own work.
+Console. With the engine on, the engine opens reviews, debt reviews included, and raises their reviewers; the tool does not refuse a review opened by hand then. A debt review opened by hand with no code printed, because the engine starts its reviewer, gets one from the engine; one whose opener was given a code is that opener's, and the engine starts nobody on it and keeps the code, also when it was opened while the engine was off. Opens a review and prints the reviewer's prompt with its one-time code. The reviewer's name must differ from the worker's, and a worker does not open a review of its own work.
 
 ```
 minions review <B> [--reviewer <name>] [--model "<text>"]

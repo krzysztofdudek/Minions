@@ -7,6 +7,7 @@ import { productText, leafEntries } from '../lib/shipping.mjs';
 import { cutAt, heldByRecord } from '../lib/cuts.mjs';
 import { metOf } from '../lib/proofs.mjs';
 import { isMatter } from '../lib/door.mjs';
+import { leaving } from '../lib/record/domain/leaving.mjs';
 
 // Random orders of every kind of act that can reach a criterion or what a release reads. An act the tool refuses in its state is one that did not happen.
 const SUITE = `import fs from 'node:fs';
@@ -136,6 +137,48 @@ function sideActs(e, { owner, any: act, pick }) {
 }
 const SIDE_OFTEN = ['item', 'item', 'itemagreed', 'loose', 'over', 'over', 'over', 'over'];
 
+// Questions, answers and rules of every form that leaves the record another way: by its answer, by the end of a card, a tag or a day, or by the change that brings it.
+// An order takes them only when it is asked to, as it takes the side acts.
+function spokenActs(e, { owner, any: act, pick }) {
+  let count = 0;
+  // a command names only what the record still holds
+  const held = (part, test) => {
+    const b = asking(e);
+    const gone = new Set(leaving(b).map(({ label }) => label));
+    return pick([...b[part].values()].filter((one) => test(one) && !gone.has(b.label(one))));
+  };
+  const question = (test) => held('questions', test);
+  const label = (letter, one) => (one ? `${letter}${one.no}` : 'none');
+  const waits = (q) => !q.answer && !q.withdrawn;
+  const asked = (...more) => act('ask', `Which way, the ${++count}?`, '--context', 'There are two ways.', '--option', 'left => they go left', '--option', 'right => they go right', '--recommend', '1', '--because', 'it is shorter', ...more);
+  const rule = () => held('decisions', (d) => !d.pending);
+  const day = () => pick(['2000-01-01', '2999-01-01']);
+  return {
+    ask: ({ card }) => asked('--blocks', card),
+    askact: ({ card }) => asked('--blocks', card, '--act', `1 ${pick(['accept', 'return', 'drop'])} ${card}`),
+    asktag: () => asked('--tag', 'later'),
+    askfree: () => asked('--nothing-waits', '--scope', pick(['once', 'all', 'worker'])),
+    askmean: ({ card }) => asked('--meanwhile', '1', '--allowed-by', 'go on', '--blocks', card),
+    asklead: ({ card }) => act('ask', `How wide, the ${++count}?`, '--to', 'lead', '--blocks', card),
+    pick: () => owner('answer', label('Q', question((q) => waits(q) && q.to === 'owner')), '--pick', pick(['1', '2'])),
+    freely: () => owner('answer', label('Q', question((q) => waits(q) && q.to === 'owner')), `as you like, ${++count}`),
+    leftopen: () => owner('answer', label('Q', question((q) => ['open', 'refused'].includes(q.answer?.act))), '--pick', pick(['1', '2', 'none'])),
+    ruled: () => act('answer', label('Q', question((q) => waits(q) && q.to === 'lead')), `${++count} wide`),
+    passed: () => act('answer', label('Q', question((q) => waits(q) && q.to === 'lead')), `asked the owner: ${label('Q', question((q) => waits(q) && q.to === 'owner'))}`),
+    withdraw: () => owner('withdraw', label('Q', question(waits)), ...why),
+    putoff: ({ some }) => owner('later', label('Q', question((q) => waits(q) && q.to === 'owner')), '--until', pick(['2999-01-01', some, 'tag:later'])),
+    takeback: () => owner('later', label('Q', question((q) => waits(q) && q.to === 'owner')), '--back'),
+    decidecard: ({ some, card }) => owner('decide', `the ${++count} stays`, '--scope', `card:${some}`, '--scope', `card:${card}`),
+    decidetag: () => owner('decide', `what is for later stays, ${++count}`, '--scope', 'tag:later'),
+    decideuntil: ({ some }) => owner('decide', `it stays so, ${++count}`, '--scope', 'all', '--until', pick([some, 'tag:later', day()])),
+    decidein: ({ change }) => owner('decide', `it is so with it, ${++count}`, '--scope', 'all', '--replaces', label('D', rule()), '--in', change),
+    replace: () => owner('decide', `it is otherwise, ${++count}`, '--scope', 'all', '--replaces', label('D', rule())),
+    over: () => owner('decide', `it is so for all, ${++count}`, '--scope', 'worker', '--over', label('D', rule())),
+    overturn: () => owner('overturn', label('D', rule())),
+  };
+}
+const SPOKEN_OFTEN = ['ask', 'ask', 'pick', 'pick', 'freely', 'ruled', 'decidecard', 'decidecard', 'done', 'done', 'return', 'return', 'reopen', 'reopen', 'leave', 'park', 'park'];
+
 function placesOf(b, pick, roll) {
   const nos = (test) => pick([...b.cards.values()].filter(test).map((c) => String(c.no)));
   const live = (c) => c.mark !== 'dropped';
@@ -157,8 +200,8 @@ function told(b) {
   return b;
 }
 
-// plays an order and gives its acts, its record, and what a version listed right after it, which has to be nothing; side: the order takes the side acts too
-export function play(e, roll, moves, { side = false } = {}) {
+// plays an order and gives its acts, its record, and what a version listed right after it, which has to be nothing; side, spoken: the order takes these acts too
+export function play(e, roll, moves, { side = false, spoken = false } = {}) {
   const act = (...args) => e.run(args);
   const owner = (...args) => e.run([...args, ...words]);
   const plain = (title, up, ...more) => owner('add', title, '--kind', 'requirement', ...(up ? ['--from', String(up)] : []), '--plain', `${title}.`, ...more);
@@ -170,9 +213,9 @@ export function play(e, roll, moves, { side = false } = {}) {
     owner('engine', 'on');
     owner('engine', 'off');
   }
-  const more = side ? sideActs(e, { owner, any: act, pick }) : {};
+  const more = { ...(side ? sideActs(e, { owner, any: act, pick }) : {}), ...(spoken ? spokenActs(e, { owner, any: act, pick }) : {}) };
   const acts = { ...actsOf(e, { owner, plain, any: act, pick }), ...more };
-  const often = [...OFTEN, ...Object.keys(acts), ...(side ? SIDE_OFTEN : [])];
+  const often = [...OFTEN, ...Object.keys(acts), ...(side ? SIDE_OFTEN : []), ...(spoken ? SPOKEN_OFTEN : [])];
   const order = [];
   const twice = [];
   for (let tries = 0; order.length < moves && tries < moves * 5; tries++) {

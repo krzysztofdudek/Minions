@@ -80,7 +80,7 @@ function changedSince(b, batches, seen) {
   const came = [...now].find((id) => !then.has(id));
   if (came) return { kind: 'rule', text: `rule D${b.decisions.get(came).no}, which now reaches it` };
   const gone = [...then].find((id) => !now.has(id));
-  return gone ? { kind: 'rule', text: `the end of rule D${b.decisions.get(gone).no} for it` } : null;
+  return gone ? { kind: 'rule', text: `the end of rule ${b.label(gone)} for it` } : null;
 }
 
 // What came since `since` that gives the next agent on these cards, batches or reviews something to work from, and nothing else:
@@ -170,4 +170,16 @@ function answersFor(b, batch, since) {
   const cards = b.cardsOf(batch.active);
   const asked = new Set((batch.lastBack?.questions ?? []));
   return [...b.questions.values()].filter((q) => decides(q.answer) && q.answer.n > since && (asked.has(q.id) || cards.some((c) => isAbout(b, q, c)))).sort((x, y) => x.no - y.no);
+}
+
+// a card its worker could not reproduce waits in Ready: the engine hands it out again only once something new came since that report.
+// The batch that reported it lands the others right after, so that landing is nothing new
+export function waitsUnreproduced(b, card) {
+  const s = card.stuck;
+  if (!s?.unreproduced || b.inOpenBatch(card)) return false;
+  if (newsSince(b, [card.id], s.n)) return false;
+  if ([...b.batches.values()].some((x) => x.id !== s.batch && x.landed?.commit && x.landed.n > s.n && b.sameRepo(x.repo, card.repo))) return false;
+  if (b.requirementsOf(card).some((r) => (r.textN ?? 0) > s.n)) return false;
+  if (b.briefRules([card]).some((id) => b.decisions.get(id).n > s.n)) return false;
+  return !card.probes.some((id) => b.probes.get(id).n > s.n);
 }

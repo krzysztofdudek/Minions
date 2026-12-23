@@ -1,4 +1,5 @@
 import { git } from './git.mjs';
+import { unescaped } from './util.mjs';
 import { nearestRequirements } from './door.mjs';
 import { tenseOf } from './tree.mjs';
 import { canBack } from './backing.mjs';
@@ -24,7 +25,7 @@ function declared(line) {
   const out = [];
   for (const re of DECLARATIONS) {
     re.lastIndex = 0;
-    for (const m of line.matchAll(re)) out.push((m[2] ?? m[1]).replace(/\\(.)/g, '$1'));
+    for (const m of line.matchAll(re)) out.push(unescaped(m[2] ?? m[1]));
   }
   return out;
 }
@@ -118,8 +119,15 @@ function addedTests(dir, from, to) {
 
 function found(dir, rev, names, files = null) {
   if (!names.length || (files && !files.length)) return new Set();
-  const r = git(dir, ['grep', '-F', '-o', '-h', '-f', '-', rev, ...(files ? ['--', ...files] : [])], { allowFail: true, input: `${names.join('\n')}\n` });
-  return new Set(r.out.split('\n').filter(Boolean));
+  const where = [rev, ...(files ? ['--', ...files] : [])];
+  const r = git(dir, ['grep', '-F', '-o', '-h', '-f', '-', ...where], { allowFail: true, input: `${names.join('\n')}\n` });
+  const out = new Set(r.out.split('\n').filter(Boolean));
+  // a title is written in a string, so a quote or a letter of it can stand as an escape there
+  const left = names.filter((n) => !out.has(n));
+  if (!left.length) return out;
+  const written = git(dir, ['grep', '-h', '-F', '-e', '\\', ...where], { allowFail: true }).out.split('\n').map(unescaped).join('\n');
+  for (const name of left) if (written.includes(name)) out.add(name);
+  return out;
 }
 
 // every test a criterion names, with the card and criterion that name it; the result of a check itself is no test a file holds
@@ -148,7 +156,7 @@ export function heldAt(dir, rev, name) {
 
 function spans(text, name) {
   const lines = text.split('\n');
-  const start = lines.findIndex((l) => l.includes(name));
+  const start = lines.findIndex((l) => unescaped(l).includes(name));
   if (start < 0) return null;
   let end = lines.length;
   for (let i = start + 1; i < lines.length; i++) if (declared(lines[i]).length) {

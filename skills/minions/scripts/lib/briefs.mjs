@@ -526,6 +526,7 @@ export function workerBrief(ctx, batch) {
   for (const c of cards) {
     cl.push(c.redTest && c.brings ? cardHead(b, c).replace(`: the test "${c.redTest.test}" `, ': a test ') : cardHead(b, c));
     if (c.why) cl.push(`   why: ${c.why}`);
+    if (c.unreproduced) cl.push(`   not reproduced by the worker of ${b.label(c.unreproduced.batch)}: ${c.unreproduced.note ?? 'it left no note'}`);
     if (c.seen) cl.push(`   seen broken: ${c.seen}`);
     cl.push(...returnedLines(b, c));
     if (c.unshownWork) cl.push(`   no command shows its fault: the lead took it into work on "${c.unshownWork.note}"`);

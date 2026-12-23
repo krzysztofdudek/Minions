@@ -116,10 +116,10 @@ const MEANWHILE = {
     holds: (one) => assert.deepEqual([one.card(1).title, one.card(1).column], ['paint the door', 'dropped']),
   },
   'a setting that reads otherwise keeps its value': {
-    away: (m) => m.ok('set', 'wip', '5', ...WORDS),
-    there: (m) => m.ok('set', 'wip', '6', ...WORDS),
-    aside: /the setting wip reads otherwise since you read it/,
-    holds: (one) => assert.match(one.ok('config'), /^wip = 6$/m),
+    away: (m) => m.ok('set', 'rounds', '5', ...WORDS),
+    there: (m) => m.ok('set', 'rounds', '6', ...WORDS),
+    aside: /the setting rounds reads otherwise since you read it/,
+    holds: (one) => assert.match(one.ok('config'), /^rounds = 6$/m),
   },
 };
 

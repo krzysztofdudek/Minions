@@ -1,10 +1,10 @@
-import { offeredProposals, liveAgent, debtStill, checkoutWait, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText, workGone, workGoneText, workGoneMove } from './moves.mjs';
+import { offeredProposals, liveAgent, debtStill, checkoutWait, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText, workGone, workGoneText, workGoneMove, reviewCall } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
 import { waitsForSeat } from './seats.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
 import { budgetReached, engineDriver, drivenElsewhere, stallText, liveWorkers, reviewerDue, reviewStalled } from './engine.mjs';
-import { NEWS_WAIT, waitsNews, toldNews } from './news.mjs';
+import { NEWS_WAIT, waitsNews, toldNews, waitsUnreproduced } from './news.mjs';
 import { ownerItems, outsideItems, awayCards, refCards } from './views.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
 import { pidAlive, plural } from './util.mjs';
@@ -102,7 +102,11 @@ export function enginePlan(ctx, { gated = true } = {}) {
     }
   }
   let slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
-  for (const p of offeredProposals(ctx)) {
+  for (const all of offeredProposals(ctx)) {
+    const same = all.cards.filter((c) => waitsUnreproduced(b, c));
+    if (same.length) add('dispatch', null, `${plural(same.length, 'card')} not reproduced`, same, NEWS_WAIT, { news: true });
+    const p = { ...all, cards: all.cards.filter((c) => !same.includes(c)) };
+    if (!p.cards.length) continue;
     const where = p.area ? ` in ${p.area}` : ', no area';
     const away = ctx.noCheckout(p.repo);
     const lack = ctx.lacks(p.cards);
@@ -217,10 +221,7 @@ export function standsOn(ctx) {
     ...staleBatches(b).map((x) => (workGone(ctx, x)
       ? { label: `B${x.no}`, text: `B${x.no} is stale, and ${workGoneText(x)}: no worker can take it over`, move: workGoneMove(ctx, x) }
       : { label: `B${x.no}`, text: `B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, move: `${m} ${leftoverMove(b, x).args}` })),
-    ...b.openReviews().filter((r) => reviewStalled(b, r)).map((r) => {
-      const again = r.kind === 'batch' ? `review ${b.label(r.batch)}${r.finding ? ` --finding ${b.findingLabel(r.finding)}` : ''}` : 'review --debt';
-      return { label: `V${r.no}`, text: `V${r.no} is stalled: ${stallText(b, r)}`, move: `${m} ${again}` };
-    }),
+    ...b.openReviews().filter((r) => reviewStalled(b, r)).map((r) => ({ label: `V${r.no}`, text: `V${r.no} is stalled: ${stallText(b, r)}`, move: `${m} ${reviewCall(b, r)}` })),
   ];
   return { on, line: also.length ? `${line} · also ${also.join(', ')}` : line, counts, agents, starting: on === 'nothing' && line === 'nothing: work is starting', held, stale, waiting, engineTags: b.engineTags() ?? [] };
 }

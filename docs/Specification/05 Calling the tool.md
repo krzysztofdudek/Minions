@@ -29,6 +29,7 @@ minions <command> [arguments] [--root <dir>] [--record <id>] [--by <name>] [--wo
   The tool refuses for meaning, never for form.
   A refusal prints `minions: <what is wrong>` and a line `try: <the corrected command with the caller's values filled in>`, on stderr.
   The `try:` line is a command that works as printed from where the caller stands, so it carries `--root` when the caller gave one.
+  The line stays one line: a value that holds a line break is written as `$'…'`, which bash and zsh read back as it was given.
   When no single command sets it right, the line starts with `do:` and says what to do in words.
   Exit codes: 0 done, 1 refused, 2 unknown command or missing argument.
   `run` also exits 1 when the check it ran was red, and `gate` when the board is not ready.
