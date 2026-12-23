@@ -22,7 +22,7 @@ const CONSOLE = [
   [['tag', 'rel', '--park'], 'tag'],
   [['edit', '1', '--needs', 'vpn'], 'card.edit'],
   [['accept', '3'], 'card.accept'],
-  [['drop', '2', '--why', 'not needed now'], 'card.mark'],
+  [['drop', '3', '--why', 'not needed now'], 'card.mark'],
 ];
 
 // his acts: only his words sign them
