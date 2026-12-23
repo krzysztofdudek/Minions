@@ -121,6 +121,7 @@ function play(e, seed, acts) {
 }
 
 test('three machines that act in any order, with pushes cut off and a remote that goes away and comes back, end on one board, where each act stands once or is set aside on the machine that made it', POSIX, async (t) => {
+  let setAside = 0;
   for (const seed of [1, 2, 3]) {
     await t.test(`order ${seed}`, withEnv(ON_TRIAL, (e) => {
       const { machines, there, log } = play(e, seed, 40);
@@ -136,9 +137,11 @@ test('three machines that act in any order, with pushes cut off and a remote tha
         const file = path.join(m.dir, '.minions', 'local', 'aside.json');
         return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).flatMap(({ events }) => events.map(({ id }) => id)) : [];
       });
+      setAside += aside.length;
       const written = machines.flatMap((m) => actsGiven(m.dir).map(({ id }) => id));
       assert.deepEqual([...line, ...aside].sort(), written.sort(), said);
       assert.ok(['away', 'pre-receive', 'post-receive'].every((what) => log.some((one) => one.includes(` ${what}`))), said);
     }));
   }
+  assert.ok(setAside > 0, 'some act met one that did not leave it room');
 });
