@@ -36,7 +36,7 @@ export function foundForm(ctx, f, at, { refuse, repo }) {
   const b = ctx.board();
   if (holdsMatters(b) && (given(f.under) || given(f.test) || f.kind === 'requirement')) refuse(`${at} is about a requirement, a promise of a product, and this board names no product: say it in words of its own ("title", "plain" and "criteria"), and it is filed as a matter`);
   if (!namesRequirements(b) || f.adds_to != null) return null;
-  if (exempt(f)) refuse(`${at} gives ${held(f, MATTER).join(', ')}: work that does not change the product is no found entry: file it on its own, leaving it out of the report, with ${fileItsOwn(ctx, f)}`);
+  if (exempt(f)) refuse(`${at} gives ${held(f, MATTER).join(', ')}: work that does not change the product is no found entry: file it on its own, with ${fileItsOwn(ctx, f)}`);
   return given(f.under) || given(f.test) ? defect(ctx, f, at, { refuse, repo }) : proposed(f, at, refuse);
 }
 
