@@ -83,3 +83,12 @@ test('the worker brief asks for one of the two forms of a found entry on a board
   assert.match(brief, /^ "found": \[\{"under": "<requirement>\.<n>", "test": "…", "difficulty": "…"\}, \{"requirement": <n>, "title": "…", "plain": "…", "criteria": \["\[run\] …"\]\}\],$/m);
   assert.doesNotMatch(brief, /"kind": "defect"/);
 }));
+
+test('a found defect that names the criterion and the test of an open defect is added to it, also twice in one report, and no second card is filed', withEnv({}, (e) => {
+  const wt = shop(e);
+  const r = report(e, wt, [BROKEN, BROKEN]);
+  assert.equal(r.code, 0, r.all);
+  const [, no] = r.out.match(/^filed (\d+) /m);
+  assert.match(r.out, new RegExp(`^added to ${no}: `, 'm'));
+  assert.equal(e.json(['list', 'findings']).findings.length, 1);
+}));
