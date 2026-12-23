@@ -9,18 +9,21 @@ import { actsGiven } from '../present.mjs';
 
 const recordOf = (dir) => path.join(dir, '.minions', 'record');
 const linesOf = (dir) => gitStore(recordOf(dir)).lines(null).filter((line) => !line.second);
-const fields = ['act', 'at', 'id', 'machine', 'n', 'of', 'person', 'tip', 'words'];
+const fields = ['act', 'at', 'by', 'id', 'machine', 'n', 'nos', 'person', 'tip', 'words'];
+// beside them the facts a command asks of the past, which only some acts have
+const fieldsOf = (line) => Object.keys(line).filter((key) => !['of', 'work'].includes(key)).sort();
 // a number of the board: a card, a rule, a question, a text that goes out, a change, a pruning, a command that shows a defect
 const NUMBER = /^[DQOCXP]?\d+$/;
 const linesAsSpecified = (dir, person) => {
   for (const line of linesOf(dir)) {
-    assert.deepEqual(Object.keys(line).sort(), fields, `${line.act} holds these fields and no other`);
+    assert.deepEqual(fieldsOf(line), fields, `${line.act} holds these fields and no other`);
+    assert.doesNotMatch(line.by, /^(?!owner|lead|console|engine|agent).*/, `${line.act} names no agent`);
     assert.equal(line.person, person, line.act);
     assert.ok(line.machine && line.at && line.act, line.act);
-    for (const one of line.of) assert.match(one, NUMBER, `${line.act} names no batch, run, review or agent`);
+    for (const one of line.nos) assert.match(one, NUMBER, `${line.act} names no batch, run, review or agent`);
   }
 };
-const ofAct = (dir, act) => linesOf(dir).filter((line) => line.act === act).map((line) => line.of);
+const ofAct = (dir, act) => linesOf(dir).filter((line) => line.act === act).map((line) => line.nos);
 
 test('each act of a board, one of its engine among them, is one line of the history with the person, the machine, the act and the numbers of the things it is about', withEnv(ON_TRIAL, (e) => {
   makeRepo(e.dir);
@@ -58,8 +61,8 @@ test('an act that waited and is sent by a sync keeps one line, with the number i
   one.ok('sync');
   for (const m of [one, two]) {
     const said = linesOf(m.dir).filter((line) => line.act === 'decision');
-    assert.deepEqual(said.map((line) => [line.person, line.of]), [['one', ['D1']], ['two', ['D2']]], m.name);
-    for (const line of linesOf(m.dir)) assert.deepEqual(Object.keys(line).sort(), fields, `${line.act} on ${m.name}`);
+    assert.deepEqual(said.map((line) => [line.person, line.nos]), [['one', ['D1']], ['two', ['D2']]], m.name);
+    for (const line of linesOf(m.dir)) assert.deepEqual(fieldsOf(line), fields, `${line.act} on ${m.name}`);
   }
 }));
 

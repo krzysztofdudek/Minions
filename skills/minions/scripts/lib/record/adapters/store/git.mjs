@@ -90,7 +90,7 @@ const seconds = (ms) => Math.floor(ms / 1000);
 // a sentence for each act for the person who reads the history, then after an empty line each act as it was given
 function messageOf(lines) {
   const plain = (text) => String(text).replace(/[\s\p{Cc}]+/gu, ' ').trim();
-  const sentences = lines.map(({ id, person, machine, act, of, words }) => plain(`${person} on ${machine}: ${act}${of?.length ? ` ${of.join(' ')}` : ''}${words ? `: "${words}"` : ''} [${id}]`));
+  const sentences = lines.map(({ id, person, machine, act, nos, words }) => plain(`${person} on ${machine}: ${act}${nos?.length ? ` ${nos.join(' ')}` : ''}${words ? `: "${words}"` : ''} [${id}]`));
   return `${sentences.join('\n')}\n\n${lines.map(({ id, ...line }) => JSON.stringify({ id, ...line })).join('\n')}\n`;
 }
 

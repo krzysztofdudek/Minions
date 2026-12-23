@@ -45,7 +45,7 @@ export function parseCards(ctx, tokens, { all, what = 'cards', allowEmpty = fals
     } else {
       const p = parseLabel(t);
       if (!p || p.kind !== 'card') throw new Refusal(`${raw} is not a card number`, ctx.cmd('list cards'));
-      const c = b.find('card', p.no);
+      const c = b.wholeOf(b.find('card', p.no));
       if (!c) throw new Refusal(`there is no card ${p.no}`, ctx.cmd('list cards'));
       push(c);
     }

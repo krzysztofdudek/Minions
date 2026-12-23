@@ -458,7 +458,7 @@ export class Ctx {
     if (unread) throw new Refusal(`${unread.of.label} cannot be read: the file ${unread.file} of the record does not read (${unread.why}); no act changes it`, this.cmd('doctor'));
     const ent = b.findLabel(p);
     if (!ent) throw new Refusal(`there is no ${KINDS[p.kind].name} ${b.label({ kind_: p.kind, no: p.no })}`, this.cmd(`list ${listName(p.kind)}`));
-    return ent;
+    return b.wholeOf(ent);
   }
 
   inside(dir) {

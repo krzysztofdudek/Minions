@@ -1,4 +1,4 @@
-import { sameCriterion, sameWords, standing } from './rebase.mjs';
+import { fixed, sameCriterion, sameWords, standing } from './rebase.mjs';
 
 // A card that changes the product holds no text: it names requirements and which of their criteria it brings the code to, and reads as they do.
 
@@ -81,7 +81,7 @@ export function textBrought(card, leaves) {
   const each = use.flatMap((x) => x.points.map((p) => ({ c: p.c, from: { ref: x.ref, point: p } })));
   if (test) {
     const { check } = card.redTest;
-    each.push({ c: { text: `the test "${test}" passes`, by: 'run', ...(check ? { check } : {}) }, from: { test: check ? { check, tests: card.redTest.tests ?? [test] } : null } });
+    each.push({ c: fixed({ text: `the test "${test}" passes`, by: 'run', ...(check ? { check } : {}) }), from: { test: check ? { check, tests: card.redTest.tests ?? [test] } : null } });
   }
   const join = (key, by) => [...new Set(use.map((x) => x.text[key]).filter(Boolean))].join(by) || null;
   return {
