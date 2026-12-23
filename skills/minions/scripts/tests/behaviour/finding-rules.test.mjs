@@ -1,31 +1,32 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, commitFile, wtOf, ruledByLead } from './helpers.mjs';
+import { withEnv, script, commitFile, wtOf, inlineScript } from '../board.mjs';
 
-const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const RELEASE = 'release:1.0';
 
-const titled = (e, title) => e.json(['list', 'cards']).cards.find((c) => c.title === title);
-const finding = (e, title, ...more) => e.ok(['add', title, '--kind', 'defect', '--caused-by', '1', '--c', `[see] ${title} no longer happens`, '--plain', PLAIN, '--tag', RELEASE, ...more]);
+const WHAT = '[see] the total adds up every line';
+const titled = (e, test) => e.json(['list', 'cards']).cards.find((c) => c.title === `invoice totals (criterion 1): the test "${test}" fails`);
+// a finding a worker or a reviewer files: a defect under the criterion of requirement 2, caused by the card built to it, shown by a failing test
+const finding = (e, test, ...more) => e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', test, '--caused-by', '3', '--tag', RELEASE, ...more]);
 
 test('a decision recorded with the owner\'s words whose selector picks findings lets a matching finding into Ready by itself; without one a finding waits in Ideas for his word', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.board('the goal', ['--check', `fast=${check}`]);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['tag', RELEASE, '--title', 'One', '--words', 'w']);
-  e.ok(['add', 'invoice totals', '--c', '[see] the total adds up every line', '--area', 'a', '--tag', RELEASE, '--words', 'make it']);
+  e.card('invoice totals', WHAT, ['--area', 'a', '--tag', RELEASE]);
 
   finding(e, 'a total drops its last line', '--by', 'w9');
   let c = titled(e, 'a total drops its last line');
   assert.equal(c.column, 'ideas', 'no rule selects it: it waits for his word');
   assert.ok(!c.tags.includes(RELEASE));
 
-  ruledByLead(e, 'findings of workers on the release go into work', ['worker'], { accepts: `by:w* tag:${RELEASE}` });
+  const unspoken = e.run(['decide', 'findings of workers on the release go into work', '--scope', 'worker', '--accepts', `by:w* tag:${RELEASE}`]);
+  assert.match(unspoken.all, /a rule of the board is the owner's: it needs his exact words/);
   finding(e, 'a total rounds the wrong way', '--by', 'w9');
   assert.equal(titled(e, 'a total rounds the wrong way').column, 'ideas', 'a rule of the lead lets no finding in');
 
   e.ok(['decide', 'findings workers file against the release go into work', '--scope', 'worker', '--accepts', `by:w* tag:${RELEASE}`, '--words', 'let them in']);
-  const rule = e.events().find((x) => x.do === 'decision' && x.no === 2);
   finding(e, 'a total skips a discount', '--by', 'w9');
   assert.equal(titled(e, 'a total skips a discount').column, 'ideas', 'w9 is a name the caller gave itself, not a worker the tool raised: his rule does not select it');
 
@@ -33,15 +34,15 @@ test('a decision recorded with the owner\'s words whose selector picks findings 
   assert.equal(titled(e, 'a reviewer sees a total off by one').column, 'ideas', 'a finding his rule does not select still waits');
   assert.equal(titled(e, 'a total drops its last line').column, 'ideas', 'a rule recorded later takes in no finding that waited before it');
 
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  const wt = wtOf(e.ok(['dispatch', '3']));
   commitFile(wt, 'totals.txt', 'x\n', 'totals');
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt' } }, found: [
-    { title: 'a total ignores a credit note', plain: PLAIN, kind: 'defect', difficulty: 'ordinary', criteria: ['[see] a credit note lowers the total'], breaks: { card: 1, quote: 'adds up every line' } },
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: { state: 'done', proof: 'totals.txt' } }, found: [
+    { under: '2.1', test: 'a total ignores a credit note', difficulty: 'ordinary' },
   ] }) });
   c = titled(e, 'a total ignores a credit note');
   assert.equal(c.column, 'ready', 'a found entry of a worker the tool raised, which his rule selects, goes into Ready by itself');
   assert.ok(c.tags.includes(RELEASE), 'with the release of the batch it was found in');
-  assert.equal(e.events().find((x) => x.do === 'card.add' && x.title === 'a total ignores a credit note').let_in, rule.id);
+  assert.match(e.ok(['show', 'D1']), new RegExp(`^let in 1 card:\\n {2}${c.no} · `, 'm'));
 }));
 
 test('the console may accept a finding whose named test is red at the tip of the target without the owner\'s words; any other finding needs them', withEnv({}, (e) => {
@@ -53,21 +54,15 @@ fs.mkdirSync('out', { recursive: true });
 fs.writeFileSync('out/junit.xml', '<testsuite name="s">' + cases.map((c) => '<testcase classname="s" name="' + c.n + '">' + (c.o === 'failed' ? '<failure/>' : '') + '</testcase>').join('') + '</testsuite>');
 process.exitCode = cases.some((c) => c.o === 'failed') ? 1 : 0;
 `);
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${suite}`]);
+  e.board('the goal', ['--check', `fast=${suite}`]);
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
   commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
   commitFile(e.dir, 'results.txt', 'tax failed\nrounding passed\n', 'results');
-  e.ok(['add', 'invoice totals', '--c', '[see] the total adds up every line', '--words', 'make it']);
-  const named = (title, test) => {
-    e.ok(['add', title, '--kind', 'defect', '--caused-by', '1', '--c', `[run] the ${test} test passes`, '--plain', PLAIN, '--by', 'w9']);
-    const c = titled(e, title);
-    e.ok(['probe', String(c.no), '--test', test, '--check', 'fast']);
-    return c;
-  };
-  const red = named('the tax is wrong', 'tax');
-  const green = named('rounding is off', 'rounding');
-  e.ok(['add', 'a total looks odd', '--kind', 'defect', '--caused-by', '1', '--c', '[see] the total looks right', '--plain', PLAIN, '--by', 'w9']);
-  const plain = titled(e, 'a total looks odd');
+  e.card('invoice totals', WHAT);
+  const filed = (...shown) => e.json(['show', e.ok(['add', '--kind', 'defect', '--under', '2.1', '--caused-by', '3', '--by', 'w9', ...shown]).match(/^(\d+) /m)[1]]);
+  const red = filed('--test', 'tax');
+  const green = filed('--test', 'rounding');
+  const plain = filed('--probe', inlineScript('process.exit(1)\n'));
   e.run(['run', 'fast']);
 
   e.ok(['accept', String(red.no), '--note', 'its test fails on the target']);
@@ -79,7 +74,7 @@ process.exitCode = cases.some((c) => c.o === 'failed') ? 1 : 0;
     assert.equal(e.json(['show', String(c.no)]).column, 'ideas');
   }
 
-  const late = named('the tax of a refund is wrong', 'tax');
+  const late = filed('--test', 'tax', '--again');
   commitFile(e.dir, 'readme.txt', 'x\n', 'the target moves on');
   const moved = e.run(['accept', String(late.no), '--note', 'take it']);
   assert.equal(moved.code, 1, 'a red run at an older commit is no proof at the tip');
