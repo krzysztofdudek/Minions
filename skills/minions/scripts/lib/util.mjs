@@ -129,6 +129,8 @@ export function pidAlive(pid) {
 export function quote(s) {
   s = String(s);
   if (/^[A-Za-z0-9_\-./:=@,+%]+$/.test(s)) return s;
+  // a command printed to be copied stays on one line, and $'…' hands the shell the line breaks back
+  if (/[\n\r]/.test(s)) return `$'${s.replace(/[\\']/g, '\\$&').replace(/[\x00-\x1f\x7f]/g, (c) => ({ '\n': '\\n', '\r': '\\r', '\t': '\\t' })[c] ?? `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`)}'`;
   return '"' + s.replace(/(["\\$`])/g, '\\$1') + '"';
 }
 
