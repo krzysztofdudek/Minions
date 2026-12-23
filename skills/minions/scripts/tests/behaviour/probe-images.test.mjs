@@ -1,36 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, stubDocker, askTheRealDocker } from './helpers.mjs';
-import { imageTagsOf } from '../lib/containers.mjs';
+import { withEnv, stubDocker, askTheRealDocker } from '../board.mjs';
+import { imageTagsOf } from '../../lib/containers.mjs';
 
 askTheRealDocker();
 
 const setup = (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
-  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box', '--words', 'w']);
+  e.board('the goal', ['--check', 'fast=node -e 0']);
+  return `${e.card('the search box jumps', '[see] the search box')}`;
 };
 
 // a probe's command runs in the host's shell, which on Windows is cmd.exe: that shell has no /dev/null, so no command here names one
 test('a probe that builds an image leaves none behind when it ends, and an image the probe did not make stays', withEnv({}, (e) => {
-  setup(e);
+  const card = setup(e);
   const docker = stubDocker(e, {}, { 'minions-other-image:latest': true });
-  e.run(['probe', '1', 'docker build -q -t minions-test-built . && docker run --rm minions-test-built'], { env: { PATH: docker.PATH } });
+  e.run(['probe', card, 'docker build -q -t minions-test-built . && docker run --rm minions-test-built'], { env: { PATH: docker.PATH } });
   assert.equal(docker.calls('build').length, 1, 'the probe built its image');
   assert.deepEqual(docker.imagesLeft(), { 'minions-other-image:latest': true });
 }));
 
 test('a probe that builds an image and then fails leaves none behind either', withEnv({}, (e) => {
-  setup(e);
+  const card = setup(e);
   const docker = stubDocker(e, {}, {});
-  e.run(['probe', '1', 'docker build -q -t minions-test-failed . && exit 1'], { env: { PATH: docker.PATH } });
+  e.run(['probe', card, 'docker build -q -t minions-test-failed . && exit 1'], { env: { PATH: docker.PATH } });
   assert.equal(docker.calls('build').length, 1, 'the probe built its image');
   assert.deepEqual(docker.imagesLeft(), {});
 }));
 
 test('a probe that runs an image without building it leaves that image alone', withEnv({}, (e) => {
-  setup(e);
+  const card = setup(e);
   const docker = stubDocker(e, {}, { 'minions-touch-probe:latest': true });
-  e.run(['probe', '1', 'docker run -t --rm minions-touch-probe:latest'], { env: { PATH: docker.PATH } });
+  e.run(['probe', card, 'docker run -t --rm minions-touch-probe:latest'], { env: { PATH: docker.PATH } });
   assert.deepEqual(docker.imagesLeft(), { 'minions-touch-probe:latest': true });
 }));
 
