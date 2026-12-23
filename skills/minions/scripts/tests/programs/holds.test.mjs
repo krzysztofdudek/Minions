@@ -38,6 +38,8 @@ const leads = (e) => e.json(['list', 'agents']).agents.filter((a) => a.label.sta
 const runs = (e) => e.json(['list', 'runs']).runs;
 const roundFile = (e) => path.join(e.dir, '.minions', 'local', 'engine.round.json');
 const hourAgo = () => new Date(Date.now() - 3600 * 1000).toISOString();
+// any command that runs after a check has ended records it and removes its result file, so the end is read from either
+const runEnded = (e, no) => until(`R${no} ended`, () => fs.existsSync(path.join(e.dir, '.minions', 'local', 'runs', `R${no}.result.json`)) || runs(e)[no - 1]?.state === 'done');
 
 function sleptForAnHour(e) {
   fs.writeFileSync(roundFile(e), JSON.stringify({ at: hourAgo(), busy: null, gap: null }));
@@ -178,8 +180,7 @@ test('gap: a detached check cut off by a gap is started again by the engine', wi
   tick(e);
   assert.equal(runs(e)[0].state, 'gap');
   assert.equal(runs(e).length, 2);
-  const second = path.join(e.dir, '.minions', 'local', 'runs', 'R2.result.json');
-  await until('R2 ended', () => fs.existsSync(second));
+  await runEnded(e, 2);
   assert.doesNotMatch(e.ok(['next']), /R1 fast ended RED/);
   assert.equal(runs(e).length, 2);
   assert.deepEqual(runs(e).map((x) => x.state), ['gap', 'done']);
@@ -201,6 +202,5 @@ test('gap: two commands that reconcile a detached check cut off by a gap at once
   reconcileRuns(ctxB);
   assert.equal(runs(e)[0].state, 'gap');
   assert.equal(runs(e).length, 2);
-  const second = path.join(e.dir, '.minions', 'local', 'runs', 'R2.result.json');
-  await until('R2 ended', () => fs.existsSync(second));
+  await runEnded(e, 2);
 }));

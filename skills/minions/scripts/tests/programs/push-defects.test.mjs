@@ -169,7 +169,8 @@ test('push: a red test whose card is in Checking, or put away, is still held by 
   assert.equal(testCards().length, 2, 'SETUP: one card for each red test');
   const hub = no('hub restarts');
   const tip = no('keeps the tip');
-  e.ok(['probe', hub, 'test -f {dir}/work-B2.txt']);
+  // the worker on this card commits on its branch at its own pace, so the probe is shown red on the target, which lacks its work
+  e.ok(['probe', hub, 'test -f {dir}/work-B2.txt', '--at', git(e.dir, 'rev-parse', 'HEAD').trim()]);
   e.ok(['edit', hub, '--class', 'routine', '--difficulty', 'mechanical', '--area', 'a', '--tag', 'feature:work', '--words', 'w']);
   e.ok(['defer', tip, '--why', 'it waits for a later release', '--words', 'put it away']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'start them']);
