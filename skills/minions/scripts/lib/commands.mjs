@@ -185,10 +185,9 @@ export const FORMS = {
   move: [['top', not(flag('priority')), 'a place'], ['bottom', not(flag('top')), 'one place at a time'], ['before', (a) => !a.has('top') && !a.has('bottom'), 'one place at a time'],
     ['after', (a) => !a.has('top') && !a.has('bottom') && !a.has('before'), 'one place at a time']],
   probe: [
-    ['why', (a) => ['retire', 'exclusive'].includes(a.pos[0]) || ['test', 'check', 'every'].some((f) => a.has(f)), 'retiring a probe, making one exclusive, or naming tests'],
-    ['off', first('exclusive'), 'probe exclusive'],
-    ['test check every in criterion', not(first('retire', 'exclusive', 'move')), 'a criterion of a card'],
-    ['at', not(first('retire', 'exclusive', 'move')), 'a probe that is a command'],
+    ['why', (a) => a.pos[0] === 'retire' || ['test', 'check', 'every'].some((f) => a.has(f)), 'retiring a probe or naming tests'],
+    ['test check every in criterion', not(first('retire')), 'a criterion of a card'],
+    ['at', not(first('retire')), 'a probe that is a command'],
     ['in criterion', (a) => ['test', 'check', 'every'].some((f) => a.has(f)) || a.pos.length > 1, 'naming tests'],
   ],
   prune: [
