@@ -209,14 +209,15 @@ function heldBy(b, it) {
   return [];
 }
 
-// one thing that waits for the owner, as another program reads it; `off` is his putting it off, when he did
-export function waitOf(b, key, it, off = null) {
+// one thing that waits for the owner, as another program reads it; `asks` is the title of the lead's thread, which stands outside the print: another title is no other
+// thing to answer; `off` is his putting it off, when he did
+export function waitOf(b, key, it, asks, off = null) {
   const kind = kindOf(b, it);
   const since = sinceOf(b, it);
   const shown = shownOf(b, it);
   const q = it.kind === 'question' ? b.questions.get(it.ref) : null;
   return {
-    item: it.item, kind, since, asks: null, for: null, instead: q?.rewrites ? b.label(q.rewrites) : null, shown, print: printOf(key, it.item, kind, since, shown),
+    item: it.item, kind, since, asks, for: null, instead: q?.rewrites ? b.label(q.rewrites) : null, shown, print: printOf(key, it.item, kind, since, shown),
     now: {
       holds: heldBy(b, it).filter((c) => c.mark !== 'dropped' && !b.isDone(c)).map((c) => ({ card: String(c.no), title: c.title })),
       later: off ? { person: null, until: untilOf(b, off.until) } : null,

@@ -11,6 +11,7 @@ import { heldEntries, partlyLine, landedUnbackedWork, splitOutside, olderTrend, 
 import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine, lastSeen } from './sync.mjs';
 import { waitOf } from './shown.mjs';
+import { leadOf } from './watch.mjs';
 import { treeIndex, homeOf, homeText, homeJson } from './tree.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, groupMoves, consoleMoves, proposals, backReason, heldText, prText, checkoutWait, markersHeld, leftoverMove, sessionName, noOneRefText } from './moves.mjs';
@@ -1617,10 +1618,11 @@ const OFF_KEY = { question: 'q', merge: 'merge', task: 'task', change: 'change' 
 function ownerJson(ctx) {
   const b = ctx.board();
   const key = b.loop;
+  const asks = leadOf(ctx.root)?.title ?? null;
   const put = (it) => b.laterOf(`${b.prunings.has(it.ref) ? 'pruning' : OFF_KEY[it.kind]}:${it.ref}`);
   return {
     form: 1, at: b.mode === 'shared' ? lastSeen(ctx) : nowIso(), board: { key, name: path.basename(ctx.root) },
-    waits: [...ownerItems(ctx).map((it) => waitOf(b, key, it)), ...ownerWaits(ctx, true).items.map((it) => waitOf(b, key, it, put(it)))],
+    waits: [...ownerItems(ctx).map((it) => waitOf(b, key, it, asks)), ...ownerWaits(ctx, true).items.map((it) => waitOf(b, key, it, asks, put(it)))],
   };
 }
 

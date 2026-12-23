@@ -218,3 +218,20 @@ test('a board keeps its key when it is shared, and owner --json says when this c
   for (let i = 0; i < 2; i++) assert.notEqual(e.run(['sync'], at).code, 0);
   assert.equal(board().at, seen);
 }));
+
+test("owner --json names the lead to tell of the answer by the title of its thread that this computer keeps, null while none is known, and another title leaves every print as it was", withEnv({ git: false }, (e) => {
+  e.board('g');
+  const page = matter(e, 'the export page');
+  asking(e, whole(), ['--blocks', String(page)]);
+  task(e, 'pay the bill');
+  const lead = (kept) => fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'lead-thread.json'), JSON.stringify(kept));
+  const before = waits(e);
+  const prints = before.map((w) => w.print);
+  assert.deepEqual(before.map((w) => w.asks), [null, null, null]);
+  for (const [kept, title] of [[{ thread: 't1' }, null], [{ thread: 't1', title: 'Shop • Lead' }, 'Shop • Lead'], [{ thread: 't2', title: 'Shop • New lead' }, 'Shop • New lead'], [{ thread: null }, null]]) {
+    lead(kept);
+    const now = waits(e);
+    assert.deepEqual(now.map((w) => w.asks), [title, title, title]);
+    assert.deepEqual(now.map((w) => w.print), prints);
+  }
+}));
