@@ -1,5 +1,5 @@
 import { findCommand, parseArgs } from './args.mjs';
-import { refuseTrial } from './trial.mjs';
+import { isPresent, refuseTrial } from './trial.mjs';
 import { COMMANDS, commandHelp, droppedFlags, isRead, records, loadModule, loadedModule, unknownFlag } from './commands.mjs';
 import { Ctx, ownName } from './context.mjs';
 import { inOwnRun, refuseInRun } from './ofrun.mjs';
@@ -138,8 +138,10 @@ export function cli(argv, { cwd, env, stdin }) {
       if (args.has('words') && !spec.read) ctx.refuseAgent();
       // a read tidies the record on the way, which a run of this board leaves to others
       const quiet = inOwnRun(env, root);
-      if (!quiet) loadedModule('./runs.mjs').reconcileRuns(ctx);
-      if (!quiet) loadedModule('./owed.mjs').sweepOwed(ctx);
+      // an act of the tidying would send what waits before sync could count it and say what became of it
+      const tidies = !quiet && !(command === 'sync' && isPresent(root));
+      if (tidies) loadedModule('./runs.mjs').reconcileRuns(ctx);
+      if (tidies) loadedModule('./owed.mjs').sweepOwed(ctx);
       warning = loadedModule('./moves.mjs').dupWarning(ctx.board(), ctx.m);
       if (!quiet) loadedModule('./watch.mjs').noteLook(ctx, command);
       // --json is read by a program, which the page would break

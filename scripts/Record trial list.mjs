@@ -9,6 +9,8 @@ export const AREAS = {
 
 export const REASONS = {
   named: 'what all machines share still names a run or a review of one machine, and another clone cannot read it',
+  asked: 'only the way it sets its question up goes with the old form: another test asks the same on a board of the new form, and ASKED names it',
+  held: 'it asks what another machine is told of a batch that one machine holds, and no card says yet who holds it and where',
   gone: 'it asks for what a shared board of the new form does away with: labels of a machine, sync.push and sync.keep, merged files, a batch that another machine goes on with',
   past: 'the command answers from the past entries of the board, which the new form does not hand out',
   files: 'it writes or reads the event files, damages them or counts what lies in them',
@@ -119,7 +121,7 @@ export const LIST = {
       'say ends in one line of JSON also when the record cannot be written, with nothing recorded': 'files',
     },
     'behaviour/tag-parents.test.mjs': {
-      'two copies of the record that each set one half of a loop merge into a tree: the later half is not taken and its history says so': 'gone',
+      'two copies of the record that each set one half of a loop merge into a tree: the later half is not taken and its history says so': 'asked',
     },
     'cold-build-kept.test.mjs': {
       'damaged lines stay right while the record grows, and after a file is mended or replaced': 'files',
@@ -141,13 +143,13 @@ export const LIST = {
     },
     'programs/Two clones open one card.test.mjs': {
       'a batch opened on the card that the sync then drops as the later one does not land, and next shows the command that cancels it': 'gone',
-      'two clones whose engines open a card for the same criteria before either has heard of the other hold one card after their sync': 'gone',
+      'two clones whose engines open a card for the same criteria before either has heard of the other hold one card after their sync': 'asked',
     },
     'programs/engine-agents-next.test.mjs': {
       'engine: cancelling a batch leaves a worker that another machine started running, and says where it still runs': 'gone',
     },
     'programs/say with no room, no push or a last try.test.mjs': {
-      'an answer that goes in with the last of the tries is told as done, or as uncertain when the remote cannot be asked, and as not sent only when others were first every time': 'gone',
+      'an answer that goes in with the last of the tries is told as done, or as uncertain when the remote cannot be asked, and as not sent only when others were first every time': 'asked',
     },
     'programs/waits.test.mjs': {
       'a card in two open batches shows in health with how long and the cancel as its move; it goes to the lead once': 'gone',
@@ -175,8 +177,8 @@ export const LIST = {
     },
     'store.test.mjs': {
       'event files with CRLF endings are read and appended to; unknown events and fields are ignored': 'files',
-      'two writers each open a review: the one that does not number takes a label, their probe folders differ and both probes stay intact after the records meet': 'gone',
-      'two writers: event files merge, a number given twice while the board changed the clone that drives it, as a tool from before the hand-over of numbering wrote it, is reported and renumbered, references resolve': 'gone',
+      'two writers each open a review: the one that does not number takes a label, their probe folders differ and both probes stay intact after the records meet': 'named',
+      'two writers: event files merge, a number given twice while the board changed the clone that drives it, as a tool from before the hand-over of numbering wrote it, is reported and renumbered, references resolve': 'asked',
     },
     'sync-files.test.mjs': {
       'a board whose events git tracked keeps every clone\'s events when they stop being tracked: a new clone reads them all after its first sync': 'gone',
@@ -185,28 +187,28 @@ export const LIST = {
       'the line drops the pictures of finished cards once they are older than sync.keep, and keeps what is still live': 'gone',
     },
     'sync-labels.test.mjs': {
-      'a duty owed on a clone that does not drive the board takes a label until the driving clone numbers it, and is closed by either': 'gone',
-      'a worker on a clone that does not drive the board reports and shows its card by the label its brief gives, and its report finishes the card': 'gone',
+      'a duty owed on a clone that does not drive the board takes a label until the driving clone numbers it, and is closed by either': 'asked',
+      'a worker on a clone that does not drive the board reports and shows its card by the label its brief gives, and its report finishes the card': 'asked',
       'an agent started on a clone that does not number the board yet keeps its log and its end under its label after the number comes': 'gone',
       'only the clone that drives a shared board gives card numbers: another files under its machine and a sequence, the label stays valid after the number comes, and no number given ever changes': 'gone',
       'the move for waiting ideas on a clone that does not drive names a labelled card by its label': 'gone',
       'two batches opened on one card in two clones show as a conflict to settle on both, which clears when one of them is cancelled': 'gone',
-      'two clones on one machine that do not drive the board file their labels from ranges of their own, so a label never names two cards': 'gone',
-      'what a clone that does not drive the board opens takes a label until the driving clone numbers it, so sync never renumbers anything already shown': 'gone',
+      'two clones on one machine that do not drive the board file their labels from ranges of their own, so a label never names two cards': 'asked',
+      'what a clone that does not drive the board opens takes a label until the driving clone numbers it, so sync never renumbers anything already shown': 'asked',
       'when the machine that drove a shared board never syncs again, the session that leads it takes the numbering over on the new one: its labels get numbers there and later cards are numbered at once': 'gone',
     },
     'sync-land.test.mjs': {
-      'a batch whose checkout the platform made on another machine names that machine when it is not landed here': 'gone',
-      'a batch worked in place on another machine stays that machine\'s to land, though this machine keeps its own checkout at the same path': 'gone',
-      'a reported batch whose checkout is on another machine is not offered to land here, and land says where it lands instead of calling its work gone': 'gone',
+      'a batch whose checkout the platform made on another machine names that machine when it is not landed here': 'held',
+      'a batch worked in place on another machine stays that machine\'s to land, though this machine keeps its own checkout at the same path': 'held',
+      'a reported batch whose checkout is on another machine is not offered to land here, and land says where it lands instead of calling its work gone': 'held',
       'two batches on one card that never saw each other stay a conflict after one of them landed: the other is held, not landed again': 'gone',
-      'with deliver pr the driving clone lands a merged pull request of a batch another clone opened, also one it has to check again; that clone removes the checkout and branch of each at its next sync unless they hold work': 'gone',
+      'with deliver pr the driving clone lands a merged pull request of a batch another clone opened, also one it has to check again; that clone removes the checkout and branch of each at its next sync unless they hold work': 'held',
     },
     'sync.test.mjs': {
-      'another session that stashes its own work rolls the clone\'s event file back: the board keeps every event, new events take fresh ids, and sync goes on': 'gone',
-      'sync carries the record on a line of its own and never touches the working copy: committed and fetched always, pushed only with the owner\'s words, pushed again when another clone pushed first': 'gone',
-      'sync pushes nothing through a repository that holds no commit of the record folder, as a code repository the board lands in, and goes on once a workspace commits it': 'gone',
-      'two clones that wrote one file differently stop the sync loudly with the file named; the digests and the page say the record stands unsynced and since when': 'gone',
+      'another session that stashes its own work rolls the clone\'s event file back: the board keeps every event, new events take fresh ids, and sync goes on': 'asked',
+      'sync carries the record on a line of its own and never touches the working copy: committed and fetched always, pushed only with the owner\'s words, pushed again when another clone pushed first': 'asked',
+      'sync pushes nothing through a repository that holds no commit of the record folder, as a code repository the board lands in, and goes on once a workspace commits it': 'asked',
+      'two clones that wrote one file differently stop the sync loudly with the file named; the digests and the page say the record stands unsynced and since when': 'asked',
     },
     'tag-criteria-kept.test.mjs': {
       'declared, closed and put-away series of an older record read as tags in list tags, show and gate': 'older',
@@ -216,7 +218,38 @@ export const LIST = {
     },
     'topic-board.test.mjs': {
       'a record in a folder under a repository\'s top works whole: add, dispatch, report, land and review, each card in its own repository': 'files',
-      'a shared record in a topic folder is committed and pulled between two clones while one of them works': 'gone',
+      'a shared record in a topic folder is committed and pulled between two clones while one of them works': 'asked',
     },
+  },
+};
+
+// where the question of each test under the word asked stands now: its file, its name, and the file and the name of the test that asks it on the new form
+export const ASKED = {
+  'behaviour/tag-parents.test.mjs': {
+    'two copies of the record that each set one half of a loop merge into a tree: the later half is not taken and its history says so': ['behaviour/Acts that waited and meet others.test.mjs', 'of the acts that one machine makes without the remote, each that the board does not take after what the other machine wrote is set aside with who was first and named by next, and every other stands, whichever of the two was first'],
+  },
+  'programs/Two clones open one card.test.mjs': {
+    'two clones whose engines open a card for the same criteria before either has heard of the other hold one card after their sync': ['programs/Engines of a shared board.test.mjs', 'two machines whose engines open a card for one criterion at the same moment hold one card, and the second engine says who filed it'],
+  },
+  'programs/say with no room, no push or a last try.test.mjs': {
+    'an answer that goes in with the last of the tries is told as done, or as uncertain when the remote cannot be asked, and as not sent only when others were first every time': ['behaviour/shared-record-acts.test.mjs', 'shared act: when other machines always come first the act gives up after two minutes, says so and has written nothing'],
+  },
+  'store.test.mjs': {
+    'two writers: event files merge, a number given twice while the board changed the clone that drives it, as a tool from before the hand-over of numbering wrote it, is reported and renumbered, references resolve': ['behaviour/Shared board beside other work.test.mjs', 'a number names one thing on every machine: a matter, a question, a rule and a duty that two machines write have numbers of their own, also when one of them waited, what names them follows, and either machine closes a duty'],
+  },
+  'sync-labels.test.mjs': {
+    'a duty owed on a clone that does not drive the board takes a label until the driving clone numbers it, and is closed by either': ['behaviour/Shared board beside other work.test.mjs', 'a number names one thing on every machine: a matter, a question, a rule and a duty that two machines write have numbers of their own, also when one of them waited, what names them follows, and either machine closes a duty'],
+    'two clones on one machine that do not drive the board file their labels from ranges of their own, so a label never names two cards': ['behaviour/Shared board beside other work.test.mjs', 'a number names one thing on every machine: a matter, a question, a rule and a duty that two machines write have numbers of their own, also when one of them waited, what names them follows, and either machine closes a duty'],
+    'what a clone that does not drive the board opens takes a label until the driving clone numbers it, so sync never renumbers anything already shown': ['behaviour/Shared board beside other work.test.mjs', 'a number names one thing on every machine: a matter, a question, a rule and a duty that two machines write have numbers of their own, also when one of them waited, what names them follows, and either machine closes a duty'],
+    'a worker on a clone that does not drive the board reports and shows its card by the label its brief gives, and its report finishes the card': ['behaviour/Shared board beside other work.test.mjs', 'while one machine works a card of a board in a topic folder to its landing and another finishes a matter by its report, each sees what the other did'],
+  },
+  'topic-board.test.mjs': {
+    'a shared record in a topic folder is committed and pulled between two clones while one of them works': ['behaviour/Shared board beside other work.test.mjs', 'while one machine works a card of a board in a topic folder to its landing and another finishes a matter by its report, each sees what the other did'],
+  },
+  'sync.test.mjs': {
+    'another session that stashes its own work rolls the clone\'s event file back: the board keeps every event, new events take fresh ids, and sync goes on': ['behaviour/Shared board beside other work.test.mjs', 'no act and no look of a shared board touches the files, the index or the branch of the repository around it, and what was written stands when another session stashes its work there'],
+    'sync carries the record on a line of its own and never touches the working copy: committed and fetched always, pushed only with the owner\'s words, pushed again when another clone pushed first': ['behaviour/Shared board beside other work.test.mjs', 'no act and no look of a shared board touches the files, the index or the branch of the repository around it, and what was written stands when another session stashes its work there'],
+    'sync pushes nothing through a repository that holds no commit of the record folder, as a code repository the board lands in, and goes on once a workspace commits it': ['behaviour/Shared board beside other work.test.mjs', 'a shared board sends nothing more through a repository from the moment it works on that repository, and next says why'],
+    'two clones that wrote one file differently stop the sync loudly with the file named; the digests and the page say the record stands unsynced and since when': ['behaviour/Acts of a shared board.test.mjs', 'a sync that git cannot carry out says what git said, and the board stands unsynced until one goes through'],
   },
 };

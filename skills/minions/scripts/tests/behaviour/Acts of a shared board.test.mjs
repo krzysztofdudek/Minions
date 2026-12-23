@@ -185,7 +185,12 @@ test('a sync that git cannot carry out says what git said, and the board stands 
   const said = one.refused('sync');
   assert.match(said, /sync stopped: /);
   assert.doesNotMatch(said, /internal error/);
-  assert.match(one.ok('next'), /^record unsynced since /m);
+  const since = one.ok('next').match(/^record unsynced since (\S+): /m)?.[1];
+  assert.match(String(since), /^\d{4}-\d\d-\d\dT/);
+  one.refused('sync');
+  assert.match(one.ok('owner'), new RegExp(`^the record stands unsynced since ${since}: `, 'm'));
+  assert.equal(e.owner({ cwd: one.dir }).unsynced.since, since, 'the first of the stopped looks');
+  assert.equal(e.state({ cwd: one.dir }).board.unsynced.since, since, 'the page reads it');
   fs.rmSync(arrived);
   two.files('paint the door');
   one.ok('sync');

@@ -3416,6 +3416,8 @@ export function numbersHere(ctx) {
 }
 
 export function handNumbers(ctx) {
+  // there every number is given on the newest state, whichever machine asks for it
+  if (isPresent(ctx.root)) return null;
   const who = ctx.board().numbering;
   if (!who?.pending || who.writer !== writerId(ctx.root)) return null;
   ctx.append([{ do: 'numbers.hand', engine: who.pending.engine, to: who.pending.machine }]);
