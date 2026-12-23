@@ -2592,7 +2592,7 @@ export function cmdDecide(ctx) {
   const [d] = ctx.append([ev]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
-  ctx.out(`D${d.no} recorded: ${reachText(nb, nd)}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}${over.length ? ` · holds over ${over.map((x) => 'D' + x.no).join(' ')} where they contradict each other` : ''}`);
+  ctx.outRecorded(`D${d.no} recorded: ${reachText(nb, nd)}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}${over.length ? ` · holds over ${over.map((x) => 'D' + x.no).join(' ')} where they contradict each other` : ''}`);
   overlapLines(nb, nd).forEach((l) => ctx.out(l));
 }
 
@@ -2623,7 +2623,7 @@ export function cmdOverturn(ctx) {
   const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined, meets: old.meets ?? undefined }, ...held.events]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
-  ctx.out(instead ? `D${old.no} overturned: D${d.no} in its place, ${reachText(nb, nd)}` : `D${old.no} overturned: nothing takes its place; D${d.no} records it and holds no rule`);
+  ctx.outRecorded(instead ? `D${old.no} overturned: D${d.no} in its place, ${reachText(nb, nd)}` : `D${old.no} overturned: nothing takes its place; D${d.no} records it and holds no rule`);
   held.lines.forEach((l) => ctx.out(l));
   if (instead) overlapLines(nb, nd).forEach((l) => ctx.out(l));
 }
@@ -3001,7 +3001,7 @@ function passOn(ctx, q, pointed, { text, scope, who }) {
   if (!went && ctx.args.has('same-as')) throw new Refusal(`no work went on under Q${q.no}, so no option of Q${pointed.no} is the one it went on with; nothing is recorded`, ctx.retry('', { drop: ['same-as'] }));
   ctx.append([{ do: 'answer', question: q.id, text, scope, who, points: pointed.id, same: same || undefined }]);
   const nos = held.map((c) => c.no);
-  ctx.out(`Q${q.no} answered: asked the owner as Q${pointed.no}${nos.length ? `, so card${nos.length > 1 ? 's' : ''} ${nos.join(' ')} wait${nos.length > 1 ? '' : 's'} on Q${pointed.no} until he answers` : ''}`);
+  ctx.outRecorded(`Q${q.no} answered: asked the owner as Q${pointed.no}${nos.length ? `, so card${nos.length > 1 ? 's' : ''} ${nos.join(' ')} wait${nos.length > 1 ? '' : 's'} on Q${pointed.no} until he answers` : ''}`);
   if (went) ctx.out(`the work goes on until he answers: ${choiceOf(q, went)} = ${same ? `option ${same} “${cut(pointed.options[same - 1], 80)}” of “${cut(pointed.text, 80)}” (Q${pointed.no}); any other pick of his sends it back` : `no option of “${cut(pointed.text, 80)}” (Q${pointed.no}); whatever he picks sends it back`}`);
 }
 
@@ -3088,7 +3088,7 @@ export function cmdAnswer(ctx) {
   const freed = ctx.board().cardsOf(heldBefore).filter((c) => c.mark !== 'dropped' && !ctx.board().isDone(c) && !ctx.board().blockers(c).length).map((c) => c.no);
   const reached = ctx.board().cardsOf(about).map((c) => c.no);
   const acted = r.refused ? ` · not done: ${r.doing}, because ${r.refused}` : r.act ? ` · option ${pick} ${r.done}` : '';
-  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${option ? ` with option ${option}` : ''}: “${cut(option ? q.options[option - 1] : text, 200)}” · ${made.length ? `recorded as ${made.map((d) => `D${d.no}`).join(' and ')}` : reached.length ? `no rule: the next brief of card${reached.length > 1 ? 's' : ''} ${reached.join(' ')} prints it` : 'no rule'}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
+  ctx.outRecorded(`Q${q.no} answered${who ? ` by ${who}` : ''}${option ? ` with option ${option}` : ''}: “${cut(option ? q.options[option - 1] : text, 200)}” · ${made.length ? `recorded as ${made.map((d) => `D${d.no}`).join(' and ')}` : reached.length ? `no rule: the next brief of card${reached.length > 1 ? 's' : ''} ${reached.join(' ')} prints it` : 'no rule'}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
   if (r.refused) ctx.out(`the answer stands; what it asked for is left for the console: ${ctx.cmd(`next`)}`);
   if (q.to === 'lead') freedAgainLine(ctx, q, freed);
   (r.lines ?? []).forEach((l) => ctx.out(l));

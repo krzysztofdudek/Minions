@@ -2,7 +2,7 @@ import { isAbout } from './about.mjs';
 import { isProposal } from './state.mjs';
 import { isMatter } from './door.mjs';
 import { cutForm } from './bring.mjs';
-import { liveAgent, handHeld, handHolder, sessionName } from './moves.mjs';
+import { liveAgent, handHeld, handHolder, sessionName, debtReviewCall, reviewCall } from './moves.mjs';
 import { reportInFlight } from './batches.mjs';
 import { landsAfter } from './turns.mjs';
 import { budgetReached, drivenElsewhere, engineStarts, escalates, liveWorkers, reviewStalled, roundsUsed } from './engine.mjs';
@@ -192,7 +192,7 @@ export class Holders {
     const st = b.stackFor([card]);
     const ahead = st.two ?? [st.held ?? st.deep].filter(Boolean);
     if (ahead.length) return this.all(ahead.map((x) => this.behindBatch(x)));
-    if (card.area && b.debtOver(b.debt(card.repo ?? null, card.area), 2)) return this.debt(card.repo ?? null, [this.iso(this.since(card))]);
+    if (card.area && b.debtOver(b.debt(card.repo ?? null, card.area), 2)) return this.debt(card.repo ?? null, [this.iso(this.since(card))], card.area);
     if (b.config.get('wip') === 0) return held('the owner, who set wip to 0');
     if (!b.dispatchSlots()) return held(`its place in the queue, ${b.placeOf(card)} of ${b.wholeOrder().length}`);
     if (b.engine.on && budgetReached(b)) return held('the daily budget, which is used up');
@@ -267,16 +267,16 @@ export class Holders {
     return none(listed ?? `a green run of ${check ?? 'its check'} on ${target}`, { move: this.ctx.cmd(`run ${check ?? '<check>'}`) });
   }
 
-  debt(repo, times) {
+  debt(repo, times, area = null) {
     const open = this.b.openReviews().find((r) => r.kind === 'debt' && this.b.sameRepo(r.repo, repo));
-    return open ? this.review(open) : this.due('the next review of the debt', times, { move: this.ctx.cmd(`review --debt${this.b.otherRepo(repo) ? ` --repo ${repo}` : ''}`) });
+    return open ? this.review(open) : this.due('the next review of the debt', times, { move: this.ctx.cmd(debtReviewCall(this.b, repo, area)) });
   }
 
   review(r) {
     const { b, ctx } = this;
     const on = this.agent(r.id);
     if (on) return on;
-    const again = { move: ctx.cmd(r.kind === 'batch' ? `review ${b.label(r.batch)}${r.finding ? ` --finding ${b.findingLabel(r.finding)}` : ''}` : 'review --debt') };
+    const again = { move: ctx.cmd(reviewCall(b, r)) };
     const text = `the verdict of ${b.label(r)}`;
     const shut = r.batch ? b.shut(b.cardsOf(b.batches.get(r.batch)?.active ?? [])) : null;
     if (shut && engineStarts(b, r) && !reviewStalled(b, r)) return held(shutText(shut, { whose: "its cards'" }));

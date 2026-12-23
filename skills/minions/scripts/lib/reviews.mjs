@@ -13,7 +13,7 @@ import { partsProblem, partsEvent, splitOption } from './asked.mjs';
 import { spawnLines, workerPrompt, placeRoot, notLandedLines, worktreePath, removeWorktree, land, engineLands, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath, hasWords } from './util.mjs';
 import { leavesNamed, brokenAt, notAgreed, shownBy } from './bring.mjs';
-import { liveAgent } from './moves.mjs';
+import { liveAgent, reviewCall } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
 import { boardFolder } from './health.mjs';
 import { reviewersClear, debtFlags, flagAuthors, flagBatches, flagSettled, unjudgedItems, entryLabel } from './flags.mjs';
@@ -80,11 +80,6 @@ function handTakes(b, r) {
 
 function takenText(r) {
   return r.code && r.opener === 'engine' ? ' · taken over from the engine, which starts it no more' : '';
-}
-
-function againCmd(ctx, review) {
-  if (review.finding) return `review ${ctx.board().label(review.batch)} --finding ${ctx.board().findingLabel(review.finding)}`;
-  return review.kind === 'debt' ? `review --debt${review.area ? ` --area ${review.area}` : ''}${ctx.board().otherRepo(review.repo) ? ` --repo ${review.repo}` : ''}` : `review ${ctx.board().label(review.batch)}`;
 }
 
 function reviewerPrompt(ctx, r, code, batches) {
@@ -396,7 +391,7 @@ export function reviewCode(ctx) {
 }
 
 export function checkCode(ctx, review, code, what = 'the verdict') {
-  const again = againCmd(ctx, review);
+  const again = reviewCall(ctx.board(), review);
   if (!review.code) throw new Refusal(`V${review.no} has no code, so nobody can hand in its verdict`, `do: open the review again (${ctx.cmd(again)}); it gives V${review.no} a code`);
   const orphan = review.opener === 'engine' && !liveAgent(ctx.board(), review.id);
   const retry = orphan ? `do: use the code from your prompt; if you have none, the engine's reviewer is gone: ${ctx.cmd(again)} takes V${review.no} over with a new code` : ctx.retry('--code "<the code from your prompt>"', { drop: ['code'] });

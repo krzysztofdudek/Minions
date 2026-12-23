@@ -17,7 +17,7 @@ import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitT
 import { twinEntries, withdrawnTwins, reportTwinLines, proveTwins, keptTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
 import { fileCards, addExhibit, acceptCmd, cardLine, refuseNewTag, refuseClosedTags, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
-import { handHolder, workGone, workGoneText, workGoneMove } from './moves.mjs';
+import { handHolder, workGone, workGoneText, workGoneMove, debtReviewCall } from './moves.mjs';
 import { farParts, boardKey } from './boards.mjs';
 import { nameRecord } from './root.mjs';
 import { plainProblem } from './plain.mjs';
@@ -234,7 +234,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
     if (st.held) throw new Refusal(`area ${st.area} is held by B${st.held.no}: two batches never share an area${deliversPr(b, repo) ? ', unless the new one stands on the pull request of the one that holds it' : ''}`, retryForce());
     if (st.deep) throw new Refusal(`${st.via ? `card ${st.via.card.no} waits after card ${st.via.after.no}, in` : `area ${st.area} waits on`} B${st.deep.no}'s pull request ${st.deep.pr.url}, and a batch on it would make a stack of ${b.stackDepth(st.deep) + 1}: pr.depth is ${b.config.get('pr.depth')}`, `do: wait until ${st.deep.pr.url} is merged and B${st.deep.no} lands, or ${retryForce()}`);
     for (const c of cards) {
-      if (c.area && b.debtOver(b.debt(repo, c.area), 2)) throw new Refusal(`the review debt of area ${c.area} is over twice the threshold`, ctx.cmd(`review --debt --area ${c.area}`));
+      if (c.area && b.debtOver(b.debt(repo, c.area), 2)) throw new Refusal(`the review debt of area ${c.area} is over twice the threshold`, ctx.cmd(debtReviewCall(b, repo, c.area)));
     }
     const busy = b.slotBatches();
     if (busy.length >= b.config.get('wip')) throw new Refusal(`${plural(busy.length, 'batch', 'batches')} ${busy.length === 1 ? 'is' : 'are'} open and wip is ${b.config.get('wip')}`, retryForce());
@@ -1942,7 +1942,7 @@ function debtLine(ctx, repo) {
   const b = ctx.board();
   const d = b.debt(repo);
   if (!b.debtDue(d)) return null;
-  return `debt ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}: review due (${ctx.cmd(`review --debt${b.otherRepo(repo) ? ` --repo ${repo}` : ''}`)})`;
+  return `debt ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}: review due (${ctx.cmd(debtReviewCall(b, repo))})`;
 }
 
 function keptRef(b, batch) {
