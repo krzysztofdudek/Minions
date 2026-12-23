@@ -10,7 +10,7 @@ import { commandProblem, resultNow, shownText, SHOWN_FORM } from './faultshown.m
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
-import { spawnLines, notLandedLines, worktreePath, land, engineLands, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
+import { spawnLines, workerPrompt, placeRoot, notLandedLines, worktreePath, land, engineLands, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath, hasWords } from './util.mjs';
 import { leavesNamed, failingTest, brokenAt, notAgreed } from './bring.mjs';
 import { liveAgent } from './moves.mjs';
@@ -20,6 +20,7 @@ import { reviewersClear, debtFlags, flagAuthors, flagBatches, flagSettled, unjud
 import { protection, protectRules, ownChecks } from './batches.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { breaksOf, criterionOf, LEAF_HOW } from './breaks.mjs';
+import { engineStartsText } from './engine.mjs';
 import { heldAt } from './served.mjs';
 import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
 import { isProposal, guardCards, readsReleaseNotes, agreedRequirement } from './state.mjs';
@@ -85,11 +86,15 @@ function againCmd(ctx, review) {
   return review.kind === 'debt' ? `review --debt${review.area ? ` --area ${review.area}` : ''}${ctx.board().otherRepo(review.repo) ? ` --repo ${review.repo}` : ''}` : `review ${ctx.board().label(review.batch)}`;
 }
 
-function reissue(ctx, r, head, model, cards) {
+function reviewerPrompt(ctx, r, code, batches) {
+  return workerPrompt(ctx, 'reviewer', `V${r.no}`, r.worktree, code, placeRoot(ctx, batches, r.worktree));
+}
+
+function reissue(ctx, r, head, model, cards, batches) {
   const code = newCode();
   ctx.append([{ do: 'review.code', review: r.id, code: hashCode(code, r.id), taken: true }]);
   ensureDir(ctx.local('inbox'));
-  const lines = spawnLines(ctx, { head, model, cards, role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code });
+  const lines = spawnLines(ctx, { head, model, cards, role: 'reviewer', lbl: `V${r.no}`, prompt: reviewerPrompt(ctx, r, code, batches) });
   return Object.assign(lines, { review: ctx.board().reviews.get(r.id), code });
 }
 
@@ -102,7 +107,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   const rounds = b.config.get('rounds');
   const open = b.openReview(batch);
   if (open && !engine && handTakes(b, open)) {
-    return reissue(ctx, open, `V${open.no} open: batch B${batch.no} · reviewer ${open.reviewer} · ${open.worktree} · a new code${takenText(open)}`, model, b.cardsOf(batch.active));
+    return reissue(ctx, open, `V${open.no} open: batch B${batch.no} · reviewer ${open.reviewer} · ${open.worktree} · a new code${takenText(open)}`, model, b.cardsOf(batch.active), [batch]);
   }
   const live = open ? liveAgent(b, open.id) : null;
   if (live) throw new Refusal(`V${open.no} is open on B${batch.no} and its reviewer A${live.no} is at work`, ctx.cmd(`log A${live.no}`));
@@ -131,7 +136,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   const r = ctx.board().reviews.get(ev.id);
   const lines = spawnLines(ctx, {
     head: `V${r.no} open: batch B${batch.no}${r.round > 1 && r.round <= rounds ? ` (round ${r.round} of ${rounds})` : ''} · reviewer ${r.reviewer} · ${r.worktree}`,
-    model, cards: b.cardsOf(batch.active), role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code,
+    model, cards: b.cardsOf(batch.active), role: 'reviewer', lbl: `V${r.no}`, prompt: reviewerPrompt(ctx, r, code, [batch]),
   });
   return Object.assign(lines, { review: r, code });
 }
@@ -170,7 +175,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   if (open && !engine) {
     const live = liveAgent(b, open.id);
     if (live) throw new Refusal(`V${open.no} is open on the debt and its reviewer A${live.no} is at work`, ctx.cmd(`log A${live.no}`));
-    return reissue(ctx, open, `V${open.no} open: the debt · reviewer ${open.reviewer} · ${open.worktree} · a new code${takenText(open)}`, model, b.reviewCards(open));
+    return reissue(ctx, open, `V${open.no} open: the debt · reviewer ${open.reviewer} · ${open.worktree} · a new code${takenText(open)}`, model, b.reviewCards(open), d.batches);
   }
   const flags = reviewersClear(b) ? debtFlags(b, repo ?? null, area ?? null) : [];
   if (!engine) refuseWorker(ctx, flags.flatMap((f) => flagBatches(b, f)));
@@ -208,7 +213,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   const r = ctx.board().reviews.get(ev.id);
   const cards = [...d.batches.flatMap((x) => b.cardsOf(x.active)), ...d.looks];
   const head = `V${r.no} open: the debt of ${plural(d.batches.length, 'batch', 'batches')} (${plural(d.cards - d.looks.length, 'card')}, ${plural(d.lines, 'line')})${d.looks.length ? ` and ${plural(d.looks.length, 'card')} outside them that ${d.looks.length > 1 ? 'wait' : 'waits'} for a look` : ''} · reviewer ${r.reviewer} · ${r.worktree}`;
-  const lines = byEngine && !engine ? [head, 'the engine starts its reviewer on its next round: raise no agent for it yourself'] : spawnLines(ctx, { head, model, cards, role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code });
+  const lines = byEngine && !engine ? [head, `${engineStartsText(ctx, b, 'reviewer')}: raise no agent for it yourself`] : spawnLines(ctx, { head, model, cards, role: 'reviewer', lbl: `V${r.no}`, prompt: reviewerPrompt(ctx, r, code, d.batches) });
   if (t?.unfetched) lines.splice(1, 0, `git could not fetch ${t.branch} from ${t.remote} (${t.unfetched}): the review opens on ${t.name} as fetched before, at ${short(to)}`);
   return Object.assign(lines, { review: r, code });
 }
