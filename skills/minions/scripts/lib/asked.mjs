@@ -1,3 +1,4 @@
+import { aboutOf, cardsHeld, meanwhileOf, wentOnWith } from './about.mjs';
 import { plainProblem, jargonProblem } from './plain.mjs';
 import { lookWords, lookJson } from './lookplan.mjs';
 import { actJson, actText } from './optacts.mjs';
@@ -15,7 +16,7 @@ export function splitOption(raw) {
 }
 
 export function waitsOf(p) {
-  const given = [p.meanwhile != null ? 'option' : null, p.meanwhile == null && (p.held || p.tag) ? 'held' : null, p.nothing ? 'nothing' : null].filter(Boolean);
+  const given = [p.meanwhile != null ? 'option' : null, p.meanwhile == null && (p.held || p.tag || p.named) ? 'held' : null, p.nothing ? 'nothing' : null].filter(Boolean);
   return given;
 }
 
@@ -86,24 +87,35 @@ export function partsJson(b, q) {
     options: q.options.map((choice, i) => ({ choice, leads: q.leads[i] ?? null, act: actJson(b, q.acts?.[i]) })),
     recommend: q.recommend,
     because: q.because,
-    waits: q.waits === 'option' ? { kind: 'meanwhile', option: q.meanwhile, choice: q.options[q.meanwhile - 1] ?? null, allowed_by: q.allowed }
-      : q.waits === 'held' ? { kind: 'held', refs: q.refs, cards: b.heldCards(q).map((c) => c.no), ...(b.tagsOf(q).length ? { tag: b.tagsOf(q)[0] } : {}) }
-      : q.waits === 'nothing' ? { kind: 'nothing' } : null,
+    waits: waitsJson(b, q),
     scope: q.scope ? b.scopeCardNumbers(q.scope) : null,
     look: q.look.map((l) => lookJson(b, l)),
     complete: partsComplete(q),
   };
 }
 
-export function waitsText(b, q) {
-  if (q.waits === 'option') return `meanwhile the work goes on with option ${q.meanwhile}: ${q.options[q.meanwhile - 1]}${q.allowed ? ` · the owner's sentence that lets it: "${q.allowed}"` : ''}`;
-  if (q.waits === 'held') {
-    const cards = b.heldCards(q).map((c) => c.no);
-    const named = [cards.length ? `${cards.length === 1 ? 'card' : 'cards'} ${cards.join(' ')}` : null, q.refs.length ? q.refs.join(' ') : null, ...(cards.length ? [] : b.tagsOf(q).map((t) => `the cards of the tag ${t}`))].filter(Boolean);
-    if (!named.length) return 'meanwhile nothing waits';
-    return `meanwhile ${named.join(' and ')} wait${cards.length + q.refs.length === 1 ? 's' : ''}`;
+function waitsJson(b, q) {
+  const kind = meanwhileOf(b, q);
+  if (kind === 'option') {
+    const [w] = wentOnWith(b, q);
+    return { kind: 'meanwhile', option: w.option, choice: w.text, allowed_by: w.allowed };
   }
-  if (q.waits === 'nothing') return 'nothing waits for the answer';
+  if (kind !== 'held') return kind ? { kind } : null;
+  const { refs, tags } = aboutOf(b, q);
+  return { kind, refs: [...refs], cards: cardsHeld(b, q).map((c) => c.no), ...(tags.size ? { tag: [...tags][0] } : {}) };
+}
+
+export function waitsText(b, q) {
+  const kind = meanwhileOf(b, q);
+  if (kind === 'option') return wentOnWith(b, q).map((w) => `meanwhile the work goes on with ${w.option && q.options.length ? `option ${w.option}` : 'a choice this question does not offer'}: ${w.text}${w.allowed ? ` · the owner's sentence that lets it: "${w.allowed}"` : ''}`).join('; ');
+  if (kind === 'held') {
+    const { refs, tags } = aboutOf(b, q);
+    const cards = cardsHeld(b, q).map((c) => c.no);
+    const named = [cards.length ? `${cards.length === 1 ? 'card' : 'cards'} ${cards.join(' ')}` : null, refs.size ? [...refs].join(' ') : null, ...(cards.length ? [] : [...tags].map((t) => `the cards of the tag ${t}`))].filter(Boolean);
+    if (!named.length) return 'meanwhile nothing waits';
+    return `meanwhile ${named.join(' and ')} wait${cards.length + refs.size === 1 ? 's' : ''}`;
+  }
+  if (kind === 'nothing') return 'nothing waits for the answer';
   return null;
 }
 
@@ -146,7 +158,7 @@ export function askCommand(ctx, p, extra = []) {
 export function partsEvent(p) {
   const options = (p.options ?? []).map(splitOption).map((o, i) => (p.acts?.[i] ? { ...o, act: p.acts[i] } : o));
   const meanwhile = p.meanwhile != null && p.meanwhile !== '' ? Number(p.meanwhile) : undefined;
-  const waits = meanwhile != null ? 'option' : p.held || p.tag ? 'held' : p.nothing ? 'nothing' : undefined;
+  const waits = meanwhile != null ? 'option' : p.held || p.tag || p.named ? 'held' : p.nothing ? 'nothing' : undefined;
   return {
     text: p.text,
     context: p.context || undefined,

@@ -1,3 +1,4 @@
+import { isAbout } from './about.mjs';
 import { isProposal, carriedText } from './state.mjs';
 import { isMatter } from './door.mjs';
 import { cutForm } from './bring.mjs';
@@ -41,7 +42,7 @@ export class Holders {
     return latest([
       card.at, card.accepted?.at, card.landed?.at, card.done?.at, card.markAt, card.unshownWork?.at,
       ...batches.map((x) => this.batchAt(x)),
-      ...[...b.questions.values()].filter((q) => q.answer && !q.answer.rewritten && (q.blocks.includes(card.id) || q.card === card.id)).map((q) => q.answer.at),
+      ...[...b.questions.values()].filter((q) => q.answer && !q.answer.rewritten && isAbout(b, q, card)).map((q) => q.answer.at),
       ...b.cardsOf(card.after).flatMap((c) => [c.landed?.at, c.done?.at, c.markAt]),
       ...b.reviewsCovering(card).map((x) => x.review.verdict.at),
     ]) || Date.parse(card.at);
@@ -210,7 +211,7 @@ export class Holders {
   in_checking(card) {
     const { b, ctx } = this;
     const st = b.cardStatus(card);
-    const asked = b.questionsOpen().find((q) => q.to === 'owner' && (q.blocks.includes(card.id) || q.card === card.id));
+    const asked = b.questionsOpen().find((q) => q.to === 'owner' && isAbout(b, q, card));
     if (asked) return this.question(asked);
     const waits = st.items.filter((x) => !x.ok).map((x) => {
       if (x.type === 'probe') return none(`probe P${x.probe.no} to pass on ${b.branchOf(card.repo ?? null)}`, { move: ctx.cmd(`show P${x.probe.no}`) });
