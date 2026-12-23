@@ -40,7 +40,7 @@ async function story(e) {
     commitFile(wt, 'card-1.txt', 'x\n', '1: work');
     step(['run', 'fast'], { cwd: wt });
     step(['report', 'B1', '-'], { cwd: wt, input: '{ not json' });
-    step(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [first]: 'done' }, found: [{ criteria: ['[see] it is settled'], beyond: true, title: 'a loose end', plain: 'The owner loses a minute.', kind: 'defect', difficulty: 'mechanical' }] }) });
+    step(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [first]: 'done' }, found: [{ criteria: ['[see] it is settled'], beyond: true, title: 'a loose end', plain: 'The owner loses a minute.', difficulty: 'mechanical' }] }) });
   }
   step(['show', first, '--json']);
   step(['next']);
@@ -88,6 +88,9 @@ test('a script gives the same output, exit codes and events whether its commands
     const b = same(apart, await story(apart));
     assert.ok(a.some((s) => s.code === 0) && a.some((s) => s.code === 1) && a.some((s) => s.code === 2));
     assert.ok(a.some((s) => /landed at/.test(s.out)), 'the script reaches a landing');
+    const reports = a.filter((s) => s.args[0] === 'report');
+    assert.deepEqual(reports.map((s) => s.code), [1, 0], 'the second report is accepted');
+    assert.match(reports[1].out, /^B1 landed at /m, 'and it lands its batch');
     const passes = a.filter((s) => s.args[0] === '_engine').map((s) => s.out);
     assert.equal(passes.length, 3);
     assert.match(passes[1], /A1 worker \S+ started on B2/, 'a pass starts an agent');
