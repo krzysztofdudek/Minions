@@ -46,7 +46,7 @@ export const LIST = {
       'a later build of the board state takes its owner\'s last look from the build before and folds it no second time': 'past',
     },
     'give-back.test.mjs': {
-      'the agent that filed an owner\'s task hands it back while nobody has taken it: it waits for the owner as a matter, and his daily line says so': 'past',
+      'the agent that filed an owner\'s task hands it back while nobody has taken it: it waits for the owner as a matter': 'past',
     },
   },
   machine: {
