@@ -233,7 +233,7 @@ function whatLine(w) {
   return `file ${w.file}${w.unread ? ` (git could not read whether the target holds it: ${w.unread})` : w.exists ? '' : ' (not on the target now)'}`;
 }
 
-export function impactLines(x) {
+function impactLines(x) {
   const out = [whatLine(x.what)];
   if (x.cards) out.push(`brought by: ${x.cards.map((c) => `card ${c.card} (${x.what.kind === 'commit' ? `${c.batch}, ` : ''}${cut(c.title, 50)})`).join(' · ')}`);
   if (x.served.length) out.push(`${x.what.kind === 'file' ? 'requirements that have it among their places' : x.what.kind === 'change' ? 'requirements it reaches' : 'requirements it served'}: ${x.served.map((s) => `${s.requirement}${s.text ? ` (text v${s.text}${s.tense ? `, ${s.tense === 'builds' ? 'builds a change on its way' : 'restores a text in force'}` : ''})` : s.title ? ` (${cut(s.title, 50)})` : ''}`).join(' · ')}`);

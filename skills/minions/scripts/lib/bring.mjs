@@ -18,7 +18,7 @@ const listed = (keys) => {
 
 export const given = (v) => (Array.isArray(v) ? v.some((x) => given(x)) : v != null && (typeof v === 'object' || String(v).trim() !== ''));
 const textOfInput = (inp) => Object.keys(TEXT_NAMES).filter((k) => given(inp[k]));
-export const textFlags = (args) => Object.keys(TEXT_FLAGS).filter((f) => args.has(f)).map((f) => TEXT_FLAGS[f]);
+const textFlags = (args) => Object.keys(TEXT_FLAGS).filter((f) => args.has(f)).map((f) => TEXT_FLAGS[f]);
 
 const HOLDS_NONE = 'a card that changes the product holds no text of its own: it names the criteria of a requirement it brings the code to, and reads as they do';
 

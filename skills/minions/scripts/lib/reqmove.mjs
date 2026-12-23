@@ -208,7 +208,7 @@ export function cmdMove(ctx, dir, read, from) {
 }
 
 // a folder beside the one the files came from, named for this board, that does not exist yet: a save into it never meets another board's files
-export function freshFolder(dir, b) {
+function freshFolder(dir, b) {
   const base = `${dir} ${b.loop ?? 'here'}`;
   let folder = base;
   for (let n = 2; fs.existsSync(folder); n++) folder = `${base} ${n}`;

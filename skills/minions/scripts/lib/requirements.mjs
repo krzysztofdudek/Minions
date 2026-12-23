@@ -203,7 +203,7 @@ export function branchText(b, on) {
   return c ? `${c.kind === 'requirement' ? 'requirement' : 'card'} ${c.no} (${cut(c.title, 60)})` : 'a card no longer on the board';
 }
 
-export function untilWords(b, until) {
+function untilWords(b, until) {
   if (until.startsWith('date:')) return `until ${until.slice(5)}`;
   if (until.startsWith('tag:')) return `until the tag ${until.slice(4)} closes`;
   if (until.startsWith('words:')) return `until "${until.slice(6)}" (only shown: nothing ends it but the owner's words)`;
@@ -227,7 +227,7 @@ function reachLine(b, p) {
   return p.branch ? `reaches ${plural(cards.length, 'card')}, each held until it is lifted or ends: ${nos}` : `reaches ${plural(cards.length, 'card')}, which stay at work with this sentence in their briefs: ${nos}`;
 }
 
-export const pruningKind = (p) => (p.branch ? 'branch' : 'situation');
+const pruningKind = (p) => (p.branch ? 'branch' : 'situation');
 
 function stateText(b, p) {
   if (p.lifted) return `lifted by ${p.lifted.by}${p.lifted.words ? ` ("${p.lifted.words}")` : ''} on ${localDay(p.lifted.at)}${p.lifted.why ? `: ${p.lifted.why}` : ''}`;
@@ -424,7 +424,7 @@ export function waitingCount(groups) {
   return groups.reduce((n, g) => n + g.requirements.length, 0);
 }
 
-export function waitingLines(ctx, groups) {
+function waitingLines(ctx, groups) {
   if (!groups.length) return [];
   const out = [`waiting for the owner's yes: ${plural(waitingCount(groups), 'proposed requirement')} in ${plural(groups.length, 'branch', 'branches')}; one answer agrees a branch's requirements`];
   for (const g of groups) {
@@ -435,7 +435,7 @@ export function waitingLines(ctx, groups) {
 }
 
 // who agreed the requirements in force: the owner's words, the intake bringing a missing text in his place with its write-up, or the session writing what the product already does
-export function agreedCounts(b) {
+function agreedCounts(b) {
   const out = { words: 0, intake: { requirements: 0, criteria: 0 }, session: 0 };
   for (const c of b.cards.values()) {
     if (c.kind !== 'requirement' || c.mark === 'dropped' || !c.accepted) continue;

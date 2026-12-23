@@ -7,7 +7,7 @@ const SHOWN = 20;
 const open = (ch) => !ch.applied && !ch.dropped && !ch.inForce;
 
 // the decision model's newest run on a change: every criterion or rule it read as anything but unrelated
-export function modelPicks(b, ch) {
+function modelPicks(b, ch) {
   const all = b.siftsOn(ch.id).filter((e) => e.task === 'change' && !e.failed);
   if (!all.length) return [];
   const run = all.at(-1).run;

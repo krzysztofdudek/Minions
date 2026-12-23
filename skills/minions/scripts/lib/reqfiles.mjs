@@ -24,7 +24,7 @@ const CARD_SECTIONS = ['For the owner', 'Why', 'Criteria', 'Tests', 'Probes', 'D
 // what a card that names criteria may hold besides its header: none of it is its own text
 const NOT_TEXT = ['Probes'];
 export const PROBE_FILES_DIR = 'Probe files';
-export const CARDS_DIR = 'Open cards';
+const CARDS_DIR = 'Open cards';
 const live = (c) => c.mark !== 'dropped';
 
 function dirArg(ctx, verb) {
@@ -50,7 +50,7 @@ function cardStage(b, c) {
   return `${base}${c.mark === 'deferred' ? ', parked' : ''}`;
 }
 
-export function fileName(c) {
+function fileName(c) {
   return `${fileStem(c.no, c.title)}.md`;
 }
 
@@ -100,7 +100,7 @@ function breaksLine(b, c, held) {
   return held.has(x.ref) ? [`breaks: ${JSON.stringify({ no: b.cards.get(x.ref).no, ...(x.criterion ? { criterion: x.criterion } : {}), quote: x.quote })}`] : [];
 }
 
-export function fileText(b, card, version = card.firstVersion) {
+function fileText(b, card, version = card.firstVersion) {
   const c = effective(b, card);
   const parents = b.requirementsOf(card).map((r) => r.no);
   const travels = b.onItsWay(card).filter((w) => w.agreed).map((w) => `C${w.ch.no}`);
@@ -147,7 +147,7 @@ function namedInFiles(b, c, held) {
 }
 
 // an open card under the tree, with the links that stay among what an export holds; one that names criteria has its text in the files of their requirements
-export function cardFileText(b, c, held) {
+function cardFileText(b, c, held) {
   const brings = namedInFiles(b, c, held);
   const line = (k, v) => (v.length ? [`${k}: ${v.join(' ')}`] : []);
   const head = [
@@ -206,7 +206,7 @@ function heldAbove(b, card, held) {
 }
 
 // the cards still to do that hang under a requirement, 
-export function openCards(b) {
+function openCards(b) {
   return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && !isMatter(c) && live(c) && !c.done && !c.landed && !b.boundaryOf(c).own).sort(byRank);
 }
 

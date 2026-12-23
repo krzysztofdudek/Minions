@@ -48,7 +48,7 @@ export function unprovable(b, r, { laid = false } = {}) {
 }
 
 // every requirement a card came from, at any depth, nearest first; a requirement counts too, agreed or not
-export function requirementsCameFrom(b, card) {
+function requirementsCameFrom(b, card) {
   const reqs = [];
   const seen = new Set([card.id]);
   for (let level = b.cameFrom(card); level.length;) {
@@ -77,7 +77,7 @@ export function homeOf(b, card) {
   return where(r, 'came', { who: link?.by ?? card.by, confirmed: !!link?.home, card });
 }
 
-export const linkN = (card, req) => card.linked?.[req.id]?.n ?? card.n;
+const linkN = (card, req) => card.linked?.[req.id]?.n ?? card.n;
 
 // A card under a requirement restores its text in force when each criterion of it had been proven on the target before the card was put under it;
 // otherwise the card builds it, a change on its way.
@@ -90,7 +90,7 @@ export function tenseOf(b, card, req) {
 
 const tenseIn = (b, h) => (h.card.kind === 'requirement' ? null : tenseOf(b, h.card, h.req));
 
-export const TENSE_TEXT = { restores: 'restores a text in force', builds: 'builds a change on its way' };
+const TENSE_TEXT = { restores: 'restores a text in force', builds: 'builds a change on its way' };
 
 export function homeText(b, h) {
   if (!h) return null;

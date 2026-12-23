@@ -86,7 +86,7 @@ export function letHeldIn(ctx, { test, card }, common) {
   ]);
 }
 
-export function backersText(backers) {
+function backersText(backers) {
   return backers.map((x) => `[run] ${x.index + 1} of ${x.card.kind === 'requirement' ? 'requirement' : 'card'} ${x.card.no} (${cut(x.card.title, 60)})`).join(', ');
 }
 

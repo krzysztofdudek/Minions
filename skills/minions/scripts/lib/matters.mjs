@@ -21,7 +21,7 @@ function finished(b, c) {
 }
 
 // a question an agent put to the lead waits while it is open and something it holds is still open
-export function stuckWaits(b, q) {
+function stuckWaits(b, q) {
   if (!q || !b.awaitsAnswer(q)) return false;
   const cards = cardsHeld(b, q);
   return !cards.length || q.finished || cards.some((c) => !finished(b, c));
