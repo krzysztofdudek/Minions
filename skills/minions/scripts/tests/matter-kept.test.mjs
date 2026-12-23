@@ -41,7 +41,7 @@ test('a card that becomes a matter gives no requirement a line in the release no
 }));
 
 test('a matter an agent filed waits for the owner\'s yes under any intake and any rule of the lead, and an accept without his words is refused', withEnv({}, (e) => {
-  tree(e, ['--intake', 'open']);
+  tree(e);
   ruledByLead(e, 'every task goes into work', ['all'], { accepts: 'kind:task' });
   assert.match(e.ok(['add', 'a note of prices', ...NOTE]), /^5 ideas \(waits for the owner: .* accept 5 --words "…"\)$/m);
   e.ok(['add', 'a mock of the till', '--result', 'show', '--from', '4', '--c', '[see] shown', '--plain', PLAIN]);
@@ -52,7 +52,7 @@ test('a matter an agent filed waits for the owner\'s yes under any intake and an
   assert.match(e.ok(['owner']), /^2\. 6 .*accept 6 --words/m, 'it stands on his list');
   assert.doesNotMatch(e.ok(['next']), /accept [5-8] --note/);
 
-  for (const no of ['5', '6', '7']) refused(e, ['accept', no, '--note', 'n', '--line', 'l'], new RegExp(`card ${no} is a matter, work that does not change the product, filed by an agent: only the owner's yes, or a rule of his own words that selects it, takes it in; nothing is recorded\\n.*accept ${no} --words`));
+  for (const no of ['5', '6', '7']) refused(e, ['accept', no, '--note', 'n'], new RegExp(`card ${no} is a matter, work that does not change the product, filed by an agent: only the owner's yes, or a rule of his own words that selects it, takes it in; nothing is recorded\\n.*accept ${no} --words`));
   refused(e, ['accept', '5', '6'], /cards 5 6 are matters/);
   refused(e, ['accept', '8', '--note', 'n'], /card 8 is a finding an agent filed/);
   owner(e, ['accept', '5', '6', '7', '8']);
@@ -61,7 +61,8 @@ test('a matter an agent filed waits for the owner\'s yes under any intake and an
 }));
 
 test('product work that went in without the owner\'s words becomes a matter only with them', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--intake', 'open', ...words]);
+  e.ok(['init', 'g', ...words]);
+  ruledByLead(e, 'every task goes into work', ['all'], { accepts: 'kind:task' });
   e.ok(['add', 'a page', '--c', '[see] ok', '--plain', PLAIN]);
   assert.equal(card(e, 1).column, 'ready');
   for (const how of [['--result', 'record'], ['--for', 'owner']]) refused(e, ['edit', '1', ...how], /card 1 went into work without the owner's words, and a matter takes his yes or a rule of his own words/);
@@ -69,10 +70,3 @@ test('product work that went in without the owner\'s words becomes a matter only
   assert.equal(card(e, 1).column, 'ready');
 }));
 
-test('a record written before matters waited replays with its matters accepted as they were', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--intake', 'open', ...words]);
-  e.ok(['add', 'a note of prices', ...NOTE]);
-  const events = e.events();
-  assert.equal(fold(events).find('card', 1).accepted, null);
-  assert.equal(fold(events.map(({ matter, ...x }) => x)).find('card', 1).accepted.rule, 'open');
-}));

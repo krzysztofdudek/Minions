@@ -12,23 +12,23 @@ test('--by owner without --words is not the owner: the goal stays', withEnv({ gi
   assert.match(r.err, /^try: .*--words/m);
 }));
 
-test('MINIONS_BY=owner without --words is not the owner: intake stays guarded', withEnv({ git: false }, (e) => {
+test('MINIONS_BY=owner without --words is not the owner: the mode stays', withEnv({ git: false }, (e) => {
   e.board();
-  const r = e.run(['set', 'intake', 'open'], { env: { MINIONS_BY: 'owner' } });
+  const r = e.run(['set', 'mode', 'fast'], { env: { MINIONS_BY: 'owner' } });
   assert.equal(r.code, 1, r.all);
-  assert.equal(e.json(['config']).intake, 'guarded');
+  assert.equal(e.json(['config']).mode, 'balanced');
 }));
 
 test('empty or blank --words are not the owner\'s words', withEnv({ git: false }, (e) => {
   e.board();
   for (const words of ['', '   ', '--words=']) {
-    const args = words === '--words=' ? ['set', 'intake', 'open', '--words='] : ['set', 'intake', 'open', '--words', words];
+    const args = words === '--words=' ? ['set', 'mode', 'fast', '--words='] : ['set', 'mode', 'fast', '--words', words];
     const r = e.run(args);
     assert.equal(r.code, 1, `${JSON.stringify(words)}: ${r.all}`);
   }
   const idea = filed(e, ['--result', 'record', '--plain', 'The owner would lose time.', 'an idea']);
   assert.equal(e.run(['accept', String(idea), '--words', ' ']).code, 1);
-  assert.equal(e.json(['config']).intake, 'guarded');
+  assert.equal(e.json(['config']).mode, 'balanced');
   assert.equal(e.thing(idea).column, 'ideas');
 }));
 
@@ -87,7 +87,7 @@ test('an agent cannot reopen a closed declared series through --unpark', withEnv
 
 test('an agent\'s seen does not hide from the owner what was recorded in his name', withEnv({ git: false }, (e) => {
   e.board();
-  e.ok(['set', 'intake', 'open', '--words', 'sure, open it', '--by', 'some-agent']);
+  e.ok(['set', 'mode', 'fast', '--words', 'sure, open it', '--by', 'some-agent']);
   assert.equal(e.wrote(() => e.run(['seen'])), false);
   const owner = e.owner();
   assert.ok(owner.words.some((w) => w.words === 'sure, open it'), JSON.stringify(owner.words));

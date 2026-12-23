@@ -141,17 +141,17 @@ test("accepting a filed finding with the owner's words takes a defect into Ready
   assert.match(owner(e, ['accept', String(beyond)]), new RegExp(`^accepted ${beyond}: agreed`, 'm'));
   assert.match(owner(e, ['accept', String(argues)]), new RegExp(`^accepted ${argues}: agreed`, 'm'), 'his yes on a proposed requirement that argues with a text takes it into the tree');
   const refusedAccept = (n, why) => {
-    const refused = e.run(['accept', String(n), '--note', 'a buyer meets it', '--line', 'Wzięte.']);
+    const refused = e.run(['accept', String(n), '--note', 'a buyer meets it']);
     assert.equal(refused.code, 1);
     assert.match(refused.all, why);
     assert.equal(column(e, n), 'ideas');
   };
-  refusedAccept(defect, new RegExp(`card ${defect} is a finding an agent filed: .*only the owner's words take it in, or the lead when a named test of it fails at the tip of the target; nothing is recorded`));
+  refusedAccept(defect, new RegExp(`card ${defect} is a finding an agent filed: .*only the owner's words take it in; nothing is recorded`));
   refusedAccept(lead, new RegExp(`lead only proposes a requirement: agreeing requirement ${lead} takes the owner's words; nothing is recorded`));
   assert.match(owner(e, ['accept', String(defect)]), new RegExp(`^accepted ${defect}: ready`, 'm'));
   assert.match(owner(e, ['accept', String(lead)]), new RegExp(`^accepted ${lead}: agreed`, 'm'));
   assert.equal(column(e, defect), 'ready');
   for (const n of [beyond, argues, lead]) assert.equal(column(e, n), 'agreed');
   for (const n of [beyond, argues, defect, lead]) assert.deepEqual(e.json(['show', String(n)]).tags, []);
-  assert.equal(e.run(['accept', String(argues), '--note', 'x', '--line', 'y']).code, 1, 'nothing is left to take in');
+  assert.equal(e.run(['accept', String(argues), '--note', 'x']).code, 1, 'nothing is left to take in');
 }));

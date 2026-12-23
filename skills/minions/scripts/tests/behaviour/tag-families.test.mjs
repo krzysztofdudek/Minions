@@ -65,7 +65,7 @@ test('a card carries several tags of one family, from add, edit, a list of cards
 
 test('a tag with a family names cards in a card list, after the prefix, and narrows the gate', withEnv({}, (e) => {
   e.board('g');
-  const idea = Number(e.ok(['add', '--under', `${e.leaf('an idea')}.1`]).match(/^(\d+) /m)[1]);
+  const idea = Number(e.ok(['add', '--under', `${e.leaf('an idea')}.1`, '--kind', 'idea']).match(/^(\d+) /m)[1]);
   e.ok(['edit', String(idea), '--tag', TAG, '--words', 'w']);
   assert.match(e.ok(['accept', 'tag:Release:0.3.0', '--words', 'w']), new RegExp(`^accepted ${idea}: ready`, 'm'));
   assert.match(e.run(['gate', '--tag', 'tag:Release:0.3.0']).out, new RegExp(`^open: ${idea} ready$`, 'm'));
@@ -74,7 +74,7 @@ test('a tag with a family names cards in a card list, after the prefix, and narr
 test('list tags prints the tags by family, those with none last, and --family narrows it', withEnv({}, (e) => {
   e.board('g');
   e.card('a', '[see] ok', ['--tag', 'ux', '--tag', TAG, '--tag', 'epic:plan']);
-  e.ok(['add', '--under', `${e.leaf('b')}.1`, '--tag', TAG]);
+  e.ok(['add', '--under', `${e.leaf('b')}.1`, '--tag', TAG, '--kind', 'idea']);
   e.ok(['tag', 'epic:plan', '--title', 'The plan', '--words', 'w']);
   e.ok(['tag', 'release:0.4.0', '--park', '--words', 'w']);
 

@@ -7,7 +7,7 @@ import { withEnv } from '../board.mjs';
 const PLAIN = 'Only you reach production, so the release waits for you.';
 
 test('the owner\'s own task is never dispatched nor planned, shows under what he does himself, holds the cards after it, and his tick closes it', withEnv({ git: false }, (e) => {
-  e.board('g', ['--intake', 'open']);
+  e.board('g');
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   assert.match(e.ok(['add', 'deploy to production', '--for', 'owner', '--words', 'I deploy it myself']), /^1 the owner's own task: he does it himself; his tick closes it/m);
   e.ok(['add', 'announce the release', '--result', 'record', '--after', '1', '--c', '[see] sent', '--plain', PLAIN, '--words', 'w']);
@@ -36,7 +36,7 @@ test('the owner\'s own task is never dispatched nor planned, shows under what he
 }));
 
 test('an agent proposes a task for the owner with its plain line and what it is about; it waits as proposed until he takes it or drops it', withEnv({ git: false }, (e) => {
-  e.board('g', ['--intake', 'open']);
+  e.board('g');
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.matter('a task', ['--tag', 'feature:work', '--words', 'w']);
   let bare;

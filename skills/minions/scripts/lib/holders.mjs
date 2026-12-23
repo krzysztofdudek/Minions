@@ -159,7 +159,7 @@ export class Holders {
     const asked = this.holding(card);
     if (asked) return asked;
     if (card.plain && isMatter(card) && (!card.finding || card.remark)) return held('the owner: a matter an agent filed waits for his yes, or for a rule of his own words that lets it in');
-    if (card.finding && card.remark) return held('the session that leads the board, or a rule of the owner\'s with from:remark, which lets in what a person asked on a pull request');
+    if (card.finding && card.remark) return held('the owner, or a rule of his with from:remark, which lets in what a person asked on a pull request');
     if (card.finding) return held('the owner, who reads the findings agents filed at the release');
     if (isProposal(card) && !this.b.proposalAsks(card).length) return held('its branch, where it stays a proposal until work he ordered needs it, it comes back a third time or it goes against his words');
     if (card.plain && !this.b.aboutCommissioned(card)) return held('the owner, whose word lets it in');

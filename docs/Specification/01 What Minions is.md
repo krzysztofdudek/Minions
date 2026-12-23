@@ -30,7 +30,7 @@ Seven ideas carry the design:
    Someone other than the author writes it, the tool sees it red before the change and green after, and it stays on guard for every later landing.
 5. **Only accepted cards are worked.**
    The owner's word, directly or through a standing rule, lets a card into Ready.
-   The goal, the intake and anything that loosens a protection change only with the owner's quoted words.
+   The goal and anything that loosens a protection change only with the owner's quoted words.
 6. **Every loop has a bound in the tool:** review rounds, attempts, budget, and the board itself, which ends when its cards are done.
 7. **The record is the only state.**
    Any process can die at any time; starting again is the ordinary start.

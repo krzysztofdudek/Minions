@@ -237,6 +237,10 @@ export function mendLines(ctx, card, why) {
   const out = [];
   if (why.kind === 'unagreed') {
     const ch = why.changes[0];
+    if (card.accepted) {
+      out.push(`the card is taken in already, so the owner's yes agrees what it builds: ${ctx.cmd(ch.what === 'new' ? `accept ${b.cards.get(ch.on)?.no} --words "<his exact words>"` : `change agree C${ch.no} --words "<his exact words>"`)}`);
+      return out;
+    }
     out.push(`the owner's yes agrees the card and ${ch.what === 'new' ? `requirement ${b.cards.get(ch.on)?.no}, which it brings,` : `C${ch.no}`} at once: ${ctx.cmd(`accept ${n} --words "<his exact words>"`)}`);
     return out;
   }

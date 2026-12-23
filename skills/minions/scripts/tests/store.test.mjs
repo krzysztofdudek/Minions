@@ -151,7 +151,6 @@ test('configuration folds over the defaults; owner-only keys and loosening need 
   e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -v']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const c = e.json(['config']);
-  assert.equal(c.intake, 'guarded');
   assert.equal(c.mode, 'balanced');
   assert.equal(c['land.check'], 'fast');
   assert.equal(c['review.standard'], 'checkpoint');
@@ -167,8 +166,6 @@ test('configuration folds over the defaults; owner-only keys and loosening need 
   e.ok(['mode', 'fast', '--words', 'fast is fine']);
   assert.equal(e.json(['config'])['review.standard'], 'none');
   assert.equal(e.run(['set', 'review.critical', 'checkpoint', '--by', 'agentA']).code, 1);
-  assert.equal(e.run(['set', 'intake', 'open', '--by', 'agentA']).code, 1);
-  e.ok(['set', 'intake', 'closed', '--words', 'w']);
   assert.equal(e.run(['set', 'runner.worker.cmd', 'x', '--by', 'agentA']).code, 1);
   for (const key of ['budget.usd.day', 'budget.tokens.day']) {
     const r = e.run(['set', key, '3']);

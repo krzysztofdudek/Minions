@@ -21,8 +21,8 @@ function libCtx(e) {
   return ctx;
 }
 
-test('a requirement moves from ideas to agreed; only the owner\'s words agree it, never the session, a rule or the open intake', withEnv({}, (e) => {
-  e.board('g', ['--intake', 'open']);
+test('a requirement moves from ideas to agreed; only the owner\'s words agree it, never the session or a rule', withEnv({}, (e) => {
+  e.board('g');
   const work = e.leaf('the work is done', '[see] it works');
   assert.match(e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--from', '1', '--plain', PLAIN]), /^3 ideas \(waits for the owner/m);
   assert.equal(e.thing(3).column, 'ideas');
