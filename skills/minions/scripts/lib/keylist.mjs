@@ -303,12 +303,18 @@ export function writeList(ctx, place, decide) {
   }
 }
 
-// brings the newest list, as far as the remote answers now: digits are compared also without it
+// Brings the newest list, as far as the remote answers now: the list is shown and digits are compared also without it. null when the newest is here, else the word
+// that says why not and what happened.
 export function freshen(ctx, place) {
-  if (!place.remote) return;
+  if (!place.remote) return null;
   try {
     underSyncLock(ctx, (deadline) => bring(ctx, place, deadline));
+    return null;
   } catch (e) {
     if (!(e instanceof Refusal)) throw e;
+    return { word: e.word ?? 'no-network', why: e.why?.replace(/; nothing is written$/, '') ?? e.message };
   }
 }
+
+// a clone made with a depth: what was written before its oldest commits, the end of a key too, cannot be seen in it
+export const isCutShort = ({ top }) => git(top, ['rev-parse', '--is-shallow-repository']).out === 'true';

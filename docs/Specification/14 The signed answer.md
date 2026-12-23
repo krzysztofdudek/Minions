@@ -260,7 +260,7 @@ The commands, all with `--json`:
 
 | Command | What it does |
 |---|---|
-| `people` | the people and their keys; whether each counts on this computer, and why not: `waits-for-digits`, `ended`, or the word of the checker. Also which commit of the list this computer has, so that a page says "ended" only when every computer has it |
+| `people` | the people and their keys; whether each counts on this computer, and why not: `waits-for-digits`, `ended`, or the word of the checker. Also which commit of the list this computer has, so that a page says "ended" only when every computer has it. It fetches the newest list first; `fetched` says whether it could, `why` why not |
 | `people add --file <file>` | takes `{ "person", "entry" }`. With `vouched` it checks the signature and that the key in `by` counts; without, it writes a first key that waits for its digits. A new address goes the same way |
 | `people digits "<person>" "<20 digits>"` | compares them with every key of that person that waits for its digits, and says which one it took; else `digits-differ` |
 | `people end <id>` | with `--signed <file>`, the text `minions end 1` with `signed` beside its fields, or with `--words "…"` |
