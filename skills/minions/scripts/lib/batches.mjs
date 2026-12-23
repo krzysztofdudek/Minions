@@ -11,7 +11,7 @@ import { runCommand, notRunOf } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, showsFault, unrunText, cannotLook, saidBy } from './probes.mjs';
 import { findingLooks, looksNow, sortLooks, backKind, keysOf, unmendedText, mendedText, heldProbe, notRunWhy, leaveMended } from './mended.mjs';
-import { reachProblem, wayOf } from './faultshown.mjs';
+import { reachProblem, wayOf, batchFindingTexts } from './faultshown.mjs';
 import { listFinding, listStranded, endedLine } from './reviews.mjs';
 import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitText, ofCard, failedNames } from './named.mjs';
 import { twinEntries, withdrawnTwins, reportTwinLines, proveTwins, keptTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
@@ -417,6 +417,21 @@ export function spawnLines(ctx, { head: first, model, cards, role, lbl, dir, cod
   ];
 }
 
+// what the message that raises a worker says of the findings it has to mend
+export function findingsNote(ctx, batch) {
+  // a worker that brings its own checkout has none until its first brief, and a command written now would name another folder
+  const commands = !waitsForCheckout(batch);
+  const all = batchFindingTexts(ctx, ctx.board(), batch, { commands });
+  const open = all.filter((x) => !x.end);
+  const lines = all.map((x) => (x.end ? `- ${x.text}` : `- ${x.label} ${x.text}`));
+  if (!lines.length) return '';
+  return `\n${open.length ? `Mend ${open.length > 1 ? 'these findings' : 'this finding'}` : 'No finding is left to mend'}:\n${lines.join('\n')}${commands || !open.length ? '' : '\nYour brief gives the commands that show them, once it has taken your checkout.'}`;
+}
+
+function raisePrompt(ctx, batch) {
+  return (placePrompt(ctx, batch) ?? workerPrompt(ctx, 'worker', `B${batch.no}`, batch.worktree)) + findingsNote(ctx, batch);
+}
+
 function batchCardsOf(b, batch) {
   return b.cardsOf(batch.cards);
 }
@@ -427,7 +442,7 @@ export function dispatchLines(ctx, batch) {
   return spawnLines(ctx, {
     head: `B${batch.no} open: cards ${cardsNos(cards)} · worker ${batch.worker} · ${waitsForCheckout(batch) ? "waits for its worker's checkout" : batch.worktree}`,
     model: batch.model, cards, role: 'worker', lbl: `B${batch.no}`, dir: batch.worktree,
-    prompt: placePrompt(ctx, batch),
+    prompt: raisePrompt(ctx, batch),
   });
 }
 
@@ -3898,7 +3913,7 @@ export function takeover(ctx, batch, { worker, model, why, hand = false, carrier
   }
   return told(spawnLines(ctx, {
     head, model, cards: b.cardsOf(x.active), role: 'worker', lbl: `B${x.no}`, dir: x.worktree,
-    prompt: placePrompt(ctx, x),
+    prompt: raisePrompt(ctx, x),
   }));
 }
 

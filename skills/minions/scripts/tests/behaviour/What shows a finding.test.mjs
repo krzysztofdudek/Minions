@@ -231,3 +231,77 @@ test('a verdict that says there is nothing to find is taken: an empty list, with
   const { hand } = board(e);
   assert.match(hand({ findings: [] }).out, /^V1 approve: B1/m);
 }));
+
+test('a confirmed finding is named with what shows it where its batch is shown, in its brief and in the message that raises the next worker', withEnv({}, (e) => {
+  const { wt, judge } = board(e);
+  assert.match(judge({ test: 'the page is safe' }).out, /^V1 changes: B1 back to w1/m);
+  const named = /the page is open: anyone reads it\. The result "the page is safe" of fast, which failed in R\d+, must pass\. Run it: `[^`]* run fast`/;
+  assert.match(e.ok(['show', 'B1']), new RegExp(`^stands from V1: ${named.source}`, 'm'));
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /V1 finding: the page is open: .*Run it: `[^`]* run fast`/);
+  assert.match(e.ok(['takeover', 'B1', '--worker', 'w2', '--why', 'the first one is gone']), new RegExp(`Mend this finding:\\n- V1\\.1 ${named.source}`));
+}));
+
+// show of the batch, the brief of its next round and the message that raises the next worker, each as the one line it gives the finding
+function threePlaces(e, wt, round) {
+  const line = (text, re) => text.split('\n').map((l) => l.match(re)?.[1]).filter(Boolean);
+  return [
+    line(e.ok(['show', 'B1']), /^(?:stands from V1[^:]*: |(?=finding V1\.1 ))(.*)$/),
+    line(e.ok(['brief', 'B1'], { cwd: wt }), /^- (?:V1 finding: |(?=finding V1\.1 ))(.*)$/),
+    line(e.ok(['takeover', 'B1', '--worker', `w${round}`, '--why', 'the last one is gone']), /^- (?:V1\.1 |(?=finding V1\.1 ))(.*)$/),
+  ];
+}
+
+function same(e, wt, round, expected) {
+  const [show, brief, raise] = threePlaces(e, wt, round);
+  assert.equal(show.length, 1, show.join('\n'));
+  assert.match(show[0], expected);
+  assert.deepEqual(brief, show, 'the brief');
+  assert.deepEqual(raise, show, 'the message that raises the worker');
+  return show[0];
+}
+
+const RESULT = 'the page is open: anyone reads it\\. The result "the page is safe" of fast, which failed in R\\d+, must pass\\.';
+
+test('a finding reads the same in show, the brief and the raising message while it stands, and once it is ended by the lead', withEnv({}, (e) => {
+  const { wt, judge } = board(e);
+  e.ok(['set', 'takeovers', '9', ...words]);
+  assert.match(judge({ test: 'the page is safe' }).out, /^V1 changes/m);
+  same(e, wt, 2, new RegExp(`^${RESULT} Run it: \`[^\`]* run fast\``));
+  e.ok(['set', 'checks.fast.only', 'node -e 0 {tests}', ...words]);
+  same(e, wt, 3, new RegExp(`^${RESULT} Run it: \`[^\`]* run fast --test "the page is safe"[^\`]*\``));
+  e.ok(['set', 'checks.fast.ci', 'true', ...words]);
+  same(e, wt, 4, new RegExp(`^${RESULT} Check fast reads the CI, which runs it after a landing: no command here runs it\\.$`));
+  e.ok(['finding', 'V1.1', '--end', '--note', 'it is wrong', ...words]);
+  same(e, wt, 5, /^finding V1\.1 "the page is open" ended by .*: it is wrong \(/);
+}));
+
+test('a finding a review of it judges mended reads the same in the three places, with nothing to run', withEnv({}, (e) => {
+  const { wt, judge } = board(e);
+  assert.match(judge({ test: 'the page is safe' }).out, /^V1 changes/m);
+  const code = e.ok(['review', 'B1', '--finding', 'V1.1', '--why', 'it is closed']).match(/--code ([a-z0-9]+)/)[1];
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V2.json'), JSON.stringify({ says: 'mended', because: 'the page is closed now' }));
+  e.ok(['verdict', 'V2', '--code', code]);
+  same(e, wt, 2, /^finding V1\.1 "the page is open" mended: .*judged it in V2: the page is closed now \(/);
+}));
+
+test('a finding mended by the report that landed the batch is told as mended where the batch is shown', withEnv({}, (e) => {
+  const { wt, judge } = board(e);
+  assert.match(judge({ test: 'the page is safe' }).out, /^V1 changes/m);
+  commitFile(wt, 'results.txt', 'passed the page is safe\n', 'close it');
+  assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'closed'], { cwd: wt }), /B1 landed/);
+  assert.match(e.ok(['show', 'B1']), /^finding V1\.1 "the page is open" mended by w1 in B1: what shows it passed on what landed \(/m);
+}));
+
+test('a worker that has yet to bring its checkout is raised with no command of a finding, and its brief and show of the batch give them', withEnv({}, (e) => {
+  const { no, judge } = board(e, { files: { 'checks/closed.mjs': 'process.exit(1);\n' } });
+  assert.match(judge({ probe: 'node "{dir}/checks/closed.mjs"' }).out, /^V1 changes/m);
+  e.ok(['cancel', 'B1', '--why', 'start again']);
+  const raised = e.ok(['dispatch', String(no), '--bring']);
+  assert.match(raised, /^- V1\.1 the page is open: anyone reads it\. Its probe P1 must pass\.\nYour brief gives the commands that show them, once it has taken your checkout\.$/m);
+  assert.doesNotMatch(raised, /checks\/closed\.mjs/);
+}));
+
+test('a batch review with no confirmed finding approves the batch, and it lands by itself', withEnv({}, (e) => {
+  const { hand } = board(e);
+  assert.match(hand({ findings: [], covered: 'all' }).out, /^V1 approve: B1[\s\S]*B1 landed/m);
+}));

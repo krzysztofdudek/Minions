@@ -5,11 +5,14 @@ import { dice } from '../Random orders kit.mjs';
 import { play, doubled } from '../Random orders of the board kit.mjs';
 import { memoryRecord } from '../sim/record/store.mjs';
 import { begunAgain, board as shop, mend, opened, sentBack, verdict, finding } from '../Mended findings kit.mjs';
-import { actsIn, afterEach, boardOf, differences, goneOnFrom, longer, metAnotherClone, readFiles, throughStore, writeBoard, writtenAndRead } from '../Board on files kit.mjs';
+import { actsIn, afterEach, amongOtherClones, boardOf, differences, goneOnFrom, longer, metAnotherClone, readFiles, throughStore, writeBoard, writtenAndRead } from '../Board on files kit.mjs';
 
 // orders in which a landing, a return, a revert, a change and a version follow one another
 const SEEDS = [3, 139, 365];
 const MOVES = 30;
+// an order that fills every part that only other clones, items that go out and his words over a release leave on a board
+const SIDE_SEED = 18;
+const SIDE_PARTS = ['machinesOf', 'endedRuns', 'dutyAt', 'letOut', 'commitsLetOut'];
 const hands = (record) => ({ store: record.open(), now: () => 0, pause: () => {}, chance: () => 1 });
 
 const small = (fn) => withEnv({}, (e) => {
@@ -28,6 +31,20 @@ for (const seed of SEEDS) {
     assert.deepEqual(goneOnFrom(twice, afterEach(twice)), [], `an entry written twice, ${order.join(', ')}`);
   }));
 }
+
+test(`what other clones wrote, what goes out from a matter and his words over what holds a release are read back as they were after any act of a random order (seed ${SIDE_SEED})`, withEnv({}, (e) => {
+  const roll = dice(SIDE_SEED);
+  const { order, events } = play(e, roll, MOVES, { side: true });
+  const among = amongOtherClones(events, roll);
+  const filled = new Set(among.flatMap((_, i) => {
+    const board = boardOf(among.slice(0, i + 1));
+    return SIDE_PARTS.filter((part) => board[part].size > 0);
+  }));
+  assert.deepEqual(SIDE_PARTS.filter((part) => !filled.has(part)), [], `no act of the order fills these: ${order.join(', ')}`);
+  assert.deepEqual(goneOnFrom(among, afterEach(among)), [], order.join(', '));
+  const twice = doubled(among, roll);
+  assert.deepEqual(goneOnFrom(twice, afterEach(twice)), [], `an entry written twice, ${order.join(', ')}`);
+}));
 
 for (const by of ['result', 'command', 'text']) {
   test(`a batch that a review sent back, that began again and that was mended and landed can be gone on from after any of its acts (a finding shown by a ${by})`, withEnv({}, (e) => {
