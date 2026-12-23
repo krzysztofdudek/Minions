@@ -122,6 +122,19 @@ test('a task handed back to the agents is a matter also on a board with a produc
   }
 }));
 
+test('a task is judged as the matter its handing back makes it: a text to go out stays on it, and naming a requirement in the same edit is refused', withEnv({}, (e) => {
+  e.board('the product');
+  e.leaf('it sends invoices');
+  const no = filedNo(e.ok(['add', 'write to Anna', '--for', 'owner', '--plain', PLAIN, '--why', 'slip', '--by', 'agentA', '--c', '[see] ok']));
+  e.ok(['duty', 'add', String(no), 'Hello Anna.', '--place', 'mail', '--to', 'Anna', '--by', 'agentA']);
+  const before = e.events().length;
+  const named = e.run(['edit', String(no), '--for', 'agents', '--from', '1', '--by', 'agentA']);
+  assert.equal(named.code, 1, named.all);
+  assert.match(named.all, /a matter names no requirement/);
+  assert.equal(e.events().length, before);
+  e.ok(['edit', String(no), '--for', 'agents', '--by', 'agentA']);
+}));
+
 test('an agent only proposes a pruning, which prunes nothing until his words; refusing it takes them too, except from the one who proposed it', withEnv({}, (e) => {
   e.board('the product');
   const leaf = e.leaf('it sends invoices');
