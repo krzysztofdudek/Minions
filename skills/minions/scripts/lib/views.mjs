@@ -1813,7 +1813,7 @@ export function gate(ctx, tag) {
   };
   if (kept.changes.holding.length) {
     reasons.push(`${plural(kept.changes.holding.length, 'change')} partly landed`);
-    lines.push(`partly landed: the release would ship behaviour no text in force describes. The earlier text stays in force with its mark, and the note lists what of each is in the product:`);
+    lines.push(`partly landed: the release would ship behaviour no text in force describes. The earlier text stays in force with its mark, and what of each is in the product is listed here:`);
     for (const x of kept.changes.holding) {
       const e = entry(x);
       lines.push(`  ${e.head}`, ...e.criteria.map((l) => `  ${l}`));

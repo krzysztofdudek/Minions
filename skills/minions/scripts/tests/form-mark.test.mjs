@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { withEnv, wtOf } from './helpers.mjs';
 
 const words = ['--words', 'tak'];
-const section = (e, version, ...more) => e.json(['release', version, ...more]).section;
 const group = (text, name) => text.split('\n### ').find((part) => part.startsWith(`${name}\n`)) ?? '';
 const lastNo = (e) => e.events().filter((x) => x.do === 'card.add').sort((x, y) => x.n - y.n).at(-1).no;
 
@@ -84,8 +83,6 @@ test('a requirement marked as being about the form of the code gives no line in 
   const first = e.json(['release', '0.3.0', '--date', '2026-12-07']);
   assert.deepEqual(first.leaves.map((x) => x.no).sort((x, y) => x - y), [total, renamed, price, broken, gone, old].sort((x, y) => x - y));
   assert.deepEqual(first.left.map((r) => r.no), [split]);
-  assert.ok(first.note.changes.map((c) => c.requirement).includes(total), 'the note holds an unmarked requirement');
-  assert.ok(!first.note.changes.map((c) => c.requirement).includes(split), 'the note holds no marked requirement');
   e.ok(['release', '0.3.0', '--date', '2026-12-07', '--write', ...words]);
 
   for (const no of [renamed, broken, gone]) e.ok(['form', String(no), ...words]);

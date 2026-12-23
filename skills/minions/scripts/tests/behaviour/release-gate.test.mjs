@@ -88,7 +88,7 @@ test('a change partly landed holds the release until the owner\'s words release 
 
   let gate = e.run(['gate']).all;
   assert.match(reasonsOf(gate), /1 change partly landed/);
-  assert.match(gate, /^partly landed: the release would ship behaviour no text in force describes\. The earlier text stays in force with its mark, and the note lists what of each is in the product:$/m);
+  assert.match(gate, /^partly landed: the release would ship behaviour no text in force describes\. The earlier text stays in force with its mark, and what of each is in the product is listed here:$/m);
   assert.match(gate, new RegExp(`^  C1 \\(the criteria of requirement ${req} change\\) · being changed, 1 of 3 cards landed · in the product: ${a} \\(${reads(e, a)}\\) · waits for ${b} ${c}$`, 'm'));
   assert.match(gate, /^ {2}ways out: finish it, narrow its text to what landed, revert what landed, or release over it with your words$/m);
 
@@ -105,50 +105,8 @@ test('a change partly landed holds the release until the owner\'s words release 
   assert.deepEqual(criteria(e, req), ['invoices show the tax'], 'the earlier text stays in force');
   assert.match(e.ok(['show', String(req)]), /being changed, 1 of 3 cards of C1 landed/);
 
-  const note = e.ok(['release', '0.1.0']);
-  assert.match(note, /^partly landed, released over by the owner's words: 1 change; the earlier text stays in force, and only these parts are in the product$/m);
-  assert.match(note, new RegExp(`^  C1 \\(.*\\) · 1 of 3 landed\\n    ${a} · ${reads(e, a)}$`, 'm'));
-
   landHere(e, b, 'pounds.txt');
   gate = e.run(['gate']).all;
   assert.match(reasonsOf(gate), /1 change partly landed/, 'a card that lands after his words holds it again');
   assert.match(gate, new RegExp(`in the product: ${a} \\(${reads(e, a)}\\), ${b} \\(${reads(e, b)}\\)`));
-}));
-
-test('the release note lists the changes that came into force since the last release with the cards that brought them, and the gate asks for no line', withEnv({}, (e) => {
-  e.board('g', ['--check', 'fast=node -e 0', ...words]);
-  const tax = delivered(e, 'invoices show the tax');
-  const dates = delivered(e, 'invoices show the date');
-  owner(e, ['release', '0.0.1', '--write']);
-  ruleOn(e);
-  const rate = task(e, tax);
-  owner(e, ['edit', String(tax), '--add-c', '[see] an invoice shows the rate', '--with', String(rate)]);
-  landHere(e, rate, 'rate.txt');
-  const day = task(e, dates);
-  owner(e, ['edit', String(dates), '--add-c', '[see] an invoice shows the weekday', '--with', String(day)]);
-  landHere(e, day, 'weekday.txt');
-  const one = task(e, tax);
-  const two = task(e, tax);
-  owner(e, ['edit', String(tax), '--add-c', '[see] an invoice shows the totals', '--with', String(one), '--with', String(two)]);
-  landHere(e, one, 'totals.txt');
-
-  const note = e.ok(['release', '0.1.0']);
-  assert.match(note, /^came into force since 0\.0\.1: 2 changes$/m);
-  assert.match(note, new RegExp(`^  C1 \\(the criteria of requirement ${tax} change\\): invoices show the tax\\.\\n    ${rate} · ${reads(e, rate)}$`, 'm'));
-  assert.match(note, new RegExp(`^  C2 \\(the criteria of requirement ${dates} change\\): invoices show the date\\.\\n    ${day} · ${reads(e, day)}$`, 'm'));
-  assert.doesNotMatch(note, /^  C3 /m, 'a change partly landed is not in the note');
-  const json = e.json(['release', '0.1.0']).note;
-  assert.deepEqual(json.changes.map((x) => [x.change, x.cards]), [['C1', [rate]], ['C2', [day]]]);
-
-  assert.doesNotMatch(e.run(['gate']).all, /^release note: /m);
-
-  owner(e, ['release', '0.1.0', '--write']);
-  const later = task(e, tax);
-  owner(e, ['edit', String(tax), '--add-c', '[see] the rate in words', '--with', String(later), '--onto', 'C3']);
-  landHere(e, two, 'pounds.txt');
-  landHere(e, later, 'words.txt');
-  const next = e.ok(['release', '0.2.0']);
-  assert.match(next, /^came into force since 0\.1\.0: 2 changes$/m);
-  assert.doesNotMatch(next, /^  C1 /m, 'what came into force before the last release is not listed again');
-  assert.match(next, new RegExp(`^  C3 \\(.*\\): invoices show the tax\\.\\n    ${one} · ${reads(e, one)}\\n    ${two} · ${reads(e, two)}$`, 'm'));
 }));
