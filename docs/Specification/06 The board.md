@@ -414,7 +414,7 @@ When a change comes into force with the landing of its last card, a card in work
 ### 6.4 Probes
 
 A probe is one shell command that exits 1 while the thing its card describes is wrong.
-Any other failure (another exit code, a timeout, a changed file, an error the probe does not catch) says the probe could not look: its setup broke, the code it runs lacks an option it needs, it was stopped.
+Only exit 0 says the thing is right and only exit 1 that it is wrong: any other end (another exit code, a signal, a timeout, a command or a shell that did not start, a changed file, an error the probe does not catch) says the probe could not look, and is read neither as mended nor as broken: its setup broke, the code it runs lacks an option it needs, it was stopped.
 Such a run is red wherever a probe must pass, but it shows no fault: registering a probe, showing a defect's fault before work (7.4), a twin's red run at its `at` and a reviewer's probe that confirms a finding (7.6) count only exit 1.
 A probe written as a script exits 2 when its setup fails, so a fault it cannot reach is never taken for the fault it looks for.
 
@@ -455,7 +455,8 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
   An agent that the engine starts is no run of a check, so the variable does not reach it.
 - A finding whose command its card holds already adds none; a command another card holds stands on each of them.
 - A card with a probe is satisfied on that probe when a run of it with exit 0 exists at the card's landing commit or a later commit of the target that contains it.
-- A probe proves its own card and stands guard over nothing once that card is done: no landing, gate or release runs it again, it holds no card, and no command makes one standing. A probe a record made standing before loads the same way: it neither gates a landing nor holds a release.
+- A probe only shows a defect and proves no criterion. It leaves the record once its card has landed and it has passed on what landed (`probe.retire` with `mended`, the batch): no landing, gate or release runs it again, and `show` of it, of its card and `list probes` say that the defect was shown by a command and is mended, not what the command was. A recorded revert of that batch puts it back (`probe.unretire`). While it is red, or looked at nothing, the landing waits or goes back and names the command and what it printed.
+- A batch that reports a defect shown by a probe as done brings, under that card's `tests`, a result of a check that fails at the commit the batch began from, with the test files of the fix in place, and passes on the batch's tip; it stands on a criterion the defect breaks. One such result is enough, on any of the criteria of a defect filed under two, and the other names of the report are not this rule's business; when none holds, the refusal says how each ended. The tool runs those names in one run at that commit, in a checkout made for the run and removed after it (a check with no command for chosen tests runs whole, so this costs a whole run). Instead, `"no_test": "<one sentence why no test can show it>"` may stand under the card, and the reviewer is shown it. A report with neither is refused, with both ways out to paste.
   The probes of one landing run one after another and are recorded in their order: each run with its output and exit, the first red the last one recorded, and no probe started after a red.
 - `probe retire <P> --why "…"` takes one off guard. It needs no words: a probe of a done card guards nothing.
   An option of a question to him can carry the retirement as its act (`--act "<n> retire <P>…"`); picking it retires the probes it names, with the words of his answer.

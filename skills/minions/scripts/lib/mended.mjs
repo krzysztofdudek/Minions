@@ -97,3 +97,15 @@ export function backKind(bad, after = '') {
   const probes = bad.every((x) => x.probe);
   return { kind: probes ? 'probe' : 'tests', detail: probes ? bad.map((x) => `P${x.probe.no}`).join(', ') : bad.map((x) => unmendedText(x, after)).join('; '), run: bad[0].run };
 }
+
+// A command kept in the record only shows a defect: once the card it shows one on has landed and the command has passed on what landed, it leaves the record.
+export function leaveMended(ctx) {
+  const b = ctx.board();
+  const gone = [];
+  for (const p of b.probes.values()) {
+    const card = b.cards.get(p.card);
+    if (p.retired || !card || card.kind === 'requirement' || !card.landed) continue;
+    if (b.probeGreen(card, p)) gone.push({ do: 'probe.retire', probe: p.id, why: 'what it showed is mended', mended: card.landed.batch });
+  }
+  if (gone.length) ctx.append(gone);
+}

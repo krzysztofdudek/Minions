@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE, inlineScript } from '../board.mjs';
+import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE, inlineScript, handedIn } from '../board.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 const col = (e, no) => e.json(['show', String(no)]).column;
@@ -30,7 +30,7 @@ function work(e, no, batch, input) {
   const wt = wtOf(e.ok(['dispatch', String(no)]));
   commitFile(wt, `card-${no}.txt`, 'x\n', `${no}: work`);
   if (input) return e.ok(['report', batch, '-'], { cwd: wt, input: JSON.stringify(input) });
-  return e.ok(['report', batch, '--done', 'all', '--note', `card-${no}.txt`], { cwd: wt });
+  return e.ok(['report', batch, '-'], { cwd: wt, input: handedIn([no], `card-${no}.txt`) });
 }
 
 function start(e, flags = []) {
@@ -149,7 +149,8 @@ const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport {
 const WORKER = `${HEAD}fs.writeFileSync('work-' + label + '.txt', 'x\\n');
 git('add', '-A');
 git('commit', '-q', '-m', 'work ' + label);
-m('report', label, '--done', 'all');
+const own = JSON.parse(spawnSync(process.execPath, [${S}, 'show', label, '--json'], { encoding: 'utf8' }).stdout).cards;
+spawnSync(process.execPath, [${S}, 'report', label, '-'], { stdio: ['pipe', 'inherit', 'inherit'], input: JSON.stringify({ cards: Object.fromEntries(own.map((c) => [c, { state: 'done', no_test: 'no test of the suite can show this fault' }])) }) });
 `;
 const fixedBy = (gap) => inlineScript(`// ${gap} gap\nimport fs from 'node:fs';\nprocess.exit(fs.readdirSync('.').some((f) => f.startsWith('work-') && f !== 'work-B1.txt') ? 0 : 1);\n`);
 const reviewer = (no) => `${HEAD}const root = process.env.MINIONS_ROOT;
