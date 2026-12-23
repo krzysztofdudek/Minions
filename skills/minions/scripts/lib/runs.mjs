@@ -7,7 +7,7 @@ import { spawn, spawnSync, runToEnd } from './spawns.mjs';
 import { fileURLToPath } from 'node:url';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
-import { git, head, dirtyFiles, topLevel, commonDir } from './git.mjs';
+import { git, head, dirtyFiles, topLevel, commonDir, depthOf, isAncestor } from './git.mjs';
 import { LockHeld, adoptLock, dirLock, lockHolder, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, shq } from './util.mjs';
 import { imageTagsOf, lockImageTags, removeImages } from './containers.mjs';
 import { endRunIn, enterBox } from './shared-box.mjs';
@@ -799,7 +799,7 @@ export function runCommand(ctx, o) {
       child.unref();
       return {
         do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
-        probe: o.probe ?? undefined, commit, dirty, state: 'running', pid: child.pid, expect: o.expect ?? 'pass', not_covered: o.notCovered ?? undefined, asked: o.only ?? undefined,
+        probe: o.probe ?? undefined, commit, ...onLine(ctx, o, commit), dirty, state: 'running', pid: child.pid, expect: o.expect ?? 'pass', not_covered: o.notCovered ?? undefined, asked: o.only ?? undefined,
         ci_branch: o.ciBranch ?? undefined,
       };
     }]);
@@ -846,6 +846,16 @@ function endsUncaught(output) {
   return UNCAUGHT_END.test(output) || UNCAUGHT_PYTHON_END.test(output);
 }
 
+// where the code of a run stands on the target, so that no reader has to ask git
+function onLine(ctx, o, commit) {
+  if (!commit || !['target', 'landing'].includes(o.where)) return {};
+  const b = ctx.board();
+  const revert = b.proofs.reverts.get(b.repoKey(o.repo));
+  const { counted } = b.proofs;
+  // the count of commits cannot tell a checkout that is behind and has commits of its own
+  return { depth: (counted?.commit === commit ? counted.depth : depthOf(o.cwd, commit)) ?? undefined, lacks: revert && !isAncestor(o.cwd, revert, commit) ? revert : undefined };
+}
+
 function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog, waits = false }) {
   const output = readText(tmpLog);
   const tail = tailLines(output);
@@ -854,7 +864,7 @@ function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog, waits = f
   const failing = r.exit === 0 ? undefined : failingLines(output);
   const [ev] = ctx.append([(prev, nextNo) => ({
     do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
-    probe: o.probe ?? undefined, commit, dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
+    probe: o.probe ?? undefined, commit, ...onLine(ctx, o, commit), dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
     not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, uncaught, refused: r.refused, failing, log, waits: waits || undefined,
     asked: o.only ?? undefined, tests: r.tests ?? undefined, tests_note: r.testsNote ?? undefined, ci_branch: o.ciBranch ?? undefined,
   })]);
