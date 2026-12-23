@@ -93,7 +93,7 @@ test('a reviewer\'s finding adds to a card that exists instead of filing one, an
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const code = e.ok(['review', 'B1']).match(/--code ([a-z0-9]+)/)[1];
   assert.match(e.ok(['brief', 'V1']), /^5\. .* Do not report again what stands under Known already\.\n {3}To add to one of those cards that waits in ideas, give the finding "adds_to": <its number> and "blocks": false; an accepted card takes nothing added\.$/m);
-  const verdict = (finding) => e.run(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ findings: [{ beyond: true, plain: PLAIN, title: 't', ...finding }] }) });
+  const verdict = (finding) => e.run(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ findings: [{ beyond: true, plain: PLAIN, blocks: false, title: 't', ...finding }] }) });
   const bad = [
     [{ adds_to: 99 }, /finding 1 \("t"\): adds_to names a card that exists, got 99/],
     [{ adds_to: 4 }, /finding 1 \("t"\): card 4 is in the scope of this review: leave adds_to out/],

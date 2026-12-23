@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, codeOf, wtOf, commitFile } from './helpers.mjs';
+import { withEnv, script, codeOf, wtOf, commitFile, inlineScript } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 
@@ -20,13 +20,6 @@ function inbox(e, label, data) {
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${label}.json`), JSON.stringify(data));
-}
-
-function probeFile(e, rel, code) {
-  const f = path.join(e.dir, '.minions', 'probes', ...rel.split('/'));
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.writeFileSync(f, code);
-  return `node {probes}/${rel}`;
 }
 
 test('the engine tags a card carries from another are the ones the list reaches: a listed tag and the tags under it, and none of a closed branch', withEnv({}, (e) => {
@@ -61,7 +54,7 @@ test("a blocker a debt review files about a card in the engine tags carries no e
   commitFile(wt2, 'two.txt', '2\n', '2: two');
   e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
   const d = e.ok(['review', '--debt']);
-  const probe = probeFile(e, 'V1/no-two.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('two.txt') ? 1 : 0);\n");
+  const probe = inlineScript("import fs from 'node:fs';\nprocess.exit(fs.existsSync('two.txt') ? 1 : 0);\n");
   inbox(e, 'V1', { findings: [{ breaks: { card: 2, quote: 'reads well' }, plain: PLAIN, title: 'two.txt must not ship', why: 'leaks', blocks: true, probe, about: 2 }] });
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
   const blocker = e.json(['list', 'findings']).findings.find((c) => c.tags.includes('blocker'));

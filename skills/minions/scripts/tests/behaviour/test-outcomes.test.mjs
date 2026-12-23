@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, wtOf } from './helpers.mjs';
-import { parseJunit, parseTap, parseLines, quoteFor, namedOutcomes } from '../lib/outcomes.mjs';
+import { withEnv, script, commitFile, wtOf } from '../board.mjs';
+import { parseJunit, parseTap, parseLines, quoteFor, namedOutcomes } from '../../lib/outcomes.mjs';
 
 const JUNIT = `<?xml version="1.0" encoding="UTF-8"?>
 <!-- <testcase name="in a comment"/> -->
@@ -114,19 +114,19 @@ process.exitCode = cases.some((c) => c.bad) ? 1 : 0;
 
 test('a run of a check records each test with its outcome, read the way the check names; show, log and --json give them', withEnv({}, (e) => {
   const cmd = suite(e);
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${cmd}`]);
+  e.board('the goal', ['--check', `fast=${cmd}`]);
   const plain = e.run(['run', 'fast']);
   assert.equal(plain.code, 1);
   assert.doesNotMatch(plain.out, /^tests:/m, 'a check that names no reader prints no outcomes when it runs');
   assert.match(e.ok(['show', 'R1']), /^no test outcomes: check fast names no way to read them \(checks\.fast\.outcomes\)$/m);
-  assert.equal(e.events().find((x) => x.do === 'run').tests, undefined, 'no outcomes are recorded without a reader');
+  assert.equal(e.thing('R1').tests, undefined, 'no outcomes are recorded without a reader');
 
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
   const red = e.run(['run', 'fast']);
   assert.equal(red.code, 1, 'the exit code counts as before');
   assert.match(red.out, /^R2 fast RED \(exit 1\)/m);
   assert.match(red.out, /^tests: 1 passed · 1 failed · 1 skipped\n {2}failed: s > drag$/m);
-  const ev = e.events().filter((x) => x.do === 'run').at(-1);
+  const ev = e.thing('R2');
   assert.deepEqual(ev.tests, [{ name: 's > pin', outcome: 'passed' }, { name: 's > drag', outcome: 'failed' }, { name: 's > wide', outcome: 'skipped' }]);
   assert.match(e.ok(['show', 'R2']), /^tests: 1 passed · 1 failed · 1 skipped\n {2}failed: s > drag$/m);
   assert.match(e.ok(['log', 'R2']), /^minions: tests: 1 passed · 1 failed · 1 skipped\nminions: failed: s > drag$/m);
@@ -138,7 +138,7 @@ test('a run of a check records each test with its outcome, read the way the chec
 
 test('a check may run only chosen tests through its second command; the run is recorded with the tests asked for, read the same way', withEnv({}, (e) => {
   const cmd = suite(e);
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${cmd}`]);
+  e.board('the goal', ['--check', `fast=${cmd}`]);
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
   const refused = e.run(['run', 'fast', '--test', 'pin']);
   assert.notEqual(refused.code, 0);
@@ -149,7 +149,7 @@ test('a check may run only chosen tests through its second command; the run is r
   assert.match(out, /^R1 fast green/m);
   assert.match(out, /^asked for: it's & more; pin$/m);
   assert.match(out, /^tests: 2 passed · 0 failed · 0 skipped$/m);
-  const ev = e.events().find((x) => x.do === 'run');
+  const ev = e.thing('R1');
   assert.deepEqual(ev.asked, ["it's & more", 'pin']);
   assert.deepEqual(ev.tests.map((t) => t.name), ["s > it's & more", 's > pin']);
   assert.equal(ev.cmd, `${cmd} {tests}`);
@@ -158,14 +158,14 @@ test('a check may run only chosen tests through its second command; the run is r
 }));
 
 test('a run of chosen tests is not a run of the whole check: it meets no criterion that asks for the check', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.board('the goal', ['--check', 'fast=node -e 0']);
   e.ok(['set', 'checks.fast.only', 'node -e 0 {tests}', '--words', 'w']);
-  e.ok(['add', 'work', '--c', '[run:fast] green', '--area', 'a', '--words', 'w']);
-  e.ok(['done', '1', '--note', 'made by hand']);
+  const card = e.matter('work', ['--c', '[run:fast] green', '--area', 'a', '--words', 'w']);
+  e.ok(['done', String(card), '--note', 'made by hand']);
   e.ok(['run', 'fast', '--test', 'pin']);
-  assert.match(e.ok(['show', '1']), /^ {2}1\. pending: \[run:fast\] green$/m);
+  assert.match(e.ok(['show', String(card)]), /^ {2}1\. pending: \[run:fast\] green$/m);
   e.ok(['run', 'fast']);
-  assert.doesNotMatch(e.ok(['show', '1']), /pending: \[run:fast\]/);
+  assert.doesNotMatch(e.ok(['show', String(card)]), /pending: \[run:fast\]/);
 }));
 
 test('a reader that fails or gives nothing readable records no outcomes and one line that says so', withEnv({}, (e) => {
@@ -173,7 +173,7 @@ test('a reader that fails or gives nothing readable records no outcomes and one 
   fs.writeFileSync(old, 'ok 1 - from an earlier run\n');
   const past = new Date(Date.now() - 3600 * 1000);
   fs.utimesSync(old, past, past);
-  e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.board('the goal', ['--check', 'fast=node -e 0']);
   const cases = [
     ['junit missing.xml', 'no test outcomes: the JUnit report missing.xml is not there after the run'],
     ['tap old.tap', 'no test outcomes: the TAP report old.tap was not written by this run'],
@@ -185,7 +185,7 @@ test('a reader that fails or gives nothing readable records no outcomes and one 
     const out = e.ok(['run', 'fast']);
     assert.match(out, new RegExp(`^R${i + 1} fast green`, 'm'), 'the exit code counts as before');
     assert.ok(out.split('\n').includes(line), `${how}: ${out}`);
-    const ev = e.events().filter((x) => x.do === 'run').at(-1);
+    const ev = e.thing(`R${i + 1}`);
     assert.equal(ev.tests, undefined);
     assert.equal(ev.tests_note, line);
   });
@@ -195,18 +195,18 @@ test('a reader that fails or gives nothing readable records no outcomes and one 
 }));
 
 test("a batch's check reads its report in the folder it ran in, before that folder is removed", withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${suite(e)}`]);
+  e.board('the goal', ['--check', `fast=${suite(e)}`]);
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
-  e.ok(['add', 'work', '--c', '[run:fast] green', '--area', 'a', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt, 'a.txt', 'a\n', '1: a');
+  const card = e.card('work', '[run:fast] green', ['--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', String(card)]));
+  commitFile(wt, 'a.txt', 'a\n', `${card}: a`);
   const out = e.run(['run', 'fast'], { cwd: wt }).out;
   assert.match(out, /^tests: 1 passed · 1 failed · 1 skipped$/m);
   assert.equal(fs.existsSync(path.join(wt, 'out')), false, "the check wrote its report in its own folder, not in the worker's checkout");
 }));
 
 test("a check's report is removed from the folder it ran in once its outcomes are read", withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${suite(e)}`]);
+  e.board('the goal', ['--check', `fast=${suite(e)}`]);
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
   assert.match(e.run(['run', 'fast']).out, /^tests: 1 passed · 1 failed · 1 skipped$/m);
   assert.equal(fs.existsSync(path.join(e.dir, 'out', 'junit.xml')), false, 'the report is gone once its outcomes are read');
