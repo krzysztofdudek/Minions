@@ -7,8 +7,7 @@ import { backReason } from '../../lib/moves.mjs';
 import { begunAgain, board as shop, mend, opened, sentBack } from '../Mended findings kit.mjs';
 import { ACTS, passText } from '../../lib/record/domain/gate.mjs';
 import { namesOf } from '../../lib/record/domain/names.mjs';
-import { everyActWritten, firstUnwritten } from '../Every act written kit.mjs';
-import { actOfOldTool, changeActs } from '../record.mjs';
+import { firstUnwritten, standingFor } from '../Every act written kit.mjs';
 import { writeBoard as writeAsItStands } from '../../lib/record/domain/board.mjs';
 import { actsIn, boardOf, differences, longer, lookedAtInReview, namesInShared, numberedApart, onAnotherMachine, readFiles, saidByHim, unlistedActs, withAgents, withoutLog, writeBoard } from '../Board on files kit.mjs';
 
@@ -232,22 +231,16 @@ test('a board planted with thousands of acts is looked at through the acts its c
   longer(e, 3000);
   const planted = actsIn(e);
   const [card, batch] = ['card.add', 'batch.open'].map((kind) => planted.find((x, i) => i > 200 && x.do === kind).id);
-  everyActWritten(e.base);
+  const { at } = planted.at(-1);
   const looked = (...more) => {
-    for (const act of more) actOfOldTool(e.dir, act);
-    try {
-      everyActWritten(e.base);
-      return null;
-    } catch (err) {
-      return err.message;
-    } finally {
-      changeActs(e.dir, (x) => (x.id.startsWith('older.') ? null : x));
-    }
+    const { acts, same } = standingFor([...planted, ...more.map((act, i) => ({ id: `older.${3001 + i}`, n: 3001 + i, at, by: 'lead', ...act }))].map((act) => JSON.stringify(act)));
+    assert.ok(acts.length < 600);
+    return firstUnwritten(acts, { same });
   };
   const [bad, good] = [{ criteria: [{ text: 'it blooms', by: 'owner', thread: 'first' }] }, { criteria: [] }].map((more) => ({ by: 'owner', do: 'tag', tag: 'spring', title: 'spring', ...more }));
-  assert.match(looked(bad, good), /cannot be written as files, after act 3001, tag: .* holds a thread, which only one machine has$/);
+  assert.match(looked(bad, good), /^after act 3001, tag: .* holds a thread, which only one machine has$/);
   // a fault that is gone at the end of the record, on a card and about a batch planted long before
-  assert.match(looked({ do: 'card.edit', card, set: { title: `after ${batch} was cancelled` } }, { do: 'card.edit', card, set: { title: 'the page' } }), /after act 3001, card\.edit: .* the id of something only one machine has$/);
+  assert.match(looked({ do: 'card.edit', card, set: { title: `after ${batch} was cancelled` } }, { do: 'card.edit', card, set: { title: 'the page' } }), /^after act 3001, card\.edit: .* the id of something only one machine has$/);
   assert.equal(looked({ do: 'card.edit', card, set: { title: 'the page' } }), null);
 }));
 

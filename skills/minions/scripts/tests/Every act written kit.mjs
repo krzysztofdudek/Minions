@@ -90,8 +90,9 @@ const eventLines = (dir) => [path.join(dir, '.minions', 'events'), sharedEventsD
   .flatMap((folder) => fs.readdirSync(folder).filter((name) => name.endsWith('.jsonl')).map((name) => path.join(folder, name)))
   .flatMap((file) => fs.readFileSync(file, 'utf8').split('\n').filter((line) => line.trim()));
 
-// The acts of the small board that stands for a planted one. The lines of a record are read as JSON only where they are wanted: there may be a hundred thousand.
-function standingFor(lines) {
+// The acts of the small board that stands for a planted one, with how firstUnwritten looks at them; lines: the acts of the planted one as JSON. They are read
+// only where they are wanted: there may be a hundred thousand.
+export function standingFor(lines) {
   const at = new Map();
   const order = lines.map((line, i) => {
     const [, id, n] = line.match(/^\{"id":"([^"]+)","n":(\d+),/) ?? (({ id, n }) => [null, id, n])(JSON.parse(line));
@@ -101,13 +102,13 @@ function standingFor(lines) {
   const kept = new Set([...order.slice(0, FIRST), ...order.slice(-LAST)].map(({ i }) => i));
   // a set hands out what is added to it on the way too
   for (const i of kept) for (const id of mayBeIds(lines[i])) if (at.has(id)) kept.add(at.get(id));
-  return order.filter(({ i }) => kept.has(i)).map(({ i }) => JSON.parse(lines[i]));
+  return { acts: order.filter(({ i }) => kept.has(i)).map(({ i }) => JSON.parse(lines[i])), same: SAME };
 }
 
 function actsToLookAt(dir) {
   if (isPresent(dir)) return { acts: actsOf(dir) };
   const lines = eventLines(dir);
-  return lines.length > PLANTED ? { acts: standingFor(lines), same: SAME } : { acts: readEvents(dir) };
+  return lines.length > PLANTED ? standingFor(lines) : { acts: readEvents(dir) };
 }
 
 export function everyActWritten(base) {
