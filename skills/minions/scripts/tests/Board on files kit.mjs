@@ -7,7 +7,7 @@ import { act } from '../lib/record/use-cases/act.mjs';
 import { settled, standingAfter } from '../lib/record/use-cases/standing.mjs';
 import { ACTS } from '../lib/record/domain/gate.mjs';
 import { NOT_WRITTEN } from '../lib/record/domain/kinds.mjs';
-import { isOfMachine } from '../lib/record/domain/settings.mjs';
+import { GONE_SETTINGS, isOfMachine } from '../lib/record/domain/settings.mjs';
 import { changesBetween, readBoard, writeBoard as writeAsItStands } from '../lib/record/domain/board.mjs';
 
 const byKey = (map) => new Map([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -39,7 +39,7 @@ function bare(x) {
   return Object.fromEntries(Object.entries(x).filter(([, value]) => value != null).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, value]) => [key, bare(value)]));
 }
 // the settings of the board stand before those of the machine; among each their order says which check is the first
-const byHome = (raw) => new Map(Object.entries(raw).sort(([a], [b]) => isOfMachine(a) - isOfMachine(b)).map(([key, one]) => [key, bare(one)]));
+const byHome = (raw) => new Map(Object.entries(raw).filter(([key]) => !GONE_SETTINGS.includes(key)).sort(([a], [b]) => isOfMachine(a) - isOfMachine(b)).map(([key, one]) => [key, bare(one)]));
 const TOLD = { decisions: bare, questions: bare, duties: bare, series: bare, init: bare, cfgRaw: byHome, laters: (map) => bare(byKey(map)), waits: (map) => bare(byKey(map)) };
 
 const asKept = { ...WORKED_OUT, ...BY_NAME, ...TOLD };
