@@ -1,4 +1,4 @@
-import { changeCards, changeParts, changedSinceAgreed, changeWaits, fold, isProposal, namesCriterion, newCriteria, partOn } from './state.mjs';
+import { changeCards, changeParts, changedSinceAgreed, changeWaits, isProposal, namesCriterion, newCriteria, partOn } from './state.mjs';
 import { sameWords } from './rebase.mjs';
 import { doorOn, exempt, isMatter, unbacked, nearestRequirements } from './door.mjs';
 import { tenseOf } from './tree.mjs';
@@ -284,13 +284,6 @@ export function noteJson(b, note) {
 const isLeaf = (b, r) => r.kind === 'requirement' && !b.holdsOthers(r);
 const retired = (b, r) => r.mark === 'dropped' || b.prunedBy(r).length > 0;
 
-function boardAt(b, events, n) {
-  const past = fold(events.filter((e) => e.n <= n));
-  past.oracle = b.oracle;
-  past.landing = b.landing;
-  return past;
-}
-
 const editsInForce = (b, r) => b.travellingOn(r).filter((ch) => ch.inForce && partOn(ch, r).what === 'edit');
 
 // the leaves a card serves: those it came from, and those a change it travels with brings or edits; a matter serves none, whatever it came from
@@ -333,43 +326,37 @@ export function leafLine(b, r) {
 }
 
 // the lines of a version's section: a leaf about the form of the code gives none, whichever way it changed
-export function leafEntries(b, events, opts = {}) {
-  return allLeafEntries(b, events, opts).filter((x) => !x.leaf.form);
+export function leafEntries(b, opts = {}) {
+  return allLeafEntries(b, opts).filter((x) => !x.leaf.form);
 }
 
 // the leaves about the form of the code that the section or the note would have given a line: the release names them as left out
-export function formLeftOut(b, events, { version = null, repo = null } = {}) {
-  const sections = allLeafEntries(b, events, { version, repo }).filter((x) => x.leaf.form).map((x) => x.leaf);
+export function formLeftOut(b, { version = null, repo = null } = {}) {
+  const sections = allLeafEntries(b, { version, repo }).filter((x) => x.leaf.form).map((x) => x.leaf);
   const notes = releaseNote(b, { version, repo }).left;
   return [...new Map([...sections, ...notes].map((r) => [r.id, r])).values()].sort(byNo);
 }
 
-function allLeafEntries(b, events, { version = null, repo = null } = {}) {
-  const since = lastRelease(b, repo, version)?.n ?? 0;
-  const past = since ? boardAt(b, events, since) : null;
+function allLeafEntries(b, { version = null, repo = null } = {}) {
+  const last = lastRelease(b, repo, version);
+  const since = last?.n ?? 0;
+  const then = (r) => (last ? r.shipped?.find((x) => x.repo === (repo ?? null) && x.version === last.version) ?? null : null);
   const here = (c) => (c.repo ?? null) === (repo ?? null);
   const inForce = inForceTest(b);
   const served = servedBy(b);
-  const pastInForce = past && inForceTest(past);
-  const pastServed = past && servedBy(past);
-  const had = (r) => (past ? productText(past, past.cards.get(r.id), pastInForce) : null);
   const groupOf = (r, cards) => {
-    const did = had(r);
-    if (!r.firstVersion && (!past || (did == null && cards.some((c) => buildsFirst(b, r, c))))) return 'added';
-    const was = did ?? past?.cards.get(r.id)?.agreed?.text ?? null;
-    const earlier = was != null ? was !== r.agreed?.text : editsInForce(b, r).some((ch) => ch.inForce.n > since);
+    const was = then(r);
+    const did = was?.did ?? null;
+    if (!r.firstVersion && (!last || (did == null && cards.some((c) => buildsFirst(b, r, c))))) return 'added';
+    const text = did ?? was?.agreed ?? null;
+    const earlier = text != null ? text !== r.agreed?.text : editsInForce(b, r).some((ch) => ch.inForce.n > since);
     if (earlier) return 'changed';
     return cards.some((c) => c.kind === 'defect') ? 'fixed' : null;
-  };
-  // a retired leaf goes out of the repositories whose cards built it; one that no card built, out of its own
-  const leftHere = (r) => {
-    const built = pastServed(r).filter((c) => c.mark !== 'dropped' && workIn(c));
-    return built.length ? built.some(here) : here(r);
   };
   const out = [];
   for (const r of b.cards.values()) {
     if (retired(b, r)) {
-      if (had(r) != null && leftHere(r)) out.push({ group: 'removed', leaf: r, cards: [] });
+      if (then(r)?.did != null && then(r).here) out.push({ group: 'removed', leaf: r, cards: [] });
       continue;
     }
     if (!isLeaf(b, r)) continue;
@@ -380,22 +367,28 @@ function allLeafEntries(b, events, { version = null, repo = null } = {}) {
   return out.sort((x, y) => byNo(x.leaf, y.leaf)).map((x) => ({ ...x, line: leafLine(b, x.leaf) }));
 }
 
-// the version each requirement first worked in: the first release of the repository that built it, or its own, with the product doing its text
-export function firstWorked(b, events) {
-  const out = new Map();
-  for (const release of [...b.releases.values()].sort((x, y) => x.n - y.n)) {
-    const past = boardAt(b, events, release.n);
-    const inForce = inForceTest(past);
-    const served = servedBy(past);
-    const ofRelease = (c) => (c.repo ?? null) === (release.repo ?? null);
-    for (const r of past.cards.values()) {
-      if (out.has(r.id) || productText(past, r, inForce, served) == null) continue;
-      const built = served(r).filter((c) => c.mark !== 'dropped' && workIn(c));
-      if (built.length ? built.some(ofRelease) : ofRelease(r)) out.set(r.id, release.version);
-    }
+// What a release leaves on each requirement: the text the product did, the text agreed then, and whether the repository of that release held it, kept for
+// the last two versions of a repository, since a version may be written again; and the version it first worked in.
+export function keepShipped(b, release) {
+  const inForce = inForceTest(b);
+  const served = servedBy(b);
+  const { version, repo } = release;
+  const here = (c) => (c.repo ?? null) === repo;
+  for (const r of b.cards.values()) {
+    if (r.kind !== 'requirement') continue;
+    const did = productText(b, r, inForce);
+    // a leaf is in the repositories whose cards built it; one that no card built, in its own
+    const built = served(r).filter((c) => c.mark !== 'dropped' && workIn(c));
+    const at = { repo, version, did, agreed: r.agreed?.text ?? null, here: built.length ? built.some(here) : here(r) };
+    const had = r.shipped ?? [];
+    r.shipped = [at, ...had.filter((x) => x.repo === repo && x.version !== version).slice(0, 1), ...had.filter((x) => x.repo !== repo)];
+    if (r.worked?.version === version && r.worked.repo === repo) r.worked = null;
+    if (!r.worked && did != null && at.here) r.worked = { version, repo };
   }
-  return out;
 }
+
+// the version a requirement first worked in; one moved from another board keeps the version it had there
+export const firstWorked = (r) => r.firstVersion ?? r.worked?.version;
 
 // the cards a version takes with it: those of its repository that came into the product after the version before; a matter never comes into it
 export function shippedCards(b, { version = null, repo = null } = {}) {

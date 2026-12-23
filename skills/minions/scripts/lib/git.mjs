@@ -275,6 +275,20 @@ export function holdsCommit(dir, a, b, branch = null) {
   return holds;
 }
 
+// How many commits a commit holds, itself among them. A branch that only grows has more in each of its commits than in the one before, so of two commits of a
+// target the one with the higher count holds the other. A shallow clone cannot count, and says so with null.
+const depths = processCache();
+export function depthOf(dir, commit) {
+  if (!dir || !commit) return null;
+  const key = `${dir}\0${commit}`;
+  if (!depths.has(key)) {
+    const r = git(dir, ['rev-parse', '--is-shallow-repository'], { allowFail: true });
+    const n = r.ok && r.out === 'false' ? git(dir, ['rev-list', '--count', commit], { allowFail: true }) : null;
+    depths.set(key, n?.ok ? Number(n.out) : null);
+  }
+  return depths.get(key);
+}
+
 // whether one of these commits is in `to` and not in `from`; null when only git can say
 export function anyBetween(dir, from, to, hashes, branch = null) {
   const top = commitAt(dir, to, branch);

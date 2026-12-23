@@ -6,7 +6,6 @@ import { probeNotRun } from './runs.mjs';
 import { clockNow } from './clock.mjs';
 import { Refusal, UsageError, cut, plural } from './util.mjs';
 import { releaseNote, noteLines, noteJson, leafEntries, formLeftOut, shippedCards, entryText, lastRelease } from './shipping.mjs';
-import { readEvents } from './store.mjs';
 import { releaseDescription, writeDescription, descriptionLines, descriptionJson, fileTouched, fileMerged } from './description.mjs';
 import { surfaceAtTag, surfaceItems } from './outside.mjs';
 
@@ -200,8 +199,8 @@ export function cmdRelease(ctx) {
   if (!top) throw new Refusal('this folder is not in a git repository', `do: run it in a checkout of the repository the version is for`);
   const file = path.join(top, CHANGELOG);
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-  const entries = leafEntries(b, readEvents(ctx.root), { version, repo });
-  const left = formLeftOut(b, readEvents(ctx.root), { version, repo });
+  const entries = leafEntries(b, { version, repo });
+  const left = formLeftOut(b, { version, repo });
   const upgrade = upgradeOf(b, { version, repo, dir: top });
   const res = writeRelease(text, version, date, [...upgrade.lines.map((line) => ({ group: 'upgrade', line })), ...entries]);
   const waits = releaseWaits(b, repo);
