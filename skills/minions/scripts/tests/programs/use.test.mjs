@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, until, track, waitForGo, wtOf, SCRIPT, askTheRealDocker } from './helpers.mjs';
-import { machineName } from '../lib/machine.mjs';
-import { dirLock } from '../lib/util.mjs';
-import { containerEntry } from '../lib/use.mjs';
+import { withEnv, until, track, waitForGo, wtOf, SCRIPT, askTheRealDocker } from '../board.mjs';
+import { machineName } from '../../lib/machine.mjs';
+import { dirLock } from '../../lib/util.mjs';
+import { containerEntry } from '../../lib/use.mjs';
 
 askTheRealDocker();
 
@@ -53,7 +53,7 @@ function use(e, args, { cwd = e.dir, env = {}, input = null } = {}) {
 
 function board(e, folder, goal) {
   fs.mkdirSync(folder, { recursive: true });
-  e.ok(['init', goal, '--words', 'go'], { cwd: folder });
+  e.board(goal, [], { cwd: folder });
 }
 
 test('use runs the command with the caller\'s input, output and folder and ends with its exit code; a second use from another board\'s folder waits, says once what uses the resource, and runs when the first ends', withEnv({ git: false }, async (e) => {
@@ -295,9 +295,9 @@ test('a use told to stop ends the job its docker exec started inside the contain
 test('hub resource alone names what uses each resource and what waits: the machine, the board and batch or the folder, the command, and since when', withEnv({}, async (e) => {
   e.ok(['hub', 'resource', 'gpu', '--what', SENTENCE]);
   assert.match(e.ok(['hub', 'resource']), /^gpu · loading or running a model\n {2}free: no command uses it$/m);
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'train', '--c', '[run] green', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  e.board('g');
+  const card = e.card('train', '[run] green');
+  const wt = wtOf(e.ok(['dispatch', `${card}`]));
   const holder = use(e, ['gpu', '--', ...heavy(e, 'train')], { cwd: wt });
   await until('the batch\'s command runs', () => order(e).includes('start train'));
   const nowhere = path.join(e.base, 'nowhere');
@@ -326,11 +326,11 @@ test('the skill\'s model names a resource and the command that holds it', () => 
 
 test('show of a batch names the resource its command uses or waits for, and what uses it', withEnv({}, async (e) => {
   e.ok(['hub', 'resource', 'gpu', '--what', SENTENCE]);
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'train', '--c', '[run] green', '--words', 'w']);
-  e.ok(['add', 'evaluate', '--c', '[run] green', '--words', 'w']);
-  const first = wtOf(e.ok(['dispatch', '1']));
-  const second = wtOf(e.ok(['dispatch', '2']));
+  e.board('g');
+  const train = e.card('train', '[run] green');
+  const evaluate = e.card('evaluate', '[run] green');
+  const first = wtOf(e.ok(['dispatch', `${train}`]));
+  const second = wtOf(e.ok(['dispatch', `${evaluate}`]));
   const holder = use(e, ['gpu', '--', ...heavy(e, 'train')], { cwd: first });
   await until('the first batch\'s command runs', () => order(e).includes('start train'));
   const waiter = use(e, ['gpu', '--', ...heavy(e, 'evaluate')], { cwd: second });
