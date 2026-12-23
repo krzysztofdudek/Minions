@@ -820,7 +820,7 @@ function heldAtFiling(b, ev, { probed }) {
 // a finding or a matter a rule of the owner's own words selects goes into work by itself, with the release and engine tags of the work it was found in,
 // which a finding that waits never carries
 function letFindingIn(ctx, ev, inp) {
-  if (ev.kind === 'idea' || ev.beyond || ev.argues) return;
+  if (['idea', 'requirement'].includes(ev.kind) || ev.beyond || ev.argues) return;
   const b = ctx.board();
   const have = b.seriesTags();
   const work = (inp.workTags ?? []).filter((t) => have.includes(t) && !b.tagInClosedBranch(t));
@@ -1608,6 +1608,9 @@ function editCard(ctx, card) {
   if (owners && textChanges) ctx.requireOwner('promise', `on requirement ${card.no}, ${owners}`);
   else if (hisTick) ctx.requireOwner('tick', `on an accepted card, removing or changing a criterion of card ${card.no} that waits for his tick`);
   else if (owners) ctx.requireConsole(`on an accepted card, ${owners}`);
+  // only the owner's words agree a requirement: a card taken into work that anyone else makes one goes back to waiting for his yes
+  const proposes = set.kind === 'requirement' && card.kind !== 'requirement' && !!card.accepted && !ctx.isOwner;
+  if (proposes && !(set.plain ?? card.plain)) throw plainRefusal(`requirement ${card.no}`, plainProblem(null), ctx.retry('--plain "<what goes wrong for the owner, and what he loses>"'));
   refuseIntoMatter(ctx, card, set);
   const staleBefore = textChanges ? new Set([...b.cards.values()].filter((c) => b.suspended(c)).map((c) => c.id)) : null;
   let probeLine = null;
@@ -1624,12 +1627,13 @@ function editCard(ctx, card) {
   const moved = priority !== undefined && (card.priority ?? null) !== priority ? [{ do: 'card.priority', card: card.id, priority, rank: b.maxRank() + 1 }] : [];
   const shown = priority === undefined ? keys : [...keys, 'priority'];
   const { title } = card;
-  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...moved, ...backs.map((x) => x.event)]);
+  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(proposes ? { proposes } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...moved, ...backs.map((x) => x.event)]);
   else if (moved.length) ctx.append(moved);
   const follow = 'title' in set ? followTitle(ctx, title, card.id) : null;
   if (probeLine) ctx.out(probeLine);
   const said = { brings: 'what it brings the code to', red_test: 'its failing test', about: 'the items it is about' };
   ctx.out(`${card.no} edited${shown.length ? `: ${shown.map((k) => said[k] ?? k).join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
+  if (proposes) ctx.out(`requirement ${card.no} waits for his yes: only the owner's words agree it (${ctx.cmd(`accept ${card.no} --words "<his exact words>"`)})`);
   const waits = set.brings ? unnamedLine(ctx, ctx.board().cards.get(card.id)) : null;
   if (waits) ctx.out(waits);
   if (priority !== undefined) waitingLines(ctx, ctx.board(), ctx.board().cards.get(card.id)).forEach((line) => ctx.out(line));

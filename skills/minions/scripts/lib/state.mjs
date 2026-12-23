@@ -2937,7 +2937,7 @@ function dropTwin(b, card, e) {
 }
 
 function findingLetIn(b, card, e) {
-  if (!e.let_in || card.kind === 'idea' || isProposal(card) || card.beyond || card.argues || e.unbacked) return null;
+  if (!e.let_in || ['idea', 'requirement'].includes(card.kind) || isProposal(card) || card.beyond || card.argues || e.unbacked) return null;
   if (b.config.get('intake') === 'closed') return null;
   const d = b.decisions.get(e.let_in);
   if (!d || d.by !== 'owner' || !d.accepts || !b.decisionInForce(d, e.at) || !b.acceptsMatch(d.accepts, card, e.by)) return null;
@@ -3934,6 +3934,11 @@ const HANDLERS = {
     if (owned && c.for !== 'owner' && e.by !== 'owner') c.handedBack = { n: e.n, at: e.at, by: e.by };
     for (const ref of [...had, ...c.refs]) if (had.includes(ref) !== c.refs.includes(ref)) b.repointed.set(ref, e.n);
     if (e.set.class != null) c.classGiven = true;
+    if (e.proposes) {
+      c.accepted = null;
+      c.agreed = null;
+      c.thing = thingOf(b, c);
+    }
     pinAgreed(c, e);
     if (was != null && c.kind === 'requirement' && agreedText(c) !== was) {
       const keys = AGREED_PARTS.filter((k) => k in e.set);
