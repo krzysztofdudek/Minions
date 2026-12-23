@@ -869,8 +869,13 @@ export class Board {
 
   // The run that says how a check stands on the target now, or null: whatever asks whether a check is red there asks this.
   // The newest code speaks, not the newest run: a halving runs older commits after the tip, and a long run can end after the target moved on.
+  // Where another machine ran the check on newer code since and it went the other way, no run of this one says how it stands.
   verdictOnTarget(check, repo) {
-    return this.m(`verdict:${check}:${repo ?? ''}`, () => this.verdictsOf(check, repo).reduce((was, r) => (!was || deeper(r, was) ? r : was), null));
+    return this.m(`verdict:${check}:${repo ?? ''}`, () => {
+      const now = this.verdictsOf(check, repo).reduce((was, r) => (!was || deeper(r, was) ? r : was), null);
+      const last = this.proofs.last.get(`${this.repoKey(repo)}\0${check}`);
+      return now && last?.no === null && (last.exit === 0) !== (now.exit === 0) ? null : now;
+    });
   }
 
   allKnownRed() {
