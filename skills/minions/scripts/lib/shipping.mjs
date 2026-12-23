@@ -361,8 +361,8 @@ export function productText(b, r, inForce = (x) => textInForce(b, x)) {
 
 // a title that names a card or a label of the board is written without it; a bare number at its end may count something, so it goes only when a card
 // with that number serves the leaf
-function leafLine(b, r) {
-  let text = r.title;
+function leafLine(b, r, title) {
+  let text = title;
   for (const said of boardNumbers(text, b)) text = text.replace(said, '');
   const words = text.split(/\s+/).filter(Boolean);
   const serves = (c) => !!c && (c.id === r.id || leavesOf(b, c).includes(r));
@@ -389,11 +389,22 @@ function allLeafEntries(b, events, { version = null, repo = null, last = lastRel
   const pastInForce = past && inForceTest(past);
   const pastServed = past && servedBy(past);
   const had = (r) => (past ? productText(past, past.cards.get(r.id), pastInForce) : null);
-  const groupOf = (r, cards) => {
+  const landings = new Map();
+  // what a person who upgrades gets: the present text in force, else the one in force last, else, for work whose text was edited after it landed,
+  // the text it was built to
+  const gets = (r, cards) => {
+    const known = productText(b, r, inForce);
+    if (known != null || !r.accepted) return known;
+    const at = Math.max(...cards.map(workN));
+    if (!landings.has(at)) landings.set(at, boardAt(b, events, at));
+    const built = landings.get(at).cards.get(r.id)?.agreed?.text;
+    return built != null && built !== r.agreed?.text ? built : null;
+  };
+  const groupOf = (r, cards, now) => {
     const did = had(r);
     if (!r.firstVersion && (!past || (did == null && cards.some((c) => buildsFirst(b, r, c))))) return 'added';
     const was = did ?? past?.cards.get(r.id)?.agreed?.text ?? null;
-    const earlier = was != null ? was !== r.agreed?.text : editsInForce(b, r).some((ch) => ch.inForce.n > since);
+    const earlier = was != null ? was !== now : editsInForce(b, r).some((ch) => ch.inForce.n > since);
     if (earlier) return 'changed';
     return cards.some((c) => c.kind === 'defect') ? 'fixed' : null;
   };
@@ -405,15 +416,17 @@ function allLeafEntries(b, events, { version = null, repo = null, last = lastRel
   const out = [];
   for (const r of b.cards.values()) {
     if (retired(b, r)) {
-      if (had(r) != null && leftHere(r)) out.push({ group: 'removed', leaf: r, cards: [] });
+      if (had(r) != null && leftHere(r)) out.push({ group: 'removed', leaf: r, cards: [], title: r.title });
       continue;
     }
     if (!isLeaf(b, r)) continue;
     const cards = served(r).filter((c) => c.mark !== 'dropped' && workIn(c) && workN(c) > since && here(c)).sort(compareNos);
-    const group = cards.length && inForce(r) ? groupOf(r, cards) : null;
-    if (group) out.push({ group, leaf: r, cards });
+    const now = cards.length ? gets(r, cards) : null;
+    const group = now != null ? groupOf(r, cards, now) : null;
+    // the title stands first in a text; a requirement with no criterion may have no text recorded
+    if (group) out.push({ group, leaf: r, cards, title: /^title: (.*)$/m.exec(now)?.[1] ?? r.title });
   }
-  return out.sort((x, y) => compareNos(x.leaf, y.leaf)).map((x) => ({ ...x, line: leafLine(b, x.leaf) }));
+  return out.sort((x, y) => compareNos(x.leaf, y.leaf)).map(({ title, ...x }) => ({ ...x, line: leafLine(b, x.leaf, title) }));
 }
 
 // the version each requirement first worked in: the first release of the repository that built it, or its own, with the product doing its text
