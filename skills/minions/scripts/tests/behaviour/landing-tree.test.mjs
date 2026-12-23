@@ -141,7 +141,7 @@ test('a new test about nothing the batch\'s cards serve stands on no criterion: 
   const card = e.card('invoices look tidy', '[see] the layout is tidy', ['--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', String(card)]));
   write(wt, 'tests/export.test.mjs', "import { test } from 'node:test';\ntest('invoices export to a spreadsheet', () => {});\n", 'tidy layout, and an export test');
-  const count = () => e.json(['list', 'cards', '--all']).cards.length;
+  const count = () => e.json(['list', 'cards']).cards.length;
   const cards = count();
   const ok = report(e, 'B1', wt, { cards: { [card]: 'done' } });
   assert.equal(ok.code, 0, ok.all);

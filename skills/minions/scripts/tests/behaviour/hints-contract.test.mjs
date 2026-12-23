@@ -137,5 +137,5 @@ test('add --from with a value it refuses prints a try line whose command is acce
     assert.equal(again.code, 0, `--from "${from}": the try line is refused too\n${refused.err}\n${again.all}`);
     assert.match(again.out, /^\d+ /m);
   }
-  assert.equal(e.json(['list', 'cards', '--all']).cards.filter((c) => c.title.startsWith('a fault from a handover')).length, 5);
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => c.title.startsWith('a fault from a handover')).length, 5);
 }));

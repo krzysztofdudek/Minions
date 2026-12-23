@@ -138,7 +138,7 @@ test('a defect names the criterion it breaks and the failing test or the command
 
   const fine = probeScript(e, 'fine.mjs', 'process.exit(0)\n');
   const broken = probeScript(e, 'broken.mjs', 'process.exit(1)\n');
-  const cards = () => e.json(['list', 'cards', '--all']).cards.length;
+  const cards = () => e.json(['list', 'cards']).cards.length;
   const runs = cards();
   const passes = e.run(['add', '--kind', 'defect', '--under', '2.2', '--probe', fine]);
   assert.equal(passes.code, 1);

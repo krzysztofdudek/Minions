@@ -39,7 +39,7 @@ import { dropBranch, keepCommits, onNoOtherBranch, keptText, refsText, staysText
 import { CHANGELOG, noCardLine, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
 import { descriptionFile, guardedDescription, fileTouched, fileMerged, descriptionRefusal, descriptionUndo } from './description.mjs';
 import { Refusal, UsageError, LockHeld, dirLock, lockHolder, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
-import { checkMissing } from './input.mjs';
+import { checkMissing, emptyCriterion } from './input.mjs';
 import { askLanding, askedLandings, endAsked, takeTurn, turnHeld, turnText as landingNow } from './landqueue.mjs';
 import { Ctx } from './context.mjs';
 import { parseArgs } from './args.mjs';
@@ -679,6 +679,8 @@ function foundEntries(ctx, found, batch, wt) {
     const tags = tagsOf(ctx.board().seriesTags(), given, (problem) => refuse(`${at}: ${problem}`));
     const criteria = [f.criteria ?? f.c ?? []].flat();
     if (!criteria.every((c) => c == null || typeof c === 'string' || typeof c.text === 'string')) refuse(`${at}: a criterion is a string`);
+    const empty = emptyCriterion(criteria);
+    if (empty) refuse(`${at}: ${empty}`);
     for (const key of ['from', 'related']) {
       const v = f[key];
       if (v != null && !(['string', 'number'].includes(typeof v) || (Array.isArray(v) && v.every((x) => ['string', 'number'].includes(typeof x))))) refuse(`${at}: ${key} is a list of cards`);

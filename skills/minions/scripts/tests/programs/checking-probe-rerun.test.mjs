@@ -31,7 +31,7 @@ const other = (e) => e.matter('other', ['--c', '[see] other work', '--words', 'm
 
 const column = (e, card) => e.json(['show', String(card)]).column;
 const runsOf = (e, cmd) => e.json(['list', 'runs']).runs.filter((r) => r.check === 'probe' && e.thing(r.label).cmd === cmd).length;
-const landings = (e) => e.json(['list', 'batches', '--all']).batches.filter((b) => b.state === 'landed').length;
+const landings = (e) => e.json(['list', 'batches']).batches.filter((b) => b.state === 'landed').length;
 
 test('a red probe of a checking card runs again when the record changes, and the card leaves checking without a landing', withEnv({}, (e) => {
   setup(e);

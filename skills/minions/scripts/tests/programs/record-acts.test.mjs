@@ -207,3 +207,23 @@ test('a record that cannot be read or written says so, and is not taken for an e
   fs.rmSync(path.join(record.dir, 'objects', blob.slice(0, 2), blob.slice(2)), { force: true });
   assert.throws(() => store.read(), /the record in .* cannot be read: /);
 });
+
+test('an act of two writes, cut off at any step by a kill, leaves both or neither, and the next act goes through', () => {
+  const before = { 'questions/0/7.json': 'which?' };
+  const seen = { neither: 0, both: 0 };
+  for (let step = 1; ; step++) {
+    const record = make(OLD);
+    const from = put(record.open(), before);
+    if (!cutOff({ do: 'act', dir: record.dir, old: OLD, step, changes: [['questions/0/7.json', 'this one']], after: [['questions/0/7.json', null]], lines: [line('answers Q7')] })) break;
+    const store = record.open();
+    const { tip, files } = store.read();
+    const state = tip === from ? 'neither' : 'both';
+    assert.deepEqual([...files.keys()], state === 'neither' ? Object.keys(before) : [], `cut off at step ${step}`);
+    assert.deepEqual(store.versions('questions/0/7.json').map((one) => one.text), state === 'neither' ? ['which?'] : [null, 'this one', 'which?']);
+    seen[state] += 1;
+    let waited = 0;
+    const hands = { ...atOnce(record), now: () => waited, pause: () => { waited += 4_000; record.pass(4_000); } };
+    assert.equal(act(hands, fileCard('the next one', 'Olek')).tries, 1, `after a stop at step ${step}`);
+  }
+  assert.ok(seen.neither >= 8 && seen.both >= 1, JSON.stringify(seen));
+});

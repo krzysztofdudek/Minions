@@ -3,7 +3,7 @@ import path from 'node:path';
 import { firstWorked } from './shipping.mjs';
 import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
-import { parseCriterion, criterionText } from './input.mjs';
+import { parseCriterion, emptyCriterion, criterionText } from './input.mjs';
 import { parseRef, refProblem } from './refs.mjs';
 import { sameCriterion } from './rebase.mjs';
 import { agreedText, sameLine, byRank, quotePoint, partOn, changeAgreed, changedSinceAgreed } from './state.mjs';
@@ -378,7 +378,12 @@ function parseFile(name, text, card = false) {
   const links = { after: numbers('after'), related: numbers('related'), cause: numbers('cause') };
   const refs = (head.refs ?? '').split(/\s+/).filter(Boolean);
   for (const r of refs) if (refProblem(r)) errs.push(`${name}: refs: ${refProblem(r)}`);
-  const criteria = list('Criteria', (t) => t);
+  let seen = 0;
+  const criteria = list('Criteria', (t, line) => {
+    seen++;
+    const empty = emptyCriterion([t]);
+    return empty ? err(line, empty.replace('criterion 1,', `criterion ${seen},`)) : t;
+  });
   const quotes = list('Quotes', (t, line) => {
     const m = t.match(/^(?:point (\d+)( \(gone\))?: )?(\S+)#(\d+)(?: · (.*))?$/);
     const r = m && parseRef(m[3]);

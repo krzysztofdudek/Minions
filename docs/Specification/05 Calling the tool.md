@@ -23,6 +23,8 @@ minions <command> [arguments] [--root <dir>] [--record <id>] [--by <name>] [--wo
   Labels are case-insensitive.
   A criterion without a marker is accepted (6.3).
   When the tool had to interpret something it prints one line starting `read as:`.
+  An option a command does not use is refused and named, never dropped, also one that only another form of the command takes, and the `try:` line is the call without it.
+  `--words` is such an option on a command that records nothing (`filed` searches by it), `--file` on one that reads no file, and `--version` beside any command.
 - **Refusals.**
   The tool refuses for meaning, never for form.
   A refusal prints `minions: <what is wrong>` and a line `try: <the corrected command with the caller's values filled in>`, on stderr.

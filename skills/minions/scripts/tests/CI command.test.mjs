@@ -218,7 +218,7 @@ test('push.ci: a board that names no command reads the CI of its pushes to GitHu
   const tip = git(e.dir, 'rev-parse', 'HEAD');
   assert.equal(remote.at('next'), tip);
   assert.ok(of(e, 'ci').some((c) => c.state === 'red' && c.commit === tip));
-  assert.ok(e.json(['list', 'cards', '--all']).cards.some((c) => c.title === 'CI fails on next: test (ubuntu)'));
+  assert.ok(e.json(['list', 'cards']).cards.some((c) => c.title === 'CI fails on next: test (ubuntu)'));
   assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI red, card \d+/);
 }));
 
@@ -255,7 +255,7 @@ test('push.ci: the board\'s own command answers the CI of each push: red files a
   const failedRun = of(e, 'ci').find((c) => c.state === 'red' && c.commit === tip1);
   assert.equal(failedRun.commit, tip1);
   assert.deepEqual(failedRun.jobs, ['unit']);
-  assert.ok(e.json(['list', 'cards', '--all']).cards.some((c) => c.title === 'CI fails on next: unit'));
+  assert.ok(e.json(['list', 'cards']).cards.some((c) => c.title === 'CI fails on next: unit'));
 
   answerFor(tip2, { state: 'passed' });
   assert.match(e.ok(['_engine', '--once']), new RegExp(`CI of ${tip2.slice(0, 7)} on origin/next is green`));
@@ -286,7 +286,7 @@ test('push.ci: a push that a newer push took its place is shown as one no CI run
   assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · no CI run came for that commit: a newer push took its place/);
   await landCard(e, 'make more');
   assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'), 'the next push does not wait for a run that never started');
-  assert.deepEqual(e.json(['list', 'cards', '--all']).cards.filter((c) => /^CI fails/.test(c.title)), []);
+  assert.deepEqual(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)), []);
 }));
 
 test('push.ci: on a branch where GitHub never starts a run, the health line says no CI run came once the command has asked and none came, says it once, and holds no push', withEnv({}, async (e) => {

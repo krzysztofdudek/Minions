@@ -1,7 +1,7 @@
 // One command on a real record, in a process of its own: node "Record process.mjs" <job as JSON>
 //
 //   { do: 'write', dir, old, step, from, changes, lines }   that write made and moved to
-//   { do: 'act', dir, old, step, changes, lines }           the same as an act, with its reading
+//   { do: 'act', dir, old, step, changes, lines, after }    the same as an act, with its reading, and after for its second write
 //   { do: 'begin', dir, old, go, held, answer, from, changes, lines }   that write made, and moved to by a git that holds the lock on the
 //                                                           tip, makes the file held, and goes on once go is there; answer gets what the move said
 //   { do: 'file', dir, by, cards, go }                      so many cards filed one after another, once the file go is there
@@ -144,7 +144,7 @@ const JOBS = {
     return store.move(job.from, tip) === 'moved';
   },
   act() {
-    return act(given, () => ({ changes: new Map(job.changes), lines: job.lines })).tip !== undefined;
+    return act(given, () => ({ changes: new Map(job.changes), lines: job.lines, ...(job.after && { after: new Map(job.after) }) })).tip !== undefined;
   },
   begin() {
     const tip = store.make({ from: job.from, changes: new Map(job.changes), lines: job.lines });
