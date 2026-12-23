@@ -12,7 +12,7 @@ const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 const looks = (e) => e.json(['show', 'B1']).looks;
 const agents = (e) => e.json(['list', 'agents']).agents;
 const visits = (e) => agents(e).filter((a) => a.role === 'visit').length;
-const addDefect = (leaf, batch, remark, ...more) => ['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'the heading says page', ...more, ...(batch ? ['--from', batch] : []), '--remark', remark];
+const addDefect = (leaf, batch, remark, ...more) => ['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'the heading says page', '--again', ...more, ...(batch ? ['--from', batch] : []), '--remark', remark];
 const filedNo = (out) => Number(out.match(/^(\d+) /m)[1]);
 const page = (e, flags = []) => e.card('a page', '[run] green', ['--tag', 'feature:work', '--area', 'pages', ...flags, '--words', 'w']);
 const leafOf = (e, card) => e.json(['show', String(card)]).links.from[0];

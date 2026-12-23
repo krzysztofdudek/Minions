@@ -127,13 +127,13 @@ test('a defect filed by the console under a criterion of an agreed requirement e
   e.older(['add', 'a cent lost on refunds', '--kind', 'defect', '--c', '[see] refunds exact', '--plain', 'Grosz ginie.']);
   assert.equal(column(e, 6), 'ideas', 'a defect under nothing agreed waits');
 
-  e.ok(['add', '--under', '2.1', '--area', 'a', ...words]);
+  e.ok(['add', '--under', '2.1', '--area', 'a', '--again', ...words]);
   const wt = wtOf(e.ok(['dispatch', '7']));
-  const agent = e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'totals match to two cents'], { cwd: wt });
+  const agent = e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'totals match to two cents', '--again'], { cwd: wt });
   assert.match(agent, /^8 breaks criterion 1 of requirement 2, and waits in Ideas: w1, an agent of this board, filed it$/m);
   assert.equal(column(e, 8), 'ideas');
 
-  const his = e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'totals match to three cents', ...words]);
+  const his = e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'totals match to three cents', '--again', ...words]);
   assert.match(his, /^9 breaks criterion 1 of requirement 2, and is in ready: the owner's words took it in$/m);
   assert.doesNotMatch(his, /waits in Ideas/);
   assert.equal(column(e, 9), 'ready');

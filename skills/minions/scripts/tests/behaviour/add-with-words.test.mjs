@@ -78,7 +78,7 @@ test('add with --words files a card done in the same write, and files a defect w
   assert.deepEqual(more(e, before), { cards: 1, probes: 0, runs: 0 });
   assert.equal(column(e, 4), 'checking', 'the card is filed done: its work waits to be looked at');
 
-  const red = e.ok(['add', '--kind', 'defect', '--under', '2.1', '--probe', 'node -e "process.exit(1)"', ...words]);
+  const red = e.ok(['add', '--kind', 'defect', '--under', '2.1', '--probe', 'node -e "process.exit(1)"', '--again', ...words]);
   assert.match(red, /^P\d+ registered: red now/m);
   assert.equal(column(e, 5), 'ready');
   assert.equal(probes(e) - before.probes, 1, 'the probe is filed with the card');

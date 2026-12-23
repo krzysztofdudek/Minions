@@ -417,7 +417,7 @@ test('on a board that traces its work a remark files a defect on the criterion i
   assert.equal(fold(e.events().sort((x, y) => x.n - y.n)).column(proposal), 'ideas');
   assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [4], 'the proposed requirement waits on the list of findings');
 
-  e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'the heading says page', '--from', 'B1', '--remark', r2], worker);
+  e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'the heading says page', '--from', 'B1', '--remark', r2, '--again'], worker);
   const defect = card(5);
   assert.deepEqual([defect.kind, defect.remark?.url, defect.finding], ['defect', r2, true]);
   refused(['add', '--kind', 'defect', '--under', '2.1', '--test', 'the heading says page', '--from', 'B1', '--remark', r2, '--again'], /is filed already, as card 5/);

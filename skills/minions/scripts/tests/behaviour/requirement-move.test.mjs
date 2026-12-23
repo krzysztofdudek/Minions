@@ -28,7 +28,7 @@ function oldBoard(e) {
   e.ok(['add', '--under', '2.1', '--class', 'critical', '--words', 'w']);
   e.ok(['add', '--under', '2.1', '--after', '4', '--again', '--words', 'w']);
   e.ok(['add', '--under', '2.1', '--again', '--words', 'w', '--done']);
-  e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'a total rounded once', '--caused-by', '4', '--words', 'w']);
+  e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'a total rounded once', '--caused-by', '4', '--again', '--words', 'w']);
   e.ok(['mark', '5', 'deferred', '--why', 'later', '--words', 'w']);
   e.matter('a card of its own');
 }

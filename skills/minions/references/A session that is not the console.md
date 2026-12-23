@@ -62,9 +62,11 @@ D1 recorded: reaches the lead
 The next card the pass files, under its name and about a Jira ticket, is in Ready:
 
 ```
-minions add --kind defect --under 2.1 --test "a total adds up to the cent" --ref jira:ABC-13 --once --by jira-pass
+minions add --kind defect --under 2.1 --test "a total adds up to the cent" --ref jira:ABC-13 --once --again --by jira-pass
 4 ready (rule D1)
 ```
+
+The pass gives `--again` because a card that is not finished already names that criterion: without it `add` refuses a second card and names the first one.
 
 He takes it back by ending the decision with a note that reaches nobody: "Stop letting the Jira pass into work by itself." A rule that replaces it with a reach of its own would keep letting the same cards in.
 

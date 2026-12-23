@@ -75,8 +75,8 @@ test('a card in the scope of a measured criterion is done once it holds for the 
   items(e, ['show failed', 'next failed', 'stats failed']);
   e.run(['run', 'speed']);
   assert.match(owner(e, ['add', '--under', '2.1', '--about', 'show', '--about', 'next']), /^3 ready \(owner\)$/m);
-  owner(e, ['add', '--under', '2.1', '--about', 'stats']);
-  owner(e, ['add', '--under', '2.1']);
+  owner(e, ['add', '--under', '2.1', '--about', 'stats', '--again']);
+  owner(e, ['add', '--under', '2.1', '--again']);
   assert.equal(e.json(['show', '3']).title, 'every command that only reads answers in time (criterion 1) for "show", "next"');
   assert.deepEqual(e.json(['show', '3']).about, ['show', 'next']);
   assert.match(e.ok(['show', '3']), /^brings the code to criterion 1 of requirement 2 · for the items "show", "next" of its scope, and done once those pass$/m);
@@ -122,7 +122,7 @@ test('a defect on a measured criterion is about the item it shows broken, and an
   items(e, ['show failed', 'next failed']);
   e.run(['run', 'speed']);
   e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'show']);
-  owner(e, ['add', '--under', '2.1', '--about', 'next']);
+  owner(e, ['add', '--under', '2.1', '--about', 'next', '--again']);
   assert.match(e.ok(['edit', '4', '--about', 'next', '--about', 'stats']), /^4 edited: the items it is about · /m);
   assert.deepEqual(e.json(['show', '4']).about, ['next', 'stats']);
   e.ok(['edit', '4', '--about', 'none']);
