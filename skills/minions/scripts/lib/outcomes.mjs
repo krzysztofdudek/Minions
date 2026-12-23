@@ -155,6 +155,27 @@ export function parseLines(text) {
 
 const READER_NAMES = { junit: 'JUnit', tap: 'TAP' };
 
+const WORDS = /"([^"]*)"|'([^']*)'|([^\s"';|&()<>=]+)/g;
+const SCRIPT_BYTES = 1024 * 1024;
+
+// a command names a report in its own words, or in a file of the folder that it runs
+function commandNames(cmd, report, cwd) {
+  return [...String(cmd).matchAll(WORDS)].some((m) => {
+    const word = m[1] ?? m[2] ?? m[3];
+    if (word.includes(report)) return true;
+    try {
+      const file = path.resolve(cwd, word);
+      const st = fs.statSync(file);
+      return st.isFile() && st.size <= SCRIPT_BYTES && fs.readFileSync(file, 'utf8').includes(report);
+    } catch {
+      return false;
+    }
+  });
+}
+
+// a whole run owes no report that only the run of chosen tests writes
+const onlyChosenWrites = (reader, cwd) => !!reader.beside && commandNames(reader.beside.chosen, reader.file, cwd) && !commandNames(reader.beside.whole, reader.file, cwd);
+
 function removeReport(file) {
   try {
     fs.rmSync(file, { force: true });
@@ -185,10 +206,11 @@ export function readOutcomes(reader, { cwd, started, env, shell }) {
   try {
     st = fs.statSync(file);
   } catch {
+    if (onlyChosenWrites(reader, cwd)) return {};
     return { testsNote: `no test outcomes: the ${kind} report ${reader.file} is not there after the run` };
   }
   // file times are kept to the second or two on some systems, so a report written in the run's first moment still counts as this run's
-  if (started && st.mtimeMs < started - 2000) return { testsNote: `no test outcomes: the ${kind} report ${reader.file} was not written by this run` };
+  if (started && st.mtimeMs < started - 2000) return onlyChosenWrites(reader, cwd) ? {} : { testsNote: `no test outcomes: the ${kind} report ${reader.file} was not written by this run` };
   let text;
   try {
     text = fs.readFileSync(file, 'utf8');

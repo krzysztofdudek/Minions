@@ -833,7 +833,7 @@ Worker, reviewer. Runs a check in the current checkout through the shell and rec
 
 `minions run <check> [--cmd "<command>" | --test "<name>"…] [--detach] [--not-covered "<text>"]`
 
-- `<check>`: the name of a configured check. A check that `checks.<name>.ci` marks runs on the CI after a landing: an agent's run of it executes nothing and prints its last result and the CI's last state; only the console runs it here.
+- `<check>`: the name of a configured check. Run on the target, it runs in a folder of its own at the commit checked out there: uncommitted files and installed packages are no part of it, and it leaves nothing in the checkout. A check that `checks.<name>.ci` marks runs on the CI after a landing: an agent's run of it executes nothing and prints its last result and the CI's last state; only the console runs it here.
 - `--cmd "<command>"`: runs the given command under that name. The name must not be a configured check. The run is ad hoc: recorded, but it satisfies no criterion.
 - `--test "<name>"`: runs only the named tests through the check's `only` command. Give it once per test. It is not a run of the whole check, so it meets no criterion that asks for the check and files no defect when red. A check without an `only` command refuses it.
 - `--detach`: starts the command in the background and returns at once. A later command records its end. A detached run whose process is gone is recorded as lost.

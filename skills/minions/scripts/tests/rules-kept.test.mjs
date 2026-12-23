@@ -39,7 +39,7 @@ test('a damaged line of the shared copy counts once, also when this clone holds 
   assert.match(e.ok(['doctor']), /a damaged line in local\/shared\/events\/abcdefgh\.jsonl, line 1: the fold skips it/);
 }));
 
-test('a detached run whose checkout moved to another commit while it ran proves nothing', withEnv({}, async (e) => {
+test('a detached check on the target proves the commit it was started on, whatever the checkout moved to while it ran', withEnv({}, async (e) => {
   const go = path.join(e.base, 'go');
   const slow = script(e, 'slow.mjs', waitForGo(go));
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`, '--check', `full=${slow}`]);
@@ -58,9 +58,7 @@ test('a detached run whose checkout moved to another commit while it ran proves 
   }
   const ended = e.events().find((x) => x.do === 'run.end');
   assert.equal(ended.exit, 0);
-  assert.equal(ended.commit, git(e.dir, 'rev-parse', 'HEAD'));
-  assert.notEqual(ended.commit, e.events().find((x) => x.do === 'run' && x.state === 'running').commit);
-  assert.equal(e.json(['show', '1']).column, 'checking');
-  e.ok(['run', 'full']);
+  assert.notEqual(e.events().find((x) => x.do === 'run' && x.state === 'running').commit, git(e.dir, 'rev-parse', 'HEAD'));
+  assert.equal(ended.commit, e.events().find((x) => x.do === 'run' && x.state === 'running').commit, 'the run keeps the commit it was started on');
   assert.equal(e.json(['show', '1']).column, 'done');
 }));

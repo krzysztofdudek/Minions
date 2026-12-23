@@ -603,7 +603,7 @@ export class Tick {
         const went = this.goOn(batch, told);
         if (went === true || went === false) continue;
         // its thread is gone: a fresh worker only for something new, not for the return its last worker did not hear
-        if (!newsSince(this.b, [batch.id], turnStart(told.agent), { ctx: this.ctx })) continue;
+        if (!newsSince(this.b, [batch.id], turnStart(told.agent), { ctx: this.ctx, seen: told.agent.seen })) continue;
       }
       this.startWorker(batch);
     }
