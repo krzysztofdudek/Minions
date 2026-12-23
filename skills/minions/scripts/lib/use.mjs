@@ -554,8 +554,3 @@ export async function useMain(rest, { cwd, env }) {
   unlisten();
   return code;
 }
-
-// reached only through cli, which hands use its arguments as they came
-export function cmdUse() {
-  throw new Error('use reads its own arguments');
-}

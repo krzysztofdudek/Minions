@@ -412,7 +412,7 @@ async function ranPlaces(scratch, side) {
   return ran;
 }
 
-export function faultsIn(file, text, on) {
+function faultsIn(file, text, on) {
   const faults = [];
   for (const { re, to, what, refusal } of OPERATORS) {
     for (const m of text.matchAll(re)) {
@@ -425,7 +425,7 @@ export function faultsIn(file, text, on) {
   return faults;
 }
 
-export function chooseFaults(faults, count, seed) {
+function chooseFaults(faults, count, seed) {
   let state = seed;
   const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
   const shuffled = (list) => list.map((f) => [random(), f]).sort((a, b) => a[0] - b[0]).map(([, f]) => f);
