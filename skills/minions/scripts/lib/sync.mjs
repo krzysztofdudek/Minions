@@ -309,8 +309,9 @@ function syncLocked(ctx, top, remote, loop, deadline) {
   if (ctx.json) return { line, committed, took, pushed, waiting, renumbered, numbered, handed, tidied, tip };
 }
 
-// Hands the commit over on top of the tip `from` and tells what became of it: 'taken', 'late' when another clone was first, 'refused' when the remote said no,
-// 'away' when nothing was sent, or 'unsure' when it was sent and nobody knows. What git says in words differs between hosts, so the tip there tells.
+// Hands the commit over on top of the tip `from` and tells what became of it: 'taken', 'late' when another clone was first, 'refused' when the remote said no
+// or lets this clone read and not push, 'away' when nothing was sent and the remote gave no answer, or 'unsure' when it was sent and nobody knows. What git
+// says in words differs between hosts, so the tip there tells.
 function handOver(ctx, top, remote, line, from, tip, deadline) {
   const trace = ctx.local('handed-over.trace');
   const ask = (args, env) => {
@@ -327,13 +328,13 @@ function handOver(ctx, top, remote, line, from, tip, deadline) {
   const sent = fs.existsSync(trace) && fs.readFileSync(trace, 'utf8').includes('pack-objects');
   fs.rmSync(trace, { force: true });
   if (p.ok) return { came: 'taken' };
-  const why = `pushing ${line} to ${remote} failed: ${gist(p.err || p.out)}`;
+  const why = `pushing ${line} to ${remote} failed: ${sent ? gist(p.err || p.out) : atTheDoor(p.err || p.out)}`;
   const look = ask(['ls-remote', remote, `refs/heads/${line}`]);
   const there = look.out.split(/\s/)[0] || null;
   if (look.ok && there === tip) return { came: 'taken' };
   if (look.ok && there !== from) return { came: 'late', why };
   // a line that starts with ! is the remote's own answer, unless git says there that none came
-  if (look.ok && !p.timedOut && /^!\t(?!.*\t\[remote failure\])/m.test(p.out)) return { came: 'refused', why };
+  if (look.ok && !p.timedOut && (!sent || /^!\t(?!.*\t\[remote failure\])/m.test(p.out))) return { came: 'refused', why };
   return { came: sent ? 'unsure' : 'away', why };
 }
 
@@ -349,6 +350,7 @@ export function writeAtRemote(ctx, draft, { began = () => {} } = {}) {
     const theirs = `refs/remotes/${remote}/${line}`;
     const writer = writerId(ctx.root);
     let sent = null;
+    let late = 0;
     let refusals = 0;
     const takeIn = (tips) => {
       advance(ctx, top, mine, tips, writer);
@@ -363,7 +365,7 @@ export function writeAtRemote(ctx, draft, { began = () => {} } = {}) {
       if (!(e instanceof Stop) && !e?.git) throw e;
       return { came, why: e.git ? `git failed: ${gist(e.git.err || e.git.out)}` : e.message };
     };
-    for (let tries = 1; ; tries++) {
+    for (;;) {
       try {
         bringLine(ctx, top, remote, line, deadline);
       } catch (e) {
@@ -378,6 +380,8 @@ export function writeAtRemote(ctx, draft, { began = () => {} } = {}) {
       ctx.invalidate();
       const events = draft();
       if (!events.length) return { came: 'nothing' };
+      // the look after the last try: the push of that try may have gone in though the tip there was another clone's already
+      if (late >= TRIES) return { came: 'away', why: `another clone pushed ${line} first ${TRIES} times in a row` };
       if (!ctx.board().config.get('sync.push')) return { came: 'stopped', why: `pushing the record of this board is not allowed: ${ctx.cmd('set sync.push true --words "…"')}` };
       let tip;
       try {
@@ -393,7 +397,7 @@ export function writeAtRemote(ctx, draft, { began = () => {} } = {}) {
       }
       if (came === 'away' || came === 'unsure') return { came, why };
       if (came === 'late') {
-        if (tries >= TRIES) return { came: 'away', why: `another clone pushed ${line} first ${TRIES} times in a row` };
+        late += 1;
         sent = tip;
         continue;
       }
@@ -562,6 +566,13 @@ function count(top, range) {
 function gist(text) {
   const ls = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
   return ls.find((l) => /^(fatal|error):/.test(l)) ?? ls.pop() ?? 'no answer';
+}
+
+// a host that lets nothing in says why on the line before git's own, which reads the same for every reason
+function atTheDoor(text) {
+  const ls = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const own = ls.findIndex((l) => l.startsWith('fatal:'));
+  return own > 0 ? `${ls[own - 1]} · ${ls[own]}` : gist(text);
 }
 
 function quoted(p) {

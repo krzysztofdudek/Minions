@@ -47,7 +47,7 @@ function saidOf(q, print) {
   };
 }
 
-// an answer to this wording that the record on this computer holds
+// an answer to this wording that the record on this computer holds, also when that record cannot travel
 function answered(ctx, call) {
   const q = ctx.board().findLabel(call.label);
   if (!q?.answer || q.answer.rewritten || q.to !== 'owner') return null;
@@ -104,6 +104,16 @@ function writeHere(ctx, draft) {
   }
 }
 
+// what became of a call that made no answer; one that lies here already is told before all else
+function refusedAs(ctx, call, code, why) {
+  let said = null;
+  try {
+    ctx.invalidate();
+    said = answered(ctx, call);
+  } catch {}
+  return said ? { code: 'answered', said, why: `${call.item} has an answer already` } : no(code, why);
+}
+
 const CODES = { away: 'no-network', stopped: 'stopped', unsure: 'unsure' };
 
 function record(ctx, call) {
@@ -117,12 +127,11 @@ function record(ctx, call) {
     const { came, why } = ctx.board().mode === 'shared' ? writeAtRemote(ctx, draft, { began: () => { began = true; } }) : writeHere(ctx, draft);
     if (came === 'nothing') return refused;
     if (came === 'written') return { said: answered(ctx, call) };
-    const said = came === 'away' ? answered(ctx, call) : null;
-    return said ? { code: 'answered', said, why: `${call.item} has an answer already` } : no(CODES[came], why);
+    return refusedAs(ctx, call, CODES[came], why);
   } catch (e) {
     process.stderr.write(`minions: ${e.message}\n${ctx.env.MINIONS_DEBUG ? `${e.stack}\n` : ''}`);
     // another sync of this computer goes on: the same call goes through a moment later
-    return no(began ? 'unsure' : e instanceof LockHeld ? 'no-network' : 'stopped', e.message);
+    return refusedAs(ctx, call, began ? 'unsure' : e instanceof LockHeld ? 'no-network' : 'stopped', e.message);
   }
 }
 

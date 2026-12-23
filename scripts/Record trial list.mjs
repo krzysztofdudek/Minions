@@ -64,6 +64,7 @@ export const LIST = {
       'a board keeps its key when it is shared, and owner --json says when this computer last saw the shared record, also after a sync that failed': 'sync',
     },
     'behaviour/say.test.mjs': {
+      'an answer this clone holds is told whatever keeps the shared record from travelling: no remote any more, or another sync that holds the line': 'sync',
       'an answer through say on a shared board is on the remote when it is done, and one given while the remote is away or takes nothing is recorded nowhere': 'sync',
     },
     'behaviour/tag-parents.test.mjs': {
@@ -128,6 +129,10 @@ export const LIST = {
     'programs/owner-answer-to-lead.test.mjs': {
       'an answer that came through another program is told to the lead once, on this computer and on another': 'sync',
       'an answer that came by a sync from another computer is told to the lead once': 'sync',
+    },
+    'programs/say with no room, no push or a last try.test.mjs': {
+      'a remote that can be read and takes no push from this clone is told apart from one that is away, with what it said': 'sync',
+      'an answer that goes in with the last of the tries is told as done, or as uncertain when the remote cannot be asked, and as not sent only when others were first every time': 'sync',
     },
     'programs/say.test.mjs': {
       'a say killed before its push leaves nothing, one killed after it leaves the whole answer, and the same call again ends in one answer': 'sync',

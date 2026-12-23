@@ -647,7 +647,7 @@ export function appendDraft(root, draft, env = process.env) {
   const file = path.join(recDir(root), 'events', `${writerId(root)}.jsonl`);
   return withRecordLock(root, () => {
     if (readEvents(root).some((e) => e.n >= draft[0].n)) return false;
-    fs.appendFileSync(file, (endsOpen(file) ? '\n' : '') + linesOf(draft));
+    appendWhole(file, draft);
     noteWriter(root);
     return true;
   });
@@ -666,6 +666,17 @@ export const linesOf = (events) => events.map((e) => `${JSON.stringify(e)}\n`).j
 const refuseClosed = (closed) => {
   if (closed) throw new Refusal('the board is closed: nothing more is recorded', 'do: read it with minions next, or start a new board with minions init');
 };
+
+// The entries of one act, all of them or none: a disk that runs out of room keeps what fitted, so the file is cut back to the length it had.
+function appendWhole(file, events) {
+  const before = fileStat(file)?.size ?? 0;
+  try {
+    fs.appendFileSync(file, (endsOpen(file) ? '\n' : '') + linesOf(events));
+  } catch (e) {
+    if ((fileStat(file)?.size ?? 0) > before) fs.truncateSync(file, before);
+    throw e;
+  }
+}
 
 // `draft`: the entries of one act so far, which stand nowhere yet. What is built comes after them and is written nowhere either.
 export function appendWith(root, who, build, env = process.env, { dry = false, judge, held = null, draft = null } = {}) {
@@ -763,7 +774,7 @@ function appendEvents(root, who, build, env, { dry, judge, held, draft }) {
   judge?.(latest, written);
   ensureDir(path.dirname(file));
   if (written.length) {
-    fs.appendFileSync(file, (endsOpen(file) ? '\n' : '') + linesOf(written));
+    appendWhole(file, written);
     noteWriter(root);
   }
   return written;
