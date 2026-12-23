@@ -65,12 +65,27 @@ const TEXT = '"(?:[^"\\\\]|\\\\.)*"';
 // a field where the tool names an agent, with its text or its list of texts
 const NAMED_TEXT = new RegExp(`(?<!\\\\)"(${AGENTS_AT.join('|')})": ?(${TEXT}|\\[${TEXT}(?:, ?${TEXT})*\\])`, 'g');
 
-// what may be an id wherever it stands in a file; a sign that JSON wrote with a \ is no part of it
-const MAY_BE_ID = /\\(?:u[\da-f]{4}|.)|[\w-]+\.\d+/g;
+// What may be an id wherever it stands in a file: a word, a dot and a number. A sign that JSON wrote with a \ is no part of the word. It is looked for from the
+// dot back, since a pattern that begins with the word reads a long word again from each of its letters.
+const ENDS = /\.\d+/g;
+const IN_WORD = /[\w-]/;
+export function mayBeIds(text) {
+  const found = new Set();
+  for (const { 0: end, index } of text.matchAll(ENDS)) {
+    let from = index;
+    while (from > 0 && IN_WORD.test(text[from - 1])) from -= 1;
+    if (from === index) continue;
+    let signs = from;
+    while (signs > 0 && text[signs - 1] === '\\') signs -= 1;
+    if ((from - signs) % 2) from += text[from] === 'u' ? 5 : 1;
+    if (from < index) found.add(text.slice(from, index) + end);
+  }
+  return found;
+}
 const TEXTS = new RegExp(TEXT, 'g');
 
 // the ids of what only one machine has, wherever they stand in a finished file
-export const idsIn = (text, names) => [...new Set([...text.matchAll(MAY_BE_ID)].map(([word]) => word).filter(names.isHere))];
+export const idsIn = (text, names) => [...mayBeIds(text)].filter(names.isHere);
 
 // text: a finished file of every machine; names: what this machine alone has (names.mjs)
 export function passText(file, text, names, unknown) {

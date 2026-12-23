@@ -125,6 +125,7 @@ export function namesOf(parts) {
     factOfThing: (thing) => things.get(thing) ?? (AWAY.has(thing) ? thing.id : null),
     thing: (fact) => thingOf(fact) ?? null,
     isHere: (id) => texts.has(id),
+    size: texts.size + people.size,
     isAgent: (name) => people.has(name),
   };
 }

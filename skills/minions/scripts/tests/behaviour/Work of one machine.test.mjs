@@ -7,9 +7,9 @@ import { backReason } from '../../lib/moves.mjs';
 import { begunAgain, board as shop, mend, opened, sentBack } from '../Mended findings kit.mjs';
 import { ACTS, passText } from '../../lib/record/domain/gate.mjs';
 import { namesOf } from '../../lib/record/domain/names.mjs';
-import { firstUnwritten } from '../Every act written kit.mjs';
+import { firstUnwritten, standingFor } from '../Every act written kit.mjs';
 import { writeBoard as writeAsItStands } from '../../lib/record/domain/board.mjs';
-import { actsIn, boardOf, differences, lookedAtInReview, namesInShared, numberedApart, onAnotherMachine, readFiles, saidByHim, unlistedActs, withAgents, withoutLog, writeBoard } from '../Board on files kit.mjs';
+import { actsIn, boardOf, differences, longer, lookedAtInReview, namesInShared, numberedApart, onAnotherMachine, readFiles, saidByHim, unlistedActs, withAgents, withoutLog, writeBoard } from '../Board on files kit.mjs';
 
 // a batch with two reports that a review sent back, one begun again for the same card and sent back too, and its landing after several runs
 function playedBy(e) {
@@ -226,6 +226,24 @@ test('every board of a test is written after each of its acts, and the first act
   assert.match(firstUnwritten(said), /^after act 11, tag: .* holds a thread, which only one machine has$/);
 });
 
+test('a board planted with thousands of acts is looked at through the acts its commands made and the things those name, and a fault in one of them is found', withEnv({}, (e) => {
+  e.board('a shop', ['--check', 'fast=node -e 0']);
+  longer(e, 3000);
+  const planted = actsIn(e);
+  const [card, batch] = ['card.add', 'batch.open'].map((kind) => planted.find((x, i) => i > 200 && x.do === kind).id);
+  const { at } = planted.at(-1);
+  const looked = (...more) => {
+    const { acts, same } = standingFor([...planted, ...more.map((act, i) => ({ id: `older.${3001 + i}`, n: 3001 + i, at, by: 'lead', ...act }))].map((act) => JSON.stringify(act)));
+    assert.ok(acts.length < 600);
+    return firstUnwritten(acts, { same });
+  };
+  const [bad, good] = [{ criteria: [{ text: 'it blooms', by: 'owner', thread: 'first' }] }, { criteria: [] }].map((more) => ({ by: 'owner', do: 'tag', tag: 'spring', title: 'spring', ...more }));
+  assert.match(looked(bad, good), /^after act 3001, tag: .* holds a thread, which only one machine has$/);
+  // a fault that is gone at the end of the record, on a card and about a batch planted long before
+  assert.match(looked({ do: 'card.edit', card, set: { title: `after ${batch} was cancelled` } }, { do: 'card.edit', card, set: { title: 'the page' } }), /^after act 3001, card\.edit: .* the id of something only one machine has$/);
+  assert.equal(looked({ do: 'card.edit', card, set: { title: 'the page' } }), null);
+}));
+
 test('a text of a shared file that was written round the speller is told by the gate: a name or an id at a place of the tool, a process, a thread or a number of one machine', () => {
   const board = boardOf(lookedAtInReview());
   const names = namesOf(Object.fromEntries(['batches', 'runs', 'reviews', 'agents', 'leads'].map((part) => [part, board[part]])));
@@ -242,6 +260,8 @@ test('a text of a shared file that was written round the speller is told by the 
   tells([{ batch: 'm.5' }], 'm.5');
   tells([{ anywhere: { 'm.5': 1 } }], 'm.5');
   tells([`batch\0m.5`], 'batch\0m.5');
+  // read letter by letter from each of its letters, such a word would take hours
+  assert.deepEqual(inFile([{ note: 'a'.repeat(1_000_000) }]), []);
   tells([{ items: ['m.3', 'merge:m.5'] }], 'merge:m.5');
   tells([{ accepts: 'tag:w1 by:w1' }], 'tag:w1 by:w1 as accepts');
   tells([{ thread: 'first' }], '"thread":');
