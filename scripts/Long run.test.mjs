@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { longRun } from './Long run.mjs';
+import { start } from './candidate.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./Long run.mjs', import.meta.url));
 const PLANT = fileURLToPath(new URL('./Plant faults.mjs', import.meta.url));
@@ -346,8 +348,8 @@ test('tidy takes away the branch of an ended long run whose tip landed or is on 
   });
 });
 
-test('a board file is seen from whatever folder a run on GitHub is started in: the root, a folder below it and a working copy', onPosix, (t) => {
-  world(t, ({ base, dir, env, git, write, commit, onOrigin }) => {
+test('a board file is seen from whatever folder a run on GitHub is started in: the root, a folder below it and a working copy', onPosix, async (t) => {
+  await world(t, async ({ base, dir, env, git, write, commit, onOrigin }) => {
     const clean = git('rev-parse', 'HEAD');
     git('checkout', '-q', '-b', 'work');
     write('.minions/board.json', '{}');
@@ -356,29 +358,46 @@ test('a board file is seen from whatever folder a run on GitHub is started in: t
     const taken = commit('board gone');
     const copy = path.join(base, 'copy');
     git('worktree', 'add', '-q', '--detach', copy, clean);
-    const refused = (cwd, script, args, commit = held.slice(0, 7)) => {
-      const r = spawnSync(process.execPath, [path.join(dir, 'scripts', script), ...args], { cwd, env, encoding: 'utf8' });
-      const said = r.stdout + r.stderr;
-      assert.equal(r.status, 2, `${cwd} ${args.join(' ')}: ${said}`);
-      assert.match(said, new RegExp(`${commit} holds \\.minions/board\\.json`), args.join(' '));
-    };
-    const folders = [copy, path.join(copy, 'tests')];
-    git('checkout', '-q', '--detach', clean);
-    for (const cwd of [dir, path.join(dir, 'tests'), ...folders]) {
-      const root = cwd.startsWith(copy) ? copy : dir;
-      const file = path.relative(cwd, path.join(root, 'tests', 'take.test.mjs'));
-      const kinds = [['tests', file], ['rounds', '1', file], ['costs', file], ['faults', file]];
-      for (const tip of [held, taken]) {
-        for (const kind of kinds) refused(cwd, 'Long run.mjs', ['x', tip, ...kind]);
+    const named = (commit) => new RegExp(`${commit} holds \\.minions/board\\.json`);
+    const short = held.slice(0, 7);
+    // what the command line does with a refusal is asked once for each script; the rest asks the same functions in this process, in that folder
+    for (const [script, args] of [['Long run.mjs', ['x', taken, 'tests', '../tests/take.test.mjs']], ['candidate.mjs', ['start', 'B1', taken]]]) {
+      const r = spawnSync(process.execPath, [path.join(dir, 'scripts', script), ...args], { cwd: path.join(copy, 'tests'), env, encoding: 'utf8' });
+      assert.equal(r.status, 2, r.stdout + r.stderr);
+      assert.match(r.stdout + r.stderr, named(short));
+    }
+    const was = { cwd: process.cwd(), env: { ...process.env } };
+    t.after(() => process.chdir(was.cwd));
+    Object.assign(process.env, env);
+    try {
+      git('checkout', '-q', '--detach', clean);
+      for (const cwd of [dir, path.join(dir, 'tests'), copy, path.join(copy, 'tests')]) {
+        process.chdir(cwd);
+        const root = cwd.startsWith(copy) ? copy : dir;
+        const file = path.relative(cwd, path.join(root, 'tests', 'take.test.mjs'));
+        const long = (...args) => assert.rejects(longRun(args, { say: () => {} }), { message: named(short) }, `${cwd} ${args.join(' ')}`);
+        const candidate = (tip, commit) => {
+          const made = start('B1', tip);
+          assert.equal(made.code, 2, `${cwd}: ${made.lines}`);
+          assert.match(made.lines.join('\n'), named(commit));
+        };
+        for (const tip of [held, taken]) {
+          for (const kind of [['tests', file], ['rounds', '1', file], ['costs', file], ['faults', file]]) await long('x', tip, ...kind);
+        }
         // a candidate of a tip that holds the file holds it itself, and it is the commit that would be pushed
-        refused(cwd, 'candidate.mjs', ['start', 'B1', tip], tip === held ? '[0-9a-f]{7}' : undefined);
+        candidate(held, '[0-9a-f]{7}');
+        candidate(taken, short);
+        for (const kind of [['costs', file], ['faults', file]]) {
+          for (const from of [held, taken]) await long('x', clean, ...kind, '--base', from);
+        }
+        git('branch', '-q', '-f', 'main', taken);
+        candidate(clean, short);
+        git('branch', '-q', '-f', 'main', clean);
       }
-      for (const kind of [['costs', file], ['faults', file]]) {
-        for (const from of [held, taken]) refused(cwd, 'Long run.mjs', ['x', clean, ...kind, '--base', from]);
-      }
-      git('branch', '-q', '-f', 'main', taken);
-      refused(cwd, 'candidate.mjs', ['start', 'B1', clean]);
-      git('branch', '-q', '-f', 'main', clean);
+    } finally {
+      process.chdir(was.cwd);
+      for (const key of Object.keys(process.env)) if (!(key in was.env)) delete process.env[key];
+      Object.assign(process.env, was.env);
     }
     assert.deepEqual(onOrigin(), []);
     assert.equal(git('ls-remote', 'origin', 'refs/heads/candidate/*'), '');
