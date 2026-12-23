@@ -810,6 +810,9 @@ export function script(env, name, code) {
   return `node "${file}"`;
 }
 
+// the environment for a call that a check makes in somebody else's place, only to time it: without the mark of the run, whose board the tool would refuse to write
+export const OTHERS_ENV = "Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'MINIONS_OF_RUN'))";
+
 // a command that shows a fault, whole as text: the name says only what the script is
 export function probeScript(env, name, code) {
   return inlineScript(code);
