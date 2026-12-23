@@ -93,7 +93,7 @@ test('pause: resuming a board that is not paused says so, and a second pause sto
   assert.match(e.ok(['resume', '--words', 'go']), /^the board is not stopped$/m);
   assert.match(e.ok(['pause', '--words', 'stop']), /^board stopped: no agent of this machine was at work/m);
   assert.match(e.ok(['pause', '--words', 'stop']), /^board stopped \(it was already\)/m);
-  assert.equal(e.events().filter((x) => x.do === 'pause' && x.on !== false && !x.soft).length, 1);
+  assert.equal(e.state().record.filter((x) => x.do === 'pause' && x.on !== false && !x.soft).length, 1);
   assert.match(e.ok(['resume', '--words', 'go']), /^board started$/m);
   assert.doesNotMatch(e.state().board.stop?.text ?? '', /stopped/);
 }));

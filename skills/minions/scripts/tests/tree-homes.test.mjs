@@ -3,9 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, wtOf } from './helpers.mjs';
-import { fold } from '../lib/state.mjs';
-import { branchesJson } from '../lib/tree.mjs';
-import { localDay } from '../lib/util.mjs';
 
 const words = ['--words', 'tak'];
 
