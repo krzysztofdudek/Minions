@@ -42,6 +42,7 @@ const idOf = (e, no) => e.events().find((x) => x.do === 'card.add' && String(x.n
 // requirement 1 is the shop; requirement 2, under it, promises that every invoice total adds up
 function tree(e) {
   e.ok(['init', 'a shop that sells', ...words]);
+  e.ok(['set', 'product', 'repo']);
   owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.']);
   owner(e, ['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every invoice total adds up']);
 }
