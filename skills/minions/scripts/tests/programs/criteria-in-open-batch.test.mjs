@@ -1,40 +1,42 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { withEnv, commitFile, wtOf, script, SCRIPT } from './helpers.mjs';
+import { withEnv, commitFile, wtOf, script, SCRIPT } from '../board.mjs';
 
 test('criteria changed on a card whose batch is open send the batch back to its worker, and its report lands only when it answers them as they read now', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'page', '--c', '[see] it has a title', '--words', 'make the page']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  e.board('g');
+  const title = e.leaf('a titled page', '[see] it has a title');
+  const footer = e.leaf('a footed page', '[see] it has a footer');
+  const card = Number(e.ok(['add', '--under', `${title}.1`, '--words', 'make the page']).match(/^(\d+) /m)[1]);
+  const wt = wtOf(e.ok(['dispatch', String(card)]));
   commitFile(wt, 'page.txt', 'title\n', '1: title');
 
-  const edited = e.ok(['edit', '1', '--replace-c', '[see] it has a footer', '--words', 'a footer, not a title']);
-  assert.match(edited, /B1 carries card 1: back to its worker/);
+  const edited = e.ok(['edit', String(card), '--under', `${footer}.1`, '--words', 'a footer, not a title']);
+  assert.match(edited, new RegExp(`B1 carries card ${card}: back to its worker`));
   const batch = e.json(['show', 'B1']);
   assert.equal(batch.state, 'back');
 
   const brief = e.ok(['brief', 'B1'], { cwd: wt });
   assert.match(brief, /\[see\] it has a footer/);
-  assert.match(brief, /What came back[\s\S]*the owner changed the criteria of card 1 after B1 was sent to its worker[\s\S]*"criteria"/);
+  assert.match(brief, new RegExp(`What came back[\\s\\S]*the owner changed the criteria of card ${card} after B1 was sent to its worker[\\s\\S]*"criteria"`));
 
   const short = e.run(['report', 'B1', '--done', 'all', '--note', 'n'], { cwd: wt });
   assert.equal(short.code, 1);
   assert.match(short.err, /answers the criteria it was sent with/);
-  const bare = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'page.txt' } } }) });
+  const bare = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [card]: { state: 'done', proof: 'page.txt' } } }) });
   assert.equal(bare.code, 1);
   assert.match(bare.err, /"criteria"/);
-  assert.equal(e.json(['show', '1']).column, 'doing', 'a refused report records nothing');
+  assert.equal(e.thing(card).column, 'doing', 'a refused report records nothing');
 
   commitFile(wt, 'page.txt', 'footer\n', '1: footer');
-  const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'page.txt', criteria: 'page.txt ends with the footer' } } }) });
+  const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [card]: { state: 'done', proof: 'page.txt', criteria: 'page.txt ends with the footer' } } }) });
   assert.match(out, /B1 landed at/);
 }));
 
 // 1 the shop holds 2 invoices, with two criteria, and 3 receipts, with one; card 4 names criterion 1 of requirement 2 and is in work
 function named(e) {
   const words = ['--words', 'w'];
-  e.ok(['init', 'g', ...words]);
+  e.board('g');
   e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', ...words]);
   e.ok(['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every total adds up', '--c', '[see] the tax is rounded once', ...words]);
   e.ok(['add', 'receipts print', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt prints.', '--c', '[see] a receipt prints', ...words]);
@@ -82,7 +84,7 @@ test('a change on its way that a card in work comes to build sends its batch bac
   named(e);
   assert.match(e.ok(['edit', '2', '--replace-c', '[see] every total adds up to the cent', '--replace-c', '[see] the tax is rounded once', '--with', '4']), BACK);
   assert.equal(state(e), 'back');
-  const fails = () => e.events().filter((x) => x.do === 'batch.fail' && x.kind === 'criteria').length;
+  const fails = () => e.json(['show', 'B1']).fails.filter((x) => x.kind === 'criteria').length;
   assert.equal(fails(), 1);
   assert.match(e.ok(['show', '4']), /pending: \[see\] every total adds up to the cent/);
   assert.match(e.ok(['change', 'drop', 'C1', '--why', 'not now', '--words', 'w']), BACK);
@@ -109,7 +111,7 @@ if (fs.existsSync(${JSON.stringify(flag)})) {
   process.exit(r.status ?? 1);
 }
 `);
-  e.ok(['init', 'g', ...words, '--check', `fast=${check}`]);
+  e.board('g', ['--check', `fast=${check}`]);
   e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', ...words]);
   e.ok(['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every total adds up', ...words]);
   e.ok(['add', '--under', '2.1', ...words]);

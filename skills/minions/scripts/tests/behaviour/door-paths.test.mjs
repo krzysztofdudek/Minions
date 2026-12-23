@@ -1,64 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { Env, withEnv, git, commitFile, wtOf, script } from './helpers.mjs';
-import { Ctx } from '../lib/context.mjs';
-import { parseArgs } from '../lib/args.mjs';
-import { proposals } from '../lib/moves.mjs';
+import { withEnv, git, commitFile, wtOf, script } from '../board.mjs';
 
 const words = ['--words', 'tak'];
 const owner = (e, args) => e.ok([...args, ...words]);
-const column = (e, no) => e.json(['show', String(no)]).column;
-const lastNo = (e) => e.events().filter((x) => x.do === 'card.add' && !x.id.startsWith('older.')).sort((x, y) => x.n - y.n).at(-1).no;
-const HELD = /blocked by:? no agreed requirement behind it/;
-
-// a card taken in while the board had no tree yet: the door did not hold it then
-function early(e, title) {
-  owner(e, ['add', title, '--c', `[see] ${title}`, '--plain', `${title}.`, '--area', title.split(' ')[0], '--tag', 'rel']);
-  return lastNo(e);
-}
-
-// the tree arrives: 1 the shop holds 2 invoices add up
-function tree(e) {
-  owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.']);
-  const top = lastNo(e);
-  owner(e, ['add', 'invoices add up', '--kind', 'requirement', '--from', String(top), '--plain', 'Every invoice adds up.', '--c', '[see] every invoice total adds up']);
-  return { top, req: lastNo(e) };
-}
-
-function refused(e, args, re) {
-  const before = e.events().length;
-  const r = e.run(args);
-  assert.notEqual(r.code, 0, `${args.join(' ')} is refused`);
-  assert.match(r.all, re, args.join(' '));
-  assert.equal(e.events().length, before, `${args.join(' ')} records nothing`);
-  return r.all;
-}
-
-const ctxOf = (e) => {
-  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
-  ctx.root = e.dir;
-  return ctx;
-};
-
+const column = (e, no) => e.thing(no).column;
+const lastNo = (e) => e.json(['list', 'cards']).cards.at(-1).no;
 
 test('a fix for a check red on the target is handed out at once with nothing behind it, lands and closes', withEnv({}, (e) => {
-  owner(e, ['init', 'a shop that sells', '--check', 'fast=node -e "process.exit(require(\'fs\').existsSync(\'broken\')?1:0)"']);
+  e.board('a shop that sells', e.passing('node -e "process.exit(require(\'fs\').existsSync(\'broken\')?1:0)"'));
   owner(e, ['set', 'runner.worker.cmd', 'node -e 0 {prompt}']);
-  const { req } = tree(e);
   owner(e, ['engine', 'on']);
   owner(e, ['engine', 'off']);
-  e.older(['add', 'the menu', '--from', String(req), '--c', '[run] green', '--plain', 'A menu.', '--area', 'menu', ...words]);
-  const menu = lastNo(e);
+  const menu = e.card('the menu', '[run] green', ['--area', 'menu']);
   commitFile(e.dir, 'broken', 'x\n', 'break it');
   const first = e.ok(['dispatch', String(menu)]);
   commitFile(wtOf(first), 'menu.txt', 'menu\n', 'menu');
   assert.match(e.run(['report', first.match(/^(B\d+) open: /m)[1], '--done', 'all'], { cwd: wtOf(first) }).all, /red on main by itself/);
-  const filed = e.events().filter((x) => x.do === 'card.add' && /is red by itself/.test(x.title)).at(-1);
+  const filed = e.json(['list', 'cards']).cards.filter((x) => /is red by itself/.test(x.title)).at(-1);
   assert.ok(filed, 'the red check on the target filed a card');
   const no = filed.no;
-  assert.deepEqual(filed.from_cards ?? [], [], 'the record gives it nothing to stand under');
+  assert.deepEqual(e.thing(no).links.from, [], 'the record gives it nothing to stand under');
   assert.equal(column(e, no), 'ready', 'it goes to work at once');
   const out = e.ok(['dispatch', String(no)]);
   const batch = out.match(/^(B\d+) open: /m)[1];
@@ -82,7 +44,7 @@ process.exitCode = cases.some((c) => c.o === 'failed') ? 1 : 0;
 
 function suiteBoard(e) {
   const cmd = script(e, 'suite.mjs', SUITE);
-  owner(e, ['init', 'a shop that sells', '--check', `fast=${cmd}`]);
+  e.board('a shop that sells', ['--check', `fast=${cmd}`]);
   owner(e, ['set', 'checks.fast.outcomes', 'junit out/junit.xml']);
   owner(e, ['set', 'checks.fast.only', `${cmd} {tests}`]);
   owner(e, ['set', 'runner.worker.cmd', 'node -e 0 {prompt}']);
@@ -109,16 +71,16 @@ test('at the first start under the rule, a requirement agreed before with every 
   owner(e, ['add', 'receipts', '--kind', 'requirement', '--from', String(top), '--plain', 'Receipts.']);
   const receipts = lastNo(e);
   const busy = named(e, 'receipts carry a footer', receipts, ['footer']);
-  e.older(['add', 'print the footer bold', '--from', String(busy), '--c', '[see] bold', '--plain', 'Bold.', ...words]);
+  const bold = Number(e.ok(['add', '--under', `${busy}.1`, ...words]).match(/^(\d+) /m)[1]);
   e.run(['run', 'fast']);
-  assert.equal(e.events().filter((x) => x.do === 'door.start').length, 0, 'nothing marks the rule before the first start');
+  assert.equal(e.thing(proven).first_day, null, 'nothing marks the rule before the first start');
 
   const on = owner(e, ['engine', 'on']);
   assert.match(on, /^the rule that work stands under an agreed requirement holds from now \(main at [0-9a-f]{7}\): cards in work finish as they are; 1 requirement agreed before it is in force, with every named test green at the tip and no open card; 3 others are listed for the lead, 2 branches, one at a time$/m);
-  assert.equal(e.events().filter((x) => x.do === 'door.start').length, 1);
+  const marked = e.ok(['requirements', '--first-day']);
   owner(e, ['engine', 'off']);
-  owner(e, ['engine', 'on']);
-  assert.equal(e.events().filter((x) => x.do === 'door.start').length, 1, 'the first start is marked once');
+  assert.doesNotMatch(owner(e, ['engine', 'on']), /the rule that work stands under an agreed requirement holds from now/);
+  assert.equal(e.ok(['requirements', '--first-day']), marked, 'the first start is marked once');
 
   assert.match(e.ok(['show', String(proven)]), /^first day: agreed before the rule took hold, and in force: every named test green at the tip, no open card$/m);
   assert.match(e.ok(['show', String(red)]), /^first day: agreed before the rule took hold, and listed for the lead: the tests of criterion 1 are red at the tip \(R\d+\)$/m);
@@ -139,9 +101,8 @@ test('at the first start under the rule, a requirement agreed before with every 
 }));
 
 test('commits on the target that no card brought, and a pull request merged outside, read not integrated at the next landing and at the gate, and a backed card that adopts them mends it', withEnv({}, (e) => {
-  owner(e, ['init', 'a shop that sells']);
+  e.board('a shop that sells');
   owner(e, ['set', 'runner.worker.cmd', 'node -e 0 {prompt}']);
-  const { req } = tree(e);
   commitFile(e.dir, 'before.txt', 'before\n', 'made before the rule');
   owner(e, ['engine', 'on']);
   assert.doesNotMatch(e.run(['gate']).all, /not integrated/, 'commits from before the rule are not counted');
@@ -155,15 +116,13 @@ test('commits on the target that no card brought, and a pull request merged outs
   assert.match(gate, /2 commits not integrated/);
   assert.match(gate, /^not integrated: 2 commits on main that no card brought, since the rule that work stands under a requirement took hold \([0-9a-f]{7} [0-9a-f]{7}\)$/m);
 
-  e.older(['add', 'the menu', '--from', String(req), '--c', '[see] a menu', '--plain', 'A menu.', '--area', 'menu', ...words]);
-  const out = e.ok(['dispatch', String(lastNo(e))]);
+  const out = e.ok(['dispatch', String(e.card('the menu', '[see] a menu', ['--area', 'menu']))]);
   commitFile(wtOf(out), 'menu.txt', 'menu\n', 'menu');
   const landed = e.run(['report', out.match(/^(B\d+) open: /m)[1], '--done', 'all'], { cwd: wtOf(out) }).all;
   assert.match(landed, /^not integrated: 2 commits on main that no card brought/m, 'the next landing names them');
 
   const since = landed.match(/--since ([0-9a-f]{12})$/m)[1];
-  e.older(['add', 'adopt the hand work', '--from', String(req), '--c', '[see] adopted', '--plain', 'Adopted.', ...words]);
-  const adopt = lastNo(e);
+  const adopt = e.card('adopt the hand work', '[see] adopted');
   e.ok(['land', '--here', String(adopt), '--since', since]);
   assert.doesNotMatch(e.run(['gate']).all, /not integrated/, 'once a backed card adopts them, nothing is left outside');
 }));
