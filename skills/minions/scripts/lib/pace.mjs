@@ -4,15 +4,14 @@ import { clockMs } from './clock.mjs';
 export const PACE_HOURS = [3, 12, 24];
 export const PACE_COLUMNS = ['ideas', 'ready', 'owner', 'doing', 'checking', 'parked'];
 
-// requirements are not work to be done: the board lists them under their own heading, so they are not counted here
-export function paceOf(b, { tag = null, now = clockMs() } = {}) {
-  const cards = (tag ? b.tagCards(tag) : [...b.cards.values()]).filter((c) => c.kind !== 'requirement');
-  const open = Object.fromEntries(PACE_COLUMNS.map((k) => [k, 0]));
+// Every count of cards by column, and of cards done and filed within the hours, is read here, from what each card holds now: no list of past entries is asked.
+export function countCards(b, cards, now = clockMs()) {
+  const columns = {};
   const done = Object.fromEntries(PACE_HOURS.map((h) => [h, 0]));
   const filed = Object.fromEntries(PACE_HOURS.map((h) => [h, 0]));
   for (const c of cards) {
     const column = b.column(c);
-    if (PACE_COLUMNS.includes(column)) open[column] += 1;
+    columns[column] = (columns[column] ?? 0) + 1;
     // the moment the board already shows for a done card: its landing, or its declaration when it never landed
     const doneAt = column === 'done' ? Date.parse(c.landed?.at ?? c.done?.at) : NaN;
     const filedAt = Date.parse(c.at);
@@ -22,7 +21,14 @@ export function paceOf(b, { tag = null, now = clockMs() } = {}) {
       if (filedAt >= since) filed[h] += 1;
     }
   }
-  return { tag, open, done, filed };
+  return { columns, done, filed };
+}
+
+// requirements are not work to be done: the board lists them under their own heading, so they are not counted here
+export function paceOf(b, { tag = null, now = clockMs() } = {}) {
+  const cards = (tag ? b.tagCards(tag) : [...b.cards.values()]).filter((c) => c.kind !== 'requirement');
+  const { columns, done, filed } = countCards(b, cards, now);
+  return { tag, open: Object.fromEntries(PACE_COLUMNS.map((k) => [k, columns[k] ?? 0])), done, filed };
 }
 
 export function paceText({ tag, open, done, filed }) {

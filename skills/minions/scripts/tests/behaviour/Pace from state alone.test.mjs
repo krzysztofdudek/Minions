@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv } from '../board.mjs';
-import { board, card, leaf, land, owner, forgetful } from '../Criteria kit.mjs';
-import { asking } from '../Random orders kit.mjs';
+import { board, card, leaf, land, owner, forgetful, prove } from '../Criteria kit.mjs';
+import { Ctx } from '../../lib/context.mjs';
+import { parseArgs } from '../../lib/args.mjs';
 import { clockMs } from '../../lib/clock.mjs';
 import { paceJson } from '../../lib/pace.mjs';
-import { stats } from '../../lib/health.mjs';
+import { health, stats } from '../../lib/health.mjs';
+import { digest } from '../../lib/views.mjs';
 
 const HOUR = 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
@@ -17,10 +19,12 @@ const finish = (e, no) => {
 };
 
 // the commands' answer, which has to be the same once every past entry is gone
+const context = (e) => new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+
 function counted(e) {
   const { done, filed } = e.json(['pace']);
   const finished = e.json(['stats']).cards.columns.done ?? 0;
-  const ctx = asking(e);
+  const ctx = context(e);
   ctx.board = () => forgetful(e);
   const alone = paceJson(ctx.board(), { now: clockMs() });
   assert.deepEqual([alone.done, alone.filed, stats(ctx).cards.columns.done ?? 0], [done, filed, finished]);
@@ -82,4 +86,37 @@ test('a landing counts its card as done until it is reverted, and the next landi
   land(e, no, 'open-2.txt');
   owner(e, 'see', String(no), '--note', 'it opens', '--by', 'tester');
   assert.deepEqual(counted(e).done, [1, 1, 1]);
+}));
+
+// every count a command gives, asked of the board as read and again with the list of past entries gone
+function everyCount(e, emptied) {
+  const ctx = context(e);
+  const b = ctx.board();
+  if (emptied) {
+    b.events.length = 0;
+    b.byId.clear();
+    ctx.board = () => b;
+  }
+  const page = digest(ctx);
+  const { requirements, debt } = health(ctx);
+  return {
+    pace: paceJson(b, { now: clockMs() }).text,
+    stats: stats(ctx).cards,
+    next: page.counts,
+    lines: page.lines.filter((l) => /^(cards|tags|in work outside)\b/.test(l)),
+    health: { requirements: requirements?.text, debt: debt.text },
+  };
+}
+
+test('with the list of past entries gone, every count of cards reads as before, also of a card a run of a check made done', withEnv({}, (e) => {
+  board(e);
+  const req = leaf(e, 'the list exports', '[run:slow] the export passes');
+  e.ok(['probe', String(req), '--test', 'export', '--criterion', '1']);
+  land(e, card(e, `${req}.1`), 'export.txt');
+  prove(e);
+  const waits = leaf(e, 'the list prints', '[see] the list prints');
+  card(e, `${waits}.1`);
+  const whole = everyCount(e, false);
+  assert.match(whole.pace, /last 3 h: 1 done, 2 filed/);
+  assert.deepEqual(everyCount(e, true), whole);
 }));
