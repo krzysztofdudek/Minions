@@ -30,3 +30,12 @@ test('a card that waits for the debt review of its area is suggested the call th
   e.clock.shift(DAY);
   assert.match(e.ok(['show', next]), /review --debt --area till$/m);
 }));
+
+test('a suggested debt review gives an area whose name holds a space in quotes', withEnv({}, (e) => {
+  e.board('a shop', ['--words', 'go']);
+  const card = String(e.matter('the till is described', ['--c', '[see] it reads well', '--area', 'front till']));
+  e.ok(['done', card, '--note', 'made by hand', '--by', 'w7']);
+  e.ok(['review', '--debt', '--area', 'front till']);
+  e.clock.shift(DAY);
+  assert.match(e.ok(['show', card]), /review --debt --area "front till"$/m);
+}));

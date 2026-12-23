@@ -851,7 +851,7 @@ function cmdApply(ctx, ch) {
   ctx.out(`${label} applied`);
   // the replay of a change of a rule opens with the line that names what it recorded, and the answer to applying it ends with that line
   const [recorded, ...said] = ch.what === 'rule' ? lines : [null, ...lines];
-  [...said.filter((l) => !l.startsWith('read as:')), ...tellReadAgain(ctx, before), ...(recorded ? [recorded] : [])].forEach((l) => ctx.out(l));
+  [...said.filter((l) => ch.what === 'rule' || !l.startsWith('read as:')), ...tellReadAgain(ctx, before), ...(recorded ? [recorded] : [])].forEach((l) => ctx.out(l));
 }
 
 function cmdDrop(ctx, ch) {

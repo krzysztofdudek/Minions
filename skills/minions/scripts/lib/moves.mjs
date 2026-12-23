@@ -7,7 +7,7 @@ import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
 import { splitId } from './ids.mjs';
 import { writerId } from './store.mjs';
-import { pidAlive, cut, plural, personAt } from './util.mjs';
+import { pidAlive, cut, plural, personAt, quote } from './util.mjs';
 import { notRunOf, notRunReason } from './runs.mjs';
 import { pickKey } from './agents.mjs';
 import { commitInfo, uncommittedPaths, revParse } from './git.mjs';
@@ -24,7 +24,7 @@ import { unanswered } from './account.mjs';
 import { shutText, windowsText } from './windows.mjs';
 
 export function debtReviewCall(b, repo, area = null) {
-  return `review --debt${area ? ` --area ${area}` : ''}${b.otherRepo(repo) ? ` --repo ${repo}` : ''}`;
+  return `review --debt${area ? ` --area ${quote(area)}` : ''}${b.otherRepo(repo) ? ` --repo ${quote(repo)}` : ''}`;
 }
 
 // the call that brings a reviewer to a review again: every place that suggests one reads it here
