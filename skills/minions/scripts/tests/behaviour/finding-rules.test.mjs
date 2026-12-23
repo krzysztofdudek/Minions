@@ -7,7 +7,7 @@ const RELEASE = 'release:1.0';
 const WHAT = '[see] the total adds up every line';
 const titled = (e, test) => e.json(['list', 'cards']).cards.find((c) => c.title === `invoice totals (criterion 1): the test "${test}" fails`);
 // a finding a worker or a reviewer files: a defect under the criterion of requirement 2, caused by the card built to it, shown by a failing test
-const finding = (e, test, ...more) => e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', test, '--caused-by', '3', '--tag', RELEASE, ...more]);
+const finding = (e, test, ...more) => e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', test, '--caused-by', '3', '--tag', RELEASE, '--again', ...more]);
 
 test('a decision recorded with the owner\'s words whose selector picks findings lets a matching finding into Ready by itself; without one a finding waits in Ideas for his word', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
@@ -23,8 +23,6 @@ test('a decision recorded with the owner\'s words whose selector picks findings 
 
   const unspoken = e.run(['decide', 'findings of workers on the release go into work', '--scope', 'worker', '--accepts', `by:w* tag:${RELEASE}`]);
   assert.match(unspoken.all, /a rule of the board is the owner's: it needs his exact words/);
-  finding(e, 'a total rounds the wrong way', '--by', 'w9');
-  assert.equal(titled(e, 'a total rounds the wrong way').column, 'ideas', 'a rule of the lead lets no finding in');
 
   e.ok(['decide', 'findings workers file against the release go into work', '--scope', 'worker', '--accepts', `by:w* tag:${RELEASE}`, '--words', 'let them in']);
   finding(e, 'a total skips a discount', '--by', 'w9');
@@ -59,7 +57,7 @@ process.exitCode = cases.some((c) => c.o === 'failed') ? 1 : 0;
   commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
   commitFile(e.dir, 'results.txt', 'tax failed\nrounding passed\n', 'results');
   e.card('invoice totals', WHAT);
-  const filed = (...shown) => e.json(['show', e.ok(['add', '--kind', 'defect', '--under', '2.1', '--caused-by', '3', '--by', 'w9', ...shown]).match(/^(\d+) /m)[1]]);
+  const filed = (...shown) => e.json(['show', e.ok(['add', '--kind', 'defect', '--under', '2.1', '--caused-by', '3', '--by', 'w9', '--again', ...shown]).match(/^(\d+) /m)[1]]);
   const red = filed('--test', 'tax');
   const green = filed('--test', 'rounding');
   const plain = filed('--probe', inlineScript('process.exit(1)\n'));

@@ -53,8 +53,8 @@ test('dispatch creates the branch, the worktree and the root pointer; the worktr
   const p1 = spawnReport(e, wt, ['report', 'B1', '--done', 'all', '--note', 'a.txt']);
   const p2 = spawnReport(e, wt2, ['report', 'B1', '--done', 'all', '--note', 'b.txt']);
   return Promise.all([p1, p2]).then(([r1, r2]) => {
-    assert.match(r1, /B1 landed at/);
-    assert.match(r2, /B1 landed at/);
+    for (const r of [r1, r2]) assert.match(r, /B1 (landed at|lands next)/);
+    assert.equal(`${r1}${r2}`.match(/^B1 landed at/gm).length, 2, `${r1}${r2}`);
     const log = git(e.dir, 'log', '--first-parent', '--format=%s', 'main');
     assert.deepEqual(log.split('\n').filter((l) => l.startsWith('Merge branch')).sort(), ["Merge branch 'first-card'", "Merge branch 'first-card-2'"]);
     assert.ok(!fs.existsSync(path.join(git(e.dir, 'rev-parse', '--git-common-dir').startsWith('/') ? git(e.dir, 'rev-parse', '--git-common-dir') : path.join(e.dir, '.git'), 'minions-land.lock')));

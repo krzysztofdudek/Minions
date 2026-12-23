@@ -53,7 +53,7 @@ Then, in order:
    2b.
    **Reported batches that nothing lands.**
    With `deliver` local, `land.auto` on and the engine on: land each reported batch that needs no review, waits for neither a question nor a red target, and has no live worker and no report of it in progress: first, alone, each one that came back for a landing conflict, then two or more of one repository together, and each one that leaves alone, in report order, as `land` does (7.7, Landing together).
-   It does not wait for the landing lock: a landing another command holds is tried again on the next tick.
+   It does not wait for the landing turn or lock: a landing another command holds is tried again on the next tick, and a landing asked for by hand while the engine lands is taken by the engine when its own is done (7.7).
    A batch that could not land is tried again when its batch or the target moves, and `next` says why it waits when uncommitted changes in the target's checkout block it.
    It starts no agent, so it runs with no worker runner set.
    After those landings it runs each interval gate that is due, for each repository with a checkout here, on the target's tip (7.7, Gates on an interval); a red one stops no landing and files the defect of the landing that broke it.
