@@ -12,7 +12,7 @@ export const REASONS = {
   held: 'it asks what another machine is told of a batch or a run that one machine holds, and no card says yet who holds it and where',
   gone: 'it asks for what a shared board of the new form does away with: labels of a machine, sync.push and sync.keep, merged files, a batch that another machine goes on with',
   past: 'the command answers from the past entries of the board, which the new form does not hand out',
-  ended: 'it asks for a question, a rule or a text after it has ended, and nothing reads the past of one thing back yet',
+  ended: 'it lists what has ended, or reads it from another thing: only a question or a rule named by its number is read again once it has gone',
   setting: 'it sets a setting that the new form does not have',
   asks: 'who asks stays with a question as it was when it was asked, and the test wants the name the lead has now',
   files: 'it writes or reads the event files, damages them or counts what lies in them',
@@ -24,7 +24,6 @@ export const REASONS = {
 export const LIST = {
   cards: {
     'A rule is replaced once.test.mjs': {
-      'a rule that was replaced or ended is not replaced again, by his words or in a proposal': 'ended',
       'of two proposals that wait on one rule, the first yes holds and the second is refused with what holds now and whose it is': 'ended',
     },
     'Intake line dropped cards.test.mjs': {

@@ -73,21 +73,20 @@ function pastOf(root, state) {
     lastBy: (ms) => all().reduce((n, line) => (!line.second && Date.parse(line.at) + 1000 <= ms ? Math.max(n, line.n ?? splitId(line.id)[1]) : n), 0),
     gone: () => goneIn(all()),
     textOf: (file) => storeOf(root).versions(file, 2, past.tip).find((one) => typeof one.text === 'string')?.text ?? null,
-    // this board with a question or a rule that has gone, the rule that ended it and the one it ended, as they stood last, or null when there was none of that number
+    // this board with a question or a rule that has gone, each rule that ended it or was ended by it, and what ended those, as they stood last, or null when there was
+    // none of that number
     withGone(label) {
       const files = new Map(state.files);
       const put = (name) => {
-        const file = fileOfLabel(name);
-        if (!file || past.tip === null || files.has(file)) return null;
-        const text = past.textOf(file);
-        if (text !== null) files.set(file, text);
-        return text;
+        const file = name ? fileOfLabel(name) : null;
+        const text = file && past.tip !== null && !files.has(file) ? past.textOf(file) : null;
+        if (text === null) return false;
+        files.set(file, text);
+        const { ended, overturns } = JSON.parse(text);
+        [ended?.by, overturns].forEach(put);
+        return true;
       };
-      const text = put(label);
-      if (text === null) return null;
-      const { ended, overturns } = JSON.parse(text);
-      for (const other of [ended?.by, overturns]) if (other) put(other);
-      return boardOf(root, { ...state, files });
+      return put(label) ? boardOf(root, { ...state, files }) : null;
     },
   };
   return past;
