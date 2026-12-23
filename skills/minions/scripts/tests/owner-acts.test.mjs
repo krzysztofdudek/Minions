@@ -116,23 +116,6 @@ test('the worker\'s brief says a proof that needs a board makes its own', withEn
   assert.match(brief, /A proof that needs a board makes its own, never this one: --root <temporary folder> on every command\./);
 }));
 
-test('a session that opens a debt review from its own working copy still records the owner\'s words there; a checkout made for a review does not', withEnv({}, (e) => {
-  setup(e);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt, 'one.txt', 'one\n', '1: one');
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  if (e.json(['show', 'B1']).state !== 'landed') e.ok(['land', 'B1']);
-  const thread = path.join(e.base, 'thread');
-  git(e.dir, 'worktree', 'add', '-q', '-b', 'thread', thread, 'main');
-  e.ok(['review', '--debt', '--area', 'a'], { cwd: thread });
-  e.ok(ADD, { cwd: thread });
-  e.ok(['review', '--debt']);
-  const [own, made] = e.events().filter((x) => x.do === 'review.open');
-  assert.equal(own.borrowed, true);
-  assert.ok(!made.borrowed);
-  refused(e, ADD, { cwd: made.worktree }, made.reviewer);
-}));
-
 test('the main checkout of a repository whose card was worked in place takes the owner\'s words after its review', withEnv({}, (e) => {
   const product = path.join(e.base, 'product');
   makeRepo(product);

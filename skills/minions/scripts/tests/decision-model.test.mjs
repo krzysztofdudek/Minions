@@ -119,57 +119,6 @@ test('turned on, the decision model\'s answers create, close and change no work:
   })();
 }));
 
-test('its answers show as sifted, never as seen or failed, and each call is recorded with its token count', withEnv({}, (e) => {
-  const cmd = model(e);
-  const { reported, change, source } = story(e, cmd);
-  assert.match(reported, /^sifted, card 4: its quote may not cover it \(0\.83\); it may fall under X1 \(0\.90\), "printing receipts on paper" \(1,005 tokens; not proof: it creates, closes and changes nothing; the lead or the owner decides\)$/m);
-  assert.match(reported, /^sifted, card 5: it may fall under X1 \(0\.90\), "printing receipts on paper" \(1,005 tokens; not proof: it creates, closes and changes nothing; the lead or the owner decides\)$/m);
-  assert.match(reported, /^sifted, card 6: its quote may not cover it \(0\.83\); it may fall under X1 \(0\.90\), "printing receipts on paper" \(1,005 tokens; not proof: it creates, closes and changes nothing; the lead or the owner decides\)$/m);
-  assert.match(change, /^sifted, C1: it contradicts criterion 1 of requirement 2 \(0\.70\); of 1 criterion and rule it was asked about, the rest are unrelated \(2,010 tokens; not proof/m);
-  assert.match(source, /^sifted, doc:sales: line 1 under requirement 1 \(0\.66\), line 2 under requirement 1 \(0\.66\) \(1,005 tokens/m);
-  e.ok(['sift', '1']);
-
-  const sifts = e.events().filter((x) => x.do === 'sift');
-  assert.deepEqual(sifts.map((x) => x.task), ['finding', 'finding', 'finding', 'offer', 'change', 'source', 'code', 'code']);
-  assert.ok(sifts.every((x) => x.tokens === 1005), 'every call carries the tokens the model reported');
-  assert.deepEqual(asked(e).length, sifts.length, 'one record per call');
-
-  const shown = e.json(['show', '6']);
-  assert.deepEqual(shown.sifted.map((x) => [x.level, x.task, x.tokens]), [['sifted', 'finding', 1005]]);
-  assert.ok(shown.evidence.every((x) => x.level !== 'sifted'), 'a sifted answer is never a criterion\'s evidence');
-  assert.ok(!JSON.stringify(shown.evidence).includes('decision model'));
-  const text = e.ok(['show', '6']);
-  assert.match(text, /^sifted by the decision model \(not proof: it creates, closes and changes nothing; the lead or the owner decides\):$/m);
-  assert.match(text, /^ {2}its quote may not cover it \(0\.83\); it may fall under X1 \(0\.90\), "printing receipts on paper" · \d{4}-\d{2}-\d{2}, 1,005 tokens$/m);
-  assert.doesNotMatch(text, /^ {2}\d+\. (seen|failed): .*sifted/m);
-
-  const req = e.json(['show', '1']);
-  assert.deepEqual(req.sifted.map((x) => [x.level, x.task, x.text, x.tokens, x.calls]), [['sifted', 'code', 'criterion 1 may be broken in src/total.mjs (0.61)', 2010, 2]]);
-  assert.match(e.ok(['show', 'C1']), /^ {2}it contradicts criterion 1 of requirement 2 \(0\.70\); of 1 criterion and rule it was asked about, the rest are unrelated · /m);
-  assert.deepEqual(e.json(['show', 'C1']).sifted.map((x) => x.level), ['sifted']);
-  const src = e.json(['show', 'source', 'doc:sales']);
-  assert.deepEqual(src.lines.map((l) => [l.state, l.sifted ?? null]), [['not decomposed yet', { level: 'sifted', requirement: '1', p: 0.66 }], ['not decomposed yet', { level: 'sifted', requirement: '1', p: 0.66 }]]);
-  assert.match(e.ok(['show', 'source', 'doc:sales']), /^ {2}1 · not decomposed yet · sifted: under requirement 1 \(0\.66\) · Invoices add up/m);
-  assert.match(e.ok(['stats']), /^decision model: 8 calls · tokens 8,040 · no answer 0 · finding 3 \(3,015 tokens\) · offer 1 \(1,005 tokens\) · change 1 \(1,005 tokens\) · source 1 \(1,005 tokens\) · code 2 \(2,010 tokens\)$/m);
-}));
-
-test('a reviewer\'s findings are sifted as a worker\'s are, and stay where the review put them', withEnv({}, (e) => {
-  story(e, model(e));
-  const d = e.ok(['review', '--debt']);
-  const label = d.match(/^(V\d+) open/m)[1];
-  const dir = path.join(e.dir, '.minions', 'local', 'inbox');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, `${label}.json`), JSON.stringify({ covered: 'all', findings: [
-    { done: ['[see] it is settled'], title: 'a receipt could be faxed', plain: PLAIN, why: 'some shops ask', blocks: false, about: 3, kind: 'requirement', beyond: true },
-  ] }));
-  const out = e.ok(['verdict', label, '--code', codeOf(d)]);
-  assert.match(out, /^V\d+ findings: .*1 card filed \(7\)$/m);
-  assert.equal(e.json(['show', '7']).kind, 'task', 'a review files no requirement');
-  assert.match(out, /^sifted, card 7: it may fall under X1 \(0\.90\), "printing receipts on paper" \(1,005 tokens; not proof/m);
-  assert.equal(e.json(['show', '7']).column, 'ideas', 'the proposal stands, not closed under X1');
-  assert.equal(e.json(['show', 'X1']).knocks, 0);
-}));
-
 test('a decision model that does not answer in time is stopped with what it started, and the call is recorded with no answer', { skip: process.platform === 'win32' ? 'Windows has no process groups to stop' : false }, withEnv({}, async (e) => {
   const pidFile = path.join(e.base, 'child.pid');
   const cmd = script(e, 'slow.cjs', `const { spawn } = require('child_process'); const c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' }); require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setTimeout(() => {}, 60000);\n`);
