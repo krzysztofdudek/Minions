@@ -151,7 +151,7 @@ function takeNamed(b, x, r, byName) {
 const commandsOf = ({ cmd = null, only = null }) => `${cmd}\0${only}`;
 
 const listed = new WeakMap();
-export function listOf(named) {
+function listOf(named) {
   if (named.every) return 'every';
   if (!listed.has(named.tests)) listed.set(named.tests, JSON.stringify(named.tests));
   return listed.get(named.tests);
