@@ -9,7 +9,8 @@
 // The log may go at any time, a day of it or all: what lies in work/ names nothing there that it cannot do without. So the file of an open batch holds the whole
 // last report, of an earlier one what a landing or a review still reads, and of a verdict all but the findings nobody confirmed and what it did not look at.
 // A thing whose number another has too, or that waits for its number, is named with its id.
-import { before, inOrder } from './shapes.mjs';
+import { idsOf, labelsOf } from './labels.mjs';
+import { before, inOrder, plain } from './shapes.mjs';
 
 // Every field a thing may have. One that is not here is written all the same and told to whoever writes the board, which in the tests is an error, so nothing
 // lies in these files for long that nobody described.
@@ -27,6 +28,17 @@ const FIELDS = {
   ],
   agents: ['role', 'ref', 'runner', 'model', 'pid', 'attempt', 'state', 'exit', 'secs', 'usage', 'key', 'machine', 'seen', 'checkout', 'limit', 'gap', 'endAt', 'endN', 'thread', 'resumes', 'resumedN', 'told', 'gone'],
   leads: ['situation', 'ref', 'entry', 'key', 'cards', 'sentences', 'state', 'note', 'outcome', 'closedAt', 'closedN'],
+};
+
+// The rules and the questions that a batch was built under and an agent has met are named by their labels, so one that has gone still has the name a person knows.
+const mapped = (value, turn) => Object.fromEntries(Object.entries(value).map(([key, one]) => [key, turn(one)]));
+const named = (turn) => ({
+  write: (value, thing, { spell, place }, board) => spell(plain(turn(value, (ids) => labelsOf(board, ids))), place),
+  read: (held, thing, board) => turn(held, (labels) => idsOf(board, labels)),
+});
+const FORMS = {
+  batches: { built: named((built, names) => mapped(built, names)) },
+  agents: { seen: named((seen, names) => mapped(seen, ({ rules, criteria }) => ({ rules: names(rules), criteria }))) },
 };
 
 const LETTER = { batches: 'B', runs: 'R', reviews: 'V', agents: 'A', leads: 'L' };
@@ -148,7 +160,7 @@ function things(part) {
   return {
     folder: true,
     takes,
-    write({ part: name, place }, map, { fields }, { places, work, unknown }) {
+    write({ part: name, place }, map, { fields }, { places, work, unknown, board }) {
       const lists = new Map();
       const pieces = [];
       for (const [id, thing] of inOrder({ part: name }, map)) {
@@ -166,19 +178,21 @@ function things(part) {
           files.set(text, said.file);
           return { name: text, instead: said.instead };
         });
-        const spelled = fields(thing, [...place, id], { inLog, toLog: (key, text) => texts.push([files.get(key), key, text]) });
+        const spelled = fields(thing, [...place, id], { forms: FORMS[part], board, inLog, toLog: (key, text) => texts.push([files.get(key), key, text]) });
         if (to.its) lists.set(to.file, [...lists.get(to.file) ?? [], inOneLine(spelled)]);
         else pieces.push(...spelled.map(([key, text]) => [to.file, key, text]));
         pieces.push(...texts);
       }
       return [...pieces, ...[...lists].map(([file, list]) => [file, ITS[part], `[\n${list.join(',\n')}\n]`])];
     },
-    read(kind, files, { value }) {
+    read(kind, files, { value, after }) {
       const found = [...files].flatMap(([name, content]) => {
         if (part === 'batches') return [Object.fromEntries(Object.entries(content).filter(([key]) => !Object.values(ITS).includes(key)))];
         return mine.test(name) ? [content] : content[ITS[part]] ?? [];
       });
-      return new Map(found.map((thing) => value(thing)).sort(before).map((thing) => [thing.id, thing]));
+      const all = found.map((thing) => value(thing)).sort(before);
+      for (const [field, { read }] of Object.entries(FORMS[part] ?? {})) after((board) => { for (const thing of all) if (thing[field] != null) thing[field] = read(thing[field], thing, board); });
+      return new Map(all.map((thing) => [thing.id, thing]));
     },
   };
 }

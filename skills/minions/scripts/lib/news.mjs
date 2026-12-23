@@ -80,7 +80,7 @@ function changedSince(b, batches, seen) {
   const came = [...now].find((id) => !then.has(id));
   if (came) return { kind: 'rule', text: `rule D${b.decisions.get(came).no}, which now reaches it` };
   const gone = [...then].find((id) => !now.has(id));
-  return gone ? { kind: 'rule', text: b.decisions.has(gone) ? `the end of rule ${b.label(gone)} for it` : 'the end of a rule for it' } : null;
+  return gone ? { kind: 'rule', text: `the end of rule ${b.label(gone)} for it` } : null;
 }
 
 // What came since `since` that gives the next agent on these cards, batches or reviews something to work from, and nothing else:
