@@ -554,13 +554,26 @@ minions overturn <D> --in C<n> ["<what holds instead>"]
 
 Anyone. Files a question to the owner, to the lead, or to someone outside. A question to the owner has the five parts the core's model names, one flag each. Write it for a person who knows only the product: say what each thing is and what each option gives or costs him, and name no card, batch, file or command. A call that lacks a part is refused, records nothing, and prints the command to complete.
 
+A bigger matter has more parts than a command line holds. They come as one JSON file (`ask --file <path>`) or on standard input (`ask -`), with the flags of what waits (`--blocks`, `--nothing-waits`, `--meanwhile`, `--scope` and the others) beside it:
+
+```
+{"short": "the matter for the list", "text": "the question?", "context": "what he needs to know", "details": "what an architect would be told",
+ "options": [{"choice": "one way", "leads": "what follows", "recommended": "why you advise it", "preview": [["left", "right"]]}, {"choice": "another", "leads": "what follows"}],
+ "files": ["<card>/<exhibit>"], "links": ["https://…"], "weight": 1, "stands": "what stands still", "stands_short": "the same, short",
+ "meanwhile": "what is done until he answers", "without": "what happens without an answer", "by": "2030-01-31T10:00+01:00", "permanent": false}
+```
+
+`weight` is 0 (nothing stands still), 1 or 2 (something waits) or 3 (work stands), and `stands_short` goes only with 1 to 3. `by` is a moment still to come, with its hour. `recommended` stands on one option. `details` may name concepts and tools; every other part is written as the context is. A part given in the file and on the command line is refused, and so is a part the form does not have. `show`, `owner` and `owner --json` give each part as written; `list questions` shows the short name. The limits, in characters as a person counts them (a letter with its mark and an emoji are one): short 45, the question 300, context 12,000, details 6,000 and 15 to 400 words, 2 to 4 options, a choice 120, what it leads to 400, the advice 400, up to 12 pictures, up to 6 pairs of preview with texts of 79, stands 400, stands_short 25, meanwhile 200, without 400. Every part over its limit is named in one refusal, and nothing is recorded. The limits hold for a question to the owner alone.
+
 ```
 minions ask "<question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>"… --recommend <n> --because "<why>" (--blocks <cards or references> | --tag <tag> | --nothing-waits | --meanwhile <n> --allowed-by "<the owner's sentence>" [--blocks <cards or references>]) [--look <card>/<exhibit>|<http address>]… [--not-before <a date, a card or a tag>] [--act "<option> <act> <what it acts on>"]… [--scope <scope>]… [--remark <address> --from <B>]
 minions ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<what happens meanwhile>" | --meanwhile <n> --allowed-by "<the owner's sentence>"] [--option "<a choice>"]… [--blocks <cards or references>] [--about "<what it was about>" --decided "<what was decided>" --means "<what it means for the owner>"]
+minions ask --file <question.json> | -   (to the owner with every part, the flags of what waits beside it)
 ```
 
 - `"<question>?"`: ends with one question mark and holds no other.
 - `--context`: what he needs to know to answer.
+- `--file <question.json>`, or `-` for standard input: a question to the owner with every part, in the form shown above; only the flags of what waits stand beside it.
 - `--option "<choice> => <what it leads to>"`: one choice and where it leads. Give two to four.
 - `--recommend <n>`: the number of the option you recommend. `--because` gives the reason.
 - `--meanwhile <n> --allowed-by "<his sentence>"`: work goes on with option `<n>` until he answers, and no card waits. It takes a sentence of his that lets such work go on, word for word; without one `ask` refuses it. The sentence stands with the question. The option's choice is the question's default, and an answer against it sends work back.
