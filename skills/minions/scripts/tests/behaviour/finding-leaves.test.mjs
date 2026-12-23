@@ -99,3 +99,19 @@ test("a defect a reviewer files carries no release or engine tag, the owner's ye
   owner(e, ['accept', '4']);
   assert.equal(column(e, 4), 'agreed', 'his yes takes the proposed requirement into the tree');
 }));
+
+test('a finding of a review is added to the proposal it names, no second card is filed and the batch is not sent back', withEnv({}, (e) => {
+  shop(e);
+  e.ok(['set', 'land.auto', 'false', ...words]);
+  const wt = wtOf(e.ok(['dispatch', '3']));
+  commitFile(wt, 'work.txt', 'work\n', 'work');
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: { state: 'done', proof: 'work.txt' } }, found: [{ beyond: true, title: 'a receipt names the cashier', plain: PLAIN, criteria: ['[see] the cashier is named'] }] }) });
+  const proposal = titled(e, 'a receipt names the cashier').no;
+  const before = e.json(['list', 'cards']).cards.length;
+  const code = codeOf(e.ok(['review', 'B1']));
+  inbox(e, 'V1', { findings: [{ title: 'a reprint names no cashier', plain: PLAIN, why: 'w', blocks: false, beyond: true, adds_to: proposal }] });
+  assert.match(e.ok(['verdict', 'V1', '--code', code]), /^V1 approve: B1$/m);
+  assert.equal(e.json(['list', 'cards']).cards.length, before);
+  assert.match(e.ok(['show', String(proposal)]), /^added by a finding of V1 \(r1\): a reprint names no cashier/m);
+  assert.notEqual(e.json(['show', 'B1']).state, 'back');
+}));
