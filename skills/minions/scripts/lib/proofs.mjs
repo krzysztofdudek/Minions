@@ -3,7 +3,7 @@
 // said of them is kept whoever names them, and a criterion reads it there, so tests named elsewhere for a time are heard all the same. What a criterion holds
 // itself is which results count for it: the act that takes work off the target, or takes a card back, says there and then that only a result given after it, on
 // a commit that holds what the criterion waits for, counts again.
-import { allPassed, outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet, ownOutcome } from './outcomes.mjs';
+import { allPassed, outcomesByName, outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet, ownOutcome } from './outcomes.mjs';
 import { notRunOf } from './runs.mjs';
 import { sameWords } from './rebase.mjs';
 import { isNamed, namedEarlier } from './rewording.mjs';
@@ -14,7 +14,7 @@ import { changeParts, newCriteria } from './state.mjs';
 const KEPT = 20;
 
 export function newProofs() {
-  return { landCheck: null, recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), asks: new Set(), requirements: [], changed: new Set(), far: new Set(), parents: new Set(), hears: new Set(), repos: new Set() };
+  return { landCheck: null, recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), asks: new Set(), requirements: [], changed: new Set(), far: new Set(), parents: new Set(), hears: new Map(), repos: new Set() };
 }
 
 const workIn = (c) => !!(c.landed || c.done);
@@ -117,18 +117,18 @@ function counts(b, slot, r, { named = false, since = slot.n } = {}) {
 // What the runs on the target said of tests named together: a run that speaks for all of them and lists every one as passed proves them; until one does, the last
 // such run says which failed, which it does not list and which it skipped. A later run that lists one failed or not at all takes the proof away until a run lists
 // them all as passed again; kept is the green that run broke, and broken the run that broke it. Gives whether they turned.
-function takeNamed(b, x, r) {
+function takeNamed(b, x, r, byName) {
   if (r.cmd !== (r.asked ? x.only : x.cmd) || !speaksFor(r, x)) return false;
   const against = (x.green ?? x.broken ?? x.last)?.run;
   if (against && behind(b, r, against)) return false;
   const was = x.green;
   // most runs say again what the one before them said
-  if (was && !x.every && allPassed(r, x.tests)) {
+  if (was && !x.every && allPassed(r, x.tests, byName)) {
     x.last = { run: r, outcomes: was.outcomes };
     x.green = x.last;
     return false;
   }
-  x.last = { run: r, outcomes: outcomesFor(r, x) };
+  x.last = { run: r, outcomes: outcomesFor(r, x, byName) };
   if (namedVerdict(x.last.outcomes) === 'green') {
     x.green = x.last;
     x.first ??= r;
@@ -225,7 +225,10 @@ function takeCheck(b, r) {
   const listing = !!r.tests?.length;
   const repo = b.repoKey(r.repo);
   const turned = new Set();
-  for (const lists of tests.get(r.check)?.get(repo)?.values() ?? []) for (const x of lists.values()) if ((listing || x.own) && takeNamed(b, x, r)) turned.add(x);
+  const heard = [...tests.get(r.check)?.get(repo)?.values() ?? []].flatMap((lists) => [...lists.values()].filter((x) => listing || x.own));
+  // a run lists hundreds of results, and the criteria name a few of them
+  const byName = heard.length ? outcomesByName(r.tests ?? [], new Set(heard.flatMap((x) => x.tests))) : null;
+  for (const x of heard) if (takeNamed(b, x, r, byName)) turned.add(x);
   const proves = provesWhole(r);
   if (proves) whole.set(wholeKey(b, repo, r.check), greenAfter(b, whole.get(wholeKey(b, repo, r.check)), r));
   const list = recent.get(r.check) ?? recent.set(r.check, []).get(r.check);
@@ -235,7 +238,7 @@ function takeCheck(b, r) {
     if (alike.length > KEPT) list.splice(list.indexOf(alike[0]), 1);
   }
   // a criterion turns with its tests, which it was asked with before, or with the first of their results that counts for it
-  for (const id of new Set([...b.proofs.hears, ...[...turned].flatMap((x) => [...x.askers])])) {
+  for (const id of new Set([...b.proofs.hears.get(r.check) ?? [], ...[...turned].flatMap((x) => [...x.askers])])) {
     const req = b.cards.get(id);
     if (!sameRepo(b, req, r)) continue;
     const slots = slotsOf(b, req);
@@ -515,9 +518,9 @@ function turnMarks(b, req, e) {
   }
   req.standing.proven = proven;
   // a green run of the check would prove what is not proven yet
-  const hears = own.items.some((x) => x.c.by === 'run' && !x.ok && (x.named || x.suite));
-  if (hears) b.proofs.hears.add(req.id);
-  else b.proofs.hears.delete(req.id);
+  const checks = own.items.filter((x) => x.c.by === 'run' && !x.ok && (x.named || x.suite)).map((x) => x.named?.check ?? x.check);
+  for (const known of b.proofs.hears.values()) known.delete(req.id);
+  for (const check of checks) (b.proofs.hears.get(check) ?? b.proofs.hears.set(check, new Set()).get(check)).add(req.id);
   for (const x of metOf(b, req, own)) {
     const slot = slots[x.index];
     if (x.met && !slot.met) slot.metAt = { ...actOf(b, e), commit: x.since?.commit ?? x.since?.tip ?? null };
@@ -711,9 +714,10 @@ const NAMES = new Set(['criterion.tests', 'probe.add', 'probe.retire', 'probe.un
 
 // from: the requirements the card of this write stood under before it
 export function keepProofs(b, e, from) {
+  if (!TAKE[e.do] && !CARDS.has(e.do) && e.card === undefined) return;
+  // a requirement is in the repositories its cards and their batches name
   const repo = e.repo ?? e.set?.repo;
   if (typeof repo === 'string') b.proofs.repos.add(repo);
-  if (!TAKE[e.do] && !CARDS.has(e.do) && e.card === undefined) return;
   if ((e.do === 'card.add' ? e.kind : e.do === 'card.edit' && e.set?.kind) && b.cards.has(e.card ?? e.id)) {
     const card = b.cards.get(e.card ?? e.id);
     b.proofs.requirements = [...b.proofs.requirements.filter((x) => x !== card), ...(card.kind === 'requirement' ? [card] : [])];
