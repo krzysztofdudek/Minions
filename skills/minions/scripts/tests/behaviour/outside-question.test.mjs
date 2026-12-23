@@ -59,9 +59,10 @@ test('an answer from outside is recorded by anyone with who gave it, and against
   const out = e.ok(['answer', 'Q1', 'no, keep it', '--who', 'Anna, finance', '--pick', 'none']);
   assert.match(out, /^Q1 answered by Anna, finance: “no, keep it” · no rule$/m);
   assert.match(out, /^the default was in force since .+: file what must be undone \(minions add --under <requirement>\.<n> --from Q1\)$/m);
-  const { answer } = e.thing('Q1');
+  const answer = e.state().record.find((x) => x.do === 'answer');
   assert.equal(answer.who, 'Anna, finance');
   assert.equal(answer.by, 'lead');
+  assert.equal(e.thing('Q1').answer.who, 'Anna, finance');
   assert.deepEqual(e.json(['list', 'decisions']).decisions, []);
   assert.equal(e.run(['answer', 'Q1', 'again', '--who', 'Anna, finance']).code, 1);
 }));
