@@ -4,8 +4,9 @@ import { commonDir, topLevel } from './git.mjs';
 import { runProbe } from './probes.mjs';
 import { probeNotRun } from './runs.mjs';
 import { clockNow } from './clock.mjs';
+import { compareNos } from './ids.mjs';
 import { Refusal, UsageError, cut, plural } from './util.mjs';
-import { releaseNote, noteLines, noteJson, leafEntries, formLeftOut, shippedCards, entryText, lastVersion, isVersion } from './shipping.mjs';
+import { leafEntries, formLeftOut, shippedCards, entryText, lastVersion, isVersion } from './shipping.mjs';
 import { endedRuleLines } from './views.mjs';
 import { releaseDescription, writeDescription, descriptionLines, descriptionJson, fileTouched, fileMerged } from './description.mjs';
 import { surfaceAtTag, surfaceItems } from './outside.mjs';
@@ -13,7 +14,7 @@ import { surfaceAtTag, surfaceItems } from './outside.mjs';
 export const CHANGELOG = 'CHANGELOG.md';
 
 // The order and the headings the owner's changelog rules give a version's section.
-export const GROUPS = [
+const GROUPS = [
   { key: 'upgrade', title: 'Before you upgrade' },
   { key: 'added', title: 'Added' },
   { key: 'changed', title: 'Changed' },
@@ -27,7 +28,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export const noCardLine = `no card carries a line for ${CHANGELOG}: the release writes each line from a requirement that the version's work added, changed, fixed or retired`;
 
-export function today() {
+function today() {
   const d = clockNow();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
@@ -67,7 +68,7 @@ function splitGroups(body) {
   return { intro: trimBlank(intro), groups: groups.map((g) => ({ ...g, lines: trimBlank(g.lines) })) };
 }
 
-export function releaseSection(base, version, date, entries) {
+function releaseSection(base, version, date, entries) {
   const { intro, groups } = splitGroups(base ?? []);
   const byTitle = new Map(groups.map((g) => [g.title.toLowerCase(), g]));
   const out = [`## ${version} (${date})`, ''];
@@ -157,7 +158,7 @@ function releaseWaits(b, repo) {
     .filter((c) => b.sameRepo(c.repo, repo))
     .map((card) => ({ card, probes: b.waitsForRelease(card) }))
     .filter((w) => w.probes)
-    .sort((x, y) => (typeof x.card.no === 'number' && typeof y.card.no === 'number' ? x.card.no - y.card.no : String(x.card.no).localeCompare(String(y.card.no))));
+    .sort((x, y) => compareNos(x.card, y.card));
 }
 
 function findingLines(ctx, findings) {
@@ -216,9 +217,8 @@ export function cmdRelease(ctx) {
   const res = writeRelease(text, version, date, [...upgrade.lines.map((line) => ({ group: 'upgrade', line })), ...entries]);
   const waits = releaseWaits(b, repo);
   const findings = b.findingsWaiting().filter((c) => b.sameRepo(c.repo, repo));
-  const note = releaseNote(b, since);
   const described = releaseDescription(b, { repo, top });
-  const json = { version, date, file, from: res.from, leaves: entries.map((x) => ({ no: x.leaf.no, group: x.group, line: x.line, cards: x.cards.map((c) => c.no) })), left: left.map((r) => ({ no: r.no, title: r.title })), section: res.section.join('\n'), waiting: waits.map(waitJson), findings: findings.map((c) => c.no), note: noteJson(b, note), ending: ending.map((d) => `D${d.no}`), upgrade: { from: upgrade.from, tag: upgrade.tag, measured: upgrade.measured, why: upgrade.why, lines: upgrade.lines } };
+  const json = { version, date, file, from: res.from, leaves: entries.map((x) => ({ no: x.leaf.no, group: x.group, line: x.line, cards: x.cards.map((c) => c.no) })), left: left.map((r) => ({ no: r.no, title: r.title })), section: res.section.join('\n'), waiting: waits.map(waitJson), findings: findings.map((c) => c.no), ending: ending.map((d) => `D${d.no}`), upgrade: { from: upgrade.from, tag: upgrade.tag, measured: upgrade.measured, why: upgrade.why, lines: upgrade.lines } };
   if (write) {
     fs.writeFileSync(file, res.text);
     if (described && !described.held) writeDescription(described);
@@ -235,7 +235,6 @@ export function cmdRelease(ctx) {
   if (ctx.json) return { ...json, description: descriptionJson(described), written: write, probes: ran.map(ranJson), closed: closing.map((w) => w.card.no) };
   ctx.out(res.section.join('\n').trimEnd());
   ctx.out('');
-  for (const line of noteLines(b, note)) ctx.out(line);
   if (upgrade.from) ctx.out(upgrade.measured ? `before you upgrade: ${upgrade.lines.length ? `${plural(upgrade.lines.length, 'surface item')} gone or renamed` : 'no surface item gone or renamed'} since ${upgrade.from}` : `before you upgrade: not measured, ${upgrade.why}`);
   ctx.out(`${plural(entries.length, 'requirement')} give${entries.length === 1 ? 's' : ''} a line: ${entries.map((x) => x.leaf.no).join(' ') || 'none'}${res.from ? `; the section starts from what ${CHANGELOG} holds under ${res.from === version ? version : res.from}` : ''}`);
   for (const x of entries) ctx.out(`  ${entryText(x)}`);

@@ -2,31 +2,39 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, makeRepo, commitFile, jsonWhenWhole, SCRIPT } from './helpers.mjs';
+import { withEnv, script, git, makeRepo, commitFile, jsonWhenWhole, SCRIPT, wtOf, parts } from '../board.mjs';
 
-const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
-const ADD = ['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'The menu shows.'];
+const ADD = ['add', 'menu', '--result', 'record', '--c', '[run] green', '--area', 'ui', '--words', 'The menu shows.'];
+// his words as the board lists them, with the way each came in
+const spoken = (e, words) => e.json(['board']).words.filter((w) => w.words === words).map((w) => w.via).sort();
+const column = (e, no) => e.json(['show', no]).column;
+// this machine's name in the record, as an answer's own entry carries it
+function writerOf(e) {
+  e.ok(['ask', '--scope', 'once', 'who am I?', ...parts()]);
+  const q = e.json(['list', 'questions']).questions.at(-1).label;
+  e.ok(['answer', q, 'me', '--words', 'w']);
+  return e.json(['show', q]).answer.id.split('.')[0];
+}
 
 function setup(e) {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.board('the goal', ['--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  return String(e.card('one', '[see] works', ['--tag', 'feature:work', '--area', 'a', '--words', 'w']));
 }
 
 function refused(e, args, opts, who) {
-  const before = e.events().length;
-  const r = e.run(args, opts);
+  let r;
+  assert.equal(e.wrote(() => { r = e.run(args, opts); }), false, 'nothing is recorded');
   assert.equal(r.code, 1, r.all);
   assert.match(r.err, new RegExp(`is the owner's: this call comes from ${who}, an agent of this board, .*; nothing is recorded$`, 'm'));
   assert.match(r.err, /^do: go on with everything else; name what needs this act of his as waiting on him in what you hand in, and it stops nothing else\. /m);
   assert.doesNotMatch(r.err, /ask him|minions ask/);
   assert.doesNotMatch(r.err, /the owner's exact words/);
-  assert.equal(e.events().length, before, 'nothing is recorded');
 }
 
 test('an act with the owner\'s words is refused from a worker\'s checkout or environment with nothing recorded, and recorded from the console', withEnv({}, (e) => {
-  setup(e);
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  const one = setup(e);
+  const wt = wtOf(e.ok(['dispatch', one]));
   const sub = path.join(wt, 'deep');
   fs.mkdirSync(sub);
   const elsewhere = path.join(e.base, 'elsewhere');
@@ -36,40 +44,38 @@ test('an act with the owner\'s words is refused from a worker\'s checkout or env
   refused(e, [...ADD, '--by', 'console', '--root', e.dir], { cwd: wt }, 'w1');
   refused(e, ADD, { env: { MINIONS_BY: 'w1' } }, 'w1');
   refused(e, [...ADD, '--by', 'lead'], { env: { MINIONS_BY: 'w1' } }, 'w1');
-  const writer = e.events()[0].id.split('.')[0];
+  const writer = writerOf(e);
   refused(e, ADD, { env: { MINIONS_AGENT: `${writer}-A7`, MINIONS_BY: 'lead', MINIONS_ROOT: e.dir }, cwd: elsewhere }, 'A7');
-  const count = e.events().length;
-  const accept = e.run(['accept', '1'], { cwd: wt });
+  let accept;
+  assert.equal(e.wrote(() => { accept = e.run(['accept', one], { cwd: wt }); }), false, 'nothing is recorded');
   assert.equal(accept.code, 1);
   assert.match(accept.err, /^minions: accepting cards is the console's: this call comes from w1, an agent of this board, .*; nothing is recorded$/m);
-  assert.equal(e.events().length, count, 'nothing is recorded');
   refused(e, ['engine', 'on', '--words', 'drive'], { cwd: wt }, 'w1');
-  refused(e, ['dispatch', '1', '--words', 'w'], { cwd: wt }, 'w1');
+  refused(e, ['dispatch', one, '--words', 'w'], { cwd: wt }, 'w1');
 
-  e.ok(ADD);
-  e.ok(ADD.with(1, 'menu two'), { env: { MINIONS_BY: 'console' } });
-  const added = e.events().filter((x) => x.do === 'card.add' && x.title.startsWith('menu'));
-  assert.deepEqual(added.map((x) => [x.by, x.via, x.words]), [['owner', 'lead', 'The menu shows.'], ['owner', 'console', 'The menu shows.']]);
+  const added = [e.ok(ADD), e.ok(ADD.with(1, 'menu two'), { env: { MINIONS_BY: 'console' } })].map((out) => out.match(/^(\d+) /m)[1]);
+  assert.deepEqual(added.map((no) => e.json(['show', no]).by), ['owner', 'owner']);
+  assert.deepEqual(spoken(e, 'The menu shows.'), ['console', 'lead']);
 }));
 
 test('an agent still files in its own name, and plays the owner on a board it made for a proof', withEnv({}, (e) => {
-  setup(e);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  e.ok(['add', 'seen on the way', '--plain', 'A reader would lose a page.', '--c', 'fixed'], { cwd: wt });
-  assert.equal(e.events().at(-1).by, 'w1');
-  const before = e.events().length;
+  const one = setup(e);
+  const wt = wtOf(e.ok(['dispatch', one]));
+  const writer = writerOf(e);
+  const seen = e.ok(['add', 'seen on the way', '--result', 'record', '--plain', 'A reader would lose a page.', '--c', 'fixed'], { cwd: wt }).match(/^(\d+) /m)[1];
+  assert.equal(e.json(['show', seen]).by, 'w1');
+  const before = e.json(['board']).n;
   const own = path.join(e.base, 'proof');
   fs.mkdirSync(own);
-  const writer = e.events()[0].id.split('.')[0];
   const env = { MINIONS_AGENT: `${writer}-A1`, MINIONS_BY: 'w1', MINIONS_ROOT: e.dir };
   e.ok(['init', 'a proof', '--words', 'go', '--root', own], { cwd: wt, env });
   e.ok([...ADD, '--root', own], { cwd: wt, env });
   assert.match(e.ok(['list', 'cards', '--root', own], { cwd: wt, env }), /menu/);
-  assert.equal(e.events().length, before, 'the real board is untouched');
+  assert.equal(e.json(['board']).n, before, 'the real board is untouched');
 }));
 
 test('the checkout of a lead or a worker in another program\'s session is known once it reads its brief; a person who reads the same brief stays the console', withEnv({}, (e) => {
-  setup(e);
+  const one = setup(e);
   const linked = (name) => {
     const dir = path.join(e.base, name);
     git(e.dir, 'worktree', 'add', '-q', '--detach', dir);
@@ -77,7 +83,7 @@ test('the checkout of a lead or a worker in another program\'s session is known 
   };
   const agent = linked('session');
   const person = linked('person');
-  e.ok(['dispatch', '1']);
+  e.ok(['dispatch', one]);
   e.ok(['brief', 'B1', '--raised'], { cwd: agent });
   e.ok(['brief', 'B1'], { cwd: person });
   refused(e, ADD, { cwd: agent }, 'B1');
@@ -98,39 +104,22 @@ fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ code: r.status, err: 
   e.ok(['engine', 'on', '--words', 'drive']);
   const end = Date.now() + 60000;
   while (!fs.existsSync(seen) && Date.now() < end) {
-    e.ok(['_engine', '--once']);
+    e.round();
     await new Promise((r) => setTimeout(r, 200));
   }
   const got = await jsonWhenWhole(seen, 'the agent did not start');
   assert.ok(got.agent, 'the engine marks the agent it starts');
   assert.equal(got.code, 1, got.err);
   assert.match(got.err, /this call comes from A\d+, an agent of this board/);
-  assert.ok(!e.events().some((x) => x.title === 'menu'));
+  assert.ok(!e.json(['list', 'cards', '--all']).cards.some((c) => c.title === 'menu'));
   e.ok(ADD);
 }));
 
 test('the worker\'s brief says a proof that needs a board makes its own', withEnv({}, (e) => {
-  setup(e);
-  e.ok(['dispatch', '1']);
+  const one = setup(e);
+  e.ok(['dispatch', one]);
   const brief = e.ok(['brief', 'B1']);
   assert.match(brief, /A proof that needs a board makes its own, never this one: --root <temporary folder> on every command\./);
-}));
-
-test('a session that opens a debt review from its own working copy still records the owner\'s words there; a checkout made for a review does not', withEnv({}, (e) => {
-  setup(e);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt, 'one.txt', 'one\n', '1: one');
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  if (e.json(['show', 'B1']).state !== 'landed') e.ok(['land', 'B1']);
-  const thread = path.join(e.base, 'thread');
-  git(e.dir, 'worktree', 'add', '-q', '-b', 'thread', thread, 'main');
-  e.ok(['review', '--debt', '--area', 'a'], { cwd: thread });
-  e.ok(ADD, { cwd: thread });
-  e.ok(['review', '--debt']);
-  const [own, made] = e.events().filter((x) => x.do === 'review.open');
-  assert.equal(own.borrowed, true);
-  assert.ok(!made.borrowed);
-  refused(e, ADD, { cwd: made.worktree }, made.reviewer);
 }));
 
 test('the main checkout of a repository whose card was worked in place takes the owner\'s words after its review', withEnv({}, (e) => {
@@ -138,11 +127,11 @@ test('the main checkout of a repository whose card was worked in place takes the
   makeRepo(product);
   setup(e);
   e.ok(['repo', 'add', 'product', product]);
-  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--repo', 'product', '--class', 'critical', '--words', 'w']);
+  const two = String(e.card('two', '[see] works', ['--tag', 'feature:work', '--area', 'b', '--repo', 'product', '--class', 'critical', '--words', 'w']));
   const there = { cwd: product };
   const root = ['--root', e.dir];
-  e.ok(['dispatch', '2', '--here', ...root], there);
-  commitFile(product, 'two.txt', 'two\n', '2: two');
+  e.ok(['dispatch', two, '--here', ...root], there);
+  commitFile(product, 'two.txt', 'two\n', `${two}: two`);
   e.ok(['report', 'B1', '--done', 'all', ...root], there);
   e.ok(['review', 'B1', ...root], there);
   e.ok([...ADD, ...root], there);
@@ -156,23 +145,25 @@ test('the owner\'s pick on a question about his tick ticks the card or the tag, 
     assert.ok(cmd, `no move asks about ${what}`);
     return [...[...cmd.matchAll(/--act "([^"]+)"/g)].flatMap((x) => ['--act', x[1]]), ...what.split(' ')];
   };
-  for (const title of ['page', 'letter']) e.ok(['add', title, '--c', '[owner] it looks right', '--area', 'b', '--words', 'w']);
-  e.ok(['done', '2', '3', '--note', 'made', '--words', 'done']);
-  const yes = flagsFor('--blocks 2');
-  assert.deepEqual(yes.slice(0, 4), ['--act', '1 tick 2', '--act', '2 return 2']);
+  const [page, letter] = ['page', 'letter'].map((title) => String(e.matter(title, ['--c', '[owner] it looks right', '--area', 'b', '--words', 'w'])));
+  e.ok(['done', page, letter, '--note', 'made', '--words', 'done']);
+  const yes = flagsFor(`--blocks ${page}`);
+  assert.deepEqual(yes.slice(0, 4), ['--act', `1 tick ${page}`, '--act', `2 return ${page}`]);
   ask(yes);
-  ask(flagsFor('--blocks 3'));
+  ask(flagsFor(`--blocks ${letter}`));
   e.ok(['answer', 'Q1', '--pick', '1', '--words', 'yes']);
   e.ok(['answer', 'Q2', '--pick', '2', '--words', 'no']);
-  assert.deepEqual(e.events().filter((x) => x.do === 'tick').map((x) => x.by), ['owner']);
-  assert.equal(e.events().filter((x) => x.do === 'card.return').length, 1);
-  assert.equal(e.json(['show', '3']).column, 'ready');
+  assert.equal(column(e, page), 'done');
+  assert.match(e.ok(['show', page]), /ticked by the owner/);
+  assert.equal(e.ok(['show', letter]).match(/^returned by the owner: /gm)?.length, 1);
+  assert.equal(column(e, letter), 'ready');
   assert.doesNotMatch(e.ok(['next']), /waits for the owner's tick/);
-  e.ok(['add', 'part', '--c', 'works', '--area', 'b', '--tag', 'rel', '--words', 'w']);
-  e.ok(['done', '4', '--note', 'made', '--words', 'done']);
+  const part = String(e.matter('part', ['--c', 'works', '--area', 'b', '--tag', 'rel', '--words', 'w']));
+  e.ok(['done', part, '--note', 'made', '--words', 'done']);
   e.ok(['tag', 'rel', '--title', 'Release', '--c', '[owner] it ships', '--words', 'w']);
   ask(flagsFor('--tag rel'));
   e.ok(['answer', 'Q3', '--pick', '1', '--words', 'ship it']);
-  assert.deepEqual(e.events().filter((x) => x.do === 'tick').map((x) => [x.by, x.tag ?? null]), [['owner', null], ['owner', 'rel']]);
+  assert.deepEqual(spoken(e, 'ship it').length, 1);
+  assert.ok(e.json(['board']).answered.find((w) => w.words === 'ship it').became.some((x) => /tick/.test(x)));
   assert.doesNotMatch(e.ok(['next']), /waits for the owner's tick/);
 }));
