@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, git } from '../board.mjs';
+import { ENV } from '../sync-kit.mjs';
 import { AT, PERSON, asked, boardOn, callOf, rulesOf, say, shared, told } from '../Say kit.mjs';
 
 const column = (m, no) => m.json(['show', String(no)]).column;
@@ -159,4 +160,33 @@ test('show of a question passed back from the one the owner answered prints the 
   assert.equal(say(m, { ...q, print }, 2).exit, 0);
   for (const passed of ['Q1', 'Q2']) assert.match(m.ok(['show', passed]), new RegExp(`^answered by ${PERSON} at ${AT}: Keep them$`, 'm'));
   assert.match(m.ok(['show', q.item]), /: option 2 "Keep them"$/m);
+}));
+
+test('an answer this clone holds is told whatever keeps the shared record from travelling: no remote any more, or another sync that holds the line', withEnv({ git: false }, (e) => {
+  const { one, clones, origin, q } = shared(e);
+  const lock = path.join(one.dir, '.minions', 'local', 'sync.lock');
+  const kept = {
+    'no remote': (call) => {
+      git(clones.one, 'remote', 'remove', 'origin');
+      const r = call();
+      git(clones.one, 'remote', 'add', 'origin', origin);
+      return r;
+    },
+    'another sync': (call) => {
+      fs.mkdirSync(lock);
+      fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\n${AT}\nother\n`);
+      const r = call({ MINIONS_SYNC_WITHIN: '0.01' });
+      fs.rmSync(lock, { recursive: true });
+      return r;
+    },
+  };
+  const call = (env) => told(e.run(callOf(q, 1), { cwd: one.dir, env: { ...ENV, ...env } }));
+  assert.deepEqual([kept['no remote'](call), kept['another sync'](call)].map((r) => [r.code, r.said]), [['stopped', null], ['no-network', null]]);
+  const first = say(one, q, 1);
+  assert.equal(first.exit, 0);
+  for (const [what, hold] of Object.entries(kept)) {
+    let r;
+    assert.equal(e.wrote(() => { r = hold(call); }), false, what);
+    assert.deepEqual([r.exit, r.code, r.said], [1, 'answered', first.said], what);
+  }
 }));

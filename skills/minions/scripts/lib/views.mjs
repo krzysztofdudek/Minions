@@ -941,6 +941,8 @@ export function cmdShow(ctx) {
       out.push(batchLine(ctx, x));
       out.push(`branch ${x.branch ?? '-'} · base ${short(x.base)}${x.tip ? ` · tip ${short(x.tip)}` : ''} · ${x.here ? 'in place' : checkoutWait(x) ?? `worktree ${x.worktree}${x.bring ? " (its worker's checkout)" : ''}`}`);
       for (const h of folderHolds(ctx.env, x.worktree)) out.push(holdText(h));
+      for (const t of x.takeovers) out.push(`taken over by ${t.worker} at ${t.at}${t.why ? `: ${t.why}` : ''}`);
+      if (x.cancelled) out.push(`cancelled at ${x.cancelled.at}${x.cancelled.why ? `: ${x.cancelled.why}` : ''}`);
       if (x.model) out.push(`model ${x.model}`);
       if (x.built) out.push(`built under: ${[...x.built.decisions, ...x.built.defaults].map((id) => b.label(id)).join(' ') || 'no rule and no default'}`);
       for (const id of x.cards) {
@@ -978,7 +980,7 @@ export function cmdShow(ctx) {
       if (x.landed && !x.landed.result) out.push(`landed ${x.landed.at} at ${short(x.landed.commit)} · ${plural(x.landed.lines, 'line')}${x.landed.protect.length ? ` · protection: ${x.landed.protect.join('; ')}` : ''}`);
       if (x.landed?.served) out.push(...servedLines(b, x.landed.served));
       out.push(...logLines(ctx, [x]));
-      json = { ...json, state: x.state, mergeBy: b.config.mergeBy(x.repo ?? null), looks: x.looks, blind: blindSince(b, x), joined: x.joined.map((j) => ({ card: b.cards.get(j.card)?.no, at: j.at })), cards: x.cards.map((id) => b.cards.get(id)?.no), left: x.left.map((l) => ({ card: b.cards.get(l.card)?.no, to: b.label(l.to), why: l.why, at: l.at })), built: x.built ? { decisions: x.built.decisions.map((id) => b.label(id)), defaults: x.built.defaults.map((id) => b.label(id)) } : null, worker: x.worker, branch: x.branch, worktree: x.worktree, bring: x.bring, base: x.base, on: x.on ? b.label(x.on) : null, onTip: x.onTip ?? null, tip: x.tip, fails: x.fails, green: x.green, pr: x.pr, landed: x.landed ? { ...x.landed, served: x.landed.served ? servedJson(b, x.landed.served) : null } : x.landed };
+      json = { ...json, state: x.state, mergeBy: b.config.mergeBy(x.repo ?? null), looks: x.looks, blind: blindSince(b, x), joined: x.joined.map((j) => ({ card: b.cards.get(j.card)?.no, at: j.at })), cards: x.cards.map((id) => b.cards.get(id)?.no), left: x.left.map((l) => ({ card: b.cards.get(l.card)?.no, to: b.label(l.to), why: l.why, at: l.at })), built: x.built ? { decisions: x.built.decisions.map((id) => b.label(id)), defaults: x.built.defaults.map((id) => b.label(id)) } : null, worker: x.worker, takeovers: x.takeovers.map((t) => ({ worker: t.worker, why: t.why, at: t.at })), cancelled: x.cancelled ? { why: x.cancelled.why, at: x.cancelled.at } : null, branch: x.branch, worktree: x.worktree, bring: x.bring, base: x.base, on: x.on ? b.label(x.on) : null, onTip: x.onTip ?? null, tip: x.tip, fails: x.fails, green: x.green, pr: x.pr, landed: x.landed ? { ...x.landed, served: x.landed.served ? servedJson(b, x.landed.served) : null } : x.landed };
       break;
     }
     case 'run': {

@@ -617,7 +617,7 @@ Whoever runs the program that shows the owner his list (`owner --json`) and brin
 - `--print <print>`: the `print` the question had in `owner --json` when he saw it. When it reads otherwise now, nothing is recorded.
 - `--pick <n>`: the option, counted from 1. His own words, files and a signature are not taken yet.
 - `--person "<who answered>"` and `--at <moment>`: who answered and when, both or neither, such as `--at 2030-01-31T10:00:00Z`. Without them it is the git name of this clone and this moment. A moment that has not come yet is refused.
-- Prints one line of JSON, whatever happens. Exit code 0 and `said`, the whole answer, when it is recorded. Else `code`, `said` and `why`: `answered` (the answer that stands is in `said`), `gone` (`instead`: the question that took its place), `changed` (`waits`: how it reads now), `no-network` (nothing is recorded, call again later), `unsure` (call again: it says what stands), `stopped` (nothing is recorded and calling again does not help: read `why`) or `bad-call`.
+- Prints one line of JSON, whatever happens. Exit code 0 and `said`, the whole answer, when it is recorded. Else `code`, `said` and `why`: `answered` (the answer that stands is in `said`, also when the shared record cannot travel now), `gone` (`instead`: the question that took its place), `changed` (`waits`: how it reads now), `no-network` (nothing is recorded, call again later), `unsure` (call again: it says what stands), `stopped` (nothing is recorded and calling again does not help, as when the host lets this clone read and not push: read `why`) or `bad-call`.
 
 #### `withdraw`
 
@@ -947,7 +947,7 @@ Console. Hands a batch to a fresh worker, who continues in the same worktree. Us
 - `--model "<text>"`: the model to record for the new worker.
 - `--hand`: a helper this session raises carries the batch, and the tool prints its prompt, even with the engine on; the engine starts no worker on it.
 - `--carrier <thread id or label>`: with `--hand`, who carries it.
-- `--why "…"`: the reason. Required.
+- `--why "…"`: the reason. Required. `show <B>` prints it beside the new worker's name, every takeover in order.
 
 After `takeovers` takeovers (default 2) it is refused, also with `--hand`, and prints the question to ask him: drop the cards, or allow more tries, which is `minions set takeovers <n> --words "<his words>"` and then `takeover` again. Meanwhile `cancel` is the other way out.
 
@@ -958,7 +958,7 @@ Console. Closes a batch without landing it. Its cards go back to Ready and a run
 `minions cancel <B> --why "…"`
 
 - `<B>`: the batch.
-- `--why "…"`: the reason. Required.
+- `--why "…"`: the reason. Required. `show <B>` prints it, also after the batch is gone from the lists.
 
 #### `revert`
 

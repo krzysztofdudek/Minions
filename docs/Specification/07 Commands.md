@@ -315,19 +315,19 @@
   An agent of the board is refused, and so are his own words (`--words`), files, a signature, a thing that is no question and an option the question does not have.
   The answer and all that comes of it are one act: a call that is cut off leaves all of it or nothing.
   On a shared record the tool first brings the newest record from the remote, makes the act on it and pushes it, and writes nothing in this clone before the remote has taken it. When another clone was first, it starts again on what that one wrote. So `sync.push` has to be on.
-  On a record of this machine alone the act is written in one write.
+  On a record of this machine alone the act is written in one write. When the disk has no room for the whole of it, the file is cut back to the length it had, as it is for the entries of every command that go in together.
   It answers with one line of JSON on standard output, whatever happens, and every message for a person goes to standard error. Done is exit code 0 and `{"said": …}`, the whole answer: `person`, `at`, `print`, `pick`, `words`, `files`, `signed`, `read`, `refused` (why the act of the option was not done), `taken` (when it arrived in the lead's thread, 7.3), `used` and `done` (when it was recorded; null while the act of the option is not done, and for a question that keeps standing).
   Every other end is `{"code", "said", "why"}` with exit code 2 for `bad-call` and 1 for the rest; `said` is null but for `answered`. The first that fits is the answer:
 
   | `code` | When |
   |---|---|
-  | `answered` | the question was answered under this print, by this call before or by anyone: `said` is the answer that stands, also when the remote is away and this clone holds the answer |
+  | `answered` | the question was answered under this print, by this call before or by anyone: `said` is the answer that stands, also when this clone holds the answer and the record cannot travel (the remote is away, refuses or is no longer set, or another sync holds the line) |
   | `gone` | the question left the list: it was withdrawn, every card it holds is dropped or done, it was asked anew (`instead` names the question that took its place, else null), or it was answered while it read otherwise |
   | `changed` | it waits and reads otherwise than in this print: `waits` is the thing as it reads now, one entry of `owner --json` |
   | `bad-call` | the call itself is wrong, and nothing is written |
-  | `no-network` | the remote could not be reached before anything was sent, or another sync of this clone held the line: nothing is written, and the same call may go through later |
-  | `unsure` | it was sent and no answer came, and the remote cannot be asked: the same call again says what stands |
-  | `stopped` | the record takes nothing now (the remote refuses, `sync.push` is off, two clones wrote one file differently): nothing is written, and a lead has to look |
+  | `no-network` | the remote could not be read or gave no answer before anything was sent, another sync of this clone held the line, or other clones were first five times in a row and a last look showed that nothing of this call went in: nothing is written, and the same call may go through later |
+  | `unsure` | it was sent, no answer came, and the remote cannot be asked whether it went in, after the last try too: the same call again says what stands |
+  | `stopped` | the record takes nothing now (the remote refuses, also one that lets this clone read and takes no push from it, `sync.push` is off, no remote is set, two clones wrote one file differently): nothing is written, and a lead has to look |
 - `next` (also the bare `minions`): the digest, at most about 30 lines before the rules. With the engine off it first reads the CI of the pushed branch, as an engine round would (11, step 2b), and prints a line for each answer it recorded, before the digest; an answer the hub's pass read before it (10.1.1) is on the record already and gets no line; `--check` reads nothing:
 
 ```
@@ -549,10 +549,11 @@ A runner (11.2) gets the same prompt without the path, because it starts the age
 `keep <B> --words "…"`: the owner keeps the branch of a show (6.1) after its cards are done or dropped.
 
 `takeover <B> --worker <name> [--model "<text>"] [--hand [--carrier <thread id or label>]] --why "…"`: a new worker continues in the same worktree.
+`show <B>` prints each takeover with the new worker's name and its reason (`taken over by w1-2 at <time>: <why>`), in their order.
 With `--hand`, or while the engine is off, it prints a spawn prompt; with the engine on and no `--hand`, the engine carries the batch and starts that worker on its next round, so it prints no prompt.
 While no hub drives the engine, it says so instead, and that the worker starts only once one does (`hub`).
 The moves offer `--hand` for a batch a session holds.
-`cancel <B> --why "…"`: cards return to Ready; the tool removes the worktree and the branch at once, and keeps each commit the branch holds beyond the base under a ref of the record (`refs/keep/<16 hex digits>`); the answer names it (`removed the worktree and the branch <branch>; its 1 commit is kept under refs/keep/<16 hex digits>`). The tool keeps a worktree that holds uncommitted changes and names it, since its work need not be committed; a record's worktree stays, and the answer names it, while it holds uncommitted changes. A worker that another machine started on the batch is not stopped here: the answer says where it still runs (`is not stopped here: it worked on B1, which is cancelled, and still runs on <machine>`).
+`cancel <B> --why "…"`: cards return to Ready, and `show <B>` prints the reason (`cancelled at <time>: <why>`); the tool removes the worktree and the branch at once, and keeps each commit the branch holds beyond the base under a ref of the record (`refs/keep/<16 hex digits>`); the answer names it (`removed the worktree and the branch <branch>; its 1 commit is kept under refs/keep/<16 hex digits>`). The tool keeps a worktree that holds uncommitted changes and names it, since its work need not be committed; a record's worktree stays, and the answer names it, while it holds uncommitted changes. A worker that another machine started on the batch is not stopped here: the answer says where it still runs (`is not stopped here: it worked on B1, which is cancelled, and still runs on <machine>`).
 An agent on the batch whose T3 run has ended while its thread still works is not stopped (11.2): `cancel` says so and that its thread is stopped in T3, the agent stays running until the thread ends, and the worktree and the branch stay; `tidy` keeps them too while that agent runs.
 
 ### 7.4.1 A checkout the platform made
