@@ -30,7 +30,7 @@ function workspaceOf(platform, input, cwd) {
 
 const LIMIT = 6000;
 
-const CLOSING = 'Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner\'s words.';
+const CLOSING = 'Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal or a protection without the owner\'s words.';
 const NOTHING_LEFT = `Nothing else is left to drop: the lines that stay pass ${LIMIT} characters.`;
 const amount = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 

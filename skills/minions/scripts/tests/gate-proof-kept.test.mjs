@@ -32,8 +32,7 @@ function deliveredBoard(e) {
 const FORMER = [
   ['the gate is ready with work landed with no requirement behind it on the board, and prints a line for it', (e) => {
     e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-    e.ok(['set', 'intake', 'open', '--words', 'w']);
-    e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Every page has a footer.']);
+      e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Every page has a footer.', '--words', 'w']);
     // handed out before the board traced its work: a card with no requirement behind it goes out to nobody once it does, and one in work finishes as it is
     const wt = wtOf(e.ok(['dispatch', '1']));
     tree(e);
@@ -82,7 +81,7 @@ test('on a board that traces its work, a defect naming the card that caused it a
   e.older(['add', 'the tax line', '--from', String(req), '--c', '[see] ok', '--words', 'w']);
   landCard(e, 3, 'tax.txt');
   e.older(['add', 'the total drops the tax', '--kind', 'defect', '--caused-by', '3', '--from', String(req), '--c', '[see] the total holds the tax', '--plain', 'The invoice total leaves the tax out.']);
-  e.ok(['accept', '4', '--note', 'it breaks the tax line', '--line', 'The total drops the tax.']);
+  e.ok(['accept', '4', '--note', 'it breaks the tax line']);
   assert.equal(e.json(['show', '4']).column, 'ready');
   const { out } = landCard(e, 4, 'total.txt');
   assert.match(out, /landed/);
@@ -93,8 +92,7 @@ test('on a board that traces its work, a defect naming the card that caused it a
 test('requirements counts the cards worked with no requirement behind them', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['set', 'intake', 'open', '--words', 'w']);
-  e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Every page has a footer.']);
+  e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Every page has a footer.', '--words', 'w']);
   assert.equal(e.json(['show', '1']).column, 'ready');
   // handed out before the board traced its work: a card with no requirement behind it goes out to nobody once it does, and one in work finishes as it is
   const wt = wtOf(e.ok(['dispatch', '1']));

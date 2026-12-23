@@ -38,8 +38,8 @@ test('the name owner is refused for a worker and a reviewer', withEnv({}, (e) =>
   assert.match(e.ok(['next']), /B1/);
 }));
 
-test('every hint to accept a card carries the owner\'s words, under any intake', withEnv({ git: false }, (e) => {
-  e.board('the goal', ['--intake', 'open']);
+test('every hint to accept a card carries the owner\'s words', withEnv({ git: false }, (e) => {
+  e.board('the goal');
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   assert.match(e.ok(['add', 'a dark mode', '--kind', 'idea', '--c', '[see] dark', '--plain', 'Nights would be easier on the eyes.']), /^1 ideas \(waits for the owner: minions accept 1 --words "…"\)$/m);
   const r = e.run(['dispatch', '1', '--here']);

@@ -1,9 +1,9 @@
 import { cut, plural } from './util.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { brokenAt } from './bring.mjs';
-import { changesProduct, isMatter } from './door.mjs';
+import { changesProduct, isMatter, criteriaNamed, unbacked } from './door.mjs';
 import { namedGroups } from './named.mjs';
-import { FIX_PRIORITY } from './state.mjs';
+import { FIX_PRIORITY, agreedRequirement } from './state.mjs';
 import { delivery, resultKey } from './lasts.mjs';
 
 // A card the tool files stands under what the record already says it is about, with no person: the requirements and cards whose criteria name its failed tests,
@@ -56,15 +56,26 @@ function redTests(b, run, { repo = null } = {}) {
 
 // the open card filed for a red or gone test: one per test while it is open, as a check red on the target keeps one defect. A card in Checking
 // (landed, something still missing) or put away is open too: only a card that is done or dropped lets the test have a card again
-export function openTestCard(b, name, repo) {
+export function openTestCard(b, name, repo, backers = []) {
   const open = [...b.cards.values()].filter((c) => c.redTest && sameTest(c.redTest.test, name) && b.sameRepo(c.repo, repo) && !['done', 'dropped'].includes(b.column(c)));
-  return open.find((c) => !waitsAsFinding(b, c)) ?? open[0] ?? null;
+  return open.find((c) => !waitsAsFinding(b, c)) ?? open.find((c) => !standsAside(b, c, backers)) ?? null;
 }
 
 // one test under the two names it goes by: the one a criterion gives it and the one a run records
 export const sameTest = (a, b) => meets(a, b) || meets(b, a);
 
 export const waitsAsFinding = (b, card) => !!card.finding && !card.accepted && b.column(card) === 'ideas';
+
+// the criterion of an agreed requirement that both names the result and is named by the card itself, on a card the door lets through
+function namedBacker(b, card, backers) {
+  if (changesProduct(b) && unbacked(b, card)) return null;
+  const named = new Set(criteriaNamed(card.brings));
+  if (card.breaks) named.add(`${card.breaks.ref}.${card.breaks.criterion}`);
+  return backers.find((x) => x.card.kind === 'requirement' && agreedRequirement(x.card) && named.has(`${x.card.id}.${x.index + 1}`)) ?? null;
+}
+
+// a waiting finding holds no result that an agreed requirement it does not name asks for: nobody may work it, so the result gets a card of its own
+const standsAside = (b, card, backers) => waitsAsFinding(b, card) && backers.some((x) => x.card.kind === 'requirement' && agreedRequirement(x.card)) && !namedBacker(b, card, backers);
 
 // The work a red result holds up: what is Ready or in work in its repository and whose landing runs the failed check, or, where no configured
 // check says (a CI run), names a failed test. A repair of a red result is not held work.
@@ -94,11 +105,11 @@ export function gainTags(ctx, card, tags) {
 }
 
 // a red result is mended by somebody: the open defect an agent filed for it leaves the list of findings and enters Ready, with what a defect the tool files would carry
-export function letHeldIn(ctx, { test, card }, common) {
+function letHeldIn(ctx, { test, card }, common) {
   const b = ctx.board();
   const now = b.cards.get(card.id);
-  const backer = test.backers?.find((x) => x.card.kind === 'requirement');
-  if (!backer || !waitsAsFinding(b, now) || b.config.get('intake') === 'closed') return;
+  const backer = waitsAsFinding(b, now) ? namedBacker(b, now, test.backers ?? []) : null;
+  if (!backer) return;
   const broken = Number.isInteger(now.breaks?.criterion) ? [] : [{ do: 'card.under', card: now.id, on: backer.card.id, criterion: backer.index + 1, quote: backer.card.criteria[backer.index].text }];
   ctx.append([
     ...broken,
@@ -128,7 +139,7 @@ function namingSpec(b, backers, redTest, common) {
 // what to file for each test a red CI names and a criterion names: one card per test, standing under every criterion that names it, unless an open card holds it already
 function testCardSpecs(b, tests, { repo = null, target, source, common }) {
   return tests.map((t) => {
-    const held = openTestCard(b, t.name, repo);
+    const held = openTestCard(b, t.name, repo, t.backers);
     if (held) return { test: t, card: held };
     const agreed = t.backers.filter((x) => x.card.kind === 'requirement');
     if (agreed.length) return { test: t, spec: namingSpec(b, agreed, { test: t.name, check: agreed[0].card.named[agreed[0].index].check }, common) };
@@ -197,9 +208,9 @@ export function resultBackers(b, name, { repo = null, check }) {
 }
 
 // the open defect of a result; the result of a check itself is told apart from a test that ends in the same word
-export function openResultCard(b, name, check, repo) {
-  if (name !== check) return openTestCard(b, name, repo);
-  return [...b.cards.values()].find((c) => c.redTest?.test === check && c.redTest.check === check && b.sameRepo(c.repo, repo) && !['done', 'dropped'].includes(b.column(c))) ?? null;
+export function openResultCard(b, name, check, repo, backers = []) {
+  if (name !== check) return openTestCard(b, name, repo, backers);
+  return [...b.cards.values()].find((c) => c.redTest?.test === check && c.redTest.check === check && b.sameRepo(c.repo, repo) && !['done', 'dropped'].includes(b.column(c)) && !standsAside(b, c, backers)) ?? null;
 }
 
 // the results a red run of a check failed, or the check's own where it failed none; each with the criteria it stands under and the open defect that holds it
@@ -216,7 +227,7 @@ export function fileResults(ctx, results, { check, common }) {
   const out = [];
   for (const t of results) {
     const c = common(t);
-    const held = openResultCard(ctx.board(), t.name, check, c.repo ?? null);
+    const held = openResultCard(ctx.board(), t.name, check, c.repo ?? null, t.backers);
     if (held) {
       letHeldIn(ctx, { test: t, card: held }, c);
       gainTags(ctx, held, c.tags);

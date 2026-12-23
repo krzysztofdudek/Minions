@@ -84,11 +84,10 @@ test('one hop: a blocker of a debt review charged to the fix of a defect waits i
   assert.match(g.out, /^not ready: .*1 blocker waiting in ideas/m);
 }));
 
-test('one hop: under closed intake a blocker of a debt review holds the release at the gate too', withEnv({}, (e) => {
+test('one hop: a blocker of a debt review holds the release at the gate too', withEnv({}, (e) => {
   start(e);
   const { no } = ownerCard(e, 'owner card', '[see] reads well', ['--area', 'a']);
   work(e, no, 'B1');
-  e.ok(['set', 'intake', 'closed', '--words', 'only what I accept']);
   const d = e.ok(['review', '--debt']);
   const probe = inlineScript(until('card-2.txt'));
   inbox(e, 'V1', { findings: [{ breaks: { card: no, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'one misses a case', why: 'users hit it', blocks: true, probe, about: no }] });

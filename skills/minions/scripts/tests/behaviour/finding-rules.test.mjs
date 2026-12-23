@@ -43,7 +43,7 @@ test('a decision recorded with the owner\'s words whose selector picks findings 
   assert.match(e.ok(['show', 'D1']), new RegExp(`^let in 1 card:\\n {2}${c.no} · `, 'm'));
 }));
 
-test('the console may accept a finding whose named test is red at the tip of the target without the owner\'s words; any other finding needs them', withEnv({}, (e) => {
+test('the lead\'s accept of a finding is refused also when its named test is red at the tip of the target; only the owner\'s words take it in', withEnv({}, (e) => {
   const suite = script(e, 'suite.mjs', `import fs from 'node:fs';
 const named = process.argv.slice(2);
 const all = fs.existsSync('results.txt') ? fs.readFileSync('results.txt', 'utf8').split('\\n').filter(Boolean).map((l) => { const at = l.lastIndexOf(' '); return { n: l.slice(0, at), o: l.slice(at + 1) }; }) : [];
@@ -63,12 +63,10 @@ process.exitCode = cases.some((c) => c.o === 'failed') ? 1 : 0;
   const plain = filed('--probe', inlineScript('process.exit(1)\n'));
   e.run(['run', 'fast']);
 
-  e.ok(['accept', String(red.no), '--note', 'its test fails on the target']);
-  assert.equal(e.json(['show', String(red.no)]).column, 'ready', 'the red test at the tip is proof enough');
-  for (const c of [green, plain]) {
+  for (const c of [red, green, plain]) {
     const r = e.run(['accept', String(c.no), '--note', 'take it']);
     assert.equal(r.code, 1, r.all);
-    assert.match(r.err, new RegExp(`card ${c.no} is a finding an agent filed: .*only the owner's words take it in, or the lead when a named test of it fails at the tip of the target; nothing is recorded`));
+    assert.match(r.err, new RegExp(`card ${c.no} is a finding an agent filed: .*only the owner's words take it in; nothing is recorded`));
     assert.equal(e.json(['show', String(c.no)]).column, 'ideas');
   }
 

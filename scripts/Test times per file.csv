@@ -16,7 +16,6 @@ skills/minions/scripts/tests/Criteria met.test.mjs,12.3,9.0,22.2
 skills/minions/scripts/tests/Folding a long record.test.mjs,47.0,9.0,22.2
 skills/minions/scripts/tests/Help says what each command is for.test.mjs,1.1,9.0,22.2
 skills/minions/scripts/tests/Hub killed outright.test.mjs,4.9,9.0,22.2
-skills/minions/scripts/tests/Intake line dropped cards.test.mjs,0.2,9.0,22.2
 skills/minions/scripts/tests/Items that go out.test.mjs,2.1,9.0,22.2
 skills/minions/scripts/tests/Lines of requirements-kept.test.mjs,6.5,9.0,22.2
 skills/minions/scripts/tests/Measured over a scope.test.mjs,7.4,9.0,22.2
@@ -80,7 +79,6 @@ skills/minions/scripts/tests/behaviour/gate-proof.test.mjs,8.8,9.0,22.2
 skills/minions/scripts/tests/behaviour/gate.test.mjs,1.7,9.2,18.2
 skills/minions/scripts/tests/behaviour/idea-waits.test.mjs,0.4,2.7,6.5
 skills/minions/scripts/tests/behaviour/impact.test.mjs,2.3,9.0,22.2
-skills/minions/scripts/tests/behaviour/intake-day.test.mjs,3.5,14.3,29.9
 skills/minions/scripts/tests/behaviour/known-already.test.mjs,5.1,23.1,52.9
 skills/minions/scripts/tests/behaviour/landing-tree.test.mjs,11.0,9.0,22.2
 skills/minions/scripts/tests/behaviour/landing.test.mjs,7.8,9.0,39.5

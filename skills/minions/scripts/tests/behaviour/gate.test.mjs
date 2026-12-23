@@ -7,7 +7,7 @@ const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 // a card nobody ordered yet: it waits in Ideas
 function waits(e, title, tag) {
   const leaf = e.leaf(title, '[see] ok');
-  return Number(e.ok(['add', '--under', `${leaf}.1`, '--tag', tag]).match(/^(\d+) /m)[1]);
+  return Number(e.ok(['add', '--under', `${leaf}.1`, '--tag', tag, '--kind', 'idea']).match(/^(\d+) /m)[1]);
 }
 
 test('gate --tag is ready or not ready over the cards of that series only', withEnv({}, (e) => {

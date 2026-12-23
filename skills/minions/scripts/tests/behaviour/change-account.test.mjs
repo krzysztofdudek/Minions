@@ -110,7 +110,6 @@ test('a requirement its change answers keeps its agreement under the new text; o
   task(e, 3);
   e.ok(['edit', '3', '--add-c', '[run] a refund names its days', '--with', '7', '--words', 'tak']);
   e.ok(['change', 'account', 'C1', '4', '5', 'D1', '--as', 'untouched', '--why', 'the days are only shown']);
-  e.ok(['accept', '7', '--words', 'tak']);
   e.ok(['done', '7', '--note', 'built']);
   assert.equal(e.json(['show', 'C1']).state, 'in force');
   assert.match(e.ok(['show', '3']), /a refund names its days/);

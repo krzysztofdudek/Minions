@@ -48,7 +48,6 @@ export function ownerState({ cwd, env }) {
     outside: () => views.outsideItems(ctx),
     owed: () => openDuties(b).map((d) => dutyJson(b, d)),
     reviews: () => views.openReviewList(b),
-    intake: () => views.intakeOf(ctx, b),
     holds: () => holdLines(b),
     credit: () => (creditOut(b) ? creditLine(b, creditOut(b)) : null),
     unsynced: () => (b.mode === 'shared' ? syncState(ctx) : null),
@@ -89,7 +88,7 @@ export function boardState({ cwd, env }) {
     }),
     at: () => nowIso(),
     board: () => ({
-      goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), engineTags: b.engineTags(), leadThread: leadThread(ctx), silence: leadSilence(ctx), target: b.target,
+      goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), engineTags: b.engineTags(), leadThread: leadThread(ctx), silence: leadSilence(ctx), target: b.target,
       landCheck: cfg.landCheck(), push: cfg.get('push.branch'), lead: boardLead(ctx), engine: { on: !!b.engine.on }, stop: stopState(ctx), wip: cfg.get('wip'), attempts: cfg.get('attempts'), since: b.since.at, budget: budgetUse(b), holds: holds(b).map(hold), unsynced: b.mode === 'shared' ? syncState(ctx) : null,
     }),
     columns: () => ({
@@ -124,7 +123,6 @@ export function boardState({ cwd, env }) {
     settle: () => consoleThings(ctx).map((t) => ({ kind: t.kind, line: t.line, cards: t.cards.map((c) => c.no) })),
     matters: () => leadMatters(ctx).map((x) => ({ kind: x.kind, line: x.line, cmd: x.cmd, cards: x.cards.map((c) => c.no) })),
     health: () => Object.fromEntries(Object.entries(health(ctx)).map(([k, { cmd, ...v }]) => [k, v])),
-    intake: () => views.intakeOf(ctx, b),
     decided: () => views.decidedJson(b),
   });
 }

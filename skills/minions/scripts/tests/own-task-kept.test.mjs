@@ -7,7 +7,7 @@ import { withEnv, git } from './helpers.mjs';
 const PLAIN = 'Only you reach production, so the release waits for you.';
 
 test('a found entry carries for, needs, result and on; a takeover refuses what no worker here may carry; a card this machine cannot reach does not hold its area', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--intake', 'open', '--check', 'fast=node -e 0', '--words', 'go']);
+  e.ok(['init', 'g', '--check', 'fast=node -e 0', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[see] ok', '--area', 'pages', '--words', 'w']);
   const wt = e.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];

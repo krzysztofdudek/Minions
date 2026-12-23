@@ -131,7 +131,6 @@ test("a no to a tag's tick, or an answer in free words, is acted on: the lead's 
   assert.match(first.cmd, new RegExp(`minions add --under <requirement>\\.<n> --tag rel --caused-by ${one} .*--from Q1$`));
   const opens = e.leaf('the export', 'the export opens');
   const missing = Number(e.ok(['add', '--under', `${opens}.1`, '--tag', 'rel', '--caused-by', String(one), '--from', 'Q1']).match(/^(\d+) /m)[1]);
-  e.ok(['accept', String(missing), '--note', 'the export finishes the release he has not ticked']);
   assert.equal(e.json(['show', String(missing)]).column, 'ready', 'the session takes the card in');
   assert.deepEqual(matters(e), [], 'the tag waits for that card, which is not done yet');
   e.ok(['done', String(missing), '--words', 'w']);
@@ -150,7 +149,6 @@ test('a free answer to a card\'s tick is acted on the same way: the session that
   assert.match(first.cmd, new RegExp(`--caused-by ${screen} .*--from Q1$`));
   const shows = e.leaf('the list', 'the list shows the export');
   const missing = Number(e.ok(['add', '--under', `${shows}.1`, '--caused-by', String(screen), '--from', 'Q1']).match(/^(\d+) /m)[1]);
-  e.ok(['accept', String(missing), '--note', 'the list finishes the screen he has not ticked']);
   assert.deepEqual(matters(e), [], 'the card\'s tick waits for the card it filed, which is not done yet');
   e.ok(['done', String(missing), '--words', 'w']);
   const [again] = decideEvents(e);
@@ -177,7 +175,6 @@ test('without a lead runner, words that do not tick a card or a tag offer the co
   const rows = e.leaf('the list', 'the list shows its rows');
   const second = fileFrom(e, file, rows, screen);
   assert.deepEqual(ticks(), [], 'the tick waits for the card, also while it is an idea');
-  e.ok(['accept', String(second), '--note', 'it finishes the screen he has not ticked']);
   assert.deepEqual(ticks(), [], 'the tick waits for the card in Ready');
   e.ok(['done', String(second), '--words', 'w']);
   assert.deepEqual(ticks().map((x) => x.text), [ask.text], 'he is asked again, and his earlier answer is acted on already');
@@ -196,7 +193,6 @@ test('without a lead runner, words that do not tick a card or a tag offer the co
   const other = e.leaf('the list again', 'the list shows its rows');
   const third = fileFrom(e, missing, other, screen);
   assert.deepEqual(ticks(), [], 'the tag waits for the card, whether or not it carries the tag');
-  e.ok(['accept', String(third), '--note', 'it finishes the release he has not ticked']);
   e.ok(['done', String(third), '--words', 'w']);
   assert.equal(ticks().length, 1);
 }));

@@ -13,11 +13,9 @@ const PRESETS = {
 const ORDERS = {
   mode: ['fast', 'balanced', 'strict'],
   review: ['none', 'checkpoint', 'before'],
-  intake: ['open', 'guarded', 'closed'],
 };
 
 export const FIXED = {
-  intake: { def: 'guarded', values: ORDERS.intake },
   mode: { def: 'balanced', values: ORDERS.mode },
   'review.routine': { values: ORDERS.review },
   'review.standard': { values: ORDERS.review },
@@ -129,6 +127,7 @@ export function keySpec(key) {
 
 // settings the tool no longer has, each with the plain reason it is refused: T3 runners report no usage, so a limit on it would never act
 const RETIRED_SETTINGS = new Map([
+  ['intake', 'intake is not a setting any more: no switch decides what enters work; a card that names criteria of an agreed requirement enters Ready as it is filed, and pause holds the whole board'],
   ['budget.tokens.day', 'budget.tokens.day is not a setting any more: T3 runners report no usage, so a daily limit on tokens could never stop an agent'],
   ['budget.usd.day', 'budget.usd.day is not a setting any more: T3 runners report no usage, so a daily limit on spending could never stop an agent'],
   ['runner.worker.usage', 'runner.worker.usage is not a setting any more: T3 runners report no usage, so there is nothing to read it as'],
