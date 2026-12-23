@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv } from '../board.mjs';
+import { PROCESSES, withEnv } from '../board.mjs';
 import { COMMANDS } from '../../lib/commands.mjs';
 
 const WHY = ['--why', 'not now'];
@@ -136,6 +136,11 @@ function places(e) {
 const texts = { '--c': ['[see] some words'], '--add-c': ['[see] some words'], '--replace-c': ['[see] some words'], '--kind': ['task', 'defect', 'idea', 'requirement'], '--class': ['critical'] };
 const onIt = (act, id) => act.map((word) => (word === '{}' ? String(id) : word));
 
+// thousands of acts, each a process of its own, do not end in the time a test file has: such a run tries each command once on two cards and on a tag
+const SAMPLE = ['a card he agreed the criteria of', 'a card his words put away', 'the tag of work he ordered'];
+const thingsTried = (things) => (PROCESSES ? SAMPLE.map((name) => things[name]) : Object.values(things));
+const actsTried = (acts) => (PROCESSES ? [...new Map(acts.map((act) => [act[0], act])).values()] : acts);
+
 test('every name in the usage lines of the tool is a thing of the board or known to be none', () => {
   const unknown = Object.keys(COMMANDS).filter((command) => COMMANDS[command].read !== true)
     .flatMap((command) => formsOf(command).flatMap(({ needed }) => needed.flat(1).filter((way) => !way[0].startsWith('--')).flatMap((way) => way.filter((word) => !word.startsWith('"') && !kindsIn(word).length)))
@@ -168,11 +173,11 @@ test('whatever two acts the lead does without his words, nothing of his is put a
   const acts = Object.fromEntries(Object.keys(THINGS).map((kind) => [kind, templates(kind, { others, texts })]));
   const of = { ...acts, requirement: [...new Map([...acts.card, ...acts.requirement].map((act) => [act.join('\0'), act])).values()] };
   let pairs = 0;
-  for (const { kind, id } of Object.values(things)) {
+  for (const { kind, id } of thingsTried(things)) {
     const began = [];
     // what he alone may do to this thing, and what the lead may: a second act is one of these, since any other changes nothing of where the thing is
     const closing = [];
-    for (const act of of[kind].map((x) => onIt(x, id))) {
+    for (const act of actsTried(of[kind]).map((x) => onIt(x, id))) {
       const { wrote, closes } = tried([], act);
       if (closes) closing.push(act);
       if (!wrote) continue;
@@ -190,6 +195,7 @@ test('whatever two acts the lead does without his words, nothing of his is put a
       again();
     }
   }
-  t.diagnostic(`${pairs} pairs of acts`);
+  t.diagnostic(`${pairs} pairs of acts${PROCESSES ? ', a sample of them, as every command is a process' : ''}`);
+  assert.ok(pairs > 0, 'no pair of acts was tried');
   assert.deepEqual(moved, []);
 }));
