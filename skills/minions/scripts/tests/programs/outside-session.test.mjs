@@ -2,13 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SCRIPT, skillPart, withEnv } from './helpers.mjs';
+import { SCRIPT, skillPart, withEnv } from '../board.mjs';
 
 const PART = '## A session that is not the console';
 const secondLine = (e, env = {}, cwd = e.dir) => JSON.parse(e.ok(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd }), env })).hookSpecificOutput.additionalContext.split('\n').find((l) => l.startsWith('You are'));
 
 test('the session start tells a session with a name of its own that it is not the console, and names the part to read', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   for (const env of [{}, { MINIONS_BY: 'lead' }, { MINIONS_BY: 'console' }, { MINIONS_BY: ' ' }]) assert.match(secondLine(e, env), /^You are this board's console:/, JSON.stringify(env));
   const line = secondLine(e, { MINIONS_BY: 'jira-pass' });
   assert.match(line, /^You are not this board's console: this session is jira-pass\./);
@@ -18,10 +18,10 @@ test('the session start tells a session with a name of its own that it is not th
 }));
 
 test('the session start does not send a worker of the board to the part for the owner\'s sessions', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'x', '--c', '[see] y', '--words', 'w']);
-  e.ok(['dispatch', '1', '--worker', 'w-one']);
-  const batch = e.events().find((x) => x.do === 'batch.open');
+  e.board('g');
+  const x = e.card('x', '[see] y', ['--words', 'w']);
+  e.ok(['dispatch', String(x), '--worker', 'w-one']);
+  const batch = e.thing('B1');
   const expected = "You are not this board's console: you work on it as w-one. Follow only your brief.";
   assert.equal(secondLine(e, { MINIONS_BY: 'w-one' }), expected);
   assert.equal(secondLine(e, {}, batch.worktree), expected);
@@ -51,7 +51,7 @@ test('the worked example of the part runs as it is written', withEnv({}, (e) => 
   const steps = blocks(skill);
   assert.equal(steps.length, 3);
   assert.deepEqual(blocks(guide), steps);
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop sells.', '--words', 'go']);
   e.ok(['add', 'totals add up', '--kind', 'requirement', '--from', '1', '--plain', 'A total adds up.', '--c', '[see] totals add up', '--words', 'go']);
   e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'an order goes through', '--ref', 'jira:ABC-12', '--by', 'jira-pass']);
