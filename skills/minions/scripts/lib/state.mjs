@@ -12,8 +12,8 @@ import { windowOpen, opensAt } from './windows.mjs';
 import { outcomesFor, speaksFor, namedVerdict, couldNotStart, ownOutcome } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './rebase.mjs';
-import { productText, keepShipped } from './shipping.mjs';
-import { newProofs, keepProofs, turnedProofs, settleProofs, takeProofBack, returnProof, carryProof, proofOf, metOf, provenAhead } from './proofs.mjs';
+import { productText } from './shipping.mjs';
+import { newProofs, holdNow, keepProofs, turnedProofs, settleProofs, takeProofBack, returnProof, carryProof, proofOf, metOf, provenAhead } from './proofs.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
@@ -132,7 +132,7 @@ export function fold(events) {
 }
 
 // the product setting may come after the cards that name none, so every card's repository is settled once the replay is whole. A card a batch has taken keeps that batch's repository unless the batch was cancelled; the other cards fall to the product
-function settleRepos(b) {
+export function settleRepos(b) {
   const product = b.config.get('product') ?? null;
   for (const c of b.cards.values()) {
     const taken = b.batchOf(c);
@@ -143,6 +143,14 @@ function settleRepos(b) {
 
 // Records written before this carry the rule's text after a colon too: endsWithNothing reads them as endings.
 export const endingText = (old) => `D${old.no} no longer holds`;
+
+// parts of an answer worked out when they are first read
+function onAsking(answer, parts) {
+  for (const [k, make] of Object.entries(parts)) {
+    Object.defineProperty(answer, k, { enumerable: true, configurable: true, get: () => Object.defineProperty(answer, k, { enumerable: true, value: make() })[k] });
+  }
+  return answer;
+}
 
 export class Board {
   constructor() {
@@ -236,6 +244,8 @@ export class Board {
     this.n = Math.max(this.n, e.n);
     this.at = e.at;
     if (e.by === 'owner') this.ownerActs.push(e);
+    // the target moves with this write, so what it held until now is kept first
+    if (e.do === 'batch.land' || e.do === 'batch.revert') holdNow(this, e);
     const h = HANDLERS[e.do];
     if (h) h(this, e);
     keepLasts(this, e);
@@ -1047,19 +1057,22 @@ export class Board {
   requirementStateOf(card) {
     const building = this.buildingCards(card);
     const cut = this.ledTo(card).filter((c) => c.mark !== 'dropped' && !isProposal(c) && !building.has(c.id));
-    const done = cut.filter((c) => this.isDone(c));
-    const seen = cut.filter((c) => this.cardStatus(c).items.some((x) => x.ok && (x.type === 'probe' || x.c.by === 'run')));
+    // whether it is met does not hang on how far its cards are, so that is worked out only for who asks
+    const far = {
+      done: () => cut.filter((c) => this.isDone(c)),
+      seen: () => cut.filter((c) => this.cardStatus(c).items.some((x) => x.ok && (x.type === 'probe' || x.c.by === 'run'))),
+    };
     const changed = changedSinceAgreed(card);
     const own = this.ownProof(card);
     // a requirement under it that is not agreed yet holds nothing
-    if (this.holdsOthers(card, cut.filter((c) => c.kind !== 'requirement' || c.accepted))) return this.holderState(card, { cut, done, seen, changed, own });
+    if (this.holdsOthers(card, cut.filter((c) => c.kind !== 'requirement' || c.accepted))) return onAsking(this.holderState(card, { cut, changed, own }), far);
     const { unmet, standing } = this.brokenNamed(card, own);
     const changing = this.changingCriteria(card);
     const lacks = this.criteriaMet(card).filter((x) => !x.met && !(standing.items[x.index].ok && changing.has(x.index))).map((x) => x.index);
     const inForce = !!card.accepted && !changed && !this.holdsNoText(card) && standing.ok;
     const notMet = inForce ? unmet : [];
     const delivered = inForce && !lacks.length;
-    return { cut, done, seen, changed, own, lacks, delivered, notMet, by: delivered ? 'proof' : null, deliveredAt: delivered ? this.provenAt(card, standing) : null };
+    return onAsking({ cut, changed, own, lacks, delivered, notMet, by: delivered ? 'proof' : null, deliveredAt: delivered ? this.provenAt(card, standing) : null }, far);
   }
 
   // a new requirement on its way holds no text in force until its change comes in
@@ -1115,14 +1128,14 @@ export class Board {
     return cut.filter((c) => c.kind === 'requirement' && c.accepted && !this.prunedBy(c).length && this.column(c) !== 'parked');
   }
 
-  holderState(card, { cut, done, seen, changed, own }) {
+  holderState(card, { cut, changed, own }) {
     const under = this.heldUnder(card, cut);
     const states = under.map((c) => ({ card: c, state: this.requirementState(c) }));
     const openUnder = states.filter((x) => !x.state.delivered).map((x) => x.card);
     const delivered = !!card.accepted && !changed && under.length > 0 && !openUnder.length;
     const moments = states.map((x) => x.state.deliveredAt).filter(Boolean).sort((x, y) => x.n - y.n);
     const deliveredAt = delivered ? (moments.at(-1) ?? null) : null;
-    return { cut, done, seen, changed, own, lacks: [], holds: true, under, openUnder, delivered, by: delivered ? 'under' : null, deliveredAt };
+    return { cut, changed, own, lacks: [], holds: true, under, openUnder, delivered, by: delivered ? 'under' : null, deliveredAt };
   }
 
   // the requirements that carry the proof of a holder: under it, and under every holder under it
@@ -1483,6 +1496,17 @@ export class Board {
       }
     }
     return true;
+  }
+
+  // the rules in force now that closing this tag would end
+  rulesEndingWith(tag) {
+    const was = this.decisionsInForce();
+    const had = this.series.get(tag);
+    this.series.set(tag, { ...had, tag, state: 'closed' });
+    const ended = was.filter((d) => !this.decisionInForce(d));
+    if (had) this.series.set(tag, had);
+    else this.series.delete(tag);
+    return ended;
   }
 
   // Jarl ends 'until issue <n> closes' on any closed status, dropped and deferred too.
@@ -3525,8 +3549,7 @@ const HANDLERS = {
       const c = b.cards.get(id);
       if (c) c.released = { version: r.version, date: r.date, n: e.n, at: e.at };
     }
-    settleRepos(b);
-    b.settled(() => keepShipped(b, r));
+    holdNow(b, e, r);
   },
   'card.finding'(b, e) {
     const c = b.cards.get(e.card);
@@ -4107,7 +4130,7 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.busy = null;
-    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, depth: e.depth ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: e.req ?? null, ownOnly: !e.req, result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null, from: e.from ?? null, commits: e.commits && typeof e.commits === 'object' ? e.commits : null, served: e.served && typeof e.served === 'object' ? e.served : null, files: Array.isArray(e.files) ? e.files : null };
+    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, depth: e.depth ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: e.req ?? null, ownOnly: !e.req, result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null, from: e.from ?? null, commits: e.commits && typeof e.commits === 'object' ? e.commits : null, stood: e.stood && typeof e.stood === 'object' ? e.stood : null, untold: e.untold && typeof e.untold === 'object' ? e.untold : null, unnamed: Array.isArray(e.unnamed) ? e.unnamed : [], served: e.served && typeof e.served === 'object' ? e.served : null, files: Array.isArray(e.files) ? e.files : null };
     batch.landing = null;
     if (!e.result) targetMoved(b, e);
     for (const r of Array.isArray(e.renames) ? e.renames : []) {
@@ -4198,7 +4221,8 @@ const HANDLERS = {
       if ((x.repo ?? null) !== (e.repo ?? null)) continue;
       each(x, ['base', 'tip', 'onTip']);
       each(x.landed, ['commit', 'checked', 'tip', 'from']);
-      if (x.landed?.commits) x.landed.commits = lists(x.landed.commits);
+      for (const k of ['commits', 'stood']) if (x.landed?.[k]) x.landed[k] = lists(x.landed[k]);
+      if (x.landed) x.landed.unnamed = x.landed.unnamed.map(to);
       each(x.reverted, ['commit', 'checked']);
       each(x.green, ['commit', 'target', 'tip']);
       for (const r of x.reports) {

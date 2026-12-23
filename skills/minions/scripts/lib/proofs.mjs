@@ -5,13 +5,14 @@ import { outcomesFor, speaksFor, namedVerdict, breaksProof, itemsMet, ownOutcome
 import { notRunOf } from './runs.mjs';
 import { sameWords } from './rebase.mjs';
 import { isNamed, namedEarlier } from './rewording.mjs';
-import { changeParts, newCriteria } from './state.mjs';
+import { keepHeld } from './shipping.mjs';
+import { changeParts, newCriteria, settleRepos } from './state.mjs';
 
 // the newest results of a check or of a command kept for a criterion they are named on later, whole runs and runs of chosen tests each
 const KEPT = 20;
 
 export function newProofs() {
-  return { settings: 0, product: null, landCheck: null, recent: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), requirements: [] };
+  return { settings: 0, product: null, landCheck: null, recent: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), requirements: [], since: { n: 0, at: null }, changed: new Set(), parents: new Set() };
 }
 
 const workIn = (c) => !!(c.landed || c.done);
@@ -535,6 +536,32 @@ function cardsOf(b, e) {
   return b.cardsOf([...new Set(ids.filter(Boolean))]);
 }
 
+// what the product did under each requirement up to a write that moves the target, or at a release
+export function holdNow(b, e, release = null) {
+  const p = b.proofs;
+  const reqs = release || p.changed === null ? p.requirements : [...p.changed].map((id) => b.cards.get(id));
+  if (reqs.length) {
+    settleRepos(b);
+    b.settled(() => keepHeld(b, reqs, release ? e : p.since, release));
+  }
+  p.changed = new Set();
+  // what is written after a release is no part of it
+  p.since = { n: release ? e.n + 1 : e.n, at: e.at };
+}
+
+// the writes that change what requirements far from the one they name do
+const FAR = /^(prune|source|quote|change\.apply)/;
+
+function changedText(b, e) {
+  const p = b.proofs;
+  const card = e.do === 'card.add' ? b.cards.get(e.id) : e.do === 'card.edit' ? b.cards.get(e.card) : null;
+  if (card?.kind === 'requirement') for (const id of card.from_cards) p.parents.add(id);
+  const moved = card?.kind === 'requirement' && e.do === 'card.edit' && !!e.set?.from_cards;
+  if (FAR.test(e.do) || moved || [...p.touched].some((id) => p.parents.has(id) && b.cards.get(id).textN === e.n)) p.changed = null;
+  if (p.changed) for (const id of p.touched) p.changed.add(id);
+  if (p.changed && card?.kind === 'requirement') for (const id of card.from_cards) if (b.cards.get(id)?.kind === 'requirement') p.changed.add(id);
+}
+
 function touch(b, card) {
   if (card.kind === 'requirement') return b.proofs.touched.add(card.id);
   gather(b, card);
@@ -562,6 +589,7 @@ export function turnedProofs(b) {
 }
 
 export function settleProofs(b, e) {
+  changedText(b, e);
   if (!b.proofs.touched.size) return;
   const ids = [...b.proofs.touched];
   b.proofs.touched.clear();

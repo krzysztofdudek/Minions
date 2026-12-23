@@ -1,9 +1,9 @@
 
 import { aboutOf, answerArgs, cardsAbout, cardsHeld, meanwhileOf, namesNothing, pickOwed } from './about.mjs';
 import { runLogFile } from './carried.mjs';
-import { readText } from './util.mjs';
+import { readText, quote } from './util.mjs';
 import { agentLogPath, goneText, logOf, reportLog, siftLog } from './logs.mjs';
-import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals, entryOpenedText } from './outside.mjs';
+import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals, entryOpenedText, codeUnreadLine } from './outside.mjs';
 import { rulelessLines } from './news.mjs';
 import { partlyLanded, releasedOver, partlyLine, landedUnbackedWork, splitOutside, olderTrend, commitsReleasedOver, releaseRequirements, requirementStanding, unprovenWork, unprovenLines } from './shipping.mjs';
 import { compareNos, parseLabel } from './ids.mjs';
@@ -41,7 +41,9 @@ import { tagArg, byFamily, familiesOf, familyOf, canonTag, actName, tagEventText
 import { owedLines, openDuties, dutyJson, momentText, itemLine, itemLines, itemJson, onOneLine } from './owed.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { driftOf } from './drift.mjs';
-import { placesOf, waitingByBranch, waitingJson, waitingCount } from './requirements.mjs';
+import { waitingByBranch, waitingJson, waitingCount } from './requirements.mjs';
+import { placesOf } from './places.mjs';
+import { unreadText } from './history.mjs';
 import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
@@ -108,6 +110,18 @@ export function groundText(b, d) {
   };
   const parts = b.clauses(d).map((cl) => cl.map(one).join(' or '));
   return parts.length ? `[${parts.join(' · ')}]` : '';
+}
+
+// what closing a tag says of the rules that end with it
+export function endedRuleLines(ctx, b, ended) {
+  if (!ended.length) return [];
+  const out = [`${plural(ended.length, 'rule')} ${ended.length === 1 ? 'ends' : 'end'} with it and no longer ${ended.length === 1 ? 'reaches' : 'reach'} any brief; one that should last moves to an area:`];
+  for (const d of ended) {
+    out.push(`  ${cut(decisionLine(b, d).replace(/\s+/g, ' '), 200)}`);
+    const keep = (d.scope ?? []).filter((f) => !f.startsWith('tag:')).map((f) => ` --scope ${quote(f)}`).join('');
+    out.push(`    ${ctx.cmd(`decide ${quote(d.text)} --scope area:<area>${keep} --replaces D${d.no}${d.boundary ? ' --boundary' : ''} --words "<the owner's exact words>"`)}`);
+  }
+  return out;
 }
 
 export function decisionLine(b, d, among = null, { ground: named = true } = {}) {
@@ -719,9 +733,10 @@ export function batchLine(ctx, x) {
 
 function placesLines(p) {
   const of = (cards) => `${cards.length === 1 ? 'card' : 'cards'} ${cards.join(' ')}`;
-  const unread = p.unread ? [`places: unread, git could not read the commits of ${of(p.unreadCards)}: ${p.unread}`] : [];
-  if (!p.files.length) return p.unread ? unread : ['places: none yet'];
-  return [...unread, `${p.unread ? 'places git could read' : 'places'}: ${plural(p.files.length, 'file')}, changed by the commits of ${of(p.cards)}`, ...p.files.map((f) => `  ${f}`)];
+  const unread = p.unread ? [`places: ${unreadText(p.unread, ` of ${of(p.unreadCards)}`)}`] : [];
+  if (!p.files.length) return p.unread ? unread : [p.doubt ? `places: ${unreadText(p.doubt)}` : 'places: none yet'];
+  const doubt = p.doubt ? [`places may be incomplete: ${p.doubt}`] : [];
+  return [...unread, ...doubt, `${p.unread ? 'places git could read' : 'places'}: ${plural(p.files.length, 'file')}, changed by the commits of ${of(p.cards)}`, ...p.files.map((f) => `  ${f}`)];
 }
 
 function logLine(log) {
@@ -790,6 +805,7 @@ export function cmdShow(ctx) {
       const places = c.kind === 'requirement' ? placesOf(ctx, c) : null;
       if (c.kind === 'requirement') {
         out.push(`requirement: ${stageText(b, c)} · ${requirementText(b, c)}`);
+        if (c.form) out.push('about the form of the code: a release gives it no line');
         const owed = proofLine(ctx, c);
         if (owed) out.push(owed);
         out.push(`hangs under: ${hangsText(b, c)}`);
@@ -1706,8 +1722,9 @@ export function gate(ctx, tag) {
     const o = outsideTree(ctx, { repo: null });
     lines.push(`not in the tree${o.rev ? ` at ${short(o.rev)}` : ''}: ${outsideCounts(outsideTotals(o))} (${ctx.m} outside)`);
     for (const r of o.branches.filter((x) => x.branch?.level !== 'sub').slice(0, 12)) lines.push(`  ${r.branch ? `${r.branch.no} · ${cut(r.branch.title, 50)}` : 'outside the tree'} · ${outsideCounts(r.counts)}`);
+    if (codeUnreadLine(o)) lines.push(codeUnreadLine(o));
     // which entries a landing opened was known only while landings took the lists; a record with no take has one report, the counts above
-    const { fresh, older } = b.outsideTaken ? splitOutside(b, o.entries) : { fresh: [], older: [] };
+    const { fresh, older } = b.outsideTaken ? splitOutside(b, o.code.measured ? o.entries : o.entries.filter((x) => x.kind !== 'code')) : { fresh: [], older: [] };
     if (fresh.length) {
       lines.push(`not in the tree, opened since the rule took hold, holding nothing: ${plural(fresh.length, 'entry', 'entries')}`);
       for (const e of fresh.slice(0, 12)) lines.push(`  ${e.handle} · ${entryOpenedText(b, e.opened)}`);

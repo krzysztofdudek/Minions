@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { withEnv, script, commitFile, SCRIPT } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, askTheRealDocker } from './helpers.mjs';
 import { containerStandIns } from './container-stand-ins.mjs';
 import { CONTAINER_DOWN } from '../lib/runs.mjs';
+
+askTheRealDocker();
 
 // stand-ins for the dev container's command and for Docker: each call is written to a log, and nothing starts
 function stubs(e) {
