@@ -1,6 +1,5 @@
 import path from 'node:path';
-import { fold } from '../lib/state.mjs';
-import { readEvents } from '../lib/store.mjs';
+import { readBoard } from '../lib/store.mjs';
 
 export const words = ['--words', 'yes'];
 
@@ -16,4 +15,4 @@ export function dice(seed) {
 }
 
 // the board as its record alone gives it, with nobody to ask what git holds
-export const asking = (e) => fold(readEvents(e.dir));
+export const asking = (e) => readBoard(e.dir);
