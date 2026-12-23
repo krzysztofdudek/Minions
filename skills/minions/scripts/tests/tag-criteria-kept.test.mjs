@@ -73,7 +73,7 @@ test('declared, closed and put-away series of an older record read as tags in li
 
 test('nothing printed about an older record uses the old word', withEnv({ git: false }, (e) => {
   writeRecord(e.dir);
-  for (const args of [['next'], ['owner'], ['show', 'rel'], ['show', '1'], ['list', 'tags'], ['tag'], ['tag', 'rel'], ['gate'], ['gate', '--tag', 'rel'], ['list', 'cards'], ['board'], ['filed', '--all'], ['help']]) silent(e.run(args).all, args.join(' '));
+  for (const args of [['next'], ['owner'], ['show', 'rel'], ['show', '1'], ['list', 'tags'], ['tag'], ['tag', 'rel'], ['gate'], ['gate', '--tag', 'rel'], ['list', 'cards'], ['filed', '--all'], ['help']]) silent(e.run(args).all, args.join(' '));
   for (const args of [['show', 'nothing'], ['tick', 'nothing', '--words', 'w'], ['tag', 'rel', '--close'], ['add', '--plain', 'The owner would lose time.', 'x', '--tag', 'fresh', '--by', 'agentA'], ['list', 'odd']]) {
     const r = e.run(args);
     assert.notEqual(r.code, 0, args.join(' '));

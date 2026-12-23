@@ -32,7 +32,7 @@ function board(e) {
   e.ok(['add', 'invoices go out by e-mail', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices are sent by e-mail.', '--c', '[run] sent', '--words', 'tak']);
 }
 
-test('a requirement shows what ordered it, the question behind a short yes, and who agreed it and when; the board state gives the same', withEnv({ git: false }, (e) => {
+test('a requirement shows what ordered it, the question behind a short yes, and who agreed it and when', withEnv({ git: false }, (e) => {
   board(e);
   let show = e.ok(['show', '1']);
   assert.match(show, new RegExp(`^comes from: the owner's words on ${DAY}: "the shop needs invoices for its business customers"$`, 'm'));
@@ -52,25 +52,6 @@ test('a requirement shows what ordered it, the question behind a short yes, and 
   assert.match(show, /^comes from: written from what the product already does$/m);
   assert.match(show, new RegExp(`^ordered by: written from what exists · agreed by \\S+ on ${DAY}$`, 'm'));
 
-  const state = e.json(['board']);
-  const row = (no) => state.requirements.find((r) => r.no === no);
-  assert.deepEqual([1, 2, 3, 4, 5].map((no) => row(no).origin), ['owner', 'owner', 'source', 'exists', 'owner']);
-  assert.deepEqual(row(2).ordered.reason.question.picked, 'take it');
-  assert.equal(row(3).ordered.reason.quotes[0].ref.toLowerCase(), 'jira:shop-7');
-  assert.equal(row(4).ordered.reason.text, 'written from what the product already does');
-  assert.ok(row(1).ordered.agreed.day);
-}));
-
-test('the board state counts the three origins per branch', withEnv({ git: false }, (e) => {
-  board(e);
-  e.ok(['add', 'invoices in euro', '--kind', 'requirement', '--from', '2', '--plain', 'Amounts are in euro.', '--c', '[run] euro', '--words', 'the client pays in euro only']);
-  const { branches } = e.json(['board']);
-  const top = branches.tops.find((t) => t.no === 1);
-  assert.deepEqual(top.origins, { source: 1, owner: 4, exists: 1, none: 0 });
-  const sub = (no) => branches.subs.find((s) => s.no === no).origins;
-  assert.deepEqual(sub(2), { source: 0, owner: 2, exists: 0, none: 0 }, 'a branch counts the requirements under it too');
-  assert.deepEqual(sub(3), { source: 1, owner: 0, exists: 0, none: 0 });
-  assert.deepEqual(sub(4), { source: 0, owner: 0, exists: 1, none: 0 });
 }));
 
 test('a requirement agreed with nothing behind its yes reads "no reason recorded" and is listed for the lead; the owner is asked nothing', withEnv({ git: false }, (e) => {
@@ -106,4 +87,10 @@ test('a pruning, a dropped change and a dropped idea show their reason and the o
   show = e.ok(['show', '7']);
   assert.match(show, new RegExp(`^dropped: customers read them in the browser · by owner \\("nie, wystarczy przeglądarka"\\) on ${DAY}$`, 'm'));
   assert.deepEqual(e.json(['show', '7']).mark, { state: 'dropped', why: 'customers read them in the browser', by: 'owner', words: 'nie, wystarczy przeglądarka' });
+}));
+
+test('every requirement under a branch shows which of the three origins it has', withEnv({ git: false }, (e) => {
+  board(e);
+  e.ok(['add', 'invoices in euro', '--kind', 'requirement', '--from', '2', '--plain', 'Amounts are in euro.', '--c', '[run] euro', '--words', 'the client pays in euro only']);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((no) => e.json(['show', String(no)]).origin.ordered.origin), ['owner', 'owner', 'source', 'exists', 'owner', 'owner']);
 }));

@@ -194,7 +194,7 @@ test('a question that runs on its default holds nothing, and an answer against t
   assert.equal(e.json(['show', 'B1']).state, 'open', 'no batch is held or sent back');
   assert.doesNotMatch(e.ok(['next']), /answered against its default/);
   const ans = e.ok(['answer', 'Q1', 'bone', '--pick', '2', '--words', 'bone']);
-  const asked = e.json(['board']).feed.find((x) => x.text.startsWith('Q1 to ')).at;
+  const asked = e.state().record.find((x) => x.do === 'question').at;
   assert.match(ans, new RegExp(`the default was in force since ${asked.replace(/[.]/g, '\\.')}`), 'it was in force since the question was asked');
   assert.match(ans, new RegExp(`^B1 \\(cards ${one}\\) was built under it: held, back to its worker$`, 'm'));
 }));
@@ -254,10 +254,6 @@ test('an overturn of a rule on the whole board holds only the batches whose card
   e.ok(['dispatch', one]);
   e.ok(['dispatch', two]);
   e.ok(['dispatch', three]);
-  const st = e.json(['board']);
-  assert.equal(st.rules.find((d) => d.label === 'D1').holds, 0, 'D1 names none of the cards of B1, B2 or B3');
-  assert.equal(st.rules.find((d) => d.label === 'D2').holds, 1, 'D2 names area b, so only B2');
-  assert.equal(st.rules.find((d) => d.label === 'D3').holds, 1, 'D3 is scoped to card 3, so B3');
   const over = e.ok(['overturn', 'D1', 'workers use the new names', '--words', 'new names']);
   assert.doesNotMatch(over, new RegExp(`B1 \\(cards ${one}\\)`));
   assert.equal(e.json(['show', 'B1']).state, 'open');

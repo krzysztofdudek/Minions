@@ -115,7 +115,7 @@ test("engine: a worker that dies is started again, then the batch escalates: no 
   const t2 = tick(e);
   assert.match(t2, /A1 ended: failed/);
   assert.match(t2, /A2 worker w1 started on B1/);
-  assert.equal(e.json(['board']).columns.doing[0].attempt, 2);
+  assert.equal(e.state().columns.doing[0].attempt, 2);
   await settle(e);
   const t3 = tick(e);
   assert.doesNotMatch(t3, /escalated|to the owner/);

@@ -51,7 +51,7 @@ async function twoAtWork(e, t) {
   return agents.map((a) => ({ ...a, thread: `workflow:run-minions-${writerOf(e)}-A${a.no}` }));
 }
 
-const engineWhy = (e) => e.json(['board']).board.engine.why;
+const engineWhy = (e) => e.state().board.stop.text;
 const byThread = (xs) => [...xs].sort((x, y) => String(x[0]).localeCompare(String(y[0])));
 
 test('stop: a soft stop asks each agent in its T3 thread to stop, starts nothing new, and the board reads stopping until both have ended, then stopped', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
@@ -68,7 +68,7 @@ test('stop: a soft stop asks each agent in its T3 thread to stop, starts nothing
   for (let i = 0; i < 2; i++) e.ok(['_engine', '--once']);
   assert.equal(of(e, 'agent.start').length, 2, 'nothing new started');
   assert.match(engineWhy(e), /^the board is stopped: nothing starts until .* start lets its agents go on$/);
-  assert.equal(e.json(['board']).board.engine.stop, 'stopped');
+  assert.equal(e.state().board.stop.state, 'stopped');
   assert.match(e.ok(['next']), /^the board is stopped: /m);
 }));
 
@@ -81,7 +81,7 @@ test('stop: the board reads stopping while an agent asked to stop still works, a
   assert.match(out, /^A1 on B1 has no T3 thread to ask: the tool tells it when it next calls minions$/m);
   assert.match(out, /^board stopping: /m);
   assert.match(engineWhy(e), /^the board is stopping: A1 ends at its next safe point and nothing new starts; .* start lets its agents go on$/);
-  assert.equal(e.json(['board']).board.engine.stop, 'stopping');
+  assert.equal(e.state().board.stop.state, 'stopping');
   const wt = e.json(['show', 'B1']).worktree;
   assert.match(e.run(['runs'], { cwd: wt }).err, /^minions: The board's agents are being stopped\. Stop at your next safe point/m, 'an agent hears it from the tool on its next call');
   assert.doesNotMatch(e.run(['runs']).err, /stopping the board's agents/, 'the owner does not');

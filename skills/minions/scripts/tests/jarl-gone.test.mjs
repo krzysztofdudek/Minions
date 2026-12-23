@@ -44,7 +44,7 @@ test('help lists no import of a Jarl loop and no series command, and an old reco
   writeOldRecord(e.dir);
   const card = e.json(['list', 'cards']).cards.find((c) => c.title === 'Export the weekly totals');
   assert.ok(card, 'the card that came in with the loop is listed');
-  for (const args of [['next'], ['owner'], ['board'], ['health'], ['list', 'cards'], ['list', 'decisions'], ['show', String(card.no)], ['config']]) {
+  for (const args of [['next'], ['owner'], ['health'], ['list', 'cards'], ['list', 'decisions'], ['show', String(card.no)], ['config']]) {
     const r = e.run(args);
     assert.equal(r.err.includes('TypeError') || r.err.includes('ReferenceError'), false, `${args.join(' ')}: ${r.err}`);
     assert.equal(r.code, 0, `${args.join(' ')} exited ${r.code}: ${r.err}`);

@@ -236,8 +236,7 @@ function clearSummary(root, cwd, env, source) {
 export function pageAfterSummary(ctx) {
   const mark = summaryMark(ctx.root);
   if (!fs.existsSync(mark) || ctx.env[BACKGROUND]) return;
-  // plan's --by names a grouping, not a caller
-  const by = ctx.command === 'plan' ? null : ctx.args.get('by');
+  const by = ctx.args.get('by');
   const hctx = hookCtx(ctx.root, ctx.cwd, ctx.env);
   if ((by && !['lead', 'console', 'owner'].includes(by)) || !isConsole(hctx)) return;
   process.stdout.write(`${toolLine(hctx)} ${pageBody(hctx)}\n\n`);

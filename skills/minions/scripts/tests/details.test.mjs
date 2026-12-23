@@ -74,9 +74,9 @@ test('ask --option keeps the choices on the question for show, owner and the boa
   assert.match(show, /^option 2: bone => the work goes on that way$/m);
   assert.deepEqual(e.json(['show', 'Q1']).options, ['gold', 'bone']);
   assert.match(e.ok(['owner']), /Q1: which colour\?   → .*\n   context: .*\n   option 1: gold => the work goes on that way\n   option 2: bone => the work goes on that way\n/);
-  const w = e.json(['board']).waiting.find((x) => x.label === 'Q1');
+  const w = e.state().waiting.find((x) => x.label === 'Q1');
   assert.deepEqual(w.options, ['gold', 'bone']);
-  assert.ok(!e.json(['board']).waiting.some((x) => x.kind === 'return'));
+  assert.ok(!e.state().waiting.some((x) => x.kind === 'return'));
 }));
 
 test('a probe of the batch that fails only after the merge is a landing failure of kind probe', withEnv({}, (e) => {

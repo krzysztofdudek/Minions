@@ -121,11 +121,11 @@ test('show, list questions, owner, board json carry the five parts; an older que
   assert.match(owner, /^1\. Q1: Which colour should the invoice page use\?   → minions answer Q1 "…" --pick <n>\|none --words "…"\n   context: The invoice page is plain grey today/m);
   assert.match(owner, /^   recommended: option 1, because it is the colour customers already know from the logo$/m);
   assert.equal(e.json(['owner']).waiting[0].parts.options[1].choice, 'bone');
-  assert.equal(e.json(['board']).waiting[0].parts.because, 'it is the colour customers already know from the logo');
+  assert.equal(e.state().waiting[0].parts.because, 'it is the colour customers already know from the logo');
 
   oldQuestion(e, 'Should the page wait for the logo', { default: 'go on without it', blocks: [e.events().find((x) => x.do === 'card.add').id] });
   assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label).sort(), ['Q1', 'Q2'], 'a question without its five parts is shown to the owner as it stands: nothing holds it back to be rewritten');
-  assert.deepEqual(e.json(['board']).waiting.map((w) => w.label).sort(), ['Q1', 'Q2']);
+  assert.deepEqual(e.state().waiting.map((w) => w.label).sort(), ['Q1', 'Q2']);
   assert.match(e.ok(['next']), /^on the owner: 2 questions written \(2 running on their defaults\) · 0 things to write up/m);
   assert.match(e.ok(['list', 'questions']), /^Q2 to the owner: Should the page wait for the logo · default: go on without it$/m);
   for (const json of [e.json(['show', 'Q2']), e.json(['list', 'questions']).questions.find((q) => q.label === 'Q2')]) assert.deepEqual(['rewrite', 'rewriteWhy'].filter((k) => k in json), [], 'no field says a question waits to be rewritten');
@@ -145,7 +145,7 @@ test('a question may name things to look at: an exhibit of a card or a web addre
   e.ok(['ask', '--scope', 'once', ...FULL, '--blocks', '1', '--look', '1/shot.png', '--look', 'https://example.com/logo']);
   assert.deepEqual(e.events().find((x) => x.do === 'question').look, ['1/shot.png', 'https://example.com/logo']);
   assert.deepEqual(e.json(['show', 'Q1']).parts.look, [{ exhibit: '1/shot.png' }, { url: 'https://example.com/logo' }]);
-  assert.deepEqual(e.json(['board']).waiting[0].parts.look, [{ exhibit: '1/shot.png' }, { url: 'https://example.com/logo' }]);
+  assert.deepEqual(e.state().waiting[0].parts.look, [{ exhibit: '1/shot.png' }, { url: 'https://example.com/logo' }]);
   const [, at] = e.ok(['show', 'Q1']).match(/^to look at: exhibit 1\/shot\.png, at (.+) · https:\/\/example\.com\/logo$/m);
   assert.equal(fs.readFileSync(at, 'utf8'), 'png', 'the question says where the picture lies on this machine');
   assert.ok(e.ok(['owner']).includes(at));

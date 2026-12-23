@@ -65,7 +65,7 @@ test('on a fresh board with no decision, a finding a worker or a reviewer files,
     assert.ok(!c.tags.some((t) => t.startsWith('release:')), `${c.title} carries no release or engine tag: ${c.tags}`);
   }
   const nos = findings.map((c) => c.no);
-  const settle = e.json(['board']).settle;
+  const settle = e.state().settle;
   assert.ok(!settle.some((x) => (x.cards ?? []).some((n) => nos.includes(n))), 'no lead call is raised on a finding');
   const ids = e.events().filter((x) => x.do === 'card.add' && x.finding).map((x) => x.id);
   assert.equal(ids.length, findings.length);
@@ -132,7 +132,7 @@ test("on a fresh board a landed card that waits for a look is reviewed with the 
   }
   assert.match(e.ok(['show', '1']), /the review of the debt, which comes at the release/);
   assert.doesNotMatch(e.ok(['next']), /review --debt/, 'card 3 still waits in Ready: no debt review yet');
-  assert.equal(e.json(['board']).config?.['checkpoint.cards'] ?? null, null);
+  assert.equal(e.state().config?.['checkpoint.cards'] ?? null, null);
   const own = e.ok(['add', 'a note on two', '--kind', 'task', '--c', '[see] it reads', '--plain', PLAIN, '--by', 'w9']);
   assert.match(own, /is a finding/);
   assert.deepEqual(titled(e, 'a note on two').tags, [], 'no engine tag on what an agent files');

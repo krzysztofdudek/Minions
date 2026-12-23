@@ -115,10 +115,7 @@ test('Waiting on Work names a ready card that waits for a free slot by that reas
   e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
   tick(e);
   await settle(e);
-  const cards = e.json(['board']).tree.cards;
-  assert.match(cards[2].text, /^next · waits for a free slot/);
-  assert.equal(cards[2].wait, 'slot');
-  assert.equal(cards[1].wait, undefined);
+  assert.match(e.ok(['next']), /card 2 stays in Ready: 1 batch is open \(B1\) and wip is 1: nothing new starts until it lands/);
 })));
 
 test('engine: cancelling a batch ends the worker running on it, and what the worker had not committed stays in its copy', withEnv({}, async (e) => {

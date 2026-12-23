@@ -59,7 +59,7 @@ test('pause: the owner pauses the board, its running agent stops with its work k
 
   e.round();
   assert.equal(agents(e).length, 1, 'nothing starts while the board is paused');
-  assert.match(e.json(['board']).board.engine.why, /^the board is stopped: nothing starts until .* start lets its agents go on$/);
+  assert.match(e.state().board.stop.text, /^the board is stopped: nothing starts until .* start lets its agents go on$/);
 
   // a restart of the machine: no process of the board is left, and what the system keeps only in memory or in its temporary folder is gone
   const local = path.join(e.dir, '.minions', 'local', 'agents');
@@ -73,7 +73,7 @@ test('pause: the owner pauses the board, its running agent stops with its work k
 
   assert.match(e.ok(['resume', '--words', 'go on'], { env }), /^board started: B1 goes on where its agent stopped, with a new agent$/m);
   assert.match(e.round({ env }), /A2 worker w1 started on B1/);
-  assert.equal(e.json(['board']).columns.doing[0].attempt, 1, 'the paused run used up no attempt');
+  assert.equal(e.state().columns.doing[0].attempt, 1, 'the paused run used up no attempt');
   const again = path.join(e.base, 'again-B1.json');
   await until('the new agent has read its brief', () => fs.existsSync(again));
   const seen = JSON.parse(fs.readFileSync(again, 'utf8'));
@@ -93,7 +93,7 @@ test('pause: resuming a board that is not paused says so, and a second pause sto
   assert.match(e.ok(['resume', '--words', 'go']), /^the board is not stopped$/m);
   assert.match(e.ok(['pause', '--words', 'stop']), /^board stopped: no agent of this machine was at work/m);
   assert.match(e.ok(['pause', '--words', 'stop']), /^board stopped \(it was already\)/m);
-  assert.equal(e.json(['board']).feed.filter((f) => / stopped at once by /.test(f.text)).length, 1);
+  assert.equal(e.state().record.filter((x) => x.do === 'pause' && x.on !== false && !x.soft).length, 1);
   assert.match(e.ok(['resume', '--words', 'go']), /^board started$/m);
-  assert.doesNotMatch(e.json(['board']).board.engine.why ?? '', /stopped/);
+  assert.doesNotMatch(e.state().board.stop?.text ?? '', /stopped/);
 }));

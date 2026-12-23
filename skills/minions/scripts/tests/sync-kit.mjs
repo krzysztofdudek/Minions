@@ -12,6 +12,7 @@ export function at(e, dir) {
     run: (args) => e.run(args, { cwd: dir, env: ENV }),
     ok: (args) => e.ok(args, { cwd: dir, env: ENV }),
     json: (args) => e.json(args, { cwd: dir, env: ENV }),
+    state: () => e.state({ cwd: dir, env: ENV }),
   };
 }
 
@@ -57,7 +58,7 @@ export function world(e, clones = ['one', 'two'], { tracked = false, join = true
   git(first.dir, 'commit', '-q', '-m', 'the board');
   git(first.dir, 'push', '-q');
   for (const c of rest) git(c.dir, 'pull', '-q', '--no-rebase');
-  w.line = `minions-record/${first.m.json(['board']).board.loop}`;
+  w.line = `minions-record/${first.m.state().board.loop}`;
   if (join && !tracked && rest.length) {
     first.m.ok(['sync']);
     git(first.dir, 'push', '-q', 'origin', `refs/${w.line}:refs/heads/${w.line}`);
@@ -102,7 +103,7 @@ export const lineFiles = (dir, ref) => git(dir, 'ls-tree', '-r', '--name-only', 
 
 export function sameBoard(...ms) {
   const [x, ...ys] = ms.map((m) => {
-    const s = m.json(['board']);
+    const s = m.state();
     delete s.at;
     delete s.board.root;
     for (const c of s.columns.doing) delete c.secs;
@@ -127,6 +128,7 @@ export function onMachine(e, m, machine) {
     run: (args) => e.run(args, { cwd: m.dir, env }),
     ok: (args) => e.ok(args, { cwd: m.dir, env }),
     json: (args) => e.json(args, { cwd: m.dir, env }),
+    state: () => e.state({ cwd: m.dir, env }),
   };
 }
 
