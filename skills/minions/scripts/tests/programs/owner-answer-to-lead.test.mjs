@@ -44,7 +44,13 @@ function hub(t3, root, { said = [], find = null } = {}) {
     said,
     later: (ms) => { moved += ms; },
     restart: () => { sender = start(); },
-    pass: () => sender.pass([root]),
+    // a shared board's first look at its remote runs beside the pass, and what waited for it goes with the next one
+    pass: async () => {
+      await sender.pass([root]);
+      if (await sender.looked()) await sender.pass([root]);
+    },
+    passOnly: () => sender.pass([root]),
+    looked: () => sender.looked(),
   };
 }
 
@@ -360,4 +366,26 @@ test('while the remote of a shared board does not answer, the lead is told what 
   await hub(t3, dir).pass();
   assert.equal(t3.got().length, 1);
   assert.match(t3.got()[0].text, /Which colour[\s\S]*\nThis is what this computer holds: record unsynced since \d{4}-\d\d-\d\dT\S+: /);
+}));
+
+test('an answer this computer already holds goes to the lead at once while the first look at a remote that hangs still runs', POSIX, withEnv({ git: false }, async (e) => {
+  const { one, t3, dir } = twoClones(e);
+  one.ok(ASK('Which colour should the invoice use?'));
+  one.ok(ASK('Which font should the invoice use?'));
+  one.ok(['answer', 'Q1', '--pick', '1', '--words', 'gold']);
+  const go = path.join(e.base, 'go');
+  const slow = script(e, 'slow.mjs', `import fs from 'node:fs';
+const wait = () => (fs.existsSync(${JSON.stringify(go)}) ? process.exit(1) : setTimeout(wait, 20));
+wait();`);
+  git(dir, 'config', 'core.sshCommand', slow);
+  git(dir, 'remote', 'set-url', 'origin', 'ssh://nowhere/board.git');
+  const h = hub(t3, dir);
+  await h.passOnly();
+  assert.equal(t3.got().length, 1);
+  assert.match(t3.got()[0].text, /answered by the owner/);
+  assert.doesNotMatch(t3.got()[0].text, /Which font/);
+  fs.writeFileSync(go, '');
+  await h.looked();
+  await h.passOnly();
+  assert.match(t3.got()[1].text, /Which font[\s\S]*record unsynced since/);
 }));

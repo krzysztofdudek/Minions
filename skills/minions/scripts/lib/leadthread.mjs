@@ -149,6 +149,7 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
   const shut = new Map();
   // the shared boards whose remote was looked at in this run of the hub, and since the machine last slept
   const current = new Set();
+  const looking = new Map();
   let passed = null;
 
   // what is known of a message on its way goes into the state: its keys count as sent, or it may be sent again, or it stays on its way. True once it is settled
@@ -178,9 +179,18 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
       looks.delete(root);
       return 0;
     }
-    // an answer given on another computer may be in the remote alone: nothing is told before it was looked at
-    if (!current.has(root) && isSharedRecord(root)) await remote(root);
-    current.add(root);
+    // what another computer can have settled meanwhile waits for a look at the remote; an answer held here does not, so the look is not waited for
+    if (!current.has(root) && !isSharedRecord(root)) current.add(root);
+    if (!current.has(root) && !looking.has(root)) {
+      const look = Promise.resolve(remote(root)).catch((e) => say(root, `the remote was not looked at: ${e.message}`)).then(() => {
+        // a look that began before the machine slept tells nothing of what came since
+        if (looking.get(root) !== look) return;
+        looking.delete(root);
+        current.add(root);
+        looks.delete(root);
+      });
+      looking.set(root, look);
+    }
     const at = now();
     const record = JSON.stringify(leadOf(root));
     const closed = () => (shut.get(root)?.record === record ? shut.get(root) : null);
@@ -215,13 +225,15 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
     const weigh = () => {
       const items = gather(ctx);
       const keys = new Set(items.map((it) => it.key));
-      const sent = Object.fromEntries(Object.entries(before).filter(([k]) => keys.has(k)));
+      const first = !current.has(root);
+      // a record that may be behind the remote says nothing of what is gone
+      const sent = Object.fromEntries(Object.entries(before).filter(([k]) => first || keys.has(k)));
       const fresh = items.filter((it) => !Object.hasOwn(sent, it.key));
       const waits = silent != null && at - Date.parse(silent) < ctx.board().config.get('lead.silent') * 60000;
       looks.get(root).waits = waits;
-      const going = waits ? fresh.filter((it) => it.event === 'answer') : fresh;
+      const going = waits || first ? fresh.filter((it) => it.event === 'answer') : fresh;
       // answers that go ahead of the rest leave the hour of the rest as it was
-      return { sent, fresh: going, sends: going.length > 0, keep: waits };
+      return { sent, fresh: going, sends: going.length > 0, keep: waits || first };
     };
     let { sent, fresh, sends, keep } = weigh();
     // gathering takes a while on a large board: what was answered meanwhile is not sent
@@ -269,11 +281,16 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
 
   const woke = () => {
     const at = now();
-    if (passed != null && at - passed > SLEPT_MS) current.clear();
+    if (passed != null && at - passed > SLEPT_MS) {
+      current.clear();
+      looking.clear();
+    }
     passed = at;
   };
 
   return {
+    // ends the looks at remotes that run now; false when none does
+    looked: () => (looking.size ? Promise.all(looking.values()).then(() => true) : Promise.resolve(false)),
     pass: (roots) => (woke(), Promise.all(roots.filter((r) => !busy.has(r)).map(async (root) => {
       busy.add(root);
       try {

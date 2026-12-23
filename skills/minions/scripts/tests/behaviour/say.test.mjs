@@ -144,3 +144,19 @@ test('where the record names who answered, show, next and the lead are told that
   assert.match(m.ok(['show', 'Q2']), /^answered by owner \("leave them"\): /m);
   assert.match(m.ok(['next']), /Q2 was answered, and the lead has not taken/);
 }));
+
+test('show of a question passed back from the one the owner answered prints the text of the answer, not an option of its own', withEnv({ git: false }, (e) => {
+  e.board('g');
+  const m = boardOn(e);
+  const card = e.matter('wash the van');
+  m.ok(['ask', 'Which soap?', '--to', 'lead', '--blocks', String(card), '--option', 'green', '--option', 'blue']);
+  m.ok(['ask', 'Which soap shall it be?', '--to', 'lead', '--blocks', String(card)]);
+  const q = asked(m);
+  m.ok(['answer', 'Q1', `asked the owner: ${q.item}`]);
+  m.ok(['answer', 'Q2', `asked the owner: ${q.item}`]);
+  // what waits on the passed questions is shown with this one, so its print is read again
+  const { print } = m.json(['owner']).waits.find((w) => w.item === q.item);
+  assert.equal(say(m, { ...q, print }, 2).exit, 0);
+  for (const passed of ['Q1', 'Q2']) assert.match(m.ok(['show', passed]), new RegExp(`^answered by ${PERSON} at ${AT}: Keep them$`, 'm'));
+  assert.match(m.ok(['show', q.item]), /: option 2 "Keep them"$/m);
+}));

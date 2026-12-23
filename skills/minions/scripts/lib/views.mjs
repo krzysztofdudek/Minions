@@ -1067,7 +1067,7 @@ export function cmdShow(ctx) {
       if (ent.detail) out.push(`for agents: ${ent.detail}`);
       if (meanwhileOf(b, ent) === 'held') out.push(`holds: ${holdsText([...aboutOf(b, ent).refs], cardsHeld(b, ent).map((c) => c.no))}`);
       if (b.builtUnder(ent.id).length) out.push(`built under its default: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
-      if (personAt(ent.answer)) out.push(`answered by ${personAt(ent.answer).name} at ${personAt(ent.answer).at}: ${ent.answer.pick ? `option ${ent.answer.pick} "${ent.options[ent.answer.pick - 1]}"` : ent.answer.text}`);
+      if (personAt(ent.answer)) out.push(`answered by ${personAt(ent.answer).name} at ${personAt(ent.answer).at}: ${ent.answer.pick && !ent.answer.relayed ? `option ${ent.answer.pick} "${ent.options[ent.answer.pick - 1]}"` : ent.answer.text}`);
       else if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.who ? `, given by ${ent.answer.who}` : ''}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
       const withdrawn = b.withdrawnOf(ent);
       if (withdrawn) out.push(`withdrawn: ${withdrawn.why}${!withdrawn.final && !namesNothing(b, ent) ? '; it comes back when a card it holds is reopened' : ''}`);
