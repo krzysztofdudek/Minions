@@ -36,7 +36,7 @@ test('init in a folder of a git repository that has a remote makes a shared boar
   assert.match(out, /^record at .* \(local\) · loop/m);
   assert.match(out, /^the record is local: .* share --words /m);
   assert.equal(kept.m.json(['health']).record.kind, 'local');
-  assert.equal(fs.readFileSync(path.join(kept.m.dir, '.minions', '.gitignore'), 'utf8'), '*\n');
+  assert.equal(fs.readFileSync(path.join(kept.m.dir, '.minions', '.gitignore'), 'utf8'), '*\n!people.json\n');
 
   const lone = workspace(e, 'lone', { remote: false });
   assert.match(lone.m.ok(['init', 'a topic', '--words', 'go']), /\(local\)/);
@@ -55,7 +55,7 @@ test('init in a code repository with a remote makes no shared board there, write
   assert.match(said, /^local, though .* has the remote origin: a board at the top of a repository works on that repository, and a board never becomes shared inside a code repository; a shared board lies in the Workspace topic of its product \(a folder such as Topics\/<product> in the workspace repository\), started there with minions init and pointed at this repository with minions repo add <name> .*$/m);
   assert.doesNotMatch(said, /^shared because/m);
   assert.equal(m.json(['health']).record.kind, 'local');
-  assert.equal(fs.readFileSync(path.join(code.dir, '.minions', '.gitignore'), 'utf8'), '*\n');
+  assert.equal(fs.readFileSync(path.join(code.dir, '.minions', '.gitignore'), 'utf8'), '*\n!people.json\n');
   assert.equal(fs.existsSync(path.join(code.dir, '.minions', 'loop')), false, 'no loop file for other clones to read the board from');
   assert.equal(git(code.dir, 'status', '--porcelain', '--untracked-files=all'), '', 'the repository sees nothing new');
 }));

@@ -13,6 +13,7 @@ import { parseCards, readJsonInput, removeInbox, refuseDropped } from './input.m
 import { notAgreed } from './bring.mjs';
 import { askedTo } from './cmd-board.mjs';
 import { liveAgent } from './moves.mjs';
+import { PEOPLE } from './ownfolder.mjs';
 import { entryLabel } from './flags.mjs';
 import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, writeAgentMark } from './git.mjs';
 import { writerId, localDir, damagedLines } from './store.mjs';
@@ -483,8 +484,11 @@ export function cmdClose(ctx) {
   }
   refuseDropped(ctx, ['summary'], 'closing a shared board');
   printStats(ctx, stats(ctx));
-  fs.rmSync(ctx.rec, { recursive: true, force: true });
-  ctx.out(`closed: ${ctx.rec} removed`);
+  // the list of keys belongs to the repository, and a board made here later reads it again
+  const keepsKeys = fs.existsSync(path.join(ctx.rec, PEOPLE));
+  for (const name of fs.readdirSync(ctx.rec)) if (name !== PEOPLE) fs.rmSync(path.join(ctx.rec, name), { recursive: true, force: true });
+  if (!keepsKeys) fs.rmSync(ctx.rec, { recursive: true, force: true });
+  ctx.out(`closed: ${ctx.rec} removed${keepsKeys ? `, all but ${PEOPLE}, which is a file of the repository` : ''}`);
 }
 
 export function cmdDoctor(ctx) {

@@ -272,6 +272,7 @@ const CALLS = {
   "owner": [["", question]],
   "answer": [["Q1 red --words w", question], ["Q1 red --pick 1", asked]],
   "say": [["Q1 --print {print} --pick 1 --person Anna --at 2026-01-01T10:00:00Z --json", shown]],
+  "people": [["", null], ["add --file {note}", null, true], ["digits Alice 1", null, true], ["end k1 --signed {note}", null, true]],
   "withdraw": [["Q1 --why w --words w", question]],
   "later": [["Q1 --words w", question]],
   "done": [["{matter} --note w", null]],
