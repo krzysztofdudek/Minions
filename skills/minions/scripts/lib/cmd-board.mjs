@@ -3103,10 +3103,9 @@ export function cmdAnswer(ctx) {
   (r.lines ?? []).forEach((l) => ctx.out(l));
   if (!pick && q.acts.some(Boolean)) ctx.out(`its options carry acts, and no option was picked: the console does the one the answer asks for (${ctx.m} answer Q${q.no} --pick <n>|none --words "…")`);
   if (against.length) againstLines(ctx, q, against, held);
-  for (const d of made.filter((x) => !x.scope.includes('once'))) {
-    const nb = ctx.board();
-    overlapLines(nb, nb.decisions.get(d.id)).forEach((l) => ctx.out(l));
-  }
+  // the act of the option may have ended what the rule was for, and a rule that has gone with it stands beside no other
+  const nb = ctx.board();
+  for (const d of made.filter((x) => !x.scope.includes('once') && nb.decisions.has(x.id))) overlapLines(nb, nb.decisions.get(d.id)).forEach((l) => ctx.out(l));
 }
 
 function freedAgainLine(ctx, q, freed) {
