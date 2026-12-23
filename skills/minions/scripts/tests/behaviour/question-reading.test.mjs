@@ -94,3 +94,20 @@ test('with a decision model that does not read the parts, a question a stranger 
   assert.deepEqual([q.read, q.refused, q.unclear], [null, 0, null]);
   assert.doesNotMatch(e.ok(['stats']), /read as a stranger would/);
 }));
+
+test('with a decision model on, a question to the owner or to the lead is filed with no reading of whose it is', withEnv({}, (e) => {
+  const card = String(board(e, script(e, 'model.cjs', STRANGER)));
+  const owner = e.ok(['ask', 'show the total on the receipt?', ...parts({ meanwhile: 'go on as planned' }), '--blocks', card]);
+  const lead = e.ok(['ask', 'which branch?', '--to', 'lead', '--default', 'main']);
+  for (const out of [owner, lead, e.ok(['owner']), e.ok(['show', 'Q1']), e.ok(['show', 'Q2']), e.ok(['stats'])]) assert.doesNotMatch(out, /read for the owner|sifted: |questions read by the decision model/);
+  assert.deepEqual(asked(e).map((r) => Object.keys(r.questions).filter((k) => !k.startsWith('clear_'))), [[]], 'the one call asks about the parts a stranger reads, and a question to the lead makes none');
+}));
+
+test('nothing decided in the owner\'s place is written up or listed: an answer of the lead takes no write-up, and the list takes no period', withEnv({}, (e) => {
+  const card = String(board(e, script(e, 'model.cjs', MODEL)));
+  e.ok(['ask', 'which branch?', '--to', 'lead', '--blocks', card]);
+  for (const flag of ['--about', '--decided', '--means']) assert.equal(e.run(['answer', 'Q1', 'main', flag, 'The totals show on the receipt.']).code, 2, flag);
+  assert.equal(e.run(['owner', '--period', 'week']).code, 2);
+  e.ok(['answer', 'Q1', 'main']);
+  assert.doesNotMatch(e.ok(['owner']), /decided without you/);
+}));
