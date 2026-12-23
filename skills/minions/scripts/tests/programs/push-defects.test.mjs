@@ -2,11 +2,26 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, script, until, PATIENCE } from './helpers.mjs';
-import { setup, settle, of } from './engine-kit.mjs';
-import { engineLoop } from '../lib/engine.mjs';
-import { forgetProcessCaches } from '../lib/util.mjs';
-import { fakeGh, fakeCi, bareRemote, landCard, firstRed } from './push-kit.mjs';
+import { withEnv, git, script, until, PATIENCE } from '../board.mjs';
+import { setup, settle } from '../engine-kit.mjs';
+import { card } from '../engine-tree-kit.mjs';
+import { engineLoop } from '../../lib/engine.mjs';
+import { forgetProcessCaches } from '../../lib/util.mjs';
+import { fakeGh, fakeCi, bareRemote, firstRed } from '../push-kit.mjs';
+
+async function landCard(e, title, env) {
+  const no = card(e, title, '[see] it works', ['--area', 'a']);
+  const out = e.ok(['_engine', '--once'], { env });
+  assert.match(out, /dispatched/);
+  await settle(e);
+  e.ok(['_engine', '--once'], { env });
+  return no;
+}
+
+const numbers = (e) => e.json(['list', 'batches']).batches.map((x) => Number(x.label.slice(1))).sort((a, b) => a - b);
+const lands = (e) => numbers(e).map((no) => e.json(['show', `B${no}`]).landed).filter(Boolean).sort((a, b) => a.n - b.n);
+const reds = (record) => record.filter((x) => x.do === 'ci' && x.state === 'red');
+const redLine = (x) => `CI of ${x.commit.slice(0, 7)} on ${x.branch} ${x.state}`;
 
 test('push: a run that ends red while a landing check runs is read then, and its defect is filed before that check ends', withEnv({}, async (e) => {
   setup(e);
@@ -27,7 +42,7 @@ process.exit(fs.existsSync(${JSON.stringify(release)}) ? 0 : 1);
   e.ok(['set', 'checks.hold.cmd', hold, '--words', 'hold the landing check']);
   e.ok(['set', 'land.check', 'hold', '--words', 'the landing check waits for the test']);
   e.ok(['set', 'land.auto', 'false', '--words', 'the worker only reports; the engine lands it']);
-  e.ok(['add', '--tag', 'feature:work', 'make more', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  card(e, 'make more', 'it works', ['--area', 'a']);
   e.ok(['_engine', '--once'], { env: gh.env });
   await settle(e);
   e.ok(['set', 'land.auto', 'true', '--words', 'the engine lands it']);
@@ -40,12 +55,13 @@ process.exit(fs.existsSync(${JSON.stringify(release)}) ? 0 : 1);
     gh.set('failure');
     // a commit is asked of GitHub at most once a minute of real time, a limit of the account that this fake does not have
     forgetProcessCaches();
-    const red = await until('the red run is filed while the check runs', () => of(e, 'ci').find((c) => c.state === 'red'));
-    assert.equal(red.commit, one);
-    assert.equal(of(e, 'batch.land').length, 1, 'the second landing has not ended yet');
+    await until('the red run is filed while the check runs', () => reds(e.state().record).length > 0);
+    assert.equal(reds(e.state().record).map(redLine)[0], `CI of ${one.slice(0, 7)} on next red`);
+    assert.equal(lands(e).length, 1, 'the second landing has not ended yet');
     fs.writeFileSync(release, '');
-    await until('the second landing ends', () => of(e, 'batch.land').length === 2);
-    assert.ok(red.n < of(e, 'batch.land')[1].n, 'the defect was filed before the check ended');
+    await until('the second landing ends', () => lands(e).length === 2);
+    const told = e.state().record;
+    assert.ok(told.indexOf(reds(told)[0]) < told.indexOf(told.filter((x) => x.do === 'batch.land')[1]), 'the defect was filed before the check ended');
   } finally {
     ac.abort();
     await loop;
@@ -64,24 +80,28 @@ test('push: a red CI run whose failing tests an open defect already names is add
   await landCard(e, 'make it', ci.env);
   const first = git(e.dir, 'rev-parse', 'HEAD');
   ci.red(first, 11, ['test (windows-latest)'], ['landing keeps the tip', 'hub restarts on a new plugin']);
-  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${first.slice(0, 7)} on origin/next is red: filed card 2: CI fails on next: test \\(windows-latest\\)`));
+  const said = e.ok(['_engine', '--once'], { env: ci.env });
+  const held = Number(said.match(new RegExp(`CI of ${first.slice(0, 7)} on origin/next is red: filed card (\\d+): CI fails on next: test \\(windows-latest\\)`))?.[1]);
+  assert.ok(held, said);
+  const redOn = (commit) => reds(e.state().record).find((x) => x.commit === commit);
 
   await landCard(e, 'make more', ci.env);
   const second = git(e.dir, 'rev-parse', 'HEAD');
   ci.red(second, 12, ['test (windows-latest)', 'test (ubuntu-latest)'], ['hub restarts on a new plugin', 'landing keeps the tip']);
-  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${second.slice(0, 7)} on origin/next is red: card 2 holds it already`));
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${second.slice(0, 7)} on origin/next is red: card ${held} holds it already`));
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'the same failing tests file one defect');
-  assert.match(e.json(['show', '2']).why, /failed on tests this defect already names: CI \(https:\/\/github\.com\/o\/r\/actions\/runs\/12\)$/);
-  const [, one, two] = of(e, 'ci');
-  assert.equal(two.card, one.card, 'the second red run is recorded against that defect');
+  assert.match(e.thing(held).why, /failed on tests this defect already names: CI \(https:\/\/github\.com\/o\/r\/actions\/runs\/12\)$/);
+  const one = redOn(first).card;
+  assert.ok(one, 'the first red run names its defect');
+  assert.equal(redOn(second).card, one, 'the second red run is recorded against that defect');
 
   await landCard(e, 'make third', ci.env);
   const third = git(e.dir, 'rev-parse', 'HEAD');
   ci.red(third, 13, ['test (windows-latest)'], ['hub restarts on a new plugin', 'push without gh keeps the tip']);
-  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${third.slice(0, 7)} on origin/next is red: card 2 holds it already`));
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${third.slice(0, 7)} on origin/next is red: card ${held} holds it already`));
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'a failing test no defect names files nothing when the open defect names the job');
-  assert.match(e.json(['show', '2']).why, /failed on tests this defect already names: CI \(https:\/\/github\.com\/o\/r\/actions\/runs\/13\)$/);
-  assert.equal(of(e, 'ci').at(-1).card, one.card, 'the third red run is recorded against that defect');
+  assert.match(e.thing(held).why, /failed on tests this defect already names: CI \(https:\/\/github\.com\/o\/r\/actions\/runs\/13\)$/);
+  assert.equal(redOn(third).card, one, 'the third red run is recorded against that defect');
 
   await landCard(e, 'make fourth', ci.env);
   const fourth = git(e.dir, 'rev-parse', 'HEAD');
@@ -105,26 +125,26 @@ test('push: each failing test of a red CI run that a criterion names gets one ca
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
-  e.ok(['add', 'the hub restarts on a new plugin', '--kind', 'requirement', '--c', '[run] the hub restarts', '--words', 'agreed']);
-  e.ok(['probe', '1', '--test', 'hub restarts on a new plugin', '--criterion', '1']);
+  const hubLeaf = e.leaf('the hub restarts on a new plugin', '[run] the hub restarts');
+  e.ok(['probe', String(hubLeaf), '--test', 'hub restarts on a new plugin', '--criterion', '1']);
   firstRed(e, ci.env, (c) => ci.red(c, 90, ['test (windows-latest)'], ['landing keeps the tip', 'hub restarts on a new plugin']));
   await landCard(e, 'make it', ci.env);
   const first = git(e.dir, 'rev-parse', 'HEAD');
   ci.red(first, 11, ['test (windows-latest)'], ['landing keeps the tip', 'hub restarts on a new plugin']);
   const out = e.ok(['_engine', '--once'], { env: ci.env });
-  assert.match(out, new RegExp(`CI of ${first.slice(0, 7)} on origin/next is red: filed card 4: CI fails on next: test \\(windows-latest\\); filed card 3 for the test "hub restarts on a new plugin"`));
-  const test3 = e.json(['show', '3']);
+  const [, runNo, testNo] = out.match(new RegExp(`CI of ${first.slice(0, 7)} on origin/next is red: filed card (\\d+): CI fails on next: test \\(windows-latest\\); filed card (\\d+) for the test "hub restarts on a new plugin"`)) ?? [];
+  assert.ok(testNo, out);
+  const test3 = e.thing(testNo);
   assert.equal(test3.title, 'the hub restarts on a new plugin (criterion 1): the test "hub restarts on a new plugin" fails');
   assert.equal(test3.kind, 'defect');
-  const ids = Object.fromEntries(of(e, 'card.add').map((x) => [x.no, x.id]));
-  assert.deepEqual(of(e, 'card.add').find((x) => x.no === 3).from_cards, [ids[1]], 'it stands under the requirement whose criterion names the test');
-  assert.match(e.json(['show', '4']).why, /1 failing test no requirement names: landing keeps the tip/);
-  assert.equal(of(e, 'card.add').find((x) => x.no === 4).from_cards, undefined);
+  assert.deepEqual(test3.links.from, [hubLeaf], 'it stands under the requirement whose criterion names the test');
+  assert.match(e.thing(runNo).why, /1 failing test no requirement names: landing keeps the tip/);
+  assert.deepEqual(e.thing(runNo).links.from, []);
 
   await landCard(e, 'make more', ci.env);
   const second = git(e.dir, 'rev-parse', 'HEAD');
   ci.red(second, 12, ['test (windows-latest)'], ['hub restarts on a new plugin']);
-  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${second.slice(0, 7)} on origin/next is red: card 3 holds it already`));
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${second.slice(0, 7)} on origin/next is red: card ${testNo} holds it already`));
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => / the test ".*" fails$/.test(c.title)).length, 1, 'one card per test, not one per run');
 }));
 
@@ -135,10 +155,10 @@ test('push: a red test whose card is in Checking, or put away, is still held by 
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
-  e.ok(['add', 'the hub restarts on a new plugin', '--kind', 'requirement', '--c', '[run] the hub restarts', '--words', 'agreed']);
-  e.ok(['probe', '1', '--test', 'hub restarts on a new plugin', '--criterion', '1']);
-  e.ok(['add', 'a landing keeps the tip', '--kind', 'requirement', '--c', '[run] the tip stays', '--words', 'agreed']);
-  e.ok(['probe', '2', '--test', 'landing keeps the tip', '--criterion', '1']);
+  const hubLeaf = e.leaf('the hub restarts on a new plugin', '[run] the hub restarts');
+  e.ok(['probe', String(hubLeaf), '--test', 'hub restarts on a new plugin', '--criterion', '1']);
+  const tipLeaf = e.leaf('a landing keeps the tip', '[run] the tip stays');
+  e.ok(['probe', String(tipLeaf), '--test', 'landing keeps the tip', '--criterion', '1']);
   firstRed(e, ci.env, (c) => ci.red(c, 90, ['test (windows-latest)'], ['hub restarts on a new plugin', 'landing keeps the tip']));
   await landCard(e, 'make it', ci.env);
   ci.red(git(e.dir, 'rev-parse', 'HEAD'), 11, ['test (windows-latest)'], ['hub restarts on a new plugin', 'landing keeps the tip']);
