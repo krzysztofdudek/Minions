@@ -100,7 +100,7 @@ test('push: a red CI run whose failing tests an open defect already names is add
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${third.slice(0, 7)} on origin/next is red: card ${held} holds it already`));
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'a failing test no defect names files nothing when the open defect names the job');
   assert.match(e.thing(held).why, /failed on tests this defect already names: CI \(https:\/\/github\.com\/o\/r\/actions\/runs\/13\)$/);
-  assert.deepEqual(redOn(third).cards, one, 'the third red run is recorded against that defect');
+  assert.equal(redOn(third).card, one, 'the third red run is recorded against that defect');
 
   await landCard(e, 'make fourth', ci.env);
   const fourth = git(e.dir, 'rev-parse', 'HEAD');
