@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PATIENCE, until } from './helpers.mjs';
-import { S, setup, of, settle } from './engine-kit.mjs';
+import { S, settle } from './engine-kit.mjs';
+import { setup, card } from './engine-tree-kit.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { logPath } from '../lib/logs.mjs';
 
@@ -146,7 +147,8 @@ if (args[0] === 'thread' && sub === 'send') {
     fs.writeFileSync(path.join(dir, 'asked-' + label + '.txt'), 'x\\n');
     spawnSync('git', ['-C', dir, 'add', '-A']);
     spawnSync('git', ['-C', dir, 'commit', '-q', '-m', 'a start on ' + label]);
-    fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ cards: { 1: { state: 'stuck', note: 'which database, postgres or sqlite?' } } }));
+    const [no] = JSON.parse(m(dir, 'show', label, '--json').stdout).cards;
+    fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ cards: { [no]: { state: 'stuck', note: 'which database, postgres or sqlite?' } } }));
     m(dir, 'report', label);
     fs.writeFileSync(thread(id), JSON.stringify({ label, dir, text: 'I asked which database to use', ask: true }));
     end = { status: 'completed', result: { reply: 'I asked which database to use', threadId: 'workflow:' + id } };
@@ -212,7 +214,9 @@ export const presetTests = (e) => {
 };
 
 export const writerOf = (e) => fs.readFileSync(path.join(e.dir, '.minions', 'local', 'writer'), 'utf8').trim();
-export const addWork = (e) => e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+export const addWork = (e, title = 'make it', area = 'a') => card(e, title, '[run] it works', ['--area', area]);
+// no command prints the starts, ends and resumes of the agents one by one, so they are read as the board's state gives them
+export const recorded = (e, kind) => e.state().record.filter((x) => x.do === kind);
 
 export const sent = (t) => (fs.existsSync(path.join(t.state, 'sent.jsonl')) ? fs.readFileSync(path.join(t.state, 'sent.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 
@@ -221,11 +225,11 @@ export async function asked(e, t, modes) {
   setup(e);
   presetTests(e);
   t.mode(modes);
-  addWork(e);
+  const no = addWork(e);
   assert.deepEqual(e.json(['list', 'decisions']).decisions, [], 'a fresh board, with no decision of its own');
-  const worker = () => of(e, 'agent.start').find((a) => a.role === 'worker');
-  await drive(e, () => of(e, 'batch.fail').some((x) => x.kind === 'question') && of(e, 'agent.end').some((x) => x.agent === worker()?.id), 'the question');
+  const worker = () => workersRaised(e)[0];
+  await drive(e, () => recorded(e, 'batch.fail').some((x) => x.kind === 'question') && recorded(e, 'agent.end').some((x) => x.agent === worker()?.id), 'the question');
   assert.equal(e.json(['show', 'Q1']).to, 'lead');
-  return worker();
+  return { ...worker(), card: no };
 }
-export const workers = (e) => of(e, 'agent.start').filter((a) => a.role === 'worker');
+export const workersRaised = (e) => recorded(e, 'agent.start').filter((a) => a.role === 'worker');
