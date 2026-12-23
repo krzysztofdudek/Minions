@@ -36,6 +36,11 @@ function commit(e, file, message = `work of ${file}`) {
 }
 
 const land = (e, no, file, message) => e.ok(['land', '--here', String(no), '--since', commit(e, file, message)]);
+function takeOut(e, file) {
+  git(e.dir, 'rm', '-q', file);
+  git(e.dir, 'commit', '-qm', `${file} goes`);
+}
+
 const met = (e, no) => (e.ok(['show', String(no)]).match(/^met on the target: (.*)$/m)?.[1] ?? '').split(' · ').slice(1).map((x) => x.endsWith(' met') && !x.endsWith('not met'));
 const wayOf = (e) => e.json(['show', 'C1']).state;
 const see = (e, no) => e.ok(['see', String(no), '--note', 'a file comes out', '--by', 'tester']);
@@ -95,17 +100,18 @@ test('With nothing but the present state, each criterion reads met or not met wi
 
   const wider = card(e, `${exports}.1`);
   owner(e, 'edit', String(exports), '--replace-c', '[run:slow] every export passes', '--with', String(wider));
+  owner(e, 'retire', String(fades), '--in', 'C1');
   land(e, wider, 'export-2.txt');
   e.ok(['probe', String(exports), '--test', 'export', '--criterion', '1', '--why', 'it goes over every list']);
+  takeOut(e, 'print.txt');
+  prove(e);
   const broken = numberOf(owner(e, 'add', '--kind', 'defect', '--under', `${prints}.1`, '--test', 'print'));
   land(e, broken, 'print-2.txt');
   const sorts = leaf(e, 'the list sorts', '[run:slow] the sort passes');
   e.ok(['probe', String(sorts), '--test', 'sort', '--criterion', '1']);
   land(e, card(e, `${sorts}.1`), 'sort.txt');
-  owner(e, 'retire', String(fades));
   prove(e);
-  git(e.dir, 'rm', '-q', 'sort.txt');
-  git(e.dir, 'commit', '-qm', 'the sort goes');
+  takeOut(e, 'sort.txt');
   prove(e);
 
   const now = answers(asking(e));
@@ -281,8 +287,7 @@ for (const [when, acts] of [
     acts(e, no);
     prove(e);
     assert.deepEqual(met(e, req), [true]);
-    git(e.dir, 'rm', '-q', 'export-2.txt');
-    git(e.dir, 'commit', '-qm', 'the export goes');
+    takeOut(e, 'export-2.txt');
     prove(e);
     assert.deepEqual(met(e, req), [false]);
   }));
@@ -314,10 +319,8 @@ for (const [name, acts, want] of ORDERS) {
       const no = String(cards[who]);
       if (act === 't') t = asking(e).n;
       else if (act === 'proof') prove(e);
-      else if (act === 'test gone') {
-        git(e.dir, 'rm', '-q', 'export.txt');
-        git(e.dir, 'commit', '-qm', 'the export goes');
-      } else if (what === 'lands') batches[who] = land(e, no, who === 'a' ? 'export.txt' : 'export-2.txt').match(/^(B\d+) landed/m)[1];
+      else if (act === 'test gone') takeOut(e, 'export.txt');
+      else if (what === 'lands') batches[who] = land(e, no, who === 'a' ? 'export.txt' : 'export-2.txt').match(/^(B\d+) landed/m)[1];
       else if (what === 'reverted') owner(e, 'revert', batches[who], '--why', 'no');
       else if (what === 'returned') owner(e, 'return', no);
       else owner(e, 'drop', no, '--why', 'no');
