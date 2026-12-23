@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, tmpDir, SCRIPT, PATIENCE } from './helpers.mjs';
-import { OUTPUTS, readMessages, printMessage, lastLine } from '../lib/agentlog.mjs';
-import { PRESETS } from '../lib/presets.mjs';
-import { logPath } from '../lib/logs.mjs';
+import { withEnv, script, tmpDir, SCRIPT, until } from '../board.mjs';
+import { OUTPUTS, readMessages, printMessage, lastLine } from '../../lib/agentlog.mjs';
+import { PRESETS } from '../../lib/presets.mjs';
+import { logPath } from '../../lib/logs.mjs';
 
 const jsonl = (...lines) => lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))).join('\n') + '\n';
 const brief = (items) => items.map((m) => [m.line, m.kind, m.title, m.text]);
@@ -83,7 +83,7 @@ test('the last line of an agent is its last line of text, also behind a very lon
 test('presets: only the T3 ones are left, each names its reader, and runner preset writes it', withEnv({}, (e) => {
   assert.deepEqual(Object.fromEntries(Object.entries(PRESETS).map(([k, p]) => [k, p.output])), { 't3-workflow': 't3-json' });
   assert.ok(Object.values(PRESETS).every((p) => OUTPUTS.includes(p.output)));
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   assert.match(e.ok(['runner']), /worker: none/);
   const out = e.ok(['runner', 'preset', 't3-workflow', '--words', 'use t3']);
   assert.match(out, /--key minions-\{agent\} · output t3-json · session remote/m);
@@ -93,19 +93,20 @@ test('presets: only the T3 ones are left, each names its reader, and runner pres
 }));
 
 test('presets: runner preset refuses claude, codex, copilot and cursor and names the command that switches the board to T3', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  for (const name of ['claude', 'codex', 'copilot', 'cursor']) {
-    const r = e.run(['runner', 'preset', name, '--words', 'w']);
-    assert.equal(r.code, 1, name);
-    assert.match(r.err, new RegExp(`runner preset ${name} is gone: Minions runs agents only through T3 Code, and runner preset takes t3-workflow`));
-    assert.match(r.err, /runner preset t3-workflow --words "<the owner's exact words>"/);
-  }
+  e.board('g');
+  assert.equal(e.wrote(() => {
+    for (const name of ['claude', 'codex', 'copilot', 'cursor']) {
+      const r = e.run(['runner', 'preset', name, '--words', 'w']);
+      assert.equal(r.code, 1, name);
+      assert.match(r.err, new RegExp(`runner preset ${name} is gone: Minions runs agents only through T3 Code, and runner preset takes t3-workflow`));
+      assert.match(r.err, /runner preset t3-workflow --words "<the owner's exact words>"/);
+    }
+  }), false);
   assert.equal(e.json(['config'])['runner.worker.cmd'], undefined);
-  assert.ok(!e.events().some((x) => x.do === 'config' && String(x.key).startsWith('runner.')));
 }));
 
 test('the readers of the platforms that were removed are gone: an output or a usage of one is refused, and no file of its library names one', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   for (const v of ['claude-stream', 'codex-jsonl', 'copilot-jsonl']) assert.equal(e.run(['set', 'runner.worker.output', v, '--words', 'w']).code, 1, v);
   for (const v of ['claude-json', 'codex-jsonl', 'copilot-file']) assert.equal(e.run(['set', 'runner.worker.usage', v, '--words', 'w']).code, 1, v);
   const lib = path.join(path.dirname(SCRIPT), 'lib');
@@ -113,7 +114,7 @@ test('the readers of the platforms that were removed are gone: an output or a us
 }));
 
 test('runner test prints the messages it read', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   const fake = script(e, 'thread.mjs', `process.stdout.write(${JSON.stringify(T3)});\n`);
   e.ok(['set', 'runner.worker.cmd', `${fake} {prompt}`, '--words', 'fake']);
   e.ok(['set', 'runner.worker.output', 't3-json', '--words', 'fake']);
@@ -124,7 +125,7 @@ test('runner test prints the messages it read', withEnv({}, (e) => {
 }));
 
 test('runner test shows the last twenty messages it read', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   const lines = Array.from({ length: 25 }, (_, i) => `line ${i + 1}`).join('\n') + '\n';
   const fake = script(e, 'lines.mjs', `process.stdout.write(${JSON.stringify(lines)});\n`);
   e.ok(['set', 'runner.worker.cmd', `${fake} {prompt}`, '--words', 'fake']);
@@ -135,12 +136,12 @@ test('runner test shows the last twenty messages it read', withEnv({}, (e) => {
 }));
 
 test("an agent's output: log prints its messages, --raw the lines; a run stays as it was", withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   const lines = 'I will run the check.\nminions run fast\ngreen\n';
   const worker = script(e, 'worker.mjs', `process.stdout.write(${JSON.stringify(lines)});\nsetInterval(() => {}, 1000);\n`);
   e.ok(['set', 'runner.worker.cmd', `${worker} {prompt}`, '--words', 'w']);
   e.ok(['set', 'runner.worker.output', 'text', '--words', 'w']);
-  e.ok(['add', '--tag', 'feature:work', 'work', '--c', '[see] ok', '--words', 'w']);
+  e.card('work', '[see] ok', ['--tag', 'feature:work']);
   e.run(['run', 'smoke', '--cmd', 'node -e "console.log(1)"']);
   e.ok(['engine', 'on', '--words', 'drive']);
   e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
@@ -148,11 +149,7 @@ test("an agent's output: log prints its messages, --raw the lines; a run stays a
   e.ok(['_engine', '--once']);
   const log = logPath(e.dir, 'A1.log');
   try {
-    const end = Date.now() + PATIENCE;
-    while (!(fs.existsSync(log) && fs.readFileSync(log, 'utf8').split('\n').length > 3)) {
-      assert.ok(Date.now() < end, 'the agent printed nothing');
-      await new Promise((r) => setTimeout(r, 100));
-    }
+    await until('the agent printed its lines', () => fs.existsSync(log) && fs.readFileSync(log, 'utf8').split('\n').length > 3);
     assert.deepEqual(brief(e.json(['log', 'A1']).items), [[1, 'other', '', 'I will run the check.'], [2, 'other', '', 'minions run fast'], [3, 'other', '', 'green']]);
     assert.equal(e.ok(['log', 'A1']), lines);
     assert.equal(e.ok(['log', 'A1', '--raw']), lines);

@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile } from './helpers.mjs';
+import { withEnv, script, commitFile, wtOf } from '../board.mjs';
 
 test('runner: preset is an act of the console and writes the template; runner test starts it and shows its reply; an empty model drops its option', withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   assert.equal(e.run(['runner', 'preset', 't3-workflow', '--by', 'agentA']).code, 1);
   const out = e.ok(['runner', 'preset', 't3-workflow', '--role', 'reviewer', '--words', 'use t3']);
   assert.match(out, /runner t3-workflow set for reviewer: minions _t3-workflow \{repo\} .* · output t3-json · session remote$/m);
@@ -16,7 +16,7 @@ test('runner: preset is an act of the console and writes the template; runner te
   const t = e.ok(['runner', 'test', 'worker']);
   assert.match(t, /Reply with the single word: ready\|--dir\|/);
   assert.doesNotMatch(t, /--model/);
-  const { buildArgv, launchSpec } = await import('../lib/runners.mjs');
+  const { buildArgv, launchSpec } = await import('../../lib/runners.mjs');
   assert.deepEqual(buildArgv('x -p {prompt} -m {model} --cwd "{dir}"', { prompt: 'a b', model: '', dir: '/d e' }), ['x', '-p', 'a b', '--cwd', '/d e']);
   assert.deepEqual(buildArgv('x --model={model} -p {prompt}', { prompt: 'p', model: 'm' }), ['x', '--model=m', '-p', 'p']);
   const bin = path.join(e.base, 'winbin');
@@ -32,10 +32,10 @@ test('runner: preset is an act of the console and writes the template; runner te
 }));
 
 test('gate --tag counts the review debt of that series only', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'other series card', '--c', '[see] ok', '--area', 'o', '--tag', 'other', '--words', 'w']);
-  const wt = e.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
-  commitFile(wt, 'o.txt', 'o\n', '1: o');
+  e.board('g');
+  const other = e.card('other series card', '[see] ok', ['--area', 'o', '--tag', 'other']);
+  const wt = wtOf(e.ok(['dispatch', String(other)]));
+  commitFile(wt, 'o.txt', 'o\n', `${other}: o`);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   assert.match(e.run(['gate']).out, /not ready: .*debt 1 card\b/);
   assert.equal(e.run(['gate', '--tag', 'rel']).code, 0);
