@@ -154,7 +154,8 @@ function built(e, { repo, by }) {
   const look = () => e.ok(['see', req, '--note', 'looked', '--by', 'tester']);
   const reword = (text) => {
     e.ok(['edit', req, '--replace-c', `[${by}] ${text}`, '--replace-c', other, ...words]);
-    if (run) e.ok(['probe', req, '--test', text === 'A' ? 'invoices add up: A' : 'B', '--criterion', '1', '--why', 'the same words']);
+    // the first text gets its test back with its words
+    if (run && text === 'B') e.ok(['probe', req, '--test', 'B', '--criterion', '1']);
   };
   const cardActs = (name, card) => ({
     [`${name} landed again`]: land(card),
