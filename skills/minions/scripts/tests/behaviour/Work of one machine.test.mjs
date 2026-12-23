@@ -5,7 +5,8 @@ import { dice } from '../Random orders kit.mjs';
 import { play } from '../Random orders of the board kit.mjs';
 import { backReason } from '../../lib/moves.mjs';
 import { begunAgain, board as shop, mend, opened, sentBack } from '../Mended findings kit.mjs';
-import { actsIn, boardOf, differences, namesInShared, numberedApart, onAnotherMachine, readFiles, withAgents, withoutLog, writeBoard } from '../Board on files kit.mjs';
+import { ACTS } from '../../lib/record/domain/gate.mjs';
+import { actsIn, boardOf, differences, lookedAtInReview, namesInShared, numberedApart, onAnotherMachine, readFiles, saidByHim, unlistedActs, withAgents, withoutLog, writeBoard } from '../Board on files kit.mjs';
 
 // a batch with two reports that a review sent back, one begun again for the same card and sent back too, and its landing after several runs
 function worked(e) {
@@ -25,33 +26,81 @@ function worked(e) {
 const OPEN = ['open', 'reported', 'back'];
 const openOf = (board) => [...board.batches.values()].filter((x) => OPEN.includes(x.state));
 
-test('what every machine of a board gets names no batch, run, review, agent or call of a lead of another machine, after any act, and another machine writes it back as it came', withEnv({}, (e) => {
+// what every machine gets after so many of these acts names nothing of one machine, and is written back by another as it came
+function namesNothing(apart, upTo) {
+  const board = boardOf(apart.slice(0, upTo));
+  const files = writeBoard(board);
+  const after = `after ${upTo} acts, the last ${apart[upTo - 1].do}`;
+  assert.deepEqual(namesInShared(board, files), [], after);
+  const there = onAnotherMachine(files);
+  assert.equal(there.batches.size + there.runs.size + there.reviews.size + there.agents.size + there.leads.size, 0);
+  assert.deepEqual(writeBoard(there).shared, files.shared, after);
+  return { board, files, there };
+}
+
+test('what every machine of a board gets names no batch, run, review, agent or call of a lead of another machine, no process and no thread, after any act, and another machine writes it back as it came', withEnv({}, (e) => {
   const { acts, back } = worked(e);
   const batch = acts.filter((x) => x.do === 'batch.open').at(-1).id;
-  const lines = [acts, withAgents(acts.slice(0, back), batch)];
-  for (const line of lines) {
+  for (const line of [acts, withAgents(acts.slice(0, back), batch), lookedAtInReview()]) {
     const apart = numberedApart(line);
-    apart.forEach((_, i) => {
-      const board = boardOf(apart.slice(0, i + 1));
-      const files = writeBoard(board);
-      assert.deepEqual(namesInShared(board, files), [], `after ${i + 1} acts`);
-      const there = onAnotherMachine(files);
-      assert.equal(there.batches.size + there.runs.size + there.reviews.size + there.agents.size + there.leads.size, 0);
-      assert.deepEqual(writeBoard(there).shared, files.shared, `after ${i + 1} acts`);
-    });
+    apart.forEach((_, i) => namesNothing(apart, i + 1));
   }
 }));
+
+test('a review that met a criterion, a merge put off, an agent started again, a rule for one worker and an answer handed on are told to every machine with no name of this one, and are read back here as they were', () => {
+  const apart = numberedApart(lookedAtInReview());
+  const { board, files, there } = namesNothing(apart, apart.length);
+  assert.deepEqual(differences(readFiles(files), board).found, []);
+  const [here, away] = [board, there].map((b) => ({
+    looks: b.cards.get('m.3').standing.now[0].looks, later: [...b.laters.keys()], rule: [...b.decisions.values()][0].accepts, asker: [...b.questions.values()][0].by, taken: [...b.questions.values()][0].answer.taken,
+    resumed: b.ownerActs.find((x) => x.do === 'agent.resume'),
+  }));
+  assert.equal(here.looks.length, 1);
+  assert.equal(here.looks[0].review.id, 'm.16');
+  assert.deepEqual([here.later, here.rule, here.asker], [['merge:m.5'], 'by:w7000001', 'A7000001']);
+  assert.match(away.looks[0].review.id, /^review of 2026-12-20T10:00:00Z, act 16, commit b{40}$/);
+  assert.deepEqual([away.later, away.rule, away.asker], [
+    [`merge:batch of 2026-12-20T10:00:00Z, act 5, commit ${'b'.repeat(40)}`], 'by:worker of 2026-12-20T10:00:00Z, act 5', 'agent name of 2026-12-20T10:00:00Z, act 8',
+  ]);
+  for (const { taken, resumed } of [here, away]) assert.deepEqual([taken, resumed], [{ at: '2026-12-20T10:00:00Z' }, { id: 'm.9', n: 9, at: '2026-12-20T10:00:00Z', do: 'agent.resume', by: 'owner', words: 'yes', via: 'lead' }]);
+});
+
+test('every act the tool knows can be said by the owner, and what every machine gets of it names nothing of one machine', withEnv({}, (e) => {
+  const { acts, back } = worked(e);
+  const batch = acts.filter((x) => x.do === 'batch.open').at(-1).id;
+  assert.deepEqual(unlistedActs(), []);
+  for (const line of [withAgents(acts.slice(0, back), batch), withAgents(lookedAtInReview(), 'm.5')]) {
+    for (const [kind, ofWork] of ACTS) {
+      const said = numberedApart(saidByHim(line, kind, ofWork));
+      const { board, files } = namesNothing(said, said.length);
+      assert.equal(board.ownerActs.at(-1).do, kind);
+      assert.deepEqual(differences(readFiles(files), board).found, [], kind);
+    }
+  }
+}));
+
+test('the gate to what every machine gets refuses an act it does not know, a copy of a review with its number, and a process or a thread wherever it stands', () => {
+  const written = (change) => () => {
+    const board = boardOf(lookedAtInReview());
+    change(board, board.cards.get('m.3'));
+    writeBoard(board);
+  };
+  const refused = (change, what) => assert.throws(written(change), { message: `the board cannot be written: ${what}` });
+  assert.doesNotThrow(written(() => {}));
+  refused((b) => b.ownerActs.push({ id: 'm.90', n: 90, at: b.at, do: 'agent.moved', by: 'owner' }), 'ownerActs > 8 holds an act agent.moved, and the list of acts does not say whether it is about the work of one machine');
+  refused((b) => b.ownerActs.push({ id: 'm.90', n: 90, at: b.at, do: 'agent.resume', by: 'owner', agent: 'm.8' }), 'ownerActs > 8 holds agent of an act agent.resume, which is about the work of one machine');
+  refused((b, page) => { page.standing.now[0].looks[0].review.no = 1; }, 'cards > m.3 > standing > now > 0 > looks > 0 > review holds a copy of a review with no, which only its machine knows');
+  refused((b, page) => { page.seenOn = { kind_: 'agent', id: 'm.8' }; }, 'cards > m.3 > seenOn holds a copy of the agent that only one machine has');
+  refused((b, page) => { page.asked = [{ thread: 'first' }]; }, 'cards > m.3 > asked > 0 holds a thread, which only one machine has');
+  refused((b, page) => { page.asked = { batch: 1 }; }, 'cards > m.3 > asked holds the number of a batch, which only its machine knows');
+});
 
 for (const [seed, side] of [[3, false], [18, true]]) {
   test(`no random order of acts leaves a name of one machine's work in what every machine gets (seed ${seed})`, withEnv({}, (e) => {
     const { order, events } = play(e, dice(seed), 30, { side });
     const apart = numberedApart(events);
-    for (let i = 10; i <= apart.length; i += 10) {
-      const board = boardOf(apart.slice(0, i));
-      const files = writeBoard(board);
-      assert.deepEqual(namesInShared(board, files), [], `after ${i} acts of ${order.join(', ')}`);
-      assert.deepEqual(writeBoard(onAnotherMachine(files)).shared, files.shared, `after ${i} acts of ${order.join(', ')}`);
-    }
+    assert.ok(order.length > 0);
+    for (let i = 10; i <= apart.length; i += 10) namesNothing(apart, i);
   }));
 }
 

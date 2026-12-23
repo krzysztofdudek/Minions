@@ -103,7 +103,12 @@ export function engineApplies(state, e) {
 
 const SHARED = new Set(['run', 'run.end']);
 // The owner's acts are read on every machine of the board. Of one that is about the work of one machine they say that he did it, when and in which words.
-const MACHINE_ACTS = new Set(['run', 'run.end', 'batch.open', 'review.open', 'review.verdict', 'agent.start', 'agent.end', 'lead.open', 'lead.close']);
+// The record refuses such an act with more than that (lib/record/domain/gate.mjs), and one that is on neither list.
+const MACHINE_ACTS = new Set([
+  'agent.end', 'agent.gone', 'agent.resume', 'agent.start', 'answer.taken', 'batch.adopt', 'batch.cancel', 'batch.fail', 'batch.green', 'batch.join', 'batch.keep', 'batch.land', 'batch.landing', 'batch.mark', 'batch.open',
+  'batch.pr', 'batch.report', 'batch.retry', 'batch.revert', 'batch.reverting', 'batch.stand', 'batch.sweep', 'batch.takeover', 'batch.unreverting', 'batch.unshown', 'finding.end', 'gate', 'lead.close', 'lead.open',
+  'pr.blind', 'pr.seen', 'pr.wake', 'push', 'push.held', 'remote.down', 'remote.up', 'review.code', 'review.open', 'review.settle', 'review.verdict', 'run', 'run.end', 'runner.fail', 'sift', 'visit.checkout',
+]);
 const actAlone = ({ id, n, at, do: act, by, words, via, batch }) => Object.fromEntries(Object.entries({ id, n, at, do: act, by, words, via, batch }).filter(([, value]) => value !== undefined));
 export const SHAPING = ['card.add', 'card.edit', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.priority', 'card.return', 'card.agree', 'tag'];
 const ENDS = ['batch.land', 'batch.cancel', 'batch.revert'];
@@ -1095,8 +1100,7 @@ export class Board {
       if (blocked && !late && card.landed?.batch === r.batch && card.landed.n > r.verdict.n && about.every((f) => f.probe || f.shown)) blocked = false;
       const waits = blocked && late && about.every((f) => f.card && this.cards.get(f.card)) ? about.map((f) => f.card) : null;
       if (waits?.every((id) => this.isDone(this.cards.get(id)))) blocked = false;
-      // what a card keeps of a review says nothing of its number, which only the machine that has the review knows
-      out.push({ review: { ...r, no: this.reviews.get(r.id)?.no ?? null }, blocked, waits: waits ?? [] });
+      out.push({ review: r, blocked, waits: waits ?? [] });
     }
     return out;
   }
@@ -4797,7 +4801,7 @@ const HANDLERS = {
   },
   'answer.taken'(b, e) {
     const a = b.questions.get(e.question)?.answer;
-    if (a?.id === e.answer) a.taken ??= { thread: e.thread, at: e.at };
+    if (a?.id === e.answer) a.taken ??= { at: e.at };
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
@@ -5044,6 +5048,9 @@ const HANDLERS = {
 };
 
 HANDLERS.series = HANDLERS.tag;
+
+// the names of the acts that change a board; the record asks of each whether another machine may get it (lib/record/domain/gate.mjs)
+export const HANDLED = Object.keys(HANDLERS);
 
 function closeDuty(b, e, state, note) {
   const d = b.duties.get(e.duty);

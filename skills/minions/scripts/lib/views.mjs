@@ -609,7 +609,7 @@ function batchFindings(ctx, b, batch) {
 }
 
 // a review whose machine is another, or whose log is gone, has no number here
-const reviewSaid = (b, review) => (review.no == null ? 'a review' : b.label(review));
+const reviewSaid = (b, review) => (b.reviews.has(review.id) ? b.label(b.reviews.get(review.id)) : 'a review');
 
 function evidence(ctx, card) {
   const b = ctx.board();

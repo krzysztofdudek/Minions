@@ -5,13 +5,30 @@
 //
 // On the machine that has the thing the fact finds it again, by all but the commit, which comes later. Where nobody has it the fact itself stands on the board,
 // and is written back as it came. A second thing of one moment and one act is told by its place among them, and so is a second worker of a batch.
-const FACT = /^((?:batch|run|review|agent|lead|worker|reviewer) of [^\s,]+, act \d+(?:, \d+)?)(?:, commit \w+)?(:[^]*)?$/;
-const QUOTED = /"((?:[^"\\]|\\.)*)"/g;
+const ROLES = 'batch|run|review|agent|lead|worker|reviewer|agent name|lead name';
+const ONE = `((?:${ROLES}) of [^\\s,"]+, act \\d+(?:, \\d+)?)(?:, commit \\w+)?`;
+const FACT = new RegExp(`^${ONE}$`);
+const FACTS = new RegExp(ONE, 'g');
 const TOOL_NAMED = /^[wr]\d+(-\d+)?$/;
+
+// A text the tool puts together, a key as merge:<id> or a list as JSON, names a thing in any place of it. A sentence is not such a text: what somebody typed
+// stays as typed.
+const isMade = (text) => !/\s/.test(text) || /^[[{]/.test(text) || text.includes('\0');
+const MAY_NAME = /\.\d|by:[wrAL]\d/;
+const WORD = /[^\s"':;,|\\/()[\]{}<>=@#&\0]+/g;
+const NAMED_AFTER_BY = /(?<![\w.-])by:([\w-]+)/g;
 // the fields that hold who did something
-const WHO = new Set(['by', 'markBy', 'reviewer']);
+const WHO = new Set(['by', 'markBy', 'reviewer', 'carrier']);
 
 const NAMED = { batches: 'batch', runs: 'run', reviews: 'review', agents: 'agent', leads: 'lead' };
+// the names the tool gives to those who work: a name that somebody chose is no number of this machine
+const toolNamed = (name) => (TOOL_NAMED.test(name) ? name : null);
+const PEOPLE = {
+  batches: (x) => x.workers.map((name) => ['worker', toolNamed(name)]),
+  reviews: (x) => [['reviewer', toolNamed(x.reviewer)]],
+  agents: (x) => [['agent name', `A${x.no}`]],
+  leads: (x) => [['lead name', `L${x.no}`]],
+};
 const COMMIT = { batches: (x) => x.landed?.commit, runs: (x) => x.commit, reviews: (x) => x.to };
 
 // what a result tells where its run is not: everything asked of a kept result but its output and the list of its tests, which are the log of its machine
@@ -23,8 +40,6 @@ const UNTOLD = { batch: null, group: null, review: null, tail: '', not_covered: 
 
 // the things made from their facts: they are written back as facts
 const AWAY = new WeakSet();
-
-const isFact = (text) => typeof text === 'string' && FACT.test(text);
 
 // parts: the maps of the board that hold what only this machine has, by their names
 export function namesOf(parts) {
@@ -48,43 +63,45 @@ export function namesOf(parts) {
       texts.set(thing.id, text);
       things.set(thing, text);
       found.set(key, thing);
-      const names = part === 'batches' ? thing.workers.map((name) => ['worker', name]) : part === 'reviews' ? [['reviewer', thing.reviewer]] : [];
-      for (const [role, name] of names) {
+      for (const [role, name] of PEOPLE[part]?.(thing) ?? []) {
         const who = nextAt(`${role} of ${thing.at}, act ${thing.n}`);
-        if (!TOOL_NAMED.test(name) || people.has(name)) continue;
+        if (!name || people.has(name)) continue;
         people.set(name, who);
         found.set(who, name);
       }
     }
   }
-  const factOf = (text) => {
-    const cut = text.indexOf(':');
-    return texts.get(text) ?? (cut > 0 && texts.has(text.slice(0, cut)) ? texts.get(text.slice(0, cut)) + text.slice(cut) : null);
-  };
   const thingOf = (fact) => found.get(fact.match(FACT)?.[1]);
-  const textOf = (fact) => {
-    const thing = thingOf(fact);
-    return thing === undefined ? fact : typeof thing === 'string' ? thing : thing.id + (fact.match(FACT)[2] ?? '');
-  };
-  // a text that is JSON itself, as the key a gap of a release stands under, may name such a thing in quotes
-  const within = (text, change) => text.replace(QUOTED, (whole, inner) => `"${change(inner) ?? inner}"`);
-  const factWithin = (text) => {
-    let names = false;
-    const said = within(text, (inner) => {
-      const fact = texts.get(inner) ?? (isFact(inner) && thingOf(inner) === undefined ? inner : null);
-      names ||= fact !== null;
-      return fact;
+  const textOf = (said) => said.replace(FACTS, (fact, key) => {
+    const thing = found.get(key);
+    return thing === undefined ? fact : typeof thing === 'string' ? thing : thing.id;
+  });
+  // whether a text says facts, and only of things that this machine does not have
+  const isAway = (text) => {
+    let away = false;
+    let here = false;
+    const rest = text.replace(FACTS, (_, key) => {
+      if (found.has(key)) here = true;
+      else away = true;
+      return 'x';
     });
-    return names ? said : null;
+    return away && !here && isMade(rest);
   };
+  const saidOf = (text) => (MAY_NAME.test(text) && isMade(text) ? text.replace(WORD, (word) => texts.get(word) ?? word).replace(NAMED_AFTER_BY, (whole, name) => (people.has(name) ? `by:${people.get(name)}` : whole)) : text);
   return {
-    // the fact that stands for a text of the board, or null when the text names nothing of this machine; field: the key it stands under
-    fact: (text, field) => factOf(text) ?? (text.startsWith('{"') ? factWithin(text) : null) ?? (WHO.has(field) ? people.get(text) ?? null : null) ?? (isFact(text) && thingOf(text) === undefined ? text : null),
-    // the text on this board that a fact stands for
-    text: (fact) => (fact.startsWith('{"') ? within(fact, textOf) : textOf(fact)),
+    // what a file of every machine says for a text of the board, or null when the text names nothing of one machine; field: the key it stands under
+    fact(text, field) {
+      const said = (WHO.has(field) ? people.get(text) : null) ?? saidOf(text);
+      if (said === text) return text.includes(', act ') && isAway(text) ? text : null;
+      if (textOf(said) !== text) throw new Error(`the board cannot be written: ${text} would not be read back from ${said}`);
+      return said;
+    },
+    // the text on this board that such a text stands for
+    text: textOf,
     // the fact of a thing that stands whole in another place, or null
     factOfThing: (thing) => things.get(thing) ?? (AWAY.has(thing) ? thing.id : null),
     thing: (fact) => thingOf(fact) ?? null,
+    isHere: (id) => texts.has(id),
   };
 }
 

@@ -14,6 +14,7 @@
 //   {"~":["like",[place],copy]}  in a file of this machine: the object at this place of another file, as long as it reads like the copy. That file may go before
 //                                this one, or another machine may change it; then the copy stands
 //   {"~":["log",name,instead]}  in a file of this machine: a text that lies in the log under this name, and what stands for it once the log is gone
+import { pass } from './gate.mjs';
 import { elsewhere, toldOf } from './names.mjs';
 
 const MARK = '~';
@@ -57,6 +58,10 @@ export function speller(names, fileOf) {
     throw refuse({ above, key }, `a ${typeof value}`);
   }
 
+  const passes = (value, home) => {
+    if (!ours) pass(value, names.isHere, (what) => { throw refuse(home, what); });
+  };
+
   function inside(value, home, spell = known) {
     if (Array.isArray(value)) return `[${value.map((part, i) => spell(part, home, i)).join()}]`;
     if (value instanceof Map) {
@@ -74,6 +79,7 @@ export function speller(names, fileOf) {
       return `{"${MARK}":[${['"set"', ...items].join()}]}`;
     }
     if (!isPlain(value)) throw refuse(home, `a ${value.constructor?.name ?? 'thing'} that is no plain value`);
+    passes(value, home);
     const keys = Object.keys(value);
     if (keys.some((key) => key === MARK || (!ours && names.fact(key) !== null))) return `{"${MARK}":[${['"object"', ...keys.map((key) => `[${simple(key, home)},${spell(value[key], home, key)}]`)].join()}]}`;
     return `{${keys.map((key) => `${JSON.stringify(key)}:${spell(value[key], home, key)}`).join()}}`;
@@ -129,6 +135,7 @@ export function speller(names, fileOf) {
       if (thing === null || typeof thing !== 'object' || Array.isArray(thing) || !isPlain(thing)) throw refuse(home, 'no thing with fields');
       if (Object.hasOwn(thing, MARK)) throw refuse(home, `a field named ${MARK}, which is the sign of the spelling`);
       if (homes.has(thing)) throw refuse(home, `a thing that was written at ${textOf(pathOf(homes.get(thing)))} already: its kind has to stand before that one in the list`);
+      passes(thing, home);
       homes.set(thing, home);
       const under = (above, key) => pathOf({ above, key }).slice(place.length);
       logged = inLog && ((value, above, key) => {
