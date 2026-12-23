@@ -1069,9 +1069,15 @@ export class Board {
         items.push({ type: 'probe', probe: p, ok: !!r, detail: r ? { run: r } : null });
       }
       if (card.landed?.result === 'show') {
-        const s = this.seeOk(card);
+        const bare = this.closedByLead(card);
+        const closer = bare ? this.closerOf(card) : null;
+        const s = this.seeOk(card) ?? closer;
         items.push({ type: 'look', ok: !!s, detail: s });
-      } else if (this.closedByLead(card)) items.push({ type: 'close', ok: !!card.done && card.done.n > card.landed.n, detail: card.done });
+        if (bare) items.push({ type: 'close', ok: !!closer, detail: closer });
+      } else if (this.closedByLead(card)) {
+        const closer = this.closerOf(card);
+        items.push({ type: 'close', ok: !!closer, detail: closer });
+      }
       let reviewOk = true;
       const lb = card.landed ? this.batches.get(card.landed.batch) : null;
       if (lb && lb.landed?.req === 'before' && !this.reviewPassed(lb) && !this.seeOk(card)) reviewOk = false;
@@ -1084,7 +1090,14 @@ export class Board {
 
   // a reported matter that carries nothing its report could meet
   closedByLead(card) {
-    return isMatter(card) && card.landed?.result === 'record' && !card.criteria.length;
+    return isMatter(card) && ['record', 'show'].includes(card.landed?.result) && !card.criteria.length;
+  }
+
+  // the declaration or, for a shown result, the look of the lead or the owner that closed a matter with no criterion
+  closerOf(card) {
+    if (card.done && card.done.n > card.landed.n) return card.done;
+    if (card.landed.result !== 'show') return null;
+    return card.sees.find((x) => x.n > card.resetN && ['owner', 'lead', 'console'].includes(x.by)) ?? null;
   }
 
   // what goes out from a matter, without what was turned down
