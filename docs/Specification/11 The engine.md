@@ -40,7 +40,7 @@ Then, in order:
    Where no engine process holds the board, the hub makes a pass that does only this (10.1.1, Driving).
    On a shared board the machine that recorded the newest landing or push of that repository does it, since with the engine off the record names no machine, and another clone may hold an older tip.
    With the engine on it first tries the remotes that are due and the landings they stopped (11.4).
-   With the engine on and running, on a board that traces its work and holds no `door.start` yet, it records one with the target's tip and says what is in force on the first day (6.2.1); `engine on` does the same.
+   With the engine on and running, on a board that traces its work and holds no `door.start` yet, it records one with the target's tip (6.2.1); `engine on` does the same.
    A reached budget asks the owner nothing: it is a named wait (11.4), which `next` shows as `the daily budget of agents is used (<used> of <limit> today): the engine starts no agent until tomorrow, or until budget.agents.day is raised`, and the watch reports once a day as `stuck`.
    Only the helpers started count toward it: `budget.tokens.day` and `budget.usd.day` are no longer settings, since T3 runners report no usage (04).
    The wait ends by itself when a new day begins or the limit is raised or removed.

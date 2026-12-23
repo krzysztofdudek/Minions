@@ -89,3 +89,18 @@ test('a check that began before the landing that brought a new text into force p
   e.ok(['run', 'slow']);
   assert.equal(column(e), 'delivered');
 }));
+
+test('a check that began at a commit made by hand on a landing, and ended after that landing was reverted, brings no change into force', withEnv({}, (e) => {
+  const during = board(e);
+  for (let i = 0; i < 2; i++) e.ok(['add', '--under', '2.1', '--again', ...words]);
+  e.ok(['add', 'the export', '--kind', 'requirement', '--from', '1', '--plain', 'It exports.', '--c', '[run:slow] the export passes', '--c', '[see] the list prints', '--with', '4', '--with', '5', ...words]);
+  e.ok(['edit', '4', '--under', '6.1']);
+  e.ok(['edit', '5', '--under', '6.2']);
+  e.ok(['probe', '6', '--test', 'export', '--criterion', '1']);
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  commitFile(e.dir, 'export.txt', 'x\n', 'the export');
+  e.ok(['land', '--here', '4', '--since', start]);
+  commitFile(e.dir, 'hand.txt', 'x\n', 'by hand');
+  during(['revert', 'B1', '--why', 'no', ...words], ['drop', '4', '--why', 'no', ...words], ['done', '5', '--note', 'there']);
+  assert.equal(e.json(['show', 'C1']).state, 'on its way');
+}));

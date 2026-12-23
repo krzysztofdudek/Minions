@@ -423,21 +423,6 @@ minions pick <cards> --clear
 - `--data <yyyy-mm-dd>`: the day of the model data the pick was taken from.
 - `--clear`: takes the pick away.
 
-#### `home`
-
-Console, or a session beside the board; `home --all` needs the decision model on. Says where a card hangs in the requirement tree, or puts it under a requirement by hand. A place moves no card and holds nothing; it only says which branch (a requirement or tag with everything under it) counts the card. Put by hand, the card stands among that requirement's cards as if it came from it (the `from` link `show` lists), which holds over the decision model's place.
-
-```
-minions home <card> [<requirement>]
-minions home --all [--again]
-```
-
-- `home <card>`: says where the card hangs, or that it has no place yet. A matter (`add --result`) has none and takes none.
-- `home <card> <requirement>`: puts the card under that requirement. Only an agreed requirement of the tree with criteria of its own takes a card: one proposed, pruned, stale, put away, dropped, outside the tree or only holding others is refused, and the refusal names up to three near it that would take the card. A requirement is refused as the card (one hangs under another by `edit <card> --from <requirement>`), and so is a card that came from a requirement already (take that link back with `edit <card> --unfrom <requirement>` first).
-- `home --all`: asks the decision model to place every card with no place yet, up to 100 cards a call. Refused when the model is off or the tree has no branch.
-- `--again`: with `--all`, asks also about cards the model read as fitting no branch before.
-- With a decision model on, a card filed with no requirement behind it shows the three likeliest criteria of its two likeliest branches, each with its requirement (`show <card>` lists them). An offer links nothing: `home <card> <requirement>` puts it under one.
-
 #### `outside`
 
 Anyone reads it; `outside take` is the console's or the lead's, and `outside cut` takes his words to cut at once. Lists, per branch of the requirement tree, what is not in the tree: what the sources ask that no requirement holds (lines of a source not decided, lines of the owner's own words not decided) and what the application does that no requirement holds (the tests of the target's last whole run no criterion names, the surface items the project prints that no requirement's text names, and the files no requirement has among its places). Each count and entry is a lookup; the decision model reads none of it. The tool takes the lists at each landing, recording the entries the landing opened and closed, and the release gate shows them too.
@@ -743,14 +728,12 @@ minions prune lift <X> [--why "…"] --words "…"
 
 #### `requirements`
 
-Anyone reads; the console imports. Prints the requirement tree, lists what is agreed and not delivered, or moves the requirements to and from files. A requirement is `proposed`, `agreed`, `stale` (Stale, in the core's model), `delivered` or `pruned`. A card that came from no requirement stands for itself in the tree: its own criteria bound it.
+Anyone reads; the console imports. Prints the requirement tree, lists what is agreed and not delivered, or moves the requirements to and from files. A requirement is `proposed`, `agreed`, `stale` (Stale, in the core's model), `delivered` or `pruned`.
 
 ```
 minions requirements [<card or tag>]
 minions requirements --undelivered [<card or tag>]
 minions requirements --unreasoned [<card or tag>]
-minions requirements --first-day [<card or tag>]
-minions requirements --demote [<card or tag>]
 minions requirements export <folder>
 minions requirements import <folder> [--dry] [--words "…"]
 ```
@@ -758,9 +741,7 @@ minions requirements import <folder> [--dry] [--words "…"]
 - `[<card or tag>]`: with no argument, the whole tree; with one, that card or tag and what hangs under it. A proposed requirement reads `proposed, waits for the owner`. Below the tree, the proposed requirements are listed by branch (the requirement right under the top of their line), each branch with the one `accept … --words "…"` that agrees all of it with his one answer. `--json` gives the tree, and the branches under `waiting`.
 - `--undelivered`: lists each agreed or stale requirement that is not delivered, where it hangs, and the cards cut from it with their columns, or that none is cut yet. Proposed, delivered and pruned ones are left out. `--json` gives the list.
 - `--unreasoned`: lists, for the lead, each agreed requirement with nothing behind its yes in the record: no source line it quotes, no sentence of the owner's, no question he answered with that yes, and not written by the session from what the product already does. It reads "no reason recorded" in `show`; the lead's brief says how the reason is looked for, and the owner is asked nothing. `--json` gives the list.
-- `--first-day`: lists, for the lead, the requirements of the first day that the tool did not see proven (The first day, in [Keeping the requirements](<Keeping the requirements.md>)). It shows one branch whole (the one named, else the first) and the count of each branch after it; the owner is asked nothing. `--json` gives every branch.
-- `--demote`: for the console. Turns every agreed, stale or delivered requirement whose agreement carries no owner's words (one the session agreed, or brought in his place) back to proposed, and lists each with what it was and where it hangs. Each keeps its place, the requirements under it, its named tests and the cards cut from it; it waits for his yes like any proposed one. Run again, it says every agreed requirement carries his words and records nothing. `--json` gives `turned` and `waiting`.
-- `export <folder>`: writes one Markdown file per requirement that is not dropped, named `<number> <title>.md`, and the open cards that hang under them (or that the tree places by hand or by the decision model) into a folder `Open cards` inside it. Each file names the board it came from. The file of a card that names the criteria it brings the code to holds them as `brings` and no text. A file of the folder that names a requirement or card under another name is removed.
+- `export <folder>`: writes one Markdown file per requirement that is not dropped, named `<number> <title>.md`, and the open cards that hang under them into a folder `Open cards` inside it. Each file names the board it came from. The file of a card that names the criteria it brings the code to holds them as `brings` and no text. A file of the folder that names a requirement or card under another name is removed.
 - `import <folder> [--dry]`: reads the files of this board's own export and files what differs from the board through the commands that file it by hand. A changed agreed requirement becomes a change that waits for him. A new file becomes a proposed requirement in Ideas. It agrees nothing and drops nothing, and `--words` is refused. A file it cannot settle is named with its line, and nothing is recorded.
 - `import <folder> [--dry] --words "…"`: when the files are another board's export, moves its requirements and open cards here, under this board's numbers with the links between them, in the stage they had there: agreed stays agreed and a card in Ready or in work comes into Ready, a proposed one stays proposed, an idea stays an idea, a parked one stays parked, and his own task stays his. A requirement whose text waited for a change, or that was pruned there, arrives proposed; the pruning stays on the old board. The move needs his words; `--dry` lists what would move and needs none. Files from more than one board are refused, and files moved before are left as they are. The quotes come along, but this board tells of a changed source line only once it has its own copy (`source`).
 - `--dry`: lists what the import would file and records nothing.
@@ -834,7 +815,7 @@ Common refusals and the next move:
 - An open batch holds the area: wait for it, or use `--force`.
 - `no checkout of <name> here`: run `minions repo add <name> <its folder>`. The card stays in Ready.
 - `card <n> waits for the release`: a probe reads `CHANGELOG.md`, so a batch may not edit it. Wait for `minions release`.
-- `card <n> has no agreed requirement behind it`: put it under the requirement it builds or keeps (`home <card> <requirement>`), or bring the requirement or change it needs with it for his one yes. The card stays in Ready.
+- `card <n> has no agreed requirement behind it`: put it under the requirement it builds or keeps (`edit <card> --from <requirement>`), or bring the requirement or change it needs with it for his one yes. The card stays in Ready.
 - `card <n> promises what requirement <r> does not, as the decision model reads it`: edit the card so it promises only what the requirement says (the edit asks the model again), or bring the change the requirement needs with it (`edit <requirement> --add-c "…" --with <card>`) for his one yes. With no answer from the model the card waits, and the next dispatch or round asks again.
 - With `deliver pr`, cards of more than one request (cards under different outside references): dispatch them apart, as the refusal's `do:` line says.
 - A stack (batches whose pull requests each stand on the one below) deeper than `pr.depth`: wait for the pull request below to land.
@@ -1197,7 +1178,7 @@ Console, with no words. Turns the engine on or off; the hub drives a board whose
 
 `minions engine on`   or   `minions engine off --why "<one line>"`
 
-- `on`: turns it on. On a shared board it also moves the engine to this machine. On a board that traces its work, the first start marks the first day (The first day, in [Keeping the requirements](<Keeping the requirements.md>)) and says how many requirements are in force and how many are listed.
+- `on`: turns it on. On a shared board it also moves the engine to this machine. On a board that traces its work, the first start records the moment the rule holds from (The first start, in [Keeping the requirements](<Keeping the requirements.md>)).
 - `off`: turns it off. It takes one line of why, `--why`; with his words, `--words` serve as the line. Without either, or with a `--why` of more than one line, it is refused and the engine stays as it was. `next` and the session start then say since when, who and why. On an engine already off it says so and changes neither.
 
 #### `hub`
