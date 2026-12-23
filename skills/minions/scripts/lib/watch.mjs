@@ -1,6 +1,6 @@
 import { waitingOnOwner, ownerItemLines } from './views.mjs';
 import { staleBatches, backReason } from './moves.mjs';
-import { eventsMark } from './store.mjs';
+import { eventsMark, localDir } from './store.mjs';
 import { realMs, clockNow } from './clock.mjs';
 import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
@@ -202,9 +202,11 @@ function cmdEvents(ctx) {
 
 const THREAD_FILE = 'lead-thread.json';
 export const SENT_FILE = 'lead-thread-sent.json';
+export const letterOnWay = (root) => readJson(localDir(root, SENT_FILE), {}).onWay ?? null;
 const LOOK_FILE = 'lead-look.json';
 
-export const leadThread = (ctx) => readJson(ctx.local(THREAD_FILE), null)?.thread ?? null;
+export const leadThreadOf = (root) => readJson(localDir(root, THREAD_FILE), null)?.thread ?? null;
+export const leadThread = (ctx) => leadThreadOf(ctx.root);
 
 // the session that starts a board leads it: its T3 thread is the board's lead thread on this machine, where the hub sends the watch's events
 export function setLeadThread(ctx, thread) {
