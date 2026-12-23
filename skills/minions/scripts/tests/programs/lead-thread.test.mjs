@@ -112,6 +112,9 @@ test('naming a lead thread sends it no message for anything that waited before, 
   assert.equal(hub.sends.length, 1);
   assert.match(hub.sends[0].message, /Which font should the invoice use\?/);
   assert.doesNotMatch(hub.sends[0].message, /Which colour|Which paper/);
+  const fromLead = () => e.ok(['next'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+  assert.match(fromLead(), /the lead has not taken the answer/, 'nobody but the lead hears it for the lead');
+  assert.doesNotMatch(fromLead(), /the lead has not taken the answer/, 'the lead has heard it once next showed it there');
 }));
 
 test('a thread named while a message is on its way to the one before it hears only what comes from then on', withEnv({}, async (e) => {
@@ -133,6 +136,21 @@ test('a thread named while a message is on its way to the one before it hears on
   await hub.pass();
   assert.deepEqual(hub.sends.map((m) => m.thread), ['thread-old', 'thread-new']);
   assert.doesNotMatch(hub.sends[1].message, /Which colour|Which paper/);
+}));
+
+test('a thread named while T3 is asked for the one before it is sent nothing of what waited', withEnv({}, async (e) => {
+  e.board('g');
+  e.ok(['watch', 'thread', 'thread-lead']);
+  ask(e, 'Which colour should the invoice use?');
+  let named = false;
+  const hub = sender(e, { lead: { find: async (env, root, lead) => {
+    if (!named) e.ok(['watch', 'thread', 'thread-lead']);
+    named = true;
+    return { thread: lead.thread };
+  } } });
+  await hub.pass();
+  await hub.pass();
+  assert.deepEqual([named, hub.sends], [true, []]);
 }));
 
 test('a lead thread that was renamed, replaced by another of its title and named again hears nothing twice', withEnv({}, async (e) => {

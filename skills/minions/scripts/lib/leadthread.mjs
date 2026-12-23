@@ -223,6 +223,8 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
     looks.set(root, { at, mark, thread, look, retry: 0, waits: false });
     const read = eventsMark(root);
     const state = readJson(file, {});
+    // a thread was named since: what waits counts as sent, and the next look goes on from there
+    const renamed = () => JSON.stringify(readJson(file, {})) !== JSON.stringify(state);
     const same = state.thread === thread;
     const before = state.sent ?? {};
     const silent = silentSince(state, thread, look);
@@ -246,7 +248,7 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
       ({ sent, fresh, sends, keep } = weigh());
     }
     if (!sends) {
-      if (Object.keys(sent).length !== Object.keys(before).length) writeJson(file, { thread, sent, last: same ? state.last ?? null : null });
+      if (Object.keys(sent).length !== Object.keys(before).length && !renamed()) writeJson(file, { thread, sent, last: same ? state.last ?? null : null });
       return 0;
     }
     const lead = leadOf(root);
@@ -259,7 +261,7 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
     if (!lead.title && found.closed) shut.set(root, { record: JSON.stringify(lead), at });
     else shut.delete(root);
     // a thread named or taken off while T3 was asked: the next look takes it from the start
-    if (JSON.stringify(leadOf(root)) !== JSON.stringify(lead) || JSON.stringify(readJson(file, {})) !== JSON.stringify(state)) {
+    if (JSON.stringify(leadOf(root)) !== JSON.stringify(lead) || renamed()) {
       looks.delete(root);
       return 0;
     }

@@ -176,6 +176,15 @@ function deliveryEvents(ctx, b) {
 // an owner's answer the lead did not record from its own thread, until it has arrived there
 export const untaken = (b) => [...b.questions.values()].filter((q) => q.answer?.take && !q.answer.taken && !q.answer.relayed);
 
+// An answer that waited when the lead's thread was named is not sent there: the lead has heard it once `next`, run from that thread, showed it
+export function heardBy(ctx) {
+  const lead = leadThread(ctx);
+  if (!lead || ctx.env.T3CODE_THREAD_ID !== lead || ctx.agentHere()) return [];
+  const { thread, sent = {} } = readJson(ctx.local(SENT_FILE), {});
+  if (thread !== lead) return [];
+  return answerEvents(ctx).filter((it) => Object.hasOwn(sent, it.key)).map((it) => ({ do: 'answer.taken', by: 'minions', question: it.question, answer: it.answer, thread: lead }));
+}
+
 export function answerEvents(ctx) {
   const b = ctx.board();
   return untaken(b).map((q) => {
@@ -303,8 +312,9 @@ function cmdLeadThread(ctx) {
   }
   const thread = raw === 'here' ? ctx.env.T3CODE_THREAD_ID : raw;
   if (!thread) throw new Refusal('this session runs in no T3 thread, so here names none; nothing is set', ctx.cmd('watch thread <the id of the lead\'s T3 thread>'));
-  nameLeadThread(ctx, thread);
+  // before the thread is named, so that no look of the hub in between sends it what waits
   const waiting = silenceWaiting(ctx, thread);
+  nameLeadThread(ctx, thread);
   if (ctx.json) return { thread, waiting, ...(waiting ? { cmd: ctx.cmd('next') } : {}) };
   const count = waiting === 0 ? 'nothing waits for the lead' : `${waiting === 1 ? '1 thing waits' : `${waiting} things wait`} for the lead and ${waiting === 1 ? 'is' : 'are'} not sent to it   → ${ctx.cmd('next')}`;
   ctx.out(`the hub sends each event of the watch to the T3 thread ${thread}, once, also across its restarts; ${count}`);

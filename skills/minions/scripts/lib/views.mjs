@@ -780,6 +780,8 @@ export function cmdNext(ctx) {
     ctx.quiet = true;
     return;
   }
+  const heard = ctx.heardWith?.() ?? [];
+  if (heard.length) ctx.append(heard, undefined, { here: true });
   if (ctx.json) return { ci, lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews, outside: d.outside, handed: d.handed, waiting: d.waiting };
   [...ci, ...d.lines].forEach((l) => ctx.out(l));
 }
