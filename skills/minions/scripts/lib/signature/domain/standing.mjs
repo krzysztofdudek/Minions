@@ -54,4 +54,29 @@ export function standing({ people, compared, endings }, crypto) {
   return (person, entry) => wordOf(person, entry, people, []);
 }
 
+// An ended key never comes back, whatever a later list says of it. ended: a map of the keys that had ended by then, id -> { name, entry }. The answer is the list with
+// each of them ended in it as it was, and undone, a map of those the list says otherwise of: 'put-back' for one that stands there without its end, 'taken-out' for
+// one that is gone.
+export function endedBefore(people, ended) {
+  const undone = new Map();
+  const again = people.map((one) => ({
+    ...one,
+    keys: one.keys.map((key) => {
+      const was = ended.get(key?.id)?.entry;
+      if (!was || (Object.hasOwn(key, 'until') && key.until !== null)) return key;
+      undone.set(key.id, 'put-back');
+      const { ended: said, ...rest } = key;
+      return { ...rest, until: was.until, ...(Object.hasOwn(was, 'ended') ? { ended: was.ended } : {}) };
+    }),
+  }));
+  for (const [id, { name, entry }] of ended) {
+    if (again.some(({ keys }) => keys.some((key) => key?.id === id))) continue;
+    undone.set(id, 'taken-out');
+    const person = again.find((one) => one.name === name);
+    if (person) person.keys.push(entry);
+    else again.push({ name, keys: [entry] });
+  }
+  return { people: again, undone };
+}
+
 export const countingOf = (people, wordOf) => people.map((one) => ({ ...one, keys: one.keys.filter((entry) => wordOf(one.name, entry) === null) }));

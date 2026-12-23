@@ -52,7 +52,7 @@ test('a first key counts on a computer once its twenty digits were compared ther
     good(page.digits('Alice', digits.replaceAll(' ', '')));
   });
   const { commit, people } = page.list();
-  assert.deepEqual(people, [{ name: 'Alice', keys: [{ entry, counts: true, why: null, ended: null }] }]);
+  assert.deepEqual(people, [{ name: 'Alice', keys: [{ entry, counts: true, why: null, ended: null, undone: null }] }]);
   assert.equal(commit, added.commit);
 
   const elsewhere = pageOn((args) => e.run(args, { env: { MINIONS_HOME: path.join(e.base, 'another computer') } }), e.base);

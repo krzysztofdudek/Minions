@@ -605,13 +605,13 @@ Whoever runs the program that shows the owner his list (`owner --json`) and brin
 
 Anyone looks at the list. Adding a key, comparing its digits and ending it are for whoever runs the program that people sign with, and for the console on the person's word; an agent of the board is refused. The list is `.minions/people.json`, a file of the repository the board lies in and no part of the record. It is read as it is committed on the branch that repository takes changes on.
 
-`minions people` · `minions people add --file <file>` · `minions people digits "<person>" <the 20 digits>` · `minions people end <key> --signed <file> | --words "…"`
+`minions people` · `minions people add --file <file>` · `minions people digits "<person>" "<the 20 digits>"` · `minions people end <key> --signed <file> | --words "…"`
 
 - Without more: each person with their keys, whether each counts on this computer, and why not: `waits-for-digits`, `ended`, or the word of the check. It shows the list as this computer last fetched it.
 - `--file <file>`, with `add`: the file holds `{ "person", "entry" }`, the entry as the page made it. One that carries `vouched` counts at once when a key of that person that counts here signed it. Any other is a first key and waits for its digits on each computer. A new address is the same entry added again.
-- `digits "<person>" <the 20 digits>`: the digits the person reads from their own page, never ones you worked out or took from the list. The key they fit counts on this computer from then on. `digits-differ`: nothing changes.
+- `digits "<person>" "<the 20 digits>"`: the digits the person reads from their own page, never ones you worked out or took from the list. The key they fit counts on this computer from then on. `digits-differ`: nothing changes.
 - `--signed <file>`, with `end`: the end the person signed with a key that counts. The last key that counts does not end so (`last-key`).
-- `--words "…"`, with `end`: the person's exact words, when there is no finger for it, as with a lost phone. This also ends the last key. An ended key never comes back; a new one is made.
+- `--words "…"`, with `end`: the person's exact words, when there is no finger for it, as with a lost phone. This also ends the last key. An ended key never comes back; a new one is made. When a revert or a change by hand put one back or took it out of the file, it stays ended and `people` says so: tell the person, and look who did it.
 - An id that begins with `--` goes last, after a `--` of its own.
 - The answer says how the change goes in: straight to the branch, or on a branch of its own where the repository takes pull requests. Open that pull request; until it is taken in, a new key does not count and an ended one goes on counting.
 - A repository that anybody can read is refused, for the list holds a person's words, addresses and the names of computers.

@@ -8,7 +8,8 @@ import path from 'node:path';
 import { gist, pickRemote } from './carrier.mjs';
 import { checkoutOf, commonDir, currentBranch, forgetAnswers, git, isAncestor, revParse, topLevel } from './git.mjs';
 import { LOCAL_IGNORES, PEOPLE } from './ownfolder.mjs';
-import { LIST_FORM, peopleIn } from './signature/door.mjs';
+import { REC } from './root.mjs';
+import { LIST_FORM, endedBefore, peopleIn } from './signature/door.mjs';
 import { Stop, bringLine, handOver, underSyncLock } from './sync.mjs';
 import { isPresent } from './trial.mjs';
 import { LockHeld, Refusal, readJson, samePath, sleepSync } from './util.mjs';
@@ -82,38 +83,83 @@ function peopleOf(text, place, tip) {
   throw new KeyRefusal('unreadable', `${place.file} at ${tip.slice(0, 12)} is not a list of people, each with a list of keys, in the form ${LIST_FORM}; nothing is written`, 'do: mend the file in a commit of its own; an entry that has ended stays in it as it is');
 }
 
-// A file that is not there is an empty list, and nothing else is: a list that could not be read would be written anew without its ended keys.
-export function listAt(place, tip) {
-  if (!tip || !git(place.top, ['ls-tree', '-z', tip, '--', place.file]).out) return { people: [], commit: null };
-  const text = git(place.top, ['cat-file', 'blob', `${tip}:${place.file}`], { raw: true }).out;
-  return { people: peopleOf(text, place, tip), commit: git(place.top, ['log', '-1', '--format=%H', tip, '--', place.file]).out };
-}
-
-// The lists of the commits that changed the file, and of the commits before them: { commit, parents, people }, people null for a list nobody can read.
-function pastOf(place, tip) {
-  if (!tip) return [];
-  const writes = git(place.top, ['log', '--full-history', '--format=%H %P', tip, '--', place.file]).out.split('\n').filter(Boolean).map((line) => line.split(' '));
-  const commits = [...new Set(writes.flat())];
-  const bytes = Buffer.from(git(place.top, ['cat-file', '--batch'], { input: commits.map((commit) => `${commit}:${place.file}\n`).join(''), raw: true }).out);
-  const lists = new Map();
+// what the file held in each of these commits at each of these paths: at(commit, file) -> null where there is none, else its text
+function textsOf({ top }, commits, files) {
+  const asked = commits.flatMap((commit) => files.map((file) => `${commit}:${file}`));
+  const bytes = Buffer.from(git(top, ['cat-file', '--batch'], { input: asked.map((name) => `${name}\n`).join(''), raw: true }).out);
+  const texts = new Map();
   let at = 0;
-  for (const commit of commits) {
+  for (const name of asked) {
     const end = bytes.indexOf('\n', at);
     const size = /^[0-9a-f]+ blob (\d+)$/.exec(bytes.toString('utf8', at, end))?.[1];
-    lists.set(commit, size === undefined ? [] : peopleIn(bytes.toString('utf8', end + 1, end + 1 + Number(size))));
+    texts.set(name, size === undefined ? null : bytes.toString('utf8', end + 1, end + 1 + Number(size)));
     at = end + 1 + (size === undefined ? 0 : Number(size) + 1);
   }
-  return writes.map(([commit, ...parents]) => ({ commit, people: lists.get(commit), before: parents.map((parent) => lists.get(parent)) }));
+  return (commit, file) => texts.get(`${commit}:${file}`);
 }
 
-// endings(id): for each commit that ended this key, the lists before it. A merge that only brings an ending in is none.
-export function endingsAt(place, tip) {
-  let past = null;
-  const hasEnded = (people, id) => !!people?.some(({ keys }) => keys.some((one) => one?.id === id && one.until !== null));
-  return (id) => {
-    past ??= pastOf(place, tip);
-    return past.filter(({ people, before }) => hasEnded(people, id) && !before.some((list) => hasEnded(list, id))).flatMap(({ before }) => (before.length ? before.map((list) => list ?? []) : [[]]));
-  };
+// The commits that changed a list of keys anywhere in the repository, the oldest first, each with the ones it was made on and the lists it gave another path:
+// { commit, parents, moved: [[from, to]] }. The folder of a board can get another name, so its own path alone does not tell its past.
+function writesOf({ top }, tip) {
+  const said = git(top, ['log', '--simplify-merges', '--parents', '-m', '--raw', '-M', '--no-abbrev', '-z', '--format=%x01%H %P', tip, '--', `:(top,glob)**/${REC}/${PEOPLE}`], { raw: true }).out;
+  const writes = new Map();
+  let write = null;
+  const parts = said.split('\0');
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i].trim();
+    if (part.startsWith('\x01')) {
+      const [commit, ...parents] = part.slice(1).trim().split(' ');
+      write = writes.get(commit) ?? { commit, parents, moved: [] };
+      writes.set(commit, write);
+    } else if (part.startsWith(':')) {
+      if (/ R\d+$/.test(part)) write.moved.push([parts[i + 1], parts[i += 2]]);
+      else i += 1;
+    }
+  }
+  return [...writes.values()].reverse();
+}
+
+function pathsOf(file, writes) {
+  const files = new Set([file]);
+  for (const to of files) for (const { moved } of writes) for (const [from, now] of moved) if (now === to) files.add(from);
+  return [...files];
+}
+
+// The keys that have ended in the past of this list, id -> { name, entry, before }: before holds, for each commit that ended the key first, the people as they
+// stood in the commits it was made on. One that ended it again after it was put back ends nothing.
+function endsOf(place, tip) {
+  const writes = tip ? writesOf(place, tip) : [];
+  const files = pathsOf(place.file, writes);
+  const textAt = textsOf(place, writes.map(({ commit }) => commit), files);
+  const known = new Map();
+  const none = { people: [], ends: new Map() };
+  for (const { commit, parents, moved } of writes) {
+    for (const file of files) {
+      const from = (parent) => (textAt(parent, file) !== null ? file : moved.find(([was, now]) => now === file && textAt(parent, was) !== null)?.[0] ?? file);
+      const before = parents.map((parent) => known.get(`${parent}:${from(parent)}`) ?? none);
+      const ends = new Map();
+      for (const one of before) for (const [id, end] of one.ends) ends.set(id, ends.has(id) ? { ...end, before: [...new Set([...ends.get(id).before, ...end.before])] } : end);
+      const people = peopleIn(textAt(commit, file) ?? '') ?? [];
+      for (const { name, keys } of people) {
+        for (const entry of keys) {
+          if (typeof entry?.id !== 'string' || (entry.until ?? null) === null || ends.has(entry.id)) continue;
+          ends.set(entry.id, { name, entry, before: before.length ? before.map((one) => one.people) : [[]] });
+        }
+      }
+      known.set(`${commit}:${file}`, { people: endedBefore(people, ends).people, ends });
+    }
+  }
+  return writes.length ? known.get(`${writes.at(-1).commit}:${place.file}`).ends : new Map();
+}
+
+// The list at this commit: people, with every key that ever ended in it ended; undone, those of them the file says otherwise of; endings(id), as standing() asks for
+// it; and the commit that wrote it last. A file that is not there is an empty list, and nothing else is: a list that could not be read would be written anew without
+// its ended keys.
+export function listAt(place, tip) {
+  const isThere = !!tip && !!git(place.top, ['ls-tree', '-z', tip, '--', place.file]).out;
+  const people = isThere ? peopleOf(git(place.top, ['cat-file', 'blob', `${tip}:${place.file}`], { raw: true }).out, place, tip) : [];
+  const ends = endsOf(place, tip);
+  return { ...endedBefore(people, ends), endings: (id) => ends.get(id)?.before ?? [], commit: isThere ? git(place.top, ['log', '-1', '--format=%H', tip, '--', place.file]).out : null };
 }
 
 // the address a stranger would read the repository at, or null for one that no host serves to strangers
@@ -177,7 +223,7 @@ function writeHere(place, decide) {
     forgetAnswers();
     const tip = revParse(place.top, place.ref);
     const list = listAt(place, tip);
-    const change = decide(list, tip);
+    const change = decide(list);
     if (!change) return { tip, commit: list.commit };
     const commit = commitOn(place, tip, textOf(change.people), change.subject);
     if (moveHere(place, tip, commit)) return { tip: commit, commit };
@@ -219,7 +265,7 @@ function writeThere(ctx, place, decide) {
       if (sent && isAncestor(top, sent, tip)) return { tip, commit: sent };
       sent = null;
       const list = listAt(place, tip);
-      const change = decide(list, tip);
+      const change = decide(list);
       if (!change) return { tip, commit: list.commit };
       if (place.way === 'pull-request') return propose(ctx, place, tip, change, deadline);
       if (!isPresent(ctx.root) && !ctx.board().config.get('sync.push')) throw stopped('pushing for this board is not allowed', `do: ${ctx.cmd('set sync.push true --words "…"')}, then run the command again`);
@@ -244,7 +290,7 @@ function writeThere(ctx, place, decide) {
   });
 }
 
-// decide(list, tip) looks at the newest list and gives { people, subject }, or null when nothing is to be changed; it throws a refusal. It is asked again each
+// decide(list) looks at the newest list and gives { people, subject }, or null when nothing is to be changed; it throws a refusal. It is asked again each
 // time another write came first. The answer: way, commit, tip, where the list that is in force stands, and proposed, the branch a pull request is to be opened from.
 export function writeList(ctx, place, decide) {
   try {

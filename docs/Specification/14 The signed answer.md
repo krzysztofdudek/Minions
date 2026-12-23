@@ -243,7 +243,8 @@ The public halves stand in `.minions/people.json`, an ordinary file of the repos
 - It is as strong as the protection of its branch on the host, and no stronger. In a team it changes only through a pull request.
 - **A first key counts on a computer once its 20 digits were compared there.** Six digits would be too few: a second key with the same six is made in half a minute. The first key of a person is as strong as the access to the computer on which its digits are typed.
 - **A new key of a known person counts when a key of theirs that already counts has signed it** (`vouched`). Then no digits are compared on each computer again. With a signature that does not fit it does not count, and `people` says so.
-- **A key that vouched and has ended** takes with it only what it vouched for after its end. "After" is read from the history of `people.json`, never from `at`: the newer key stays when its entry was in the file before the change that ended the other.
+- **A key that vouched and has ended** takes with it only what it vouched for after its end. "After" is read from the history of `people.json`, never from `at`: the newer key stays when its entry was in the file before the change that ended the other. That history goes on when the folder of the board gets another name.
+- **A key that once ended never counts again,** also when a later list holds it without its end or does not hold it any more. An accident, such as a revert, brings no key back in silence: `people` tells of it.
 - **`until` names a commit of the record:** only answers among its ancestors count. A date proves nothing, since git takes any date.
 - **A list no one can read** as people, each with a list of keys, is told as `unreadable`. It is never taken for an empty one and never written over.
 
@@ -261,7 +262,7 @@ The commands, all with `--json`:
 |---|---|
 | `people` | the people and their keys; whether each counts on this computer, and why not: `waits-for-digits`, `ended`, or the word of the checker. Also which commit of the list this computer has, so that a page says "ended" only when every computer has it |
 | `people add --file <file>` | takes `{ "person", "entry" }`. With `vouched` it checks the signature and that the key in `by` counts; without, it writes a first key that waits for its digits. A new address goes the same way |
-| `people digits "<person>" <20 digits>` | compares them with every key of that person that waits for its digits, and says which one it took; else `digits-differ` |
+| `people digits "<person>" "<20 digits>"` | compares them with every key of that person that waits for its digits, and says which one it took; else `digits-differ` |
 | `people end <id>` | with `--signed <file>`, the text `minions end 1` with `signed` beside its fields, or with `--words "…"` |
 
 Each reads the whole list first, with the keys that have ended. A refusal is exit code 1 with the word, and nothing is written. The change goes in the way the repository takes changes, and the answer says which: through a pull request a key goes on counting until it is merged.

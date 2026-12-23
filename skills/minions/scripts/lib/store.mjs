@@ -408,6 +408,9 @@ export function readEvents(root) {
   return held.events.slice();
 }
 
+// the id of the newest entry, which stands for the last commit on a board that is kept as entries
+export const newestEntry = (root) => readEvents(root).at(-1).id;
+
 // The record as one long-lived reader holds it, for several askers that each stand at a place of their own: what came after an asker's place, and the place it
 // stands at now. `whole`: everything, because it had no place yet, the record was rewritten, or an event came that belongs before its place, as another
 // clone's may.

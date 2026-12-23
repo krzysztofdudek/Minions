@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { KeyRefusal, endingsAt, freshen, listAt, placeOf, refusePublic, showList, tipOf, writeList } from './keylist.mjs';
+import { KeyRefusal, freshen, listAt, placeOf, refusePublic, showList, tipOf, writeList } from './keylist.mjs';
 import { machineName, userDir } from './machine.mjs';
 import { checkEnd, checkEnded, checkKey, countingOf, digitsOf, isText, standing } from './signature/door.mjs';
-import { readEvents } from './store.mjs';
+import { newestEntry } from './store.mjs';
 import { presentKeeper } from './trial.mjs';
 import { UsageError, dirLock, hasWords, nowIso, readText, short, writeJson } from './util.mjs';
 
@@ -40,11 +40,8 @@ function remember(env, one) {
   }
 }
 
-const judge = (ctx, place, tip) => {
-  const compared = isCompared(comparedIn(ctx.env));
-  const endings = endingsAt(place, tip);
-  return (people) => standing({ people, compared, endings });
-};
+// which keys count on this computer, asked of the people of this list or of a part of them
+const judge = (ctx, { endings }, people) => standing({ people, compared: isCompared(comparedIn(ctx.env)), endings });
 
 const WHY = {
   'waits-for-digits': 'its digits were not compared on this computer yet',
@@ -69,9 +66,9 @@ const withKeys = (people, name, change) => people.map((one) => (one.name === nam
 
 // what a write came to, for a program and for a person: the key as the list in force holds it now, and how the change goes in
 function told(ctx, place, name, id, { way, tip, commit, proposed }, act) {
-  const { people } = listAt(place, tip);
-  const entry = holdersOf(people, id).find(({ person }) => person.name === name)?.entry;
-  const why = entry ? judge(ctx, place, tip)(people)(name, entry) : 'unknown-key';
+  const list = listAt(place, tip);
+  const entry = holdersOf(list.people, id).find(({ person }) => person.name === name)?.entry;
+  const why = entry ? judge(ctx, list, list.people)(name, entry) : 'unknown-key';
   const answer = { person: name, key: id, counts: why === null, why, way, commit, remote: place.remote, branch: place.branch, proposed, waits_for: proposed ? 'merge' : null };
   const on = `${place.branch}${place.remote ? ` of ${place.remote}` : ''}`;
   if (proposed) {
@@ -80,7 +77,7 @@ function told(ctx, place, name, id, { way, tip, commit, proposed }, act) {
     return answer;
   }
   ctx.out(`${act.done}, on ${on} (${short(commit)})`);
-  if (why === 'waits-for-digits') ctx.out(`it waits for its digits: ${ctx.cmd(`people digits "${name}" <the 20 digits the page shows>`)} on each computer that is to take its signatures`);
+  if (why === 'waits-for-digits') ctx.out(`it waits for its digits: ${ctx.cmd(`people digits "${name}" "<the 20 digits the page shows>"`)} on each computer that is to take its signatures`);
   else if (why === null) ctx.out('it counts on this computer');
   return answer;
 }
@@ -90,11 +87,12 @@ function write(ctx, place, decide) {
   return writeList(ctx, place, decide);
 }
 
-function newList(ctx, place, { people }, tip, person, entry) {
+function newList(ctx, list, person, entry) {
+  const { people } = list;
   if (people.filter(({ name }) => name === person).length > 1) throw no('unreadable', `${person} stands in the list twice`);
   // the key that vouches has to count without the entry that is written, or two keys could hold each other up
   const others = withKeys(people, person, (keys) => keys.filter((one) => one?.id !== entry?.id));
-  const { word } = checkKey({ person, entry, people, counting: countingOf(others, judge(ctx, place, tip)(others)) });
+  const { word } = checkKey({ person, entry, people, counting: countingOf(others, judge(ctx, list, others)) });
   if (word !== 'good' && word !== 'not-vouched') throw no(word, `the key of ${person} is not taken`);
   if (entry.until !== null) throw no('already-ended', 'the entry is of a key that has ended');
   if (Object.hasOwn(entry, 'ended')) throw no('unreadable', 'the entry names an end and has none');
@@ -113,8 +111,8 @@ function add(ctx, rest) {
   const { person, entry } = asked;
   const place = placeOf(ctx);
   refusePublic(place);
-  const decide = (list, tip) => {
-    const people = newList(ctx, place, list, tip, person, entry);
+  const decide = (list) => {
+    const people = newList(ctx, list, person, entry);
     return people && { people, subject: `Add a key of ${person}` };
   };
   return told(ctx, place, person, entry.id, write(ctx, place, decide), { done: `the key of ${person} is in the list`, asked: `the key of ${person} is checked`, until: 'As written now it does not count' });
@@ -126,10 +124,10 @@ function digits(ctx, [person, ...typed]) {
   const place = placeOf(ctx);
   refusePublic(place);
   freshen(ctx, place);
-  const tip = tipOf(place);
-  const { people } = listAt(place, tip);
+  const list = listAt(place, tipOf(place));
+  const { people } = list;
   const shown = plain.match(/.{4}/g).join(' ');
-  const wordOf = judge(ctx, place, tip)(people);
+  const wordOf = judge(ctx, list, people);
   const isFirst = (entry) => ['waits-for-digits', null].includes(wordOf(person, entry)) && !Object.hasOwn(entry, 'vouched');
   const took = people.find(({ name }) => name === person)?.keys.find((entry) => isFirst(entry) && digitsOf({ person, entry, people }).digits === shown);
   if (!took) throw no('digits-differ', `no key of ${person} that waits here has these digits`, 'do: compare them with the page again; digits that stay different mean that the list holds another key than the page');
@@ -141,7 +139,7 @@ function digits(ctx, [person, ...typed]) {
 // The place in the record up to which answers signed with the key count: its last commit, or the newest entry of a record that is kept as entries.
 function recordNow(ctx) {
   const keeper = presentKeeper(ctx.root);
-  if (!keeper) return readEvents(ctx.root).at(-1).id;
+  if (!keeper) return newestEntry(ctx.root);
   if (keeper.waiting(ctx.root)) throw no('no-network', 'something recorded here has not reached the other computers yet, so the last commit of the record is not known', `do: ${ctx.cmd('sync')}, then run the command again`);
   return keeper.tip(ctx.root);
 }
@@ -153,9 +151,10 @@ function wordOnEnd(people, id) {
   return holders[0].entry.until === null ? 'good' : 'already-ended';
 }
 
-function wordOnSigned(ctx, place, people, tip, id, end) {
+function wordOnSigned(ctx, list, id, end) {
+  const { people } = list;
   const person = holdersOf(people, id)[0]?.person.name ?? end?.person;
-  const { word } = checkEnd({ person, end, people, counting: countingOf(people, judge(ctx, place, tip)(people)) });
+  const { word } = checkEnd({ person, end, people, counting: countingOf(people, judge(ctx, list, people)) });
   return !['unknown-form', 'unreadable'].includes(word) && end.key !== id ? 'mismatch' : word;
 }
 
@@ -168,8 +167,9 @@ function end(ctx, [id, ...rest]) {
   const place = placeOf(ctx);
   refusePublic(place);
   let name = null;
-  const decide = ({ people }, tip) => {
-    const word = bySigned ? wordOnSigned(ctx, place, people, tip, id, signed) : wordOnEnd(people, id);
+  const decide = (list) => {
+    const { people } = list;
+    const word = bySigned ? wordOnSigned(ctx, list, id, signed) : wordOnEnd(people, id);
     if (word !== 'good') throw no(word, `the key ${id} is not ended`, word === 'last-key' ? 'do: the last key ends only on the person\'s own words, --words "…"' : undefined);
     name = holdersOf(people, id)[0].person.name;
     const ended = signed ?? { words, at: nowIso(), on: machineName(ctx.env) };
@@ -186,24 +186,29 @@ function whoEnded({ ended, until }, word) {
   return ended ? `ended on their words "${ended.words}" at ${ended.at}, on ${ended.on}` : `ended at ${short(until)}; nobody wrote who ended it`;
 }
 
+const UNDONE = {
+  'put-back': 'somebody put it back into the list as if it had not ended, and it stays ended',
+  'taken-out': 'somebody took it out of the list, and it stays ended',
+};
+
 function show(ctx) {
   const place = placeOf(ctx);
-  const tip = tipOf(place);
-  const { people, commit } = listAt(place, tip);
-  const wordOf = judge(ctx, place, tip)(people);
+  const list = listAt(place, tipOf(place));
+  const { people, commit, undone } = list;
+  const wordOf = judge(ctx, list, people);
   const all = people.map(({ name, keys }) => ({
     name,
     keys: keys.map((entry) => {
       const why = wordOf(name, entry);
-      return { entry, counts: why === null, why, ended: why === 'ended' ? checkEnded({ person: name, entry, people }).word : null };
+      return { entry, counts: why === null, why, ended: why === 'ended' ? checkEnded({ person: name, entry, people }).word : null, undone: undone.get(entry?.id) ?? null };
     }),
   }));
   ctx.out(commit ? `the list of keys as of ${short(commit)}, on ${place.branch}${place.remote ? ` of ${place.remote}, as this computer last fetched it` : ''}` : `no list of keys yet: ${place.file} is not on ${place.branch}, so every answer stands as not signed`);
   for (const { name, keys } of all) {
     ctx.out(`${name}${keys.length ? '' : ': no key'}`);
-    for (const { entry, counts, why, ended } of keys) {
+    for (const { entry, counts, why, ended, undone: how } of keys) {
       const said = ended ? whoEnded(entry, ended) : counts ? 'counts on this computer' : `does not count here: ${whyNot(why)}`;
-      ctx.out(`  ${entry?.id ?? 'a key with no id'}  ${Array.isArray(entry?.pages) ? entry.pages.join(' ') : ''}  ${said}`);
+      ctx.out(`  ${entry?.id ?? 'a key with no id'}  ${Array.isArray(entry?.pages) ? entry.pages.join(' ') : ''}  ${said}${how ? `; ${UNDONE[how]}` : ''}`);
     }
   }
   return { form: 1, commit, people: all };

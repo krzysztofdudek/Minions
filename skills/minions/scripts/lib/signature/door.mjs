@@ -4,8 +4,8 @@ import * as checks from './domain/checks.mjs';
 import * as digits from './domain/digits.mjs';
 import * as keys from './domain/standing.mjs';
 
-export { isNewer, text as isText } from './domain/forms.mjs';
-export { LIST_FORM, countingOf, peopleIn } from './domain/standing.mjs';
+export { text as isText } from './domain/forms.mjs';
+export { LIST_FORM, countingOf, endedBefore, peopleIn } from './domain/standing.mjs';
 
 export const checkKey = (asked) => checks.checkKey(asked, nodeCrypto);
 export const checkEnd = (asked) => checks.checkEnd(asked, nodeCrypto);
