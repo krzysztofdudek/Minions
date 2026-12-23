@@ -6,7 +6,7 @@ import { inOwnRun, refuseInRun } from './ofrun.mjs';
 import { Refusal, UsageError, VERSION } from './util.mjs';
 import { thisCopy, sameCopy, engineCopy, lastWriter, toolCommand, shown } from './copies.mjs';
 
-const ALONGSIDE = ['./store.mjs', './runs.mjs', './owed.mjs', './moves.mjs', './batches.mjs', './runners.mjs', './watch.mjs', './hook.mjs'];
+const ALONGSIDE = ['./store.mjs', './runs.mjs', './owed.mjs', './moves.mjs', './batches.mjs', './runners.mjs', './watch.mjs', './hook.mjs', './heard.mjs'];
 // the engine writes through its own process; the copy check is for the commands an agent or a person runs beside them
 const OWN_WRITERS = new Set(['_engine']);
 
@@ -83,7 +83,7 @@ export function cli(argv, { cwd, env, stdin }) {
     try {
       if (ctx.wrote && spec.root !== false) loadedModule('./owed.mjs').sweepOwed(ctx);
       if (ctx.wrote && spec.root !== false) for (const l of loadedModule('./batches.mjs').sweepShown(ctx)) if (!ctx.json) ctx.out(l);
-      if (spec.root !== false) for (const l of loadedModule('./sync.mjs').heardLines(ctx)) if (!ctx.json) ctx.after.push(l);
+      if (spec.root !== false) for (const l of loadedModule('./heard.mjs').heardLines(ctx)) if (!ctx.json) ctx.after.push(l);
       for (const l of ctx.after) ctx.out(l);
       if (copyWarning) process.stderr.write(copyWarning + '\n');
       if (spec.root !== false) {

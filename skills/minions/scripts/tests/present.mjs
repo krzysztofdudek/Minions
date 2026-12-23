@@ -48,8 +48,9 @@ function stateOf(root, store = storeOf(root)) {
     if (held?.tip === tip) return held;
     const { tip: read, files } = store.read();
     const own = readJson(ownFile(root, read), null);
-    if (own) {
-      const state = { tip: read, files, own: new Map(Object.entries(own)) };
+    // on a shared board another machine may have made the newest write, and then nothing here is this machine's own yet
+    if (own || (sharedLoop(root) && store.tip() === read)) {
+      const state = { tip: read, files, own: own ? new Map(Object.entries(own)) : writeBoard(fold([])).own };
       texts.set(root, state);
       return state;
     }
@@ -124,7 +125,7 @@ function sharedOf(root, limit = Infinity) {
   const { config } = readPresent(root);
   const secs = config.get('remote.timeout');
   return shared.sharedRecord(root, {
-    recordDir: recordDir(root), branch: branchOf(root), limit: Number.isFinite(limit) || secs > 0 ? Math.min(limit, secs > 0 ? secs * 1000 : Infinity) : undefined, store: storeOf(root),
+    recordDir: recordDir(root), branch: branchOf(root), limit: Number.isFinite(limit) || secs > 0 ? Math.min(limit, secs > 0 ? secs * 1000 : Infinity) : undefined, store: storeOf(root), seen: () => seenOf(root),
     kept: (tip) => (texts.get(root)?.tip === tip ? texts.get(root) : null),
     keep: (state) => texts.set(root, { tip: state.tip, files: state.files, own: state.own }),
     boardOf: (state) => boardOf(root, state), goOn, pause: sleepSync, chance, lineOf: (machine) => (e) => ({ ...lineOf(machine)(e), person: personOf(root) ?? e.by, by: e.by }),
@@ -134,9 +135,9 @@ function sharedOf(root, limit = Infinity) {
 const branchOf = (root) => `minions-board/${sharedLoop(root)}`;
 
 // One act of a shared board. What became of it is heard by the command that made it, or thrown when it is not written
-function appendShared(root, machine, decide, options) {
+function appendShared(root, machine, decide, options = {}) {
   const given = new Set();
-  const said = sharedOf(root).run(decide, { ...options, machine, give: (board) => given.add(board) });
+  const said = sharedOf(root, options.limit).run(decide, { ...options, machine, give: (board) => given.add(board) });
   if (said.nothing) return [];
   if (said.tip === undefined) throw shared.refusalOf(said);
   for (const board of given) board.past.tip = tipOf(root);
@@ -200,6 +201,7 @@ await handKeeper((door) => {
     tip: tipOf,
     // a shared board: look() brings what is new and sends what waits, and answers as the use case of a shared act does
     look: (root, options = {}) => sharedOf(root, options.limit).run(null, options),
+    ask: (root, options = {}) => sharedOf(root, options.limit).ask(options),
     waiting: (root) => (sharedLoop(root) && tipOf(root) !== null ? shared.waitingCount(storeOf(root), seenOf(root), tipOf(root)) : 0),
     aside: shared.asideOf,
     branch: branchOf,

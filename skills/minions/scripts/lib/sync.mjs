@@ -5,9 +5,9 @@ import { carriedFiles, spentFiles, sharedFile, holdsFile } from './carried.mjs';
 import { git as plainGit, remoteGit as plainRemoteGit, topLevel, revParse, isAncestor } from './git.mjs';
 import { PLAIN_C, atTheDoor, codeRepository, gist, pickRemote, quoted } from './carrier.mjs';
 import { isPresent, presentKeeper } from './trial.mjs';
-import { writerId, sharedEventsDir, ownEventNames, joinEvents, joinTexts, linesOf, takeShared, sharedLoop, localDir, loopFile, lookThere, takeHeard, withRecordLock } from './store.mjs';
+import { writerId, sharedEventsDir, ownEventNames, joinEvents, joinTexts, linesOf, takeShared, sharedLoop, localDir, loopFile, askFirst, lookThere, takeHeard, withRecordLock } from './store.mjs';
+import { asideLines, renumberedText } from './heard.mjs';
 import { REC } from './root.mjs';
-import { KINDS } from './ids.mjs';
 import { SCRIPT } from './context.mjs';
 import { renumber, giveNumbers, handNumbers, handedText, markClone } from './cmd-board.mjs';
 import { tidyLandedElsewhere } from './batches.mjs';
@@ -17,6 +17,8 @@ import { realMs } from './clock.mjs';
 import { noteWriter } from './copies.mjs';
 
 const TRIES = 5;
+// a page gives up on an answer after 30 seconds, so the tool has to say before that what became of it
+const SAY_WAITS = 20_000;
 const LOCK_WAIT_MS = 10 * 60 * 1000;
 const git = (cwd, args, opts = {}) => plainGit(cwd, args, { ...opts, env: PLAIN_C });
 const WITHIN = 'MINIONS_SYNC_WITHIN';
@@ -208,6 +210,7 @@ function carrierOf(ctx) {
   const top = topLevel(ctx.root);
   if (!top) throw new Refusal(`the record at ${ctx.rec} is in no git repository`, `do: put its folder in a repository, then ${ctx.cmd('sync')}`);
   if (!loop) throw new Refusal(`the record at ${ctx.rec} holds no start of a board`, `do: pull the commit that holds its folder, then ${ctx.cmd('sync')}`);
+  if (isPresent(ctx.root) && !sharedLoop(ctx.root)) fs.writeFileSync(loopFile(ctx.root), loop + '\n');
   const worked = codeRepository(ctx.root, top);
   if (worked) throw new Refusal(`the record is not synced: it sits in ${top}, ${worked}, and a repository the board works on never carries its record`, `do: start the shared board in a folder of a repository the board does not work on, such as a workspace, and point it at the code with ${ctx.cmd('repo add <name> <folder>')}`);
   const remote = pickRemote(top);
@@ -228,7 +231,7 @@ function underSyncLock(ctx, act) {
 
 export function cmdSync(ctx) {
   const { top, remote, loop } = carrierOf(ctx);
-  return underSyncLock(ctx, (deadline) => (isPresent(ctx.root) ? syncThere(ctx, remote, deadline) : syncLocked(ctx, top, remote, loop, deadline)));
+  return underSyncLock(ctx, (deadline) => (isPresent(ctx.root) ? syncThere(ctx, top, remote, deadline) : syncLocked(ctx, top, remote, loop, deadline)));
 }
 
 // A board of the new form is a repository of its own, whose branch on the remote every act goes to when it is made: sharing the board is the leave for that.
@@ -243,35 +246,26 @@ export function sendsItself(ctx, top, said) {
 
 const whyThere = (said) => said.away ?? said.hostRefused ?? said.byHand ?? said.gaveUp ?? said.words ?? 'the branch there was moved back or written anew';
 
-const asideText = ({ acts, why }) => `set aside, not on the board: ${acts.map(({ act, at }) => `${act} of ${at}`).join(', ')} · ${why}`;
-const renumberedText = (list) => list.map(({ kind, from, to }) => `${KINDS[kind].prefix}${from} → ${KINDS[kind].prefix}${to}`).join(', ');
-
-// what the acts of a command on such a board left to say beside its own answer
-export function heardLines(ctx) {
-  const heard = takeHeard(ctx.root);
-  const lines = heard.filter(({ renumbered }) => renumbered.length).map(({ renumbered }) => `renumbered, because another machine gave the number first: ${renumberedText(renumbered)}`);
-  if (heard.some(({ aside }) => aside?.length)) lines.push(...asideLines(ctx));
-  const waits = heard.findLast((one) => one.waits);
-  if (waits) lines.push(`this waits on this machine and is sent with the next act or ${ctx.cmd('sync')}: ${waits.waits}`);
-  return lines;
-}
-
-// the acts made here while the remote was away that did not fit what others had written
-export function asideLines(ctx) {
-  if (!isPresent(ctx.root)) return [];
-  const { aside } = presentKeeper(ctx.root);
-  const all = aside(ctx.root);
-  if (!all.length) return [];
-  return [...all.map(asideText), `do: make again what still holds, as the board reads now, then take it out of ${ctx.local('aside.json')}`];
-}
-
-function syncThere(ctx, remote, deadline) {
+function syncThere(ctx, top, remote, deadline) {
   const waited = presentKeeper(ctx.root).waiting(ctx.root);
-  const said = lookThere(ctx.root, deadline ? { longest: Math.max(1000, deadline.at - realMs()), limit: Math.max(1000, deadline.at - realMs()) } : undefined);
+  const within = deadline && Math.max(1000, deadline.at - realMs());
+  let said;
+  try {
+    said = lookThere(ctx.root, within ? { longest: within, limit: within } : undefined);
+  } catch (e) {
+    if (e instanceof Refusal) throw e;
+    const why = e.git ? `git failed: ${gist(e.git.err || e.git.out)}` : e.message;
+    markUnsynced(ctx.root, why);
+    throw new Refusal(`sync stopped: ${why}`, `do: settle what git says, then ${ctx.cmd('sync')}`);
+  }
   takeHeard(ctx.root);
   ctx.invalidate();
   if (said.tip === undefined || said.away) {
     const waits = waited ? `; ${plural(waited, 'act')} ${waited === 1 ? 'waits' : 'wait'} on this machine` : '';
+    if (said.away && deadline && realMs() >= deadline.at) {
+      markUnsynced(ctx.root, deadline.why);
+      throw new Refusal(`sync stopped: ${deadline.why}; the working copy of ${top} is untouched${waits}`, `do: see that ${remote} answers, then ${ctx.cmd('sync')}`);
+    }
     throw new Refusal(`sync stopped: ${whyThere(said)}${waits}`, `do: settle what stands in the way, then ${ctx.cmd('sync')}`);
   }
   if (said.tip === null) throw new Refusal(`sync stopped: ${remote} holds no ${lineThere(ctx)} yet: the clone that started the board has to send it`, `do: run ${ctx.m} sync there, then ${ctx.cmd('sync')} here`);
@@ -291,13 +285,15 @@ function syncThere(ctx, remote, deadline) {
 // An act that `draft` makes on the newest state of such a board, whole at the place or nowhere; it answers as writeAtRemote does
 function writeThere(ctx, draft, began) {
   const keeper = presentKeeper(ctx.root);
+  const once = { once: true, onNewest: true, longest: SAY_WAITS, limit: SAY_WAITS };
   try {
+    askFirst(ctx.root, { ...once, fresh: true });
     const written = withRecordLock(ctx.root, () => keeper.append(ctx.root, machineName(ctx.env), () => {
       ctx.invalidate();
       const events = draft();
       if (events.length) began();
       return events;
-    }, { once: true, onNewest: true }));
+    }, once));
     ctx.invalidate();
     if (!written.length) return { came: 'nothing' };
     noteWriter(ctx.root);

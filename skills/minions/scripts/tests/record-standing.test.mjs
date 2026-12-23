@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, makeRepo, git } from './helpers.mjs';
 import { recordText } from './record.mjs';
-import { at, clone, numbered } from './sync-kit.mjs';
+import { at, clone, numbered, letPush } from './sync-kit.mjs';
 
 function workspace(e, name, { remote = true } = {}) {
   const dir = makeRepo(path.join(e.base, name));
@@ -86,7 +86,7 @@ test('next and health say when the record is local, never synced or has record c
   assert.equal(waiting.value, 1);
   assert.match(waiting.move, /set sync\.push true --words "<the owner's exact words>"$/);
 
-  w.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(w.m);
   w.m.ok(['sync']);
   assert.doesNotMatch(w.m.ok(['next']), /^record:/m);
   assert.match(w.m.ok(['health']), /^record: shared through origin: no record commit waits to be pushed {3}→ minions sync$/m);
@@ -122,7 +122,7 @@ test('share makes an existing local board shared with the owner\'s words, keepin
   git(one.dir, 'add', '--', 'Topics');
   git(one.dir, 'commit', '-q', '-m', 'the board');
   git(one.dir, 'push', '-q', 'origin', 'main');
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   one.m.ok(['sync']);
   const two = clone(one.origin, path.join(e.base, 'two'));
   const m2 = at(e, path.join(two, 'Topics', 'A topic'));

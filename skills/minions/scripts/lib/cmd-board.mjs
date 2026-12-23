@@ -149,9 +149,9 @@ const GONE_WITH_SHARING = ['sync.push', 'sync.keep'];
 
 export function setConfig(ctx, key, raw, extra = {}) {
   const b = ctx.board();
+  if (GONE_WITH_SHARING.includes(key) && isPresent(ctx.root)) throw new Refusal(`there is no ${key} on this board: ${key === 'sync.push' ? 'the owner\'s words that share a board are the leave to send its record, and every act is sent when it is made' : 'nothing of a run is sent to another machine'}; nothing is recorded`, ctx.cmd('config'));
   const p = parseValue(key, raw);
   if (p.error) throw new Refusal(p.error, ctx.cmd('config'));
-  if (GONE_WITH_SHARING.includes(key) && isPresent(ctx.root)) throw new Refusal(`there is no ${key} on this board: ${key === 'sync.push' ? 'the owner\'s words that share a board are the leave to send its record, and every act is sent when it is made' : 'nothing of a run is sent to another machine'}; nothing is recorded`, ctx.cmd('config'));
   const old = b.config.get(key);
   const signed = keyAct(key) === 'owner';
   if (signed) ctx.requireOwner('setting', `setting ${key}`);

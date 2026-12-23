@@ -109,6 +109,7 @@ const STANDS_ON = {
   'card.agree': (e) => list(e.cards).map((id) => [id, TEXT]),
   'card.carry': (e) => [[e.card, TAKEN]],
   'card.done': (e) => list(e.cards).map((id) => [id]),
+  'card.mark': (e) => list(e.cards).map((id) => [id]),
   'card.return': (e) => [[e.card]],
   'batch.open': (e) => list(e.cards).map((id) => [id, TAKEN]),
   'batch.join': (e) => list(e.cards).map((id) => [id, TAKEN]),
@@ -129,8 +130,9 @@ const ABOUT = ['card', 'question', 'duty', 'change', 'probe', 'pruning', 'target
 
 // The acts whose repeat would make a second thing. While the place where the machines meet is away nobody can tell whether another was first, so none of them
 // waits on one machine: taking cards, giving them back, landing, filing a card for a criterion or a red test, taking a debt review, the result of a CI run, an
-// answer and what becomes of it, and what the board does by itself. A landing is refused at its first act, before it moves a branch.
-const ONCE = new Set(['batch.open', 'batch.join', 'batch.cancel', 'batch.landing', 'batch.land', 'card.carry', 'withdraw', 'answer.taken', 'answer.act', 'ci', 'duty.done', 'duty.skip']);
+// answer and carrying it out, and what the board does by itself. A landing is refused at its first act, before it moves a branch. That a lead took an answer is
+// noted after it has reached him, so the note waits.
+const ONCE = new Set(['batch.open', 'batch.join', 'batch.cancel', 'batch.landing', 'batch.land', 'card.carry', 'withdraw', 'answer.act', 'ci', 'duty.done', 'duty.skip']);
 const namesCriterion = (e) => e.do === 'card.add' && (list(e.brings).length > 0 || Boolean(e.breaks?.ref));
 // asking anew ends the question it takes the place of, and waits as any other text does
 function happensOnce(e) {
@@ -258,6 +260,21 @@ export function firstOf(clash, versions) {
     line = version.lines.at(-1);
   }
   return line ?? null;
+}
+
+const keyOf = (item) => (item !== null && typeof item === 'object' ? item.text ?? JSON.stringify(item) : item);
+
+// A list that an act wrote whole, from the one its writer read, as it reads on the newest one: what the act added is there and what it took off is not, whatever
+// others added or took off. An item it put in the place of another takes that place; null when that one is gone already, since then the two are texts of one item.
+export function listOnNewest(seen, now, wanted) {
+  const [was, is, will] = [seen, now, wanted].map((items) => new Map(items.map((item) => [keyOf(item), item])));
+  const off = [...was.keys()].filter((key) => !will.has(key));
+  const added = [...will.keys()].filter((key) => !was.has(key));
+  const inPlace = new Map(seen.length === wanted.length ? seen.map((item, i) => [keyOf(item), keyOf(wanted[i])]).filter(([a, b]) => a !== b && off.includes(a) && added.includes(b)) : []);
+  if ([...inPlace.keys()].some((key) => !is.has(key))) return null;
+  const taken = new Set(inPlace.values());
+  const keys = [...is.keys()].flatMap((key) => (inPlace.has(key) ? [inPlace.get(key)] : off.includes(key) ? [] : [key]));
+  return [...new Set([...keys, ...added.filter((key) => !taken.has(key))])].map((key) => will.get(key) ?? is.get(key));
 }
 
 const LABEL = { card: 'card ', question: 'Q', decision: 'D', probe: 'P', duty: 'O', change: 'C', pruning: 'X' };

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, makeRepo, git, commitFile } from './helpers.mjs';
-import { ENV, at, clone, world, onMachine } from './sync-kit.mjs';
+import { ENV, at, clone, world, onMachine, letPush } from './sync-kit.mjs';
 
 test('a reported batch whose checkout is on another machine is not offered to land here, and land says where it lands instead of calling its work gone', withEnv({ git: false }, (e) => {
   const w = world(e);
@@ -12,7 +12,7 @@ test('a reported batch whose checkout is on another machine is not offered to la
   const code = makeRepo(path.join(e.base, 'code'));
   const apiMac = clone(code, path.join(e.base, 'one', 'api'));
   const apiGaia = clone(code, path.join(e.base, 'two', 'api'));
-  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(mac);
   mac.ok(['set', 'worktrees', '{repo}.trees/{name}', '--words', 'there']);
   mac.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
   mac.ok(['repo', 'add', 'api', apiMac]);
@@ -46,7 +46,7 @@ test('a batch whose checkout the platform made on another machine names that mac
   const code = makeRepo(path.join(e.base, 'code'));
   const apiMac = clone(code, path.join(e.base, 'one', 'api'));
   const apiGaia = clone(code, path.join(e.base, 'two', 'api'));
-  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(mac);
   mac.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
   mac.ok(['repo', 'add', 'api', apiMac]);
   mac.ok(['add', '--tag', 'feature:work', 'api page', '--c', '[run] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
@@ -76,7 +76,7 @@ test('a batch worked in place on another machine stays that machine\'s to land, 
   git(e.base, 'clone', '-q', '--bare', makeRepo(path.join(e.base, 'code')), codeOrigin);
   const same = clone(codeOrigin, path.join(e.base, 'repos', 'api'));
   const apiMac = clone(codeOrigin, path.join(e.base, 'mac api'));
-  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(mac);
   mac.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
   mac.ok(['repo', 'add', 'api', apiMac]);
   mac.ok(['add', '--tag', 'feature:work', 'api page', '--c', '[see] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
@@ -108,7 +108,7 @@ test('two batches on one card that never saw each other stay a conflict after on
   // a board that names a code repository lands what it works, so one of the two batches lands
   const code = makeRepo(path.join(e.base, 'code'));
   for (const m of [mac, gaia]) m.ok(['repo', 'add', 'code', code]);
-  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(mac);
   mac.ok(['add', '--tag', 'feature:work', 'the card', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
   mac.ok(['sync']);
   gaia.ok(['sync']);
@@ -154,7 +154,7 @@ test('with deliver pr the driving clone lands a merged pull request of a batch a
   const apiMac = clone(origin, path.join(e.base, 'mac api'));
   const apiGaia = clone(origin, path.join(e.base, 'gaia api'));
   const forge = clone(origin, path.join(e.base, 'forge'));
-  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(mac);
   mac.ok(['set', 'deliver', 'pr', '--words', 'through pull requests']);
   mac.ok(['set', 'worktrees', '{repo}.trees/{name}', '--words', 'there']);
   mac.ok(['repo', 'add', 'api', apiMac]);

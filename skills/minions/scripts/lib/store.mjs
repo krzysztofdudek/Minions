@@ -527,13 +527,19 @@ export function takeHeard(root) {
 }
 
 function hear(root, said) {
-  if (said?.waits || said?.aside?.length || said?.renumbered.length) heard.set(root, [...heard.get(root) ?? [], said]);
+  if ((said?.waits && !said.missing && !said.here) || said?.aside?.length || said?.renumbered.length) heard.set(root, [...heard.get(root) ?? [], said]);
   return said;
+}
+
+// the place is asked before the lock is taken: no other command of this machine waits while it is slow to answer
+export function askFirst(root, options) {
+  if (!heldHere.has(root) && isPresent(root) && sharedLoop(root)) presentKeeper(root).ask(root, options);
 }
 
 // a look at the place where the machines of a shared board of the new form meet: it brings what is new and sends what waits; null on any other board
 export function lookThere(root, options) {
   if (!isPresent(root) || !sharedLoop(root)) return null;
+  askFirst(root, { ...options, fresh: true });
   return withRecordLock(root, () => hear(root, presentKeeper(root).look(root, options)));
 }
 
@@ -707,9 +713,11 @@ function appendWhole(file, events) {
   }
 }
 
-// `draft`: the entries of one act so far, which stand nowhere yet. What is built comes after them and is written nowhere either.
-export function appendWith(root, who, build, env = process.env, { dry = false, judge, held = null, draft = null } = {}) {
-  return withRecordLock(root, () => (isPresent(root) ? appendPresent : appendEvents)(root, who, build, env, { dry, judge, held, draft }));
+// `draft`: the entries of one act so far, which stand nowhere yet. What is built comes after them and is written nowhere either. `here`: on a shared board of the new
+// form the act goes out with the next look and not now, for a program that must not wait for the remote.
+export function appendWith(root, who, build, env = process.env, { dry = false, judge, held = null, draft = null, here = false } = {}) {
+  if (!dry && !draft && !here) askFirst(root);
+  return withRecordLock(root, () => (isPresent(root) ? appendPresent : appendEvents)(root, who, build, env, { dry, judge, held, draft, here }));
 }
 
 // The entries of an act, each with its id, its number on the board, its moment and who made it. numbers gives an entry its label: next(kind, taken) the next one
@@ -755,13 +763,38 @@ function numbersOf(board) {
   };
 }
 
-function appendPresent(root, who, build, env, { dry, judge, held, draft }) {
+// An act is worked out again when another one was first, and an entry that a function gives may have made something for its number: a checkout, a process. So
+// one that gets the same number again is taken as it was, and one that gets another number first takes back what it made, as it does when nothing is written.
+function onceMade() {
+  const made = new Map();
+  const undo = (fn) => {
+    made.get(fn)?.undo?.();
+    made.delete(fn);
+  };
+  const again = (fn) => (written, next) => {
+    const was = made.get(fn);
+    if (was?.asked.length && was.asked.every(([kind, no]) => next(kind) === no)) return was.body;
+    undo(fn);
+    const now = { asked: [], undo: null };
+    made.set(fn, now);
+    now.body = fn(written, (kind) => {
+      const no = next(kind);
+      now.asked.push([kind, no]);
+      return no;
+    }, (back) => { now.undo = back; });
+    return now.body;
+  };
+  return { of: (items) => items.map((item) => (typeof item === 'function' ? again(item) : item)), undo: () => [...made.keys()].forEach(undo) };
+}
+
+function appendPresent(root, who, build, env, { dry, judge, held, draft, here }) {
   const writer = writerId(root);
   const shared = !!sharedLoop(root);
   let planned = null;
   // on a shared board the number of an act changes when another machine is first, and its id does not
   let seq = null;
   const keeper = presentKeeper(root);
+  const entries = onceMade();
   const plan = (standing) => {
     const ahead = draft?.length ? keeper.goOn(standing({ advance: true }), draft) : null;
     const latest = ahead ? () => ahead : standing;
@@ -771,7 +804,7 @@ function appendPresent(root, who, build, env, { dry, judge, held, draft }) {
     if (items.length && !board.n && shared) throw unsyncedClone(root);
     // the acts of one board are counted together, so the count tells an act of this writer from its others too
     seq ??= shared ? Math.max(draftedSeq(root), board.n) : board.n;
-    planned = stamped(items, who, env, { writer, n: board.n, seq, numbers: numbersOf(board) });
+    planned = stamped(entries.of(items), who, env, { writer, n: board.n, seq, numbers: numbersOf(board) });
     if (shared && planned.length) fs.writeFileSync(drafted(root), `${splitId(planned.at(-1).id)[1]}\n`);
     if (dry || draft) return [];
     judge?.(latest, planned);
@@ -782,7 +815,15 @@ function appendPresent(root, who, build, env, { dry, judge, held, draft }) {
     plan(({ advance = false } = {}) => (advance ? keeper.read(root) : (standing ??= keeper.read(root))));
     return planned;
   }
-  const written = keeper.append(root, machineName(env), plan, { saw: held?.past?.tip });
+  let written;
+  try {
+    written = keeper.append(root, machineName(env), plan, { saw: held?.past?.tip, here });
+  } catch (e) {
+    // an act that was sent and got no answer may stand, and then what it made is in use
+    if (e instanceof Refusal && e.came !== 'unsure') entries.undo();
+    throw e;
+  }
+  if (!written.length) entries.undo();
   hear(root, written.said);
   if (written.length) noteWriter(root);
   return shared && !written.length ? [] : planned;

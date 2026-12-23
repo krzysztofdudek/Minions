@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, makeRepo, git, SCRIPT } from './helpers.mjs';
-import { TOPIC, at, clone, write, commit, world, snapshot, remoteTip, lineFiles, sameBoard, numbered } from './sync-kit.mjs';
+import { recordText } from './record.mjs';
+import { ALL_SENT, PRESENT, TOPIC, at, clone, write, commit, world, snapshot, remoteTip, lineFiles, ownTip, sameBoard, numbered, letPush } from './sync-kit.mjs';
 
 test('sync carries the record on a line of its own and never touches the working copy: committed and fetched always, pushed only with the owner\'s words, pushed again when another clone pushed first', withEnv({ git: false }, (e) => {
   const w = world(e, ['one', 'two', 'three'], { join: false });
@@ -30,7 +31,7 @@ test('sync carries the record on a line of its own and never touches the working
   assert.deepEqual(lineFiles(one.dir, `refs/${line}`), [`events/${writerOne}.jsonl`]);
 
   assert.match(one.m.run(['set', 'sync.push', 'true']).all, /owner's: it needs his exact words/);
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   const second = one.m.ok(['sync']);
   assert.match(second, /· nothing new from origin · pushed to origin$/m);
   assert.equal(remoteTip(origin, line), git(one.dir, 'rev-parse', `refs/${line}`));
@@ -85,7 +86,7 @@ test('a tag or series named like a card label (phase-2) is still a tag where no 
 
 test('two clones that wrote one file differently stop the sync loudly with the file named; the digests and the page say the record stands unsynced and since when', withEnv({ git: false }, async (e) => {
   const { one, two } = world(e);
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   one.m.ok(['sync']);
   two.m.ok(['sync']);
   fs.copyFileSync(path.join(one.m.dir, '.minions', 'local', 'writer'), path.join(two.m.dir, '.minions', 'local', 'writer'));
@@ -116,19 +117,19 @@ test('two clones that wrote one file differently stop the sync loudly with the f
 
 test('a sync that cannot reach the remote stands unsynced until one goes through', withEnv({ git: false }, (e) => {
   const { one, origin } = world(e);
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   fs.renameSync(origin, origin + '.away');
-  assert.match(one.m.run(['sync']).all, /sync stopped: fetching minions-record\/\w+ from origin failed/);
+  assert.match(one.m.run(['sync']).all, PRESENT ? /sync stopped: fatal: .*origin\.git/ : /sync stopped: fetching minions-record\/\w+ from origin failed/);
   assert.match(one.m.ok(['next']), /^record unsynced since /m);
   fs.renameSync(origin + '.away', origin);
-  assert.match(one.m.ok(['sync']), /pushed to origin$/m);
+  assert.match(one.m.ok(['sync']), ALL_SENT);
   assert.doesNotMatch(one.m.ok(['next']), /unsynced/);
   assert.equal(one.m.owner().unsynced, null);
 }));
 
 test('a git failure the sync did not expect stops it as unsynced, says what git said, and the next sync goes through', withEnv({ git: false }, (e) => {
   const { one, line } = world(e);
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   one.m.ok(['sync']);
   one.m.ok(['add', 'a card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
   const lock = path.join(one.dir, '.git', 'refs', ...line.split('/')) + '.lock';
@@ -146,7 +147,7 @@ test('a git failure the sync did not expect stops it as unsynced, says what git 
 
 test('syncs of one clone started at the same moment run one after another and all go through', withEnv({ git: false }, async (e) => {
   const { one, two } = world(e);
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   one.m.ok(['sync']);
   two.m.ok(['sync']);
   const env = e.env({});
@@ -173,7 +174,7 @@ test('syncs of one clone started at the same moment run one after another and al
 
 test('a sync leaves the repository\'s record of its last fetch as another session\'s fetch left it', withEnv({ git: false }, (e) => {
   const { one, two } = world(e);
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   one.m.ok(['add', 'a card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
   one.m.ok(['sync']);
   git(two.dir, 'fetch', '-q', 'origin', 'main');
@@ -185,7 +186,7 @@ test('a sync leaves the repository\'s record of its last fetch as another sessio
 
 test('another session that stashes its own work rolls the clone\'s event file back: the board keeps every event, new events take fresh ids, and sync goes on', withEnv({ git: false }, (e) => {
   const { one, two, line } = world(e, ['one', 'two'], { tracked: true });
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   one.m.ok(['add', 'filed before the stash', '--c', '[run] there', '--area', 'a', '--words', 'w']);
   one.m.ok(['sync']);
   write(one.dir, 'notes.md', 'another session\'s half-done note\n');
@@ -258,7 +259,7 @@ test('init --shared at the top of a code repository with a remote is refused and
   const beforeOrigin = path.join(e.base, 'before.git');
   git(e.base, 'init', '-q', '--bare', beforeOrigin);
   git(before, 'remote', 'add', 'origin', beforeOrigin);
-  b.ok(['set', 'sync.push', 'true', '--words', 'push']);
+  letPush(b);
   git(before, 'add', '--', '.minions');
   git(before, 'commit', '-q', '-m', 'the board');
   const stopped = b.run(['sync']);
@@ -269,15 +270,14 @@ test('init --shared at the top of a code repository with a remote is refused and
 
 test('a sync against a remote that never answers ends within its limit with a clear message and the record unchanged', { skip: process.platform === 'win32' && 'the stand-in for a remote that never answers is a shell command' }, withEnv({ git: false }, (e) => {
   const { one, line } = world(e, ['one']);
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   one.m.ok(['set', 'remote.timeout', '0', '--words', 'w']);
   one.m.ok(['set', 'sync.timeout', '2', '--words', 'w']);
   one.m.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
   one.m.ok(['sync']);
   git(one.dir, 'remote', 'set-url', 'origin', 'ssh://never-answers.invalid/origin.git');
   git(one.dir, 'config', 'core.sshCommand', 'sleep 3600 #');
-  const events = () => fs.readdirSync(path.join(one.m.dir, '.minions', 'events')).sort().map((f) => fs.readFileSync(path.join(one.m.dir, '.minions', 'events', f), 'utf8')).join('\n');
-  const before = { events: events(), line: git(one.dir, 'rev-parse', `refs/${line}`) };
+  const before = { record: recordText(one.m.dir), line: ownTip(one, line) };
   const start = Date.now();
   const r = one.m.run(['sync']);
   const took = Date.now() - start;
@@ -285,6 +285,6 @@ test('a sync against a remote that never answers ends within its limit with a cl
   assert.match(r.all, /sync stopped: the sync gave no answer within 2 s and was stopped; the working copy of .+ is untouched/);
   assert.match(r.all, /see that origin answers/);
   assert.ok(took < 20000, `the sync ended after ${took} ms`);
-  assert.deepEqual({ events: events(), line: git(one.dir, 'rev-parse', `refs/${line}`) }, before, 'the record is unchanged');
+  assert.deepEqual({ record: recordText(one.m.dir), line: ownTip(one, line) }, before, 'the record is unchanged');
   assert.match(one.m.ok(['next']), /^record unsynced since /m);
 }));

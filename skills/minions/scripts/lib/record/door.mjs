@@ -19,7 +19,7 @@ import { atTheDoor, carrierAround } from '../carrier.mjs';
 import { nowIso, processCache, readJson, Refusal, writeJson } from '../util.mjs';
 import { sharedAct } from './use-cases/shared-act.mjs';
 import { LONGEST_ACT } from './use-cases/act.mjs';
-import { clashes, firstOf, isOnce, saidOf } from './domain/clash.mjs';
+import { clashes, firstOf, isOnce, listOnNewest, saidOf } from './domain/clash.mjs';
 import { changesBetween, writeBoard } from './domain/board.mjs';
 import { gitRemote } from './adapters/remote/git.mjs';
 
@@ -68,8 +68,9 @@ function inOneLine(said) {
 
 const awayRemote = (words) => ({ bring: () => ({ answer: 'away', words }), handOver: () => ({ answer: 'away', words }) });
 
-// hands: what belongs to one board and its keeper. recordDir, its store and the branch at the place; limit, how long one call there may take; kept(tip), a
-// state the process still holds, and keep(state); boardOf(state), goOn(board, entries) and lineOf(machine); and pause(ms) and chance() as act.mjs takes them
+// hands: what belongs to one board and its keeper. recordDir, its store and the branch at the place; limit, how long one call there may take; seen(), the newest
+// tip this machine has seen there; kept(tip), a state the process still holds, and keep(state); boardOf(state), goOn(board, entries) and lineOf(machine); and
+// pause(ms) and chance() as act.mjs takes them
 export function sharedRecord(root, hands) {
   const { store: held, boardOf, goOn, lineOf } = hands;
   // the states of this act by their tip, and by their files, which is what an act is asked with
@@ -148,7 +149,9 @@ export function sharedRecord(root, hands) {
         return heard(said);
       },
       handOver(from, to) {
-        const said = inOneLine(real.handOver(from, to));
+        let said = inOneLine(real.handOver(from, to));
+        // the place answers a look and nothing is sent to it: it lets this machine read alone
+        if (said?.answer === 'away' && real.bring().answer !== 'away') said = { answer: 'refused', words: said.words };
         if (said?.answer === 'taken') {
           there = to;
           looks.set(root, { at: realMs(), said: { answer: 'brought', tip: to } });
@@ -178,7 +181,7 @@ export function sharedRecord(root, hands) {
     return (files) => {
       const state = byFiles.get(files);
       const board = boardOf(state);
-      const { again, moved } = numberedAnew(events, board);
+      const { again, moved } = numberedAnew(from === null ? events : listsKept(events, boardOf(stateAt(from)), board), board);
       const write = writeOn(state, again, board, from === null ? null : stateAt(from), machine);
       if (write.refused === undefined) renumbered.set(lines[0].id, moved);
       else renumbered.delete(lines[0].id);
@@ -218,14 +221,20 @@ export function sharedRecord(root, hands) {
   // decide(latest) gives the entries of an act, saw the tip its writer read; without decide it only looks. More than the use case answers: before and there, the
   // tips of this board's line and of the place when it began and ended, renumbered, and met, what an act that was refused ran into
   //
+  // here: an act that is not sent now: it waits for the next look, as one made while the place is away
   // once: an act that is never left on this machine alone. onNewest: its entries are worked out anew on each state, so there is none its writer read before
-  function run(decide = null, { saw, machine, longest = LONGEST_ACT, give, once: always = false, onNewest = false } = {}) {
+  function run(decide = null, { saw, machine, longest = LONGEST_ACT, give, once: always = false, onNewest = false, here = false } = {}) {
     const from = held.tip();
-    if (!decide || onNewest) looks.delete(root);
+    // what ask() saw for this very run is new enough
+    const asked = looks.get(root);
+    if (asked?.fresh) delete asked.fresh;
+    else if (!decide || onNewest) looks.delete(root);
     const seenTip = decide ? latestOwn(root, saw ?? from) : null;
     let written = [];
     let met = null;
     let once = null;
+    // the entries of an act may make things (a checkout, a process), so they are worked out once on each state
+    let tried = null;
     const deed = decide && {
       // asked before the act was tried anywhere when the place is away from the start
       get once() {
@@ -234,6 +243,10 @@ export function sharedRecord(root, hands) {
       },
       decide(files) {
         const state = byFiles.get(files);
+        if (tried?.state === state) {
+          next = tried.next;
+          return tried.write;
+        }
         let now = null;
         pinned.set(root, state);
         try {
@@ -242,31 +255,42 @@ export function sharedRecord(root, hands) {
             give?.(board);
             return board;
           });
-          once = always || isOnce(written);
+          once = (always || isOnce(written)) && !nobodyElse;
           if (!written.length) return { refused: '' };
           const write = writeOn(state, written, now ?? boardOf(state), onNewest ? null : stateAt(seenTip), machine);
           met = write.met ?? null;
+          tried = { state, write, next };
           return write;
         } finally {
           pinned.delete(root);
         }
       },
     };
-    const remote = remoteOf();
+    const remote = here ? awayRemote('it goes with the next look') : remoteOf();
+    // a record that has never left has no other machine that could be first
+    const nobodyElse = Boolean(remote.missing) && hands.seen() === null && !fs.existsSync(sentFile(root));
     const said = sharedAct({ store, remote, redo, putAside, now: realMs, pause: hands.pause, chance: hands.chance }, deed, { longest });
     if (said.unanswered) writeJson(sentFile(root), said.unanswered);
     if (said.tip && deed && madeOn === from) ownSteps.set(root, new Map([...ownSteps.get(root) ?? [], [from, held.tip()]]));
     tidy();
-    note(said);
+    if (!nobodyElse && !here) note(said);
     // how many acts of others came
     const took = () => {
       const mine = new Set((held.lines(there, from) ?? []).map(({ id }) => id));
       return (held.lines(from, held.tip()) ?? held.lines()).filter(({ id }) => !mine.has(id)).length;
     };
-    return { ...said, took, written: said.tip ? written : [], met, nothing: said.refused === '', before: from, there, remote: remote.name, missing: remote.missing, renumbered: [...renumbered.values()].flat() };
+    return { ...said, here, took, written: said.tip ? written : [], met, nothing: said.refused === '', before: from, there, remote: remote.name, missing: remote.missing, renumbered: [...renumbered.values()].flat() };
   }
 
-  return { run };
+  return {
+    run,
+    // looks at the place alone, so that nobody on this machine waits for a place that is slow to answer; the act or the look that follows goes by what it saw
+    ask({ fresh = false } = {}) {
+      if (fresh) looks.delete(root);
+      remoteOf().bring();
+      if (fresh && looks.has(root)) looks.get(root).fresh = true;
+    },
+  };
 }
 
 const MOVED = 'the line of the board on its remote was moved back or written anew, without what this machine has seen there';
@@ -295,6 +319,19 @@ function numberedAnew(events, board) {
     return { ...event, n, no };
   });
   return { again, moved };
+}
+
+// an edit writes a list whole: made again, it adds and takes off what it did for the writer
+function listsKept(events, seen, now) {
+  return events.map((event) => {
+    const [was, is] = event.do === 'card.edit' ? [seen, now].map((board) => board.cards.get(event.card)) : [];
+    if (!was || !is) return event;
+    const set = Object.fromEntries(Object.entries(event.set ?? {}).map(([field, wanted]) => {
+      const lists = [was[field] ?? [], is[field] ?? [], wanted];
+      return [field, lists.every(Array.isArray) ? listOnNewest(...lists) ?? wanted : wanted];
+    }));
+    return { ...event, set };
+  });
 }
 
 export const waitingCount = (store, seen, tip) => (seen === tip ? 0 : (store.lines(seen, tip) ?? store.lines(null, tip)).length);

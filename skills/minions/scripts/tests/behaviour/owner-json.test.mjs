@@ -5,6 +5,7 @@ import path from 'node:path';
 import { withEnv, commitFile, git, wtOf } from '../board.mjs';
 import { jargonProblem } from '../../lib/plain.mjs';
 import { printOf } from '../../lib/print.mjs';
+import { PRESENT } from '../sync-kit.mjs';
 
 const PLAIN = 'Without it you lose an afternoon.';
 const NEW = 'The mail goes out at night, so nobody waits for it.';
@@ -207,7 +208,8 @@ test('a board keeps its key when it is shared, and owner --json says when this c
   assert.match(before.at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
   git(top, 'remote', 'add', 'origin', origin);
   e.ok(['share', '--words', 'share it'], at);
-  assert.deepEqual([board().at, board().board], [null, before.board]);
+  // a board of the new form is sent as it is shared, and then this computer has seen it there
+  assert.deepEqual([board().at === null, board().board], [!PRESENT, before.board]);
   git(top, 'add', '--', 'Topics');
   git(top, 'commit', '-q', '-m', 'the board');
   e.ok(['sync'], at);

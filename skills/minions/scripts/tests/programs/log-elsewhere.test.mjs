@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv } from '../board.mjs';
 import { engineCtx, engineTick } from '../../lib/engine.mjs';
-import { world } from '../sync-kit.mjs';
+import { world, letPush } from '../sync-kit.mjs';
 import { HEAD, SLOW, go, runner, setup, tick, settle } from '../engine-kit.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -12,7 +12,7 @@ const ENDS = `${HEAD}console.log(JSON.stringify({ minions: 'checkout', state: 'n
 
 test('on another machine show of the card names the machine that holds the log and the day it goes', withEnv({ git: false }, (e) => {
   const { one, two } = world(e);
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  letPush(one.m);
   one.m.ok(['add', 'the card', '--result', 'record', '--c', '[see] there', '--area', 'a', '--words', 'w']);
   const opened = one.m.ok(['dispatch', '1', '--here']).match(/^(B[\w-]+) open/m)[1];
   one.m.ok(['run', 'hello', '--cmd', 'node -e "console.log(1)"']);
