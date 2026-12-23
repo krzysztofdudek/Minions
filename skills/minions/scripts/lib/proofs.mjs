@@ -488,6 +488,8 @@ const actOf = (b, e) => ({ n: e.n, at: e.at, do: e.do, by: e.by, ...Object.fromE
 
 function turnMarks(b, req, e) {
   const slots = slotsOf(b, req);
+  // words the requirement no longer says are met by nothing, until it says them again
+  for (const slot of req.standing.aside) if (slot.met) Object.assign(slot, { met: false, ok: false, lostAt: actOf(b, e) });
   for (const x of metOf(b, req)) {
     const slot = slots[x.index];
     if (x.met && !slot.met) slot.metAt = { ...actOf(b, e), commit: x.since?.commit ?? x.since?.tip ?? null };

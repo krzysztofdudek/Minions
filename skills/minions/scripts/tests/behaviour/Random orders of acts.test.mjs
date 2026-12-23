@@ -5,8 +5,9 @@ import { Ctx } from '../../lib/context.mjs';
 import { parseArgs } from '../../lib/args.mjs';
 
 // Random orders of acts on two cards that bring the same two criteria, one proven by a named test and one by a look. After each act the board has to read
-// as the plain rule does, which the class Rule keeps beside it. The seeds are fixed, so a failure names an order that fails again.
-const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
+// as the plain rule does, which the class Rule keeps beside it. The seeds are fixed, so a failure names an order that fails again; they were picked for orders
+// in which the criteria are met and lost often, and a result turns while the test is named elsewhere.
+const SEEDS = [7, 10, 11, 12, 22, 40];
 const ACTS = 24;
 
 const words = ['--words', 'yes'];
@@ -47,17 +48,29 @@ class Rule {
   get run() { return !this.away && !this.held && !!this.result?.passed && this.result.at > Math.max(this.back, this.worded); }
   get see() { return !this.held && this.look > this.back; }
 
+  // the acts that can come next, the likelier ones more than once: results and landings are common, so that what is taken back had been met
   can() {
-    const out = ['proof', 'proof', 'look', this.hidden ? 'show' : 'hide'];
-    out.push(...(this.away ? ['name back'] : ['other check', 'other words']));
+    const out = [];
+    const add = (times, ...acts) => acts.forEach((act) => out.push(...Array(times).fill(act)));
+    add(this.standing.length ? 6 : 1, 'proof');
+    add(2, 'look');
+    add(this.hidden ? 4 : 1, this.hidden ? 'show' : 'hide');
+    if (this.away) add(3, 'name back', this.hidden ? 'show' : 'hide');
+    else {
+      add(2, 'other check');
+      add(1, 'other words');
+    }
     // a card builds the words it lands with, so no card moves while the criterion says something else
     if (this.away === 'other words') return out;
     for (const [k, c] of Object.entries(this.cards)) {
-      if (c.in) out.push(`return ${k}`);
-      else if (c.dropped) out.push(`reopen ${k}`);
-      else out.push(`land ${k}`, `land ${k}`, `drop ${k}`);
+      if (c.in) add(1, `return ${k}`);
+      else if (c.dropped) add(1, `reopen ${k}`);
+      else {
+        add(this.waits(c) || !this.standing.length ? 8 : 2, `land ${k}`);
+        add(1, `drop ${k}`);
+      }
     }
-    for (const x of this.standing) out.push(`revert ${x.batch}`);
+    for (const x of this.standing) add(1, `revert ${x.batch}`);
     return out;
   }
 
