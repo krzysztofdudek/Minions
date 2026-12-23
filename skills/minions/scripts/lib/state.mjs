@@ -4822,7 +4822,7 @@ const HANDLERS = {
     const l = q.lead && !e.rewritten ? b.leads.get(q.lead) : null;
     if (l && l.state === 'open') {
       l.state = 'closed';
-      l.note = `the owner answered Q${q.no}: ${e.text}`;
+      l.note = `${e.said?.person ?? 'the owner'} answered Q${q.no}: ${e.text}`;
       l.closedAt = e.at;
     }
     if (l && e.by !== 'engine') {

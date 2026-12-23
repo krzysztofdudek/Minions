@@ -3178,9 +3178,10 @@ export function cmdAnswer(ctx) {
   if (owed) throw toldRefusal(ctx, `Q${q.no}`, owed);
   const against = went.filter((w) => w.option !== pick);
   const held = against.length ? heldUnder(ctx, against.map((w) => w.question.id), `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
+  const from = who ?? ctx.saidBy?.person;
   const written = ctx.append([
     { do: 'answer', question: q.id, text, scope, who, pick: pick && q.options[pick - 1] != null ? pick : undefined, said: ctx.saidBy ?? undefined, ...(told ? { told } : {}), ...(ctx.isOwner && !fromLead(ctx) ? { take: true } : {}) },
-    ...scopes.map((s) => ({ do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope: s, answers: q.id, meets: 'card' })),
+    ...scopes.map((s) => ({ do: 'decision', no: NEXT, text: `${q.text} Answer${from ? ` from ${from}` : ''}: ${text}`, scope: s, answers: q.id, meets: 'card' })),
     ...held.events,
   ]);
   const made = written.slice(1, 1 + scopes.length);

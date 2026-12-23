@@ -19,7 +19,7 @@ test('say records the option picked with who picked it and when, makes the rule,
   assert.deepEqual(m.json(['owner']).waits, []);
   const rules = rulesOf(m, q);
   assert.equal(rules.length, 1);
-  assert.match(rules[0].text, /Answer: Leave them out$/);
+  assert.match(rules[0].text, /Answer from Anna Nowak: Leave them out$/);
   assert.match(m.ok(['next']), new RegExp(`\\b${q.page}\\b`));
 
   for (const [pick, who] of [[1], [2, { person: 'Jan Kos' }]]) {
@@ -129,4 +129,18 @@ test('an answer through say on a shared board is on the remote when it is done, 
   }
   fs.renameSync(origin, `${origin}.away`);
   assert.equal(say(one, q, 1).code, 'answered', 'what lies here is told also without the remote');
+}));
+
+test('where the record names who answered, show, next and the lead are told that name and moment, and without one they are told as before', withEnv({ git: false }, (e) => {
+  e.board('g');
+  const m = boardOn(e);
+  const q = asked(m);
+  m.ok(['watch', 'thread', 'thread-lead']);
+  assert.equal(say(m, q, 1).exit, 0);
+  assert.match(m.ok(['show', 'Q1']), new RegExp(`^answered by ${PERSON} at ${AT}: option 1 "Leave them out"$`, 'm'));
+  assert.match(m.ok(['next']), new RegExp(`Q1 was answered by ${PERSON}, and the lead has not taken`));
+  const other = asked(m, 'Should the mail leave out old orders?');
+  m.ok(['answer', 'Q2', '--pick', '1', '--words', 'leave them']);
+  assert.match(m.ok(['show', 'Q2']), /^answered by owner \("leave them"\): /m);
+  assert.match(m.ok(['next']), /Q2 was answered, and the lead has not taken/);
 }));
