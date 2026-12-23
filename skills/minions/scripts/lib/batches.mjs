@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { NEXT, markLanding, readEvents, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
-import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, keepRef, dropKeptRef, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents } from './git.mjs';
+import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, keepRef, dropKeptRef, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents, depthOf } from './git.mjs';
 import { containersHolding, removeDevContainers, removeDevImages } from './containers.mjs';
 import { runCommand, notRunOf } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
@@ -2009,7 +2009,7 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   const account = landedAccount(b, nowBatch, repoDir, { commit, from, made: commits });
   const unnamed = commit ? unnamedCommits(ctx, nowBatch, repoDir) : { shas: [] };
   const untold = unnamed.why ? { ...Object.fromEntries(nowBatch.active.map((id) => [id, unnamed.why])), ...account.untold } : account.untold;
-  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(nowBatch), from: from && from !== commit ? from : undefined, commits: account.commits ?? undefined, stood: account.stood, untold, unnamed: unnamed.shas?.length ? unnamed.shas : undefined, served: commit ? servedRecord(b, nowBatch, account) : undefined, renames: commit && renames.length ? renames : undefined, files: commit ? (files ?? changed ?? undefined) : undefined }]);
+  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, depth: depthOf(repoDir, commit) ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(nowBatch), from: from && from !== commit ? from : undefined, commits: account.commits ?? undefined, stood: account.stood, untold, unnamed: unnamed.shas?.length ? unnamed.shas : undefined, served: commit ? servedRecord(b, nowBatch, account) : undefined, renames: commit && renames.length ? renames : undefined, files: commit ? (files ?? changed ?? undefined) : undefined }]);
   releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);
@@ -3639,12 +3639,19 @@ function revertInRecord(ctx, batch, why, repoDir) {
     const undo = undoTwins(ctx, batch);
     const reading = readingAgainKeys(b);
     ctx.append([{ do: 'batch.revert', batch: batch.id, commit: null, why }, ...undo.events]);
-    lines.push(`B${batch.no} reverted in the record${b.broughtNothing(batch) ? ', since it brought no commit of its own' : ''}; cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`);
+    lines.push(`B${batch.no} reverted in the record${b.broughtNothing(batch) ? ', since it brought no commit of its own' : ''}; ${backText(ctx, batch)}`);
     lines.push(...undo.lines, ...revertedChanges(ctx, batch, reading));
     return lines;
   } finally {
     release?.();
   }
+}
+
+// after a revert: a card that landed again with a batch that stands stays landed
+function backText(ctx, batch) {
+  const b = ctx.board();
+  const [stay, back] = [true, false].map((x) => b.cardsOf(batch.active).filter((c) => !!c.landed === x));
+  return [...(back.length || !stay.length ? [`cards ${cardsNos(back)} back in Ready`] : []), ...stay.map((c) => `card ${c.no} stays landed by B${b.batches.get(c.landed.batch).no}`)].join(' · ');
 }
 
 function undoTwins(ctx, batch) {
@@ -3748,9 +3755,9 @@ export function revert(ctx, batch, why, { named = null, message = null } = {}) {
       if (!move.ok) throw new Refusal(`B${batch.no} not reverted: ${move.moved ? `${b.branchOf(batch.repo ?? null)} moved meanwhile` : `uncommitted changes in ${move.checkout} overlap the revert`}`, `do: ${move.moved ? 'run the revert again' : 'commit or put aside those changes, then run the revert again'}`);
       const undo = undoTwins(ctx, batch);
       const reading = readingAgainKeys(ctx.board());
-      ctx.append([{ do: 'batch.revert', batch: batch.id, commit, why }, ...undo.events]);
+      ctx.append([{ do: 'batch.revert', batch: batch.id, commit, depth: depthOf(repoDir, commit) ?? undefined, why }, ...undo.events]);
       const runText = v.check ? `${v.check.check} ${v.check.exit === 0 ? 'green' : 'red, known'} (R${v.check.no})` : 'no landing check';
-      lines.push(`B${batch.no} reverted at ${short(commit)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...undo.lines, ...revertedChanges(ctx, batch, reading));
+      lines.push(`B${batch.no} reverted at ${short(commit)} · ${runText} · ${backText(ctx, batch)}`, ...undo.lines, ...revertedChanges(ctx, batch, reading));
       return lines;
     } finally {
       if (wt) lines.push(...endLandingFolder(ctx, repoDir, wt));
@@ -3808,9 +3815,9 @@ function findRevert(ctx, batch, repoDir, t, named) {
   }
   const undo = undoTwins(ctx, batch);
   const reading = readingAgainKeys(ctx.board());
-  ctx.append([{ do: 'batch.revert', batch: batch.id, commit, checked: commit === w.commit ? undefined : w.commit, why: w.why ?? undefined }, ...undo.events]);
+  ctx.append([{ do: 'batch.revert', batch: batch.id, commit, checked: commit === w.commit ? undefined : w.commit, depth: depthOf(repoDir, commit) ?? undefined, why: w.why ?? undefined }, ...undo.events]);
   const dropped = checkoutOf(repoDir, w.branch) ? null : dropBranch(repoDir, w.branch, { loop: ctx.board().loop, name: `B${batch.no}-revert` });
-  const lines = [`B${batch.no} reverted at ${short(commit)} · found in ${t.name}: ${how} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...undo.lines, ...revertedChanges(ctx, batch, reading)];
+  const lines = [`B${batch.no} reverted at ${short(commit)} · found in ${t.name}: ${how} · ${backText(ctx, batch)}`, ...undo.lines, ...revertedChanges(ctx, batch, reading)];
   if (dropped?.state === 'stays') lines.push(staysText(dropped));
   return lines;
 }
