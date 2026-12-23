@@ -16,26 +16,26 @@ console.log(\`probe \${name} saw go.txt\`);
 process.exit(fs.existsSync(\`broken-\${name}.txt\`) ? 1 : 0);
 `;
 
-// five cards whose probes pass once go.txt is in, landed in one batch; the probe of card 3 runs alone
+// six cards whose probes pass once go.txt is in, landed in one batch; the probe of card 3 runs alone
 // Each probe holds half a second, so probes started at once show it. Where a test checks that two overlap, each of them first waits for the other to start, and gives it
 // up after 3 s, so a run that starts them one after another shows too.
 const PARTNER = { 1: 'p2', 2: 'p1', 4: 'p5', 5: 'p4' };
-export function fiveGuarded(e, parallel) {
+export function sixGuarded(e, parallel) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'land.parallel', String(parallel), '--words', 'probes at once']);
   const dir = path.join(e.dir, '.minions', 'probes', 'x');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'times.mjs'), PROBE);
   const times = path.join(e.base, 'times.log');
-  for (let k = 1; k <= 5; k++) {
+  for (let k = 1; k <= 6; k++) {
     e.ok(['add', `part ${k}`, '--c', 'works', '--area', 'a', '--words', 'w']);
     e.ok(['probe', String(k), `node {probes}/x/times.mjs p${k} "${times}" 3000${parallel > 1 && PARTNER[k] ? ` ${PARTNER[k]}` : ''}`]);
   }
   assert.match(e.ok(['probe', 'exclusive', 'P3', '--why', 'it needs the machine to itself']), /^P3 runs alone: no other probe runs while it does$/m);
-  const wt = wtOf(e.ok(['dispatch', '1', '2', '3', '4', '5']));
+  const wt = wtOf(e.ok(['dispatch', '1', '2', '3', '4', '5', '6']));
   commitFile(wt, 'go.txt', 'go\n', '1: go');
   fs.writeFileSync(times, '');
-  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed at .* · probes 5\/5 · cards 1 2 3 4 5 done/);
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed at .* · probes 6\/6 · cards 1 2 3 4 5 6 done/);
   return times;
 }
 
