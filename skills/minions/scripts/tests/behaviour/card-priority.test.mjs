@@ -80,6 +80,7 @@ test('before and after refuse two cards of different priority with a try line th
 test('a fix the tool files for a check red on the target stands before every card with a priority, and no command places it', withEnv({}, (e) => {
   e.board('the goal', e.passing(script(e, 'whole.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken') ? 1 : 0);\n")));
   e.matter('make a', ['--done', '--note', 'built', '--words', 'w']);
+  e.ok(['probe', String(e.leaf('the suite stays green', '[run] the suite is green')), '--test', 'fast']);
   commitFile(e.dir, 'broken', 'x\n', 'someone breaks main');
   const menu = e.card('menu', '[run] green', ['--area', 'ui', '--words', 'menu']);
   landCard(e, menu, (wt) => commitFile(wt, 'menu.txt', 'menu\n', 'menu'));

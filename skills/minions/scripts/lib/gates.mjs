@@ -6,8 +6,7 @@ import { sweepAt, whileChecking, targetOf, engineLands, landLock } from './batch
 import { whenText } from './config.mjs';
 import { eventsMark } from './store.mjs';
 import { cut, short, plural, LockHeld, dirLock, readJson, writeJson, nowIso } from './util.mjs';
-import { FIX_PRIORITY } from './state.mjs';
-import { checkResults, fileResults, backingCards, meets, unfiled, unfiledText, nameCheckCmd } from './backing.mjs';
+import { backingCards, meets, unfiledText, nameCheckCmd } from './backing.mjs';
 import { pushBranch } from './pushes.mjs';
 import { delivery, resultKey } from './lasts.mjs';
 
@@ -134,30 +133,21 @@ function brokeText(landing, target) {
   return landing.batches.length ? `${landing.batches.map((x) => `B${x.no}`).join(' ')} landed` : `${short(landing.commit)} pushed straight to ${target}`;
 }
 
-// the landing that broke each result a defect is about to be filed for; nothing is halved when none is
-function culprits(ctx, g, results, { tip, red, dir, repo, repoDir }) {
-  const fresh = results.filter((t) => t.backers.length && !t.held);
+// The landing that broke the result of each of these defects, which is then what caused it; a defect somebody else gave a cause, or a finding, keeps what it says.
+function blame(ctx, g, defects, { tip, red, dir, repo, repoDir }) {
   const of = new Map();
-  const halve = fresh.length ? halver(ctx, g, red, tip, dir, repo, repoDir) : null;
+  const asked = defects.filter((x) => x.filed || (!x.card.finding && !x.card.caused_by.length));
+  const halve = asked.length ? halver(ctx, g, red, tip, dir, repo, repoDir) : null;
   if (!halve) return of;
-  for (const t of fresh) {
-    const landing = halve(failsAs(t, g.name));
+  for (const x of asked) {
+    const landing = halve(failsAs(x.test, g.name));
     if (landing === CUT) return CUT;
-    of.set(t.name, landing);
+    of.set(x.card.id, landing);
+    const b = ctx.board();
+    const cards = landing.batches.flatMap((y) => b.cardsOf(y.active));
+    if (cards.length) ctx.append([{ do: 'card.edit', card: x.card.id, set: { caused_by: cards.map((c) => c.id), tags: b.filedTagsOf([...cards, ...backingCards(x.test.backers)]) } }]);
   }
   return of;
-}
-
-// the defect of each failed result, under the criteria it stands under, caused by the cards of the landing that broke it
-function fileDefects(ctx, g, repo, { results, of, red }) {
-  return fileResults(ctx, results, {
-    check: g.name,
-    common: (t) => {
-      const b = ctx.board();
-      const cards = of.get(t.name)?.batches.flatMap((x) => b.cardsOf(x.active)) ?? [];
-      return { fallback: true, class: null, kind: 'defect', area: null, tags: b.filedTagsOf([...cards, ...backingCards(t.backers)]), after: [], caused_by: cards.map((c) => String(c.no)), from: [`R${red.no}`], repo: repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY };
-    },
-  }).map((x) => ({ card: x.card, test: x.test.name, held: !x.filed, landing: of.get(x.test.name) ?? null }));
 }
 
 // a check known red at a landing is known to the gate too, so it is not filed twice
@@ -231,17 +221,18 @@ function gateAt(ctx, repo, repoDir, g) {
     return [];
   }
   const res = sweepAt(ctx, repoDir, `${plan.loop}-gate-${g.name}`, tip, (dir) => whileChecking(ctx, () => {
+    const known = knownKeys(ctx.board(), repo, g);
     const at = runOnce(ctx, g.name, dir, repo);
     if (at.cut) return { at, cut: true };
-    const known = knownKeys(ctx.board(), repo, g);
-    if (!at.red) return { at, known, filed: [], none: [] };
-    const results = checkResults(ctx.board(), at.run, { repo, check: g.name });
-    const of = culprits(ctx, g, results, { tip, red: at.run, dir, repo, repoDir });
+    const { done, none } = at.run.filing ?? { done: [], none: [] };
+    // a defect no gate has told of yet is looked into, also when the engine stopped before the last one was done or another run filed it
+    const told = new Set(ctx.board().gateRuns.flatMap((x) => x.filed.map((f) => f.card)));
+    const fresh = done.filter((x) => x.filed || !told.has(x.card.id));
+    const of = blame(ctx, g, fresh, { tip, red: at.run, dir, repo, repoDir });
     if (of === CUT) return { at, cut: true };
-    if (!checkoutAt(dir, tip)) return { at, known, filed: [], none: [] };
-    const filed = fileDefects(ctx, g, repo, { results, of, red: at.run });
     // what a known red check has a defect for already is said once, by the line that it is known
-    return { at, known, filed: known.has(g.name) ? filed.filter((f) => !f.held) : filed, none: unfiled(results) };
+    const filed = (known.has(g.name) ? fresh : done).map((x) => ({ card: x.card, test: x.test.name, held: !x.filed, landing: of.get(x.card.id) ?? null }));
+    return { at, known, filed, none };
   }));
   if (res.busy) return [];
   const lines = [...res.lines];
@@ -299,7 +290,7 @@ export function ciChecksOwed(b, repo) {
   return ciChecks(b).filter((check) => ciCheckOwed(b, repo, check));
 }
 
-// a check that reads a CI result runs in a folder at the commit the CI ran on, told the branch that CI ran for, since the same commit can have a run of its own on another branch; a red CI files its defects in the CI reading itself, so this run files none
+// a check that reads a CI result runs in a folder at the commit the CI ran on, told the branch that CI ran for, since the same commit can have a run of its own on another branch; what a red CI failed is filed by the CI reading, once it is red in two concluded runs in a row
 export function runCiCheck(ctx, repo) {
   const b = ctx.board();
   if (ctx.halt?.stopped()) return [];

@@ -785,11 +785,31 @@ export class Board {
   // a check red on the target by itself, with the open defect that fixes it; a record from before kept only the landing check's run
   knownFixes(repo) {
     return this.m(`knownFixes:${repo ?? ''}`, () => {
-      return knownByChecks(this, repo ?? null, (id) => {
+      const fixing = (id) => {
         const c = this.cards.get(id);
         return c && !c.landed && !c.done && !['dropped', 'parked'].includes(this.column(c)) ? c : null;
-      });
+      };
+      const told = knownByChecks(this, repo ?? null, fixing);
+      const out = new Map(told.map((k) => [k.key, k]));
+      for (const k of this.knownByDefects(repo ?? null, fixing)) {
+        const was = out.get(k.key);
+        if (!was || was.n < k.n) out.set(k.key, { ...k, card: was?.card ?? k.card });
+      }
+      return [...out.values()].sort((p, q) => p.n - q.n);
     });
+  }
+
+  // a red run on the target files its defects with no landing to say so: the check is known by the open ones, at its newest red run there
+  knownByDefects(repo, fixing) {
+    const out = [];
+    for (const c of this.cards.values()) {
+      const check = c.redTest?.check;
+      const from = check && c.from ? this.runs.get(c.from) : null;
+      if (!from || from.check !== check || from.exit === 0 || !this.sameRepo(c.repo, repo) || !fixing(c.id)) continue;
+      const run = (this.lasts.results.get(resultKey(check)) ?? []).find((r) => r.exit !== 0 && r.n >= from.n && this.sameRepo(r.repo, repo) && this.onTarget(r));
+      if (run && !out.some((k) => k.check === check)) out.push({ key: `check:${check}`, check, probe: null, card: c, run: run.id, commit: run.commit, n: run.n, batch: null });
+    }
+    return out;
   }
 
   // a known check guards again once it is green on the target: on its tip, or at a commit the target took at a landing; without a repository, every repository's

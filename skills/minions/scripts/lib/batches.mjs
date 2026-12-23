@@ -26,9 +26,9 @@ import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, k
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
 import { windowsText } from './windows.mjs';
-import { checkResults, fileResults, backingCards, unfiled, unfiledText, nameCheckCmd, sameTest } from './backing.mjs';
+import { fileRed, fileUnrun, filedLines, unfiledText, nameCheckCmd, sameTest } from './backing.mjs';
 import { notIntegratedLine } from './health.mjs';
-import { isProposal, carriedText, twoCarriersText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, FIX_PRIORITY, changeParts } from './state.mjs';
+import { isProposal, carriedText, twoCarriersText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, changeParts } from './state.mjs';
 import { forceText, lackText, rewriteLines, tellReadAgain, readingAgainKeys, changesOfCard } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { engineDriver, drivenElsewhere, engineStartsText } from './engine.mjs';
@@ -2040,6 +2040,8 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   leaveMended(ctx);
+  // a known red let through is the target's own run from now on
+  for (const r of (v.checks ?? []).filter((x) => x.exit !== 0)) lines.push(...filedLines(ctx, r.check, fileRed(ctx, r.id)));
   if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);
   if (repoDir) dropKeptRef(repoDir, ctx.board().loop, `B${batch.no}`);
   dropScopeRefs(ctx.board(), batch, repoDir);
@@ -2297,7 +2299,7 @@ function checkTip(ctx, batch, wt, tip, merged, items) {
   }
 }
 
-// each check red on the target by itself gets one open defect for each result it failed there
+// each check red on the target by itself is known by the defects its run there filed
 function recordKnown(ctx, batch, v, tip) {
   const lines = [];
   const repo = batch.repo ?? null;
@@ -2305,15 +2307,9 @@ function recordKnown(ctx, batch, v, tip) {
   for (const f of v.found) {
     const run = f.run ?? f.merged;
     const check = f.check;
-    // a check that could not be run on the tip listed nothing there: its own result stands for it
-    const results = checkResults(ctx.board(), f.run ?? { check }, { repo, check });
-    const done = fileResults(ctx, results, {
-      check,
-      common: (t) => ({ fallback: true, class: null, kind: 'defect', area: null, tags: ctx.board().filedTagsOf(backingCards(t.backers)), after: [], caused_by: [], from: [`R${run.no}`], repo: repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY }),
-    });
+    const { done, none } = f.run && !notRunOf(f.run) ? f.run.filing ?? { done: [], none: [] } : fileUnrun(ctx, check, run);
     const filed = done.filter((x) => x.filed).map((x) => x.card);
     const card = ctx.board().knownFixes(repo).find((k) => k.key === f.key)?.card ?? done[0]?.card ?? null;
-    const none = unfiled(results);
     if (card) ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'known', detail: `${check} red on ${target} at ${short(tip)} by itself`, run: run.id, card: card.id, check, commit: tip }]);
     const held = done.filter((x) => !x.filed && x.card.id !== card?.id).map((x) => x.card.no);
     const said = [

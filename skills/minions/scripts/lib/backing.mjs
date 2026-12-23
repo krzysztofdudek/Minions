@@ -2,6 +2,8 @@ import { cut, plural } from './util.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { brokenAt } from './bring.mjs';
 import { namesRequirements } from './door.mjs';
+import { FIX_PRIORITY } from './state.mjs';
+import { delivery } from './lasts.mjs';
 
 // A card the tool files stands under what the record already says it is about, with no person: the requirements and cards whose criteria name its failed tests,
 // or the criterion a finding names.
@@ -208,6 +210,50 @@ export function fileResults(ctx, results, { check, common }) {
   return out;
 }
 
+// the newest code of the target speaks for a check, not the newest run: a halving runs older commits after the tip
+function tipRuns(b, check) {
+  const tips = new Map();
+  for (const r of b.runsOfCheck(check)) {
+    if (r.asked || !b.outcomeRun(r, check) || !b.onTarget(r)) continue;
+    const key = b.repoKey(r.repo ?? null);
+    const was = tips.get(key);
+    if (!was || (r.depth ?? 0) > (was.depth ?? 0) || ((r.depth ?? 0) === (was.depth ?? 0) && r.n > was.n)) tips.set(key, r);
+  }
+  return tips;
+}
+
+// a check that read a red CI result says what the reading of that CI has filed already, once a result is red in two concluded runs in a row
+const readRedCi = (b, run) => !!run.ciBranch && delivery(b, run.repo ?? null, run.ciBranch).commits.get(run.commit)?.state === 'red';
+
+// what a defect filed for a red run of a check on the target carries, whoever ran it
+const redCommon = (b, t, run) => ({
+  fallback: true, class: null, kind: 'defect', area: null, tags: b.filedTagsOf(backingCards(t.backers)), after: [], caused_by: [], from: [`R${run.no}`],
+  repo: run.repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY,
+});
+
+function fileFor(ctx, results, check, run) {
+  return { results, done: fileResults(ctx, results, { check, common: (t) => redCommon(ctx.board(), t, run) }), none: unfiled(results) };
+}
+
+// Every defect of a red check is filed here, where its run on the target is recorded: from the results that run failed and the open defects alone.
+// Null when the run says nothing of the target as it is now.
+export function fileRed(ctx, id) {
+  const b = ctx.board();
+  const run = b.runs.get(id);
+  if (!run || run.probe || run.exit === 0 || tipRuns(b, run.check).get(b.repoKey(run.repo ?? null))?.id !== run.id || readRedCi(b, run)) return null;
+  return fileFor(ctx, checkResults(b, run, { repo: run.repo ?? null, check: run.check }), run.check, run);
+}
+
+// a check red on a merge that could not run on the target has no run there to file from: its own result stands for it
+export const fileUnrun = (ctx, check, merged) => fileFor(ctx, checkResults(ctx.board(), { check }, { repo: merged.repo ?? null, check }), check, merged);
+
+// what a command that ran a check says of the defects its red run filed
+export function filedLines(ctx, check, filing) {
+  if (!filing) return [];
+  const filed = filing.done.filter((x) => x.filed).map((x) => `filed card ${x.card.no} for ${resultText(x.test.name, check)}`);
+  return [...filed, ...(filing.none.length ? [`${unfiledText(filing.none, check)}: ${nameCheckCmd(ctx, check)}`] : [])];
+}
+
 export const resultText = (name, check) => (name === check ? `the result of check ${check} itself` : `"${cut(name, 80)}"`);
 
 // said where no criterion stands behind a failed result, so that nothing is filed for it
@@ -223,23 +269,31 @@ export function unnamedChecks(b) {
   return b.config.checks().map((c) => c.name).filter((name) => !checkBackers(b, name).length);
 }
 
-// The checks red on the target with a failed result that no criterion names and no open defect holds.
-// The newest code of the target speaks, not the newest run: a halving runs older commits after the tip.
+// a defect of the result closed after the run: what the run shows is answered already
+function closedSince(b, name, check, run) {
+  return [...b.cards.values()].some((c) => c.redTest && b.sameRepo(c.repo, run.repo ?? null) && (name === check ? c.redTest.test === check && c.redTest.check === check : sameTest(c.redTest.test, name))
+    && Math.max(c.landed?.n ?? 0, c.done?.n ?? 0, c.markN ?? 0) > run.n);
+}
+
+// whether the check's run on the target before this one failed the result too
+function failedBefore(b, name, check, run) {
+  const before = b.runsOfCheck(check).filter((r) => r.n < run.n && !r.asked && b.outcomeRun(r, check) && b.onTarget(r) && b.sameRepo(r.repo, run.repo ?? null)).at(-1);
+  return !!before && checkResults(b, before, { repo: run.repo ?? null, check }).some((t) => t.outcome === 'failed' && before.exit !== 0 && t.name === name);
+}
+
+// The checks red on the target with a failed result that no open defect holds: `names` those no criterion stands behind, `owed` those a criterion was
+// named for after the run, which its next run files.
 export function unfiledReds(b) {
   const out = [];
   for (const { name: check } of b.config.checks()) {
-    const tips = new Map();
-    for (const r of b.runsOfCheck(check)) {
-      if (r.asked || !b.outcomeRun(r, check) || !b.onTarget(r)) continue;
-      const key = b.repoKey(r.repo ?? null);
-      const was = tips.get(key);
-      if (!was || (r.depth ?? 0) > (was.depth ?? 0) || ((r.depth ?? 0) === (was.depth ?? 0) && r.n > was.n)) tips.set(key, r);
-    }
-    for (const run of tips.values()) {
+    for (const run of tipRuns(b, check).values()) {
       if (run.exit === 0) continue;
       const repo = run.repo ?? null;
-      const names = unfiled(checkResults(b, run, { repo, check }));
-      if (names.length) out.push({ check, run, repo, names });
+      const results = checkResults(b, run, { repo, check });
+      const names = unfiled(results);
+      const first = readRedCi(b, run);
+      const owed = results.filter((t) => t.backers.length && !t.held && !closedSince(b, t.name, check, run) && !(first && !failedBefore(b, t.name, check, run))).map((t) => t.name);
+      if (names.length || owed.length) out.push({ check, run, repo, names, owed });
     }
   }
   return out;

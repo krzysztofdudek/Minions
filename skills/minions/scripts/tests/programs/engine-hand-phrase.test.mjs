@@ -44,6 +44,7 @@ test('engine: no call is opened only to write the line of a card for the owner, 
 test('engine: a defect the tool files into work carries its title as its line for the owner, and no call is opened to write one', withEnv({ env: midday() }, async (e) => {
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken.txt') ? 1 : 0);\n");
   e.board('the goal', e.passing(check));
+  e.ok(['probe', String(e.leaf('the suite stays green', '[run] the suite is green')), '--test', 'fast']);
   const menu = e.card('menu', '[run] green', ['--tag', 'feature:work', '--area', 'ui', '--words', 'menu']);
   const wt = wtOf(e.ok(['dispatch', String(menu)]));
   commitFile(e.dir, 'broken.txt', 'from outside\n', 'someone breaks main');
@@ -51,7 +52,9 @@ test('engine: a defect the tool files into work carries its title as its line fo
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const filed = e.json(['list', 'cards']).cards.find((c) => c.kind === 'defect');
   const defect = e.thing(filed.no);
-  assert.deepEqual([defect.kind, defect.column, defect.plain], ['defect', 'ready', defect.title]);
+  assert.match(defect.title, /^the suite stays green \(criterion 1\)/);
+  // it reads as the requirement it stands under does, title and line alike
+  assert.deepEqual([defect.kind, defect.column, defect.plain], ['defect', 'ready', 'the suite stays green.']);
   assert.deepEqual(leadCalls(e), [], 'no lead call is opened');
   assert.equal(questions(e).length, 0);
 }));

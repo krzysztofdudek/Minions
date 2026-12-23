@@ -8,7 +8,7 @@ import { entryLabel } from './flags.mjs';
 import { isAttempt } from './state.mjs';
 import { askCommand, splitOption } from './asked.mjs';
 import { questionReading, writeUpOwed, TOLD_PARTS } from './sift.mjs';
-import { unfiledReds, unfiledText, nameCheckCmd } from './backing.mjs';
+import { unfiledReds, unfiledText, nameCheckCmd, resultText } from './backing.mjs';
 import { cut, plural, short } from './util.mjs';
 
 // What only the session that leads the board decides: no agent is raised for one. The watch sends each to the lead's thread once,
@@ -139,10 +139,14 @@ function entryMatters(ctx, b) {
 }
 
 function redMatters(ctx, b) {
-  return unfiledReds(b).map((x) => ({
-    kind: 'red', key: `red:${x.check}:${b.repoKey(x.repo)}:${x.names.join(',')}`, ref: x.run.id, cards: [], cmd: nameCheckCmd(ctx, x.check),
-    line: `check ${x.check} is red on ${b.branchOf(x.repo) ?? 'the target'}${x.run.commit ? ` at ${short(x.run.commit)}` : ''} (R${x.run.no}) and ${unfiledText(x.names, x.check)}`,
-  }));
+  return unfiledReds(b).flatMap((x) => {
+    const red = `check ${x.check} is red on ${b.branchOf(x.repo) ?? 'the target'}${x.run.commit ? ` at ${short(x.run.commit)}` : ''} (R${x.run.no})`;
+    const matter = (which, names, cmd, line) => ({ kind: 'red', key: `red${which}:${x.check}:${b.repoKey(x.repo)}:${names.join(',')}`, ref: x.run.id, cards: [], cmd, line: `${red} and ${line}` });
+    return [
+      ...(x.names.length ? [matter('', x.names, nameCheckCmd(ctx, x.check), unfiledText(x.names, x.check))] : []),
+      ...(x.owed.length ? [matter(':owed', x.owed, ctx.cmd(`run ${x.check}`), `no open defect holds ${x.owed.map((n) => resultText(n, x.check)).join(', ')}: its next run on the target files it`)] : []),
+    ];
+  });
 }
 
 // every matter that waits for the lead, each with a key that stays the same for as long as the matter does

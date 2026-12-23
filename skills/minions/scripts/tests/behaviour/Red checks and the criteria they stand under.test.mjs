@@ -44,13 +44,13 @@ test('a red check files one defect for each failed result, under every criterion
   nameOn(e, pages, 2, 'fast');
   nameOn(e, till, 1, 'menu');
   commitFile(e.dir, 'cases.txt', 'failed menu\nfailed stray\npassed till\n', 'red');
-  e.run(['run', 'fast']);
+  assert.match(e.run(['run', 'fast']).all, /^filed card \d+ for "menu"\nfiled card \d+ for "stray"$/m);
   commitFile(e.dir, 'change.txt', 'x\n', 'a change to land');
   const card = e.card('a change', '[see] ok');
   const wt = wtOf(e.ok(['dispatch', String(card)]));
   commitFile(wt, 'other.txt', 'x\n', 'other work');
   const out = e.run(['report', 'B1', '--done', 'all'], { cwd: wt }).all;
-  assert.match(out, /not charged for fast/);
+  assert.match(out, /not charged, known red on main and being fixed: fast/);
   const filed = defects(e);
   assert.deepEqual(filed.map(about).sort(), ['menu', 'stray']);
   assert.deepEqual(filed.find((c) => about(c) === 'menu').brings.length, 2);
@@ -118,4 +118,102 @@ test('a red interval run files the defect of each failed result, and each names 
   const causes = (name) => e.ok(['show', String(filed.find((c) => about(c) === name).no)]).match(/^caused by: (.*)$/m)[1];
   assert.equal(causes('menu'), String(first));
   assert.equal(causes('till'), String(second));
+}));
+
+const landing = (e, title, change) => {
+  const out = e.ok(['dispatch', String(e.card(title, '[see] ok', ['--area', title]))]);
+  const wt = wtOf(out);
+  change(wt);
+  return e.run(['report', out.match(/^(B\d+) open: /m)[1], '--done', 'all'], { cwd: wt }).all;
+};
+
+test('the release gate files the defect of each failed result of a check no landing runs, and files nothing again', withEnv({}, (e) => {
+  board(e, [['fast', 'node -e 0'], ['whole', script(e, 'suite.mjs', SUITE)]]);
+  e.ok(['set', 'checks.whole.when', 'release', ...words]);
+  commitFile(e.dir, 'cases.txt', 'failed menu\nfailed stray\n', 'red');
+  const pages = e.leaf('the pages open', ['[run] the menu opens', '[run] the suite passes']);
+  nameOn(e, pages, 1, 'menu', 'whole');
+  nameOn(e, pages, 2, 'whole', 'whole');
+  assert.match(e.run(['gate']).all, /whole \(before a release\): RED at \w+ \(R\d+\)\n\s*filed card \d+ for "menu"/);
+  assert.deepEqual(defects(e).map(about).sort(), ['menu', 'stray']);
+  commitFile(e.dir, 'other.txt', 'x\n', 'the tip moves');
+  e.run(['gate']);
+  assert.equal(defects(e).length, 2);
+}));
+
+test('a check known red files the defect of a further result that fails on the target, while the first is open', withEnv({}, (e) => {
+  board(e, [['fast', script(e, 'suite.mjs', SUITE)]]);
+  commitFile(e.dir, 'cases.txt', 'failed menu\npassed till\n', 'the menu breaks');
+  const pages = e.leaf('the pages open', ['[run] the menu opens', '[run] the till opens']);
+  nameOn(e, pages, 1, 'menu');
+  nameOn(e, pages, 2, 'till');
+  landing(e, 'one', (wt) => commitFile(wt, 'one.txt', 'x\n', 'one'));
+  assert.deepEqual(defects(e).map(about), ['menu']);
+  commitFile(e.dir, 'cases.txt', 'failed menu\nfailed till\n', 'the till breaks too');
+  assert.match(landing(e, 'two', (wt) => commitFile(wt, 'two.txt', 'x\n', 'two')), /B2 landed at/);
+  assert.deepEqual(defects(e).map(about).sort(), ['menu', 'till']);
+}));
+
+test('a check known red with no failed result listed files the defect of a result it lists later', withEnv({}, (e) => {
+  board(e, [['fast', script(e, 'suite.mjs', SUITE)]]);
+  commitFile(e.dir, 'broken.txt', 'x\n', 'the suite breaks');
+  const pages = e.leaf('the pages open', ['[run] the menu opens', '[run] the suite passes']);
+  nameOn(e, pages, 1, 'menu');
+  nameOn(e, pages, 2, 'fast');
+  landing(e, 'one', (wt) => commitFile(wt, 'one.txt', 'x\n', 'one'));
+  assert.deepEqual(defects(e).map(under), [['(criterion 2)']]);
+  commitFile(e.dir, 'cases.txt', 'failed menu\n', 'the menu breaks too');
+  assert.match(landing(e, 'two', (wt) => commitFile(wt, 'two.txt', 'x\n', 'two')), /B2 landed at/);
+  assert.deepEqual(defects(e).map(under).sort(), [['(criterion 1)'], ['(criterion 2)']]);
+}));
+
+test('the fix of one failed result lands while another that a run on the target filed still fails', withEnv({}, (e) => {
+  board(e, [['fast', script(e, 'suite.mjs', SUITE)]]);
+  commitFile(e.dir, 'cases.txt', 'failed menu\nfailed till\n', 'red');
+  const pages = e.leaf('the pages open', ['[run] the menu opens', '[run] the till opens']);
+  nameOn(e, pages, 1, 'menu');
+  nameOn(e, pages, 2, 'till');
+  e.run(['run', 'fast']);
+  for (const [name, cases] of [['till', 'failed menu\npassed till\n'], ['menu', 'passed menu\npassed till\n']]) {
+    const out = e.ok(['dispatch', String(defects(e).find((c) => about(c) === name).no)]);
+    const wt = wtOf(out);
+    commitFile(wt, 'cases.txt', cases, `mend ${name}`);
+    assert.match(e.run(['report', out.match(/^(B\d+) open: /m)[1], '--done', 'all'], { cwd: wt }).all, /landed at/);
+  }
+}));
+
+test('a red result that a criterion is named for after the run waits for the lead, and the next run on the target files it', withEnv({}, (e) => {
+  board(e, [['fast', script(e, 'suite.mjs', SUITE)]]);
+  commitFile(e.dir, 'broken.txt', 'x\n', 'red with no failed result');
+  const pages = e.leaf('the pages open', '[run] the suite passes');
+  e.run(['run', 'fast']);
+  nameOn(e, pages, 1, 'fast');
+  const owed = /check fast is red on main at \w+ \(R\d+\) and no open defect holds the result of check fast itself: its next run on the target files it/;
+  assert.match(e.ok(['next']), owed);
+  e.run(['run', 'fast']);
+  assert.equal(defects(e).length, 1);
+  assert.doesNotMatch(e.ok(['next']), owed);
+}));
+
+test('an interval run names the landing that broke a result whose defect another run on the target filed', withEnv({}, (e) => {
+  board(e, [['fast', 'node -e 0'], ['slow', script(e, 'suite.mjs', SUITE)]]);
+  e.ok(['set', 'checks.slow.when', '2', ...words]);
+  commitFile(e.dir, 'cases.txt', 'passed menu\n', 'green');
+  nameOn(e, e.leaf('the pages open', '[run] the menu opens'), 1, 'menu', 'slow');
+  e.ok(['run', 'slow']);
+  const breaks = e.card('breaks', '[see] ok', ['--area', 'breaks']);
+  const other = e.card('other', '[see] ok', ['--area', 'other']);
+  const wts = [breaks, other].map((no) => wtOf(e.ok(['dispatch', String(no)])));
+  commitFile(wts[0], 'cases.txt', 'failed menu\n', 'breaks');
+  commitFile(wts[1], 'other.txt', 'x\n', 'other');
+  e.ok(['set', 'land.auto', 'false', ...words]);
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: wts[1] });
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wts[0] });
+  e.ok(['land', 'B1']);
+  e.run(['run', 'slow']);
+  const [filed] = defects(e);
+  assert.ok(filed, 'the run files it');
+  e.ok(['land', 'B2']);
+  assert.equal(defects(e).length, 1);
+  assert.match(e.ok(['show', String(filed.no)]), new RegExp(`^caused by: ${breaks}$`, 'm'));
 }));

@@ -15,7 +15,7 @@ import { launchSpec } from './runners.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
-import { fileResults, resultBackers, openResultCard, backingCards, resultText, letHeldIn } from './backing.mjs';
+import { fileRed, fileResults, resultBackers, openResultCard, backingCards, resultText, letHeldIn } from './backing.mjs';
 import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
 import { takeSuite, inSuite, suiteEnv } from './suites.mjs';
 import { FAMILY, RUN_MARK, endedRunProcesses, runMarkFor, markedPids, signalMarked } from './marks.mjs';
@@ -874,6 +874,7 @@ function recordDone(ctx, o, { commit, dirty, r, flaky = false, changed, tmpLog, 
   })]);
   fs.renameSync(tmpLog, newLog(ctx.root, `R${ev.no}.log`));
   if (flaky) ev.flakyCard = fileFlaky(ctx, o.check, ev, changed);
+  ev.filing = fileRed(ctx, ev.id);
   return ev;
 }
 
@@ -954,6 +955,7 @@ export function reconcileRuns(ctx) {
     for (const f of x.files) fs.rmSync(f, { force: true });
     if (x.cut) again.push(x);
   }
+  for (const x of ends) if (written.has(x.r.id) && x.ev.state === 'done') fileRed(ctx, x.r.id);
   for (const { r, spec, ev } of again) {
     runCommand(ctx, {
       check: r.check, cmd: r.cmd, cwd: spec.cwd, repo: r.repo, where: r.where, batch: r.batch, review: r.review, probe: r.probe,

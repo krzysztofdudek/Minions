@@ -28,6 +28,7 @@ import { farText } from './boards.mjs';
 import { runLine, runCommand, verdictWord, notRunOf, notRunReason } from './runs.mjs';
 import { testLines, testsJson, namedText as namedTestsText, itemsText, outcomesFor, namedVerdict, speaksFor } from './outcomes.mjs';
 import { knownRedLines } from './gates.mjs';
+import { filedLines } from './backing.mjs';
 import { whenText } from './config.mjs';
 import { runWaitingProbes, cannotLook } from './probes.mjs';
 import { nowIso, cut, cutTail, short, secs, Refusal, UsageError, plural, lineDiff, localDay } from './util.mjs';
@@ -1846,7 +1847,7 @@ export function gate(ctx, tag) {
   for (const c of tip ? b.config.checks() : []) {
     // a run that read the CI result of the push branch at the tip counts as one made here; a check that reads CI is never started by the gate
     const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.configured && x.state === 'done' && x.commit === tip && !x.dirty);
-    if (!atTip() && !c.ci && checkout()) runCommand(ctx, { check: c.name, cmd: c.cmd, cwd: tc, where: 'target', timeout: c.timeout, exclusive: c.exclusive, retries: c.retries });
+    const ran = atTip() || c.ci || !checkout() ? null : runCommand(ctx, { check: c.name, cmd: c.cmd, cwd: tc, where: 'target', timeout: c.timeout, exclusive: c.exclusive, retries: c.retries });
     const r = atTip();
     if (r) tipRuns.set(c.name, r);
     const when = whenText(b.config.gateWhen(c.name));
@@ -1858,7 +1859,7 @@ export function gate(ctx, tag) {
       lines.push(`${c.name} (${when}): not run at ${short(tip)}, ${notRunReason(r)} (R${r.no})`);
     } else if (r.exit !== 0) {
       reasons.push(`${c.name} red at the tip`);
-      lines.push(`${c.name} (${when}): RED at ${short(tip)} (R${r.no})`);
+      lines.push(`${c.name} (${when}): RED at ${short(tip)} (R${r.no})`, ...filedLines(ctx, c.name, ran?.filing));
     } else lines.push(`${c.name} (${when}): green at ${short(tip)} (R${r.no})`);
   }
   lines.push(...runCriteriaAtTip(ctx, { tip, tipRuns, inScope }));

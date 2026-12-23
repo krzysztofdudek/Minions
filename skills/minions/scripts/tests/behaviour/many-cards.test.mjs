@@ -110,6 +110,7 @@ function standIns(e, nos) {
 test('about twelve cards of mixed class and area go through the whole tool to a finished board', withEnv({}, (e) => {
   // started from a session in T3, whose thread leads the board: next asks for no lead thread
   e.board('the goal', e.passing(), { env: { T3CODE_THREAD_ID: 'the-lead-thread' } });
+  e.ok(['probe', String(e.leaf('the suite stays green', '[run] the suite is green')), '--test', 'fast']);
   const nos = CARDS.map((c) => e.card(c.title, '[run] green', ['--area', c.area, '--tag', 'feature:work', ...(c.class ? ['--class', c.class] : []), '--words', 'make them']));
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
 
