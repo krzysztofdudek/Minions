@@ -1,5 +1,5 @@
 // The form of what is signed and of what stands beside it: every field there, none more, each spelled in the one way another program spells it.
-export const FORMS = { answer: 'minions says', opening: 'minions opens', key: 'minions key', digits: 'minions digits' };
+export const FORMS = { answer: 'minions says', opening: 'minions opens', key: 'minions key', digits: 'minions digits', end: 'minions end' };
 export const formOf = (name) => `${name} 1`;
 
 // a form of the right name with a number this program does not know: a newer page wrote it
@@ -89,7 +89,16 @@ const isVouched = fields({
   form: exactly(formOf(FORMS.key)), person: text, key: id, public: hash, site, pages, by: id, at: moment, signed: isSigned,
 });
 
+export const isEnding = fields({ form: exactly(formOf(FORMS.end)), person: text, key: id, by: id, at: moment, signed: isSigned });
+// the person's word that ended a key: it has no form and no signed, so nobody takes it for a signature
+export const isWordOfEnd = fields({ words: text, at: moment, on: text });
+
 const ENTRY = { id, public: encoded(), site, pages, from: moment, until: orNull(text) };
 const isFirst = fields(ENTRY);
 const isVouchedFor = fields({ ...ENTRY, vouched: isVouched });
-export const isEntry = (value) => isFirst(value) || isVouchedFor(value);
+// Who ended a key is asked apart: until alone ends it, so nothing that stands in ended makes an entry unreadable.
+export function isEntry(value) {
+  if (!isObject(value)) return false;
+  const { ended, ...rest } = value;
+  return isFirst(rest) || isVouchedFor(rest);
+}
