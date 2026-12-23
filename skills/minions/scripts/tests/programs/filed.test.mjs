@@ -59,11 +59,8 @@ test('the words that pick a sentence record nothing in the owner\'s name', withE
   board(e);
   e.ok(['set', 'checks.slow.cmd', node('process.exit(0)'), '--words', 'a slow check']);
   e.ok(['run', 'slow', '--detach']);
-  const ended = () => [e.thing('R1')].filter((r) => r.exit !== undefined && r.exit !== null);
-  await until('the run ended', () => {
-    e.ok(['filed', '--words', 'and fix']);
-    return ended().length;
-  });
-  assert.equal(ended().length, 1);
-  assert.notEqual(ended()[0].by, 'owner');
+  await until('the run ended', () => e.wrote(() => e.ok(['filed', '--words', 'and fix'])));
+  const feed = e.json(['board']).feed.map((x) => x.text);
+  assert.equal(feed.filter((x) => x.endsWith('run.end')).length, 1);
+  assert.equal(feed[0], 'lead run.end');
 }));
