@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { withEnv, git, makeRepo, commitFile, SCRIPT } from './helpers.mjs';
+import { withEnv, git, commitFile } from './helpers.mjs';
 import { locateRoot } from '../lib/root.mjs';
 import { place, git as toolGit, writeRootPointer } from '../lib/git.mjs';
 import { Ctx } from '../lib/context.mjs';

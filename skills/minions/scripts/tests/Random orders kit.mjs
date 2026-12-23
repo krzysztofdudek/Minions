@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { readBoard } from '../lib/store.mjs';
 
 export const words = ['--words', 'yes'];

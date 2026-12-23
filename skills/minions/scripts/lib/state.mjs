@@ -11,7 +11,7 @@ import * as about from './about.mjs';
 import { selfWaits } from './later.mjs';
 import { clockMs, clockNow } from './clock.mjs';
 import { windowOpen, opensAt } from './windows.mjs';
-import { outcomesFor, speaksFor, namedVerdict, couldNotStart, ownOutcome } from './outcomes.mjs';
+import { outcomesFor, speaksFor, namedVerdict, couldNotStart, ownOutcome, CUT_OFF } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './rebase.mjs';
 import { uncutText } from './shipping.mjs';
@@ -36,8 +36,6 @@ function countsAsEdit(e) {
   return ['owner', 'lead', 'console'].includes(e.by) && !e.agent && !e.follows && !!e.set && ('criteria' in e.set || 'why' in e.set || 'brings' in e.set);
 }
 
-// the write-up for the owner of a matter an agent settled in his place: what it was about, what was decided, what it means for him
-const toldOf = (t) => (t && typeof t === 'object' && ['about', 'decided', 'means'].every((k) => typeof t[k] === 'string' && t[k].trim()) ? { about: t.about, decided: t.decided, means: t.means } : null);
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
 
 export const MARKERS_ITEM = 'conflict markers the owner cleared: ';
@@ -794,11 +792,34 @@ export class Board {
   // a check red on the target by itself, with the open defect that fixes it; a record from before kept only the landing check's run
   knownFixes(repo) {
     return this.m(`knownFixes:${repo ?? ''}`, () => {
-      return knownByChecks(this, repo ?? null, (id) => {
+      const fixing = (id) => {
         const c = this.cards.get(id);
         return c && !c.landed && !c.done && !['dropped', 'parked'].includes(this.column(c)) ? c : null;
-      });
+      };
+      const told = knownByChecks(this, repo ?? null, fixing);
+      const out = new Map(told.map((k) => [k.key, k]));
+      for (const k of this.knownByDefects(repo ?? null, fixing)) {
+        const was = out.get(k.key);
+        if (!was || was.n < k.n) out.set(k.key, { ...k, card: was?.card ?? k.card });
+      }
+      return [...out.values()].sort((p, q) => p.n - q.n);
     });
+  }
+
+  // a red run on the target files its defects with no landing to say so: the check is known by the open ones, since the run it is red from there
+  knownByDefects(repo, fixing) {
+    const out = [];
+    for (const c of this.cards.values()) {
+      const check = c.redTest?.check;
+      const from = check && c.from ? this.runs.get(c.from) : null;
+      if (!from || from.exit === 0 || !this.isVerdict(from, check) || !this.sameRepo(c.repo, repo) || !fixing(c.id)) continue;
+      // a halving runs older commits after the tip, and what passes there mends nothing
+      const there = this.verdictsOf(check, repo).filter((r) => r.n >= from.n && !deeper(from, r));
+      const green = there.findIndex((r) => r.exit === 0);
+      const run = (green < 0 ? there : there.slice(0, green)).at(-1);
+      if (run && !out.some((k) => k.check === check)) out.push({ key: `check:${check}`, check, probe: null, card: c, run: run.id, commit: run.commit, n: run.n, batch: null });
+    }
+    return out;
   }
 
   // a known check guards again once it is green on the target: on its tip, or at a commit the target took at a landing; without a repository, every repository's
@@ -806,32 +827,38 @@ export class Board {
     if (repo === undefined) return this.allKnownRed();
     return this.m(`knownRed:${repo ?? ''}`, () => {
       const fixes = this.knownFixes(repo).filter((k) => !k.probe);
-      const landedAt = new Set();
-      for (const x of this.batches.values()) {
-        if (x.state !== 'landed' || !this.sameRepo(x.repo, repo)) continue;
-        for (const c of [x.landed.commit, x.landed.checked]) if (c) landedAt.add(c);
-      }
-      const green = (k) => (this.lasts.greens.get(resultKey(k.check, k.probe)) ?? []).some((r) => r.n > k.n && (r.where === 'target' || landedAt.has(r.commit)));
-      const out = fixes.filter((k) => !green(k)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
+      const green = (check) => this.verdictOnTarget(check, repo)?.exit === 0;
+      const out = fixes.filter((k) => !green(k.check)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
       for (const g of this.gateKnown(repo)) {
         const key = `check:${g.part}`;
-        if (out.some((k) => k.key === key)) continue;
+        if (out.some((k) => k.key === key) || green(g.part)) continue;
         out.push({ ...g, key, check: g.part, probe: null, repo: g.repo ?? null, run: null });
       }
       return out;
     });
   }
 
-  // the newest run of a known check on its target while it is red there: what the target fails by itself, to tell a landing's own failures from it
+  // the last verdict of a known check on its target while it is red there: what the target fails by itself, to tell a landing's own failures from it
   knownBase(k) {
-    const since = this.runs.get(k.run)?.n ?? 0;
-    let last = null;
-    for (const r of this.lasts.results.get(resultKey(k.check, k.probe)) ?? []) {
-      if (r.n < since || !this.sameRepo(r.repo, k.repo) || !this.onTarget(r)) continue;
-      last = r;
-      break;
-    }
-    return last && last.exit !== 0 ? last : null;
+    const now = this.verdictOnTarget(k.check, k.repo);
+    return now && now.exit !== 0 ? now : null;
+  }
+
+  // whether a run ended with a verdict of the whole check on the target: not one that was cut off, could not start, ran only chosen tests or ran on changed files
+  isVerdict(r, check) {
+    return r.check === check && !r.dirty && ownOutcome(r) != null && r.cmd === this.config.check(check)?.cmd && this.onTarget(r)
+      && (!r.detached || (r.endCommit ?? null) === (r.commit ?? null));
+  }
+
+  // the verdicts of a check on the target of a repository, the newest first
+  verdictsOf(check, repo) {
+    return this.m(`verdicts:${check}:${repo ?? ''}`, () => (this.lasts.results.get(resultKey(check)) ?? []).filter((r) => this.sameRepo(r.repo, repo) && this.isVerdict(r, check)));
+  }
+
+  // The run that says how a check stands on the target now, or null: whatever asks whether a check is red there asks this.
+  // The newest code speaks, not the newest run: a halving runs older commits after the tip, and a long run can end after the target moved on.
+  verdictOnTarget(check, repo) {
+    return this.m(`verdict:${check}:${repo ?? ''}`, () => this.verdictsOf(check, repo).reduce((was, r) => (!was || deeper(r, was) ? r : was), null));
   }
 
   allKnownRed() {
@@ -2749,7 +2776,7 @@ export class Board {
     const out = [];
     let last = null;
     for (const e of this.ownerActs) {
-      if (e.n <= sinceN || (e.do === 'seen' && e.via === 'board')) continue;
+      if (e.n <= sinceN) continue;
       const did = e.do === 'later' && e.back ? 'later.back' : e.do;
       if (last && last.words === (e.words ?? null) && last.via === (e.via ?? null) && e.n === last.lastN + 1) {
         last.what.push(did);
@@ -2781,7 +2808,7 @@ export class Board {
 
   // the acts of the owner since a moment, each as one act: what the owner's words list and the count of Health count
   ownerActsSince(sinceN = 0) {
-    return this.ownerActs.filter((e) => e.n > sinceN && !(e.do === 'seen' && e.via === 'board'));
+    return this.ownerActs.filter((e) => e.n > sinceN);
   }
 
   // the cards and prunings one act of the owner covered, by their labels
@@ -2886,8 +2913,11 @@ export function redOnTarget(b, run) {
     const c = p ? b.cards.get(p.card) : null;
     return !!c && !p.retired && b.isDone(c);
   }
-  return run.configured;
+  return run.configured && run.exit !== CUT_OFF;
 }
+
+// of two runs of the target the one whose commit holds more commits ran newer code; a shallow clone counts none, and then the order of the record tells
+const deeper = (a, b) => a.depth != null && b.depth != null && a.depth > b.depth;
 
 const askedFor = (c) => !!c?.accepted && c.accepted.rule !== 'defect';
 
@@ -3000,7 +3030,7 @@ export function twoCarriersText(b, card) {
 }
 
 // a check made on a board read up to event n does not see what another process wrote since: a card carried or given to a batch after that read
-export function takenSince(events, n, ids) {
+function takenSince(events, n, ids) {
   const want = new Set(ids);
   const out = [];
   for (const e of events) {
@@ -4002,12 +4032,7 @@ const HANDLERS = {
     const c = b.cards.get(e.card);
     if (c?.kind === 'requirement') c.form = !!e.form;
   },
-  'card.source'(b, e) {
-    const c = b.cards.get(e.card);
-    if (c && e.source) c.source = e.source;
-  },
   'card.accept'(b, e) {
-    const told = e.session ? toldOf(e.told) : null;
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       const waited = c && !c.accepted;
@@ -4018,7 +4043,7 @@ const HANDLERS = {
       if (c && !c.accepted && e.under) c.accepted = { rule: 'under', by: e.by, n: e.n };
       // a requirement moved from another board keeps the words and days of his yes there, not those of the move
       const said = e.said?.[id];
-      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(said?.first ?? {}), ...(told && c.kind === 'requirement' ? { told, note: e.note ?? null, at: e.at } : {}) };
+      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(said?.first ?? {}) };
       if (c && c.kind === 'idea' && (e.tasks ?? []).includes(id)) c.kind = 'task';
       if (waited) c.thing = thingOf(b, c);
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
@@ -4250,7 +4275,7 @@ const HANDLERS = {
   },
   'change.apply'(b, e) {
     const ch = b.changes.get(e.change);
-    if (ch && !ch.applied && !ch.dropped) ch.applied = { by: e.by, words: e.words ?? null, note: e.note ?? null, n: e.n, at: e.at, ...(toldOf(e.told) ? { told: toldOf(e.told), added: Number(e.added) || 0 } : {}) };
+    if (ch && !ch.applied && !ch.dropped) ch.applied = { by: e.by, words: e.words ?? null, note: e.note ?? null, n: e.n, at: e.at };
   },
   'change.drop'(b, e) {
     const ch = b.changes.get(e.change);
@@ -4426,16 +4451,6 @@ const HANDLERS = {
       if (!b.cards.has(card) || guardCards(p).includes(card)) continue;
       p.attached.push({ card, n: e.n, batch: e.batch ?? null, replaces: e.replaces ?? null });
       b.cards.get(card).probes.push(p.id);
-    }
-  },
-  'probe.detach'(b, e) {
-    const p = b.probes.get(e.probe);
-    if (!p) return;
-    const gone = new Set((e.cards ?? []).filter((card) => card !== p.card));
-    p.attached = p.attached.filter((a) => !gone.has(a.card));
-    for (const card of gone) {
-      const c = b.cards.get(card);
-      if (c) c.probes = c.probes.filter((id) => id !== p.id);
     }
   },
   'batch.open'(b, e) {
@@ -4699,7 +4714,7 @@ const HANDLERS = {
       tail: e.tail ?? '', not_covered: e.not_covered ?? null, pid: e.pid ?? null, expect: e.expect ?? 'pass', flaky: !!e.flaky,
       refused: e.refused ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null, failing: Array.isArray(e.failing) ? e.failing : null, machine: e.machine ?? null,
       configured: !e.probe && !e.asked && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,
-      asked: Array.isArray(e.asked) ? e.asked : null, tests: Array.isArray(e.tests) ? e.tests : null, tests_note: e.tests_note ?? null, ciBranch: e.ci_branch ?? null,
+      asked: Array.isArray(e.asked) ? e.asked : null, began: e.began ?? e.n, tests: Array.isArray(e.tests) ? e.tests : null, tests_note: e.tests_note ?? null, ciBranch: e.ci_branch ?? null,
     });
     const batch = r.batch ? b.batches.get(r.batch) : null;
     b.indexRun(r);
@@ -4795,7 +4810,7 @@ const HANDLERS = {
     // older boards hold options that turned the engine on: an act changes the board and nothing else, so such an option has none
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(lookEntry) : [];
-    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), previews: options.map((o) => o.preview ?? null), asked: e.asked ?? null, acts: options.map((o) => (o.act && o.act.do !== 'engine' ? o.act : null)), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, allowed: e.allowed ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], scope: Array.isArray(e.scope) && e.scope.length ? e.scope : null, to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, tags: Array.isArray(e.tags) ? e.tags : [], finished: !!e.finished, passed: [], lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, told: toldOf(e.told), answer: null });
+    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), previews: options.map((o) => o.preview ?? null), asked: e.asked ?? null, acts: options.map((o) => (o.act && o.act.do !== 'engine' ? o.act : null)), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, allowed: e.allowed ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], scope: Array.isArray(e.scope) && e.scope.length ? e.scope : null, to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, tags: Array.isArray(e.tags) ? e.tags : [], finished: !!e.finished, passed: [], lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, answer: null });
     if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
     if (e.default) workBuildsUnder(b, e.at);
   },
@@ -4820,7 +4835,7 @@ const HANDLERS = {
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
     const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.said ? { said: e.said } : {}), ...(e.take ? { take: true } : {}), ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}), ...(toldOf(e.told) ? { told: toldOf(e.told) } : {}) };
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.said ? { said: e.said } : {}), ...(e.take ? { take: true } : {}), ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}) };
     const next = e.rewritten ? b.questions.get(e.rewritten) : null;
     if (next) {
       next.rewrites = q.id;
@@ -4881,8 +4896,6 @@ const HANDLERS = {
       b.dups.push(ent);
     } else nos.set(e.no, ent.id);
   },
-  // an earlier page recorded what the owner had seen; it counts for nothing now (4.1)
-  seen() {},
   fine(b, e) {
     if (!['owner', 'lead', 'console'].includes(e.by) || !e.ref) return;
     const p = b.probes.get(e.ref);

@@ -18,6 +18,7 @@ import { median, plural, short, realpath, cut, Refusal, processCache } from './u
 import { siftStats } from './sift.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
 import { CHANGELOG, versionOf } from './changelog.mjs';
+import { unnamedChecks, nameCheckCmd } from './backing.mjs';
 
 export function targetTip(ctx, repo = ctx.board().product) {
   const b = ctx.board();
@@ -26,7 +27,7 @@ export function targetTip(ctx, repo = ctx.board().product) {
   return revParse(dir, `refs/heads/${b.branchOf(repo)}`);
 }
 
-export function targetLag(ctx) {
+function targetLag(ctx) {
   const b = ctx.board();
   const dir = ctx.repoDir(ctx.board().product, { quiet: true });
   const target = b.branchOf(b.product);
@@ -37,7 +38,7 @@ export function targetLag(ctx) {
   return n ? `${target} is ${plural(n, 'commit')} behind ${name}` : null;
 }
 
-export function sideWork(ctx, { since = null } = {}) {
+function sideWork(ctx, { since = null } = {}) {
   const b = ctx.board();
   const dir = ctx.repoDir(ctx.board().product, { quiet: true });
   const from = since ?? b.init?.commit;
@@ -173,7 +174,7 @@ function recordRel(ctx) {
   return rel;
 }
 
-export function protectionChanges(b) {
+function protectionChanges(b) {
   const items = [];
   for (const x of b.batches.values()) {
     if (b.markersWaiting(x) && b.isOpenBatch(x)) items.push({ text: `B${x.no}: conflict markers in ${x.lastBack.detail}, sent back; fine B${x.no} lets them land`, batch: x.id });
@@ -183,7 +184,7 @@ export function protectionChanges(b) {
   return items;
 }
 
-export function protectionLooked(b) {
+function protectionLooked(b) {
   const out = [];
   const add = (ref, items = null) => {
     const s = flagSettled(b, ref, items);
@@ -196,7 +197,7 @@ export function protectionLooked(b) {
   return out;
 }
 
-export function letIn(b) {
+function letIn(b) {
   const per = {};
   for (const c of b.cards.values()) {
     if (!c.batch || !c.accepted) continue;
@@ -208,7 +209,7 @@ export function letIn(b) {
 
 const RED_LANDINGS = ['red', 'tests', 'probe', 'guard', 'conflict'];
 
-export function landingFail(b, f) {
+function landingFail(b, f) {
   if (f.kind !== 'probe') return true;
   const r = f.run ? b.runs.get(f.run) : null;
   return !!r && (r.where === 'target' || r.where === 'landing');
@@ -230,7 +231,7 @@ export function conflictFiles(b, nowMs = clockMs()) {
 }
 
 // open batches that a landing conflict sent back twice or more, the most often first
-export function conflictLoops(b) {
+function conflictLoops(b) {
   return b.openBatches().map((x) => ({ batch: x, ...conflicted(x) })).filter((x) => x.times > 1).sort((p, q) => q.times - p.times || p.batch.n - q.batch.n);
 }
 
@@ -246,14 +247,14 @@ export function probeCost(b) {
   return per.length ? Math.round(median(per)) : null;
 }
 
-export function defaultsInForce(b) {
+function defaultsInForce(b) {
   return [...b.questions.values()].filter((q) => q.to !== 'outside' && runsOnDefault(b, q) && !b.withdrawnOf(q));
 }
 
 // T3 names the checkouts it makes t3-<id>-<id>, and a thread leaves its checkout behind when it is done.
 const T3_CHECKOUT = /^t3-[0-9a-f]+-[0-9a-f]+$/;
 
-export function t3Checkouts(ctx) {
+function t3Checkouts(ctx) {
   const b = ctx.board();
   const dir = ctx.repoDir(ctx.board().product, { quiet: true });
   if (!dir) return [];
@@ -273,7 +274,7 @@ function wordsHealth(ctx) {
 // and a blocker of a batch review that got a probe. A standing knock is a proposal that a pruning closed, counted where it was filed.
 const namedBy = (x) => (x.beyond ? 'beyond' : x.argues != null ? 'argues' : x.breaks != null ? 'breaks' : null);
 
-export function findingRecords(b) {
+function findingRecords(b) {
   const out = [];
   for (const c of b.cards.values()) {
     const kind = namedBy(c);
@@ -348,6 +349,10 @@ export function health(ctx) {
   const found = findingRecords(b);
   const kinds = { breaks: 0, beyond: 0, argues: 0 };
   for (const f of found) kinds[f.kind]++;
+  const unnamed = unnamedChecks(b);
+  const loose = unnamed.length ? {
+    unnamed_checks: { value: unnamed.length, level: 'warn', label: 'checks whose own result no requirement names', text: unnamed.join(', '), detail: unnamed.map((c) => nameCheckCmd(ctx, c)).join('; '), cmd: nameCheckCmd(ctx, unnamed[0]) },
+  } : {};
   const inForce = [...b.prunings.values()].filter((p) => b.pruningInForce(p));
   const record = recordHealth(ctx);
   const out = {
@@ -368,6 +373,7 @@ export function health(ctx) {
     words: wordsHealth(ctx),
     ...(record ? { record } : {}),
     ...damaged,
+    ...loose,
     ...requirements,
     findings: {
       value: found.length, ...kinds, level: 'plain', label: 'findings',
@@ -524,7 +530,9 @@ export function healthDetail(ctx, key) {
   if (!h[key]) throw new Refusal(`there is no indicator ${key}`, ctx.cmd('health'));
   const cardRef = (c) => ({ no: c.no, title: c.title });
   let items = [];
-  if (key === 'damaged') {
+  if (key === 'unnamed_checks') {
+    items = unnamedChecks(b).map((c) => ({ label: c, text: nameCheckCmd(ctx, c) }));
+  } else if (key === 'damaged') {
     items = damagedLines(ctx.root);
   } else if (key === 'side_work') {
     const dir = ctx.repoDir(ctx.board().product, { quiet: true });

@@ -164,7 +164,7 @@ export function planChanges(b) {
     for (const c of cards) for (const k of c.kinds) counts[k] = (counts[k] ?? 0) + 1;
     const others = {};
     for (const e of b.ownerActs) {
-      if (e.n <= upTo || e.do === 'seen' || SHAPING.includes(e.do)) continue;
+      if (e.n <= upTo || SHAPING.includes(e.do)) continue;
       const k = OTHER[e.do] ?? 'other';
       others[k] = (others[k] ?? 0) + 1;
     }

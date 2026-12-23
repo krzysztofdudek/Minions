@@ -39,6 +39,7 @@ function delivered(e, title) {
 test('the gate holds on a change partly landed and commits not integrated, and names landed work with no requirement and what is not in the tree, holding nothing for them', withEnv({}, (e) => {
   e.board('a shop that sells', ['--check', 'fast=node -e "process.exit(require(\'fs\').existsSync(\'broken\')?1:0)"', ...words]);
   const req = e.leaf('invoices add up', ['[see] a menu', '[see] a till', '[see] a receipt', '[see] a discount']);
+  e.ok(['probe', String(e.leaf('the shop stays whole', '[run] the suite is green')), '--test', 'fast']);
   commitFile(e.dir, 'old.txt', 'old\n', 'made before the rule');
   ruleOn(e);
   const menu = under(e, req, 1);
@@ -57,7 +58,7 @@ test('the gate holds on a change partly landed and commits not integrated, and n
   const receipt = e.ok(['dispatch', String(receiptCard)]);
   commitFile(wtOf(receipt), 'receipt.txt', 'receipt\n', 'receipt');
   e.run(['report', receipt.match(/^(B\d+) open: /m)[1], '--done', 'all'], { cwd: wtOf(receipt) });
-  const red = e.json(['list', 'cards']).cards.filter((x) => /is red by itself|red on main/.test(x.title)).at(-1);
+  const red = e.json(['list', 'cards']).cards.filter((x) => /the check fast fails$/.test(x.title)).at(-1);
   assert.ok(red, 'the red check on the target filed a card');
   const out = e.ok(['dispatch', String(red.no)]);
   const wt = wtOf(out);
@@ -69,7 +70,6 @@ test('the gate holds on a change partly landed and commits not integrated, and n
   gate = e.run(['gate']).all;
   const reasons = reasonsOf(gate);
   assert.doesNotMatch(reasons, /no requirement|not in the tree/);
-  assert.match(gate, new RegExp(`^landed with no requirement behind it, holding nothing: ${red.no} \\(`, 'm'));
   assert.match(reasons, /1 change partly landed/);
   assert.match(reasons, /2 commits not integrated/);
   assert.match(gate, /^not in the tree at [0-9a-f]{7}: /m);

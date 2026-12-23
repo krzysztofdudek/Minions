@@ -8,6 +8,7 @@ import { brief, visitBrief } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
 import { testLines, testsJson } from './outcomes.mjs';
+import { filedLines } from './backing.mjs';
 import { parseCards, readJsonInput, removeInbox, refuseDropped } from './input.mjs';
 import { notAgreed } from './bring.mjs';
 import { askedTo } from './cmd-board.mjs';
@@ -179,6 +180,7 @@ export function cmdRun(ctx) {
   const catchUp = told ? catchUpOf(ctx, told) : null;
   if (catchUp) ctx.out(`B${told.no} ${catchUpText(ctx, told, catchUp)}`);
   if (r.flakyCard) ctx.out(r.flakyCard);
+  filedLines(ctx, name, r.filing).forEach((l) => ctx.out(l));
   if (run.exit !== 0) {
     ctx.exitCode = 1;
     if (run.tail) ctx.out(run.tail);
@@ -410,29 +412,27 @@ function settleEntry(ctx, kind) {
   if (!note) throw new UsageError(`${kind} needs --note: what you decided and why, in one line`, ctx.retry('--note "<why, one line>"'));
   const settle = (outcome) => ({ do: 'review.settle', review: review.id, kind, entry: x.entry, note, outcome });
   const name = entryLabel(b, x);
-  // an older record's call on it closes with it, so the record tells one story
-  const call = x.call && b.leads.get(x.call)?.state === 'open' ? [{ do: 'lead.close', lead: x.call, note, outcome: null }] : [];
   let became;
   if (given[0] === 'criterion') {
     const { req, n } = criterionArg(ctx);
-    ctx.append([settle({ criterion: { ref: req.id, n } }), ...call]);
+    ctx.append([settle({ criterion: { ref: req.id, n } })]);
     became = `asked for by ${req.no}.${n}`;
   } else if (given[0] === 'words') {
     const words = ctx.args.get('words');
-    ctx.append([settle({ words }), ...call]);
+    ctx.append([settle({ words })]);
     became = `kept by his words: "${cut(words, 80)}"`;
   } else if (given[0] === 'keep') {
-    ctx.append([settle({ kept: true }), ...call]);
+    ctx.append([settle({ kept: true })]);
     const flagged = review.verdict?.flags?.[x.entry - 1]?.ref;
     became = `the change ${flagged ? `in ${b.label(flagged)} ` : ''}stays, and the flag clears for what the reviewer doubted`;
   } else if (given[0] === 'card') {
     const card = ctx.resolve(ctx.args.get('card'), ['card']);
     if (!(card.n > review.verdict.n)) throw new Refusal(`card ${card.no} was filed before ${b.label(review)} gave its verdict: name the card you filed for it; nothing is recorded`, ctx.retry('--card <n>', { drop: ['card'] }));
-    ctx.append([settle({ card: card.id }), ...call]);
+    ctx.append([settle({ card: card.id })]);
     became = kind === 'drift' ? `filed as card ${card.no}` : `card ${card.no} restores what the change removed, and the flag clears for what the reviewer doubted`;
   } else {
     const q = askedArg(ctx);
-    ctx.append([settle({ question: q.id }), ...call]);
+    ctx.append([settle({ question: q.id })]);
     became = `asked the owner as Q${q.no}`;
   }
   if (ctx.json) return { entry: name, became, note };

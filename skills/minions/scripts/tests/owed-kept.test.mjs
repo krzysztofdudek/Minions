@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, git, commitFile } from './helpers.mjs';
+import { withEnv, script } from './helpers.mjs';
 import { engineCtx, engineTick } from '../lib/engine.mjs';
 import { sessionContext } from '../lib/hook.mjs';
 

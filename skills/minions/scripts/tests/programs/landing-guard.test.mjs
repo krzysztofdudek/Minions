@@ -68,7 +68,7 @@ test('a landing check red on the target by itself too charges the batch nothing:
   const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 });
   assert.match(out, /^B1 landed at \w+ · fast red, known \(R1\) · /m);
   const fix = out.match(/; filed (\d+) ready/)?.[1];
-  assert.match(out, new RegExp(`^B1 not charged for fast: it is red on main by itself too \\(R2\\); filed ${fix} ready \\(defect from R2\\); it holds no landing until it is green on main again$`, 'm'));
+  assert.match(out, new RegExp(`^B1 not charged for fast: it is red on main by itself too \\(R2\\); filed ${fix} ready \\(defect under criterion 1 of requirement 2, which the owner agreed\\); it holds no landing until it is green on main again$`, 'm'));
   assert.equal(git(e.dir, 'rev-parse', 'main^1'), broken);
   assert.equal(e.json(['show', 'B1']).state, 'landed');
   assert.ok(!e.state().record.some((x) => x.do === 'batch.fail' && x.kind === 'red'));
@@ -144,7 +144,7 @@ test('while the landing check is known red, a batch that fails more in it than t
   assert.match(landed, new RegExp(`^not charged, known red on main and being fixed: fast \\(card ${fix} fixes it\\)$`, 'm'));
 }));
 
-test('the batch that fixes a known landing check is not held to a failure the target took from elsewhere since its defect was filed, and the check is filed again for it', withEnv({}, (e) => {
+test('the batch that fixes a known landing check is not held to a failure the target took from elsewhere since its defect was filed, and that defect stays the one open for it', withEnv({}, (e) => {
   namesFailures(e);
   const c1 = card(e, 'menu', ['--tag', 'feature:work', '--area', 'ui', '--words', 'menu']);
   const wt1 = wtOf(e.ok(['dispatch', c1]));
@@ -164,7 +164,7 @@ test('the batch that fixes a known landing check is not held to a failure the ta
   const c2 = card(e, 'side', ['--tag', 'feature:work', '--area', 'side', '--words', 'side']);
   const wt3 = wtOf(e.ok(['dispatch', c2]));
   commitFile(wt3, 'side.txt', 'side\n', 'side');
-  assert.match(e.ok(['report', 'B3', '--done', 'all'], { cwd: wt3 }), /^B3 not charged for fast: it is red on main by itself too \(R\d+\); filed \d+ /m);
+  assert.match(e.ok(['report', 'B3', '--done', 'all'], { cwd: wt3 }), /^B3 not charged for fast: it is red on main by itself too \(R\d+\); card \d+ fixes it already; /m);
 }));
 
 test('the batch that fixes a known landing check still goes back for a failure its defect was filed for', withEnv({}, (e) => {
@@ -177,7 +177,7 @@ test('the batch that fixes a known landing check still goes back for a failure i
   const wt2 = wtOf(e.ok(['dispatch', fix]));
   commitFile(e.dir, 'broken-c.txt', 'from outside again\n', 'someone breaks main once more');
   commitFile(wt2, 'fix.txt', 'not the fix\n', 'a try');
-  assert.match(e.run(['report', 'B2', '--done', 'all'], { cwd: wt2 }).all, /^B2 back to you: landing check fast RED \(R\d+\); main was not touched$/m);
+  assert.match(e.run(['report', 'B2', '--done', 'all'], { cwd: wt2 }).all, /^B2 back to you: the named tests of \[run\] 1 of card \d+ fail: "fast"/m);
 }));
 
 test('a landing check red on the merge and green on the target alone is charged to the batch as before', withEnv({}, (e) => {

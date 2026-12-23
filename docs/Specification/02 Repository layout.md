@@ -17,6 +17,7 @@ skills/minions/scripts/tests/             node:test suites, each kind in its own
   programs/**/*.test.mjs                  tests that need a second process: the engine, the hub
   contracts/<area>/<port>.test.mjs        one suite for the real and the simulated side of a port
   sim/<area>/<port>.mjs                   the simulated side of the port
+  data/*.json                             examples made outside the tool, which tests hold it to
   *.test.mjs                              test files not moved into a folder yet
   *.mjs                                   helpers that test files share
 .lawcheck/                                the repository's law, its script rules and what the rules share

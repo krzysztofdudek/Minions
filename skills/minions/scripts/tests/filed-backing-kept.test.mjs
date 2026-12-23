@@ -50,7 +50,7 @@ const testCards = (e, name) => cards(e).filter((x) => (name ? x.red_test?.test =
 const titleOf = (e, card) => e.json(['show', String(card.no)]).title;
 const cameFrom = (e, no) => (cards(e).find((x) => x.no === no).from_cards ?? []).map((id) => Number(noOf(e, id))).sort((x, y) => x - y);
 
-test('a check red on the target files one card per failed test a criterion names, standing under every criterion that names it, and lists the tests nobody names on the check\'s card', withEnv({}, (e) => {
+test('a check red on the target files one card per failed test a criterion names, standing under every criterion that names it, and files nothing for a test nobody names', withEnv({}, (e) => {
   board(e);
   results(e, ['tax passed', 'rounding passed', 'other passed']);
   const one = requirement(e, 'invoices show the tax', ['tax']);
@@ -71,18 +71,12 @@ test('a check red on the target files one card per failed test a criterion names
   assert.equal(titleOf(e, tax), 'invoices show the tax (criterion 1); invoices round each line (criterion 1): the test "s > tax" fails');
   assert.equal(e.json(['show', String(tax.no)]).column, 'ready');
 
-  const [check] = cardTitled(e, /^main is red by itself: fast fails on \w+$/);
-  assert.ok(check, 'a failed test nobody names keeps the check\'s own card');
-  assert.match(check.why, /1 failing test no requirement names: s > other$/);
-  assert.deepEqual(cameFrom(e, check.no), [], 'a test no requirement names backs nothing');
-  assert.equal(e.events().find((x) => x.do === 'batch.fail' && x.kind === 'known').card, check.id);
+  assert.equal(cardTitled(e, /^main is red by itself/).length, 0, 'no card holds words of the tool');
+  assert.match(out, /no criterion of an agreed requirement names "s > other" or the result of check fast itself, so no defect is filed/);
   assert.equal(testCards(e).length, 2, 'one card per test, not one per criterion that names it');
 
-  e.ok(['drop', String(check.no), '--why', 'mended by hand', '--words', 'drop it']);
   const again = landCard(e, 'footer');
-  assert.match(again, /cards \d+ \d+ hold tests of it already/);
   assert.equal(testCards(e).length, 2, 'a test red again while its card is open files nothing more: not one card per run');
-  assert.equal(cardTitled(e, /^main is red by itself/).length, 2);
 }));
 
 test('a finding that names a criterion of a requirement or of a card stands under it', withEnv({}, (e) => {

@@ -27,14 +27,14 @@ import { TESTS, answer, optionsOf, trialEnv } from './Record trial.mjs';
 import { cutShards, readTimes } from './Shard tests.mjs';
 import { read as readCounts } from './Test costs.mjs';
 
-export const PLACES = 12;
+const PLACES = 12;
 const PREFIX = 'long/';
 const WORKFLOW = 'long';
 const POLL_MS = 20 * 1000;
 const LOST_MS = 5 * 60 * 1000;
 // Seconds of tests, as the times file counts them, that one job takes on: the files of a job run beside each other, so with the start of the dev
 // container this comes to about five minutes on GitHub.
-export const JOB_SECONDS = 450;
+const JOB_SECONDS = 450;
 const TIMES = 'scripts/Test times per file.csv';
 const USAGE = `usage: node "scripts/Long run.mjs" <name> <tip> <kind> …, the kind one of:
   faults (<test file> [options of "Plant faults.mjs"])… | --list <list file> […]
@@ -408,7 +408,7 @@ export async function longRun(args, { say = (line) => process.stderr.write(`${li
 }
 
 // in a job of the workflow: what the commit says is data, read here and held against the fixed list and the files of the commit
-export function job(index, out) {
+function job(index, out) {
   const request = requestOf('HEAD');
   const kind = Object.hasOwn(KINDS, request?.kind ?? '') ? KINDS[request.kind] : null;
   const wanted = kind && request.runs?.[index];

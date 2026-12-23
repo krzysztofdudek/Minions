@@ -5,7 +5,7 @@ import path from 'node:path';
 import { withEnv, git, script, PATIENCE, pidsWhenWhole } from './helpers.mjs';
 import { makeHub } from '../lib/hub.mjs';
 import { startHub, stopHub } from './hub-drive-kit.mjs';
-import { ENV, clone, world } from './sync-kit.mjs';
+import { ENV, world } from './sync-kit.mjs';
 
 test('the hub runs sync for the shared boards it holds, on the period it is given, so a clone sees what another one filed', withEnv({ git: false }, async (e) => {
   const { one, two } = world(e);
