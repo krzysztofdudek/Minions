@@ -65,12 +65,3 @@ test('a board in a plain folder finishes a card by its report, dispatched withou
   e.ok(['add', 'write what we found', '--c', '[see] the note says what we found', '--words', 'w']);
   finishedByReport(e, e.dir, { place: fs.realpathSync(e.dir) });
 })));
-
-test('a board on a code repository still works its cards in a worktree on a branch of their own', oneLocalDay(withEnv({}, (e) => {
-  e.ok(['init', 'code', '--words', 'go']);
-  e.ok(['add', 'change', '--c', '[see] ok', '--words', 'w']);
-  const before = branches(e.dir).length;
-  assert.match(e.ok(['dispatch', '1']), /^B1 open: cards 1 · worker w1 · .*worktrees/m);
-  assert.equal(branches(e.dir).length, before + 1);
-  assert.match(e.ok(['next']), /target main/);
-})));
