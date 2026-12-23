@@ -69,7 +69,7 @@ function events(e) {
   return fs.readdirSync(dir).sort().flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)));
 }
 
-const VARYING = /(?<!\d)\d\d:\d\d:\d\d(?!\d)|\b[0-9a-f]{7,64}\b|\d{4}-\d\d-\d\dT[\d:.]+Z|\b\d+(\.\d+)? ?(ms|s)\b|(?<=--code )[a-z0-9]+/g;
+const VARYING = /(?<!\d)\d\d:\d\d:\d\d(?!\d)|\d{4}-\d\d-\d\d \d\d:\d\d(?= UTC)|\b[0-9a-f]{7,64}\b|\d{4}-\d\d-\d\dT[\d:.]+Z|\b\d+(\.\d+)? ?(ms|s)\b|(?<=--code )[a-z0-9]+/g;
 // how long a check took is measured, so two runs of one script differ in it
 const MEASURED = /"secs":\d+(\.\d+)?/g;
 const PROCESS = /"pid":\d+/g;
