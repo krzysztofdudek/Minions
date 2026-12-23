@@ -63,7 +63,7 @@ export function cli(argv, { cwd, env, stdin }) {
   let copyWarning = null;
   // a program reads the answer on standard output, whatever went wrong; the command itself says what it knows of its own failures
   const failProgram = (e) => {
-    process.stderr.write(`minions: ${e.message}\n${env.MINIONS_DEBUG ? `${e.stack}\n` : ''}`);
+    process.stderr.write(`minions: ${e.message}\n${e.hint ? `${e.hint}\n` : ''}${env.MINIONS_DEBUG ? `${e.stack}\n` : ''}`);
     process.stdout.write(`${JSON.stringify({ code: e instanceof UsageError ? 'bad-call' : 'stopped', said: null, why: e.message })}\n`);
     return e instanceof Refusal ? e.code : 1;
   };

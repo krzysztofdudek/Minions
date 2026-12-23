@@ -56,6 +56,9 @@ test('say tells an answer given otherwise, a wording that changed, a question th
     [...base, '--pick', '1', '--person', PERSON, '--at', 'today'], ['say', q.item, '--pick', '1', '--json'], ['say', 'Q99', ...base.slice(2), '--pick', '1'], ['say', String(q.slow), ...base.slice(2), '--pick', '1'], [...base, '--pick'],
   ]) assert.deepEqual([refused(args).code, refused(args).said], ['bad-call', null], args.join(' '));
 
+  const two = m.run(['say', q.item, 'Q2', '--pick', '1', '--json']);
+  assert.deepEqual([told(two).code, two.err.match(/^try: minions (.*)$/m)?.[1]], ['bad-call', `say ${q.item} Q2 --pick 1 --json`], 'a person reads the refusal of any command beside it');
+
   m.ok(['edit', String(q.slow), '--title', 'the slow part, in one go', '--words', 'w']);
   const now = m.json(['owner']).waits[0];
   const changed = refused([...base, '--pick', '1', ...who]);
