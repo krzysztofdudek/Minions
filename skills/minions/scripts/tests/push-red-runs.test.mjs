@@ -108,7 +108,7 @@ test('push: a run that answers again after a read of the CI that failed is follo
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   const answer = path.join(e.base, 'ci-state.txt');
   fs.writeFileSync(answer, 'down');
-  const reader = `import fs from 'node:fs';\nconst state = fs.readFileSync(${JSON.stringify(answer)}, 'utf8').trim();\nif (state === 'down') {\n  process.stderr.write('the CI service is down\\n');\n  process.exit(1);\n}\nprocess.stdout.write(JSON.stringify({ state: 'not answering', ended: false, said: 'still going' }));\n`;
+  const reader = `import fs from 'node:fs';\nconst state = fs.readFileSync(${JSON.stringify(answer)}, 'utf8').trim();\nif (state === 'down') {\n  process.stderr.write('the CI service is down\\n');\n  process.exit(1);\n}\nprocess.stdout.write(JSON.stringify({ state: 'not answering', ended: false, said: 'still going', runs: [{ id: 7, name: 'CI', conclusion: '' }] }));\n`;
   e.ok(['set', 'push.ci', script(e, 'reader.mjs', reader), '--words', 'the CI comes from my script']);
   await landCard(e, 'make it');
   const pushed = remote.at('next');
