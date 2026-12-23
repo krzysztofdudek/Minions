@@ -541,8 +541,6 @@ function verdictIn(ctx, review, data, code, text, dir) {
   const breaks = new Map();
   const leaves = new Map();
   data.findings.forEach((raw, i) => {
-    const problem = raw.plain != null && typeof raw.plain !== 'string' ? 'it is not one string' : plainProblem(raw.plain);
-    if (problem) throw plainRefusal(`finding ${i + 1} ("${cut(String(raw.title), 50)}"), which becomes a card unless it is confirmed,`, problem, `do: give it "plain": "<what goes wrong for the owner, and what he loses>" in the verdict, then ${ctx.retry()}`);
     if (raw.difficulty != null && !DIFFICULTIES.includes(raw.difficulty)) throw new Refusal(`finding ${i + 1} ("${cut(String(raw.title), 50)}"): difficulty is mechanical, ordinary, hard or hardest, got ${raw.difficulty}; nothing is recorded`, ctx.retry());
     const at = `finding ${i + 1} ("${cut(String(raw.title), 50)}")`;
     const fix = `do: fix it in the verdict, then ${ctx.retry()}`;
@@ -565,6 +563,8 @@ function verdictIn(ctx, review, data, code, text, dir) {
       if (raw.kind != null && raw.kind !== 'defect') throw new Refusal(`${at} breaks a criterion of a requirement, so it is a defect: its kind is defect or left out; nothing is recorded`, fix);
       leaves.set(raw, leafOf(ctx, review, raw, named, at, `do: write it in one of the forms that block nothing (${LEAF_HOW}), then ${ctx.retry()}`));
     }
+    const problem = leaves.has(raw) ? null : raw.plain != null && typeof raw.plain !== 'string' ? 'it is not one string' : plainProblem(raw.plain);
+    if (problem) throw plainRefusal(`${at}, which becomes a card unless it is confirmed,`, problem, `do: give it "plain": "<what goes wrong for the owner, and what he loses>" in the verdict, then ${ctx.retry()}`);
     if (raw.test != null && proposes(named)) throw new Refusal(`${at} proposes and gives "test": no result shows what nothing written promises yet, so leave it out; nothing is recorded`, fix);
     if (raw.blocks && batch && named.breaks?.test != null && !under.pruning) brokenTest(ctx, review, dir, named.breaks.test, at);
     if (raw.blocks && batch && named.breaks && !under.pruning && !owedBy(b, batch, named.breaks)) throw new Refusal(`${at} sends the batch back for ${sentBackFor(b, named)}, which this batch does not owe: ${OWED}; nothing is recorded`, `do: give it "blocks": false, then ${ctx.retry()}`);
@@ -605,7 +605,7 @@ function verdictIn(ctx, review, data, code, text, dir) {
   for (const raw of data.findings) {
     const about = aboutCard(b, raw, review);
     if (about.outside) lines.push(`"${cut(String(raw.title), 60)}": card ${about.outside.no} is outside this review: charged to no card`);
-    const f = { title: String(raw.title), why: [raw.why, raw.test != null && !raw.blocks && !leaves.has(raw) ? `the test "${raw.test.trim()}" shows it` : null].filter(Boolean).join(' · ') || null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind && raw.kind !== 'requirement' ? raw.kind : proposes(breaks.get(raw)) ? (tree ? 'requirement' : 'task') : 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null, breaks: leaves.get(raw)?.breaks ?? breaks.get(raw).breaks ?? null, brings: leaves.get(raw)?.brings ?? null, redTest: leaves.get(raw)?.redTest ?? null, beyond: !!breaks.get(raw).beyond, argues: breaks.get(raw).argues ?? null, stops: breaks.get(raw).stops ?? null, pruned: breaks.get(raw).pruned };
+    const f = { title: String(raw.title), why: [raw.why, raw.test != null && !raw.blocks && !leaves.has(raw) ? `the test "${raw.test.trim()}" shows it` : null].filter(Boolean).join(' · ') || null, plain: leaves.has(raw) ? b.readsAs({ kind: 'defect', redTest: leaves.get(raw).redTest }, leaves.get(raw).brings).plain : raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind && raw.kind !== 'requirement' ? raw.kind : proposes(breaks.get(raw)) ? (tree ? 'requirement' : 'task') : 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null, breaks: leaves.get(raw)?.breaks ?? breaks.get(raw).breaks ?? null, brings: leaves.get(raw)?.brings ?? null, redTest: leaves.get(raw)?.redTest ?? null, beyond: !!breaks.get(raw).beyond, argues: breaks.get(raw).argues ?? null, stops: breaks.get(raw).stops ?? null, pruned: breaks.get(raw).pruned };
     const result = f.blocks && !f.pruned ? resultGiven(raw, breaks.get(raw)) : null;
     const where = { where: review.kind === 'batch' ? 'batch' : 'review', batch: batch?.id, review: review.id, cwd: dir, repo: review.repo ?? null };
     // a blocking finding whose proof shows nothing is refused, so none is turned into an approval in silence

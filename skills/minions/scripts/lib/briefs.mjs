@@ -937,7 +937,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const aboutNo = cards[0]?.no ?? 1;
   how.push(`${k++}. ${plainHowLine(b, 'Every finding', { stranger: debt })} "title" and "why" are for agents.${debt ? ` A drift entry may reach the owner as a question: write each of its parts the same way. ${strangerHow('him')}` : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
   how.push(namesRequirements(b)
-    ? `${k++}. A finding that blocks must ${BREAKS_HOW}. A finding that blocks nothing: ${LEAF_HOW}. A proposed requirement needs a [run] or [see] line in "done"; a defect holds no text of its own and reads as the criterion and the test it names.`
+    ? `${k++}. A finding that blocks must ${BREAKS_HOW}. A finding that blocks nothing: ${LEAF_HOW}. A proposed requirement needs a [run] or [see] line in "done"; a defect holds no text of its own, no "plain" either, and reads as the criterion and the test it names.`
     : `${k++}. Every finding must ${BREAKS_HOW}. Each needs a [run] or [see] line in "done".`);
   how.push(
     `${k++}. One pass. Write your verdict as JSON into this file, with your file tool, not the shell:`,

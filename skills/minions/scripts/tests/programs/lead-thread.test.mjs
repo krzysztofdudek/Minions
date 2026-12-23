@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, wtOf } from './helpers.mjs';
+import { withEnv, wtOf } from '../board.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { watchEvents } from '../lib/watch.mjs';
-import { makeLeadSender, sendToThread, LEAD_SEND } from '../lib/leadthread.mjs';
+import { watchEvents } from '../../lib/watch.mjs';
+import { makeLeadSender, sendToThread, LEAD_SEND } from '../../lib/leadthread.mjs';
 
 
 function ask(e, text, env) {
@@ -20,7 +20,7 @@ function fakeRunner() {
 }
 
 test('the hub sends one event of the watch once to the thread the console set, and none again after a restart', withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   const runner = fakeRunner();
   assert.deepEqual(await makeLeadSender({ env: e.env(), send: runner.send }).pass([e.dir]), [0]);
   assert.equal(runner.sends.length, 0, 'no thread is set, so nothing is sent');
@@ -49,7 +49,7 @@ test('the hub sends one event of the watch once to the thread the console set, a
 }));
 
 test('a send the thread does not take is tried again, and the console can turn the sending off', withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   e.ok(['watch', 'thread', 'thread-lead']);
   ask(e, 'Which colour should the invoice use?');
   let ok = false;
@@ -86,7 +86,7 @@ test('the send hands the message to T3 on its input, for the thread named', { sk
 });
 
 test('naming a lead thread sends it no message for anything that waited before, and the answer says how many things wait', withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   ask(e, 'Which colour should the invoice use?');
   const said = e.ok(['watch', 'thread', 'thread-lead']);
   assert.match(said, /^the hub sends each event of the watch to the T3 thread thread-lead, once, also across its restarts; 1 thing waits for the lead and is not sent to it$/m);
@@ -104,10 +104,10 @@ test('naming a lead thread sends it no message for anything that waited before, 
 }));
 
 test('while the lead has run no command since the last message to its thread, new events join the next message, one line each, with no line about the default reaction', withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
-  for (const n of [1, 2, 3]) e.ok(['add', `card ${n}`, '--c', '[see] it is done', '--area', `a${n}`, '--words', 'w']);
-  const wt = [1, 2, 3].map((n) => wtOf(e.ok(['dispatch', String(n)])));
-  const stuck = (i, note) => e.ok(['report', `B${i + 1}`, '-'], { cwd: wt[i], input: JSON.stringify({ cards: { [i + 1]: { state: 'stuck', note } } }) });
+  e.board('g', [], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+  const cards = [1, 2, 3].map((n) => e.card(`card ${n}`, '[see] it is done', ['--area', `a${n}`]));
+  const wt = cards.map((no) => wtOf(e.ok(['dispatch', String(no)])));
+  const stuck = (i, note) => e.ok(['report', `B${i + 1}`, '-'], { cwd: wt[i], input: JSON.stringify({ cards: { [cards[i]]: { state: 'stuck', note } } }) });
   stuck(0, 'the first note');
   const sends = [];
   let at = 0;
@@ -131,13 +131,13 @@ test('while the lead has run no command since the last message to its thread, ne
   const [head, ...lines] = sends[1].message.split('\n');
   assert.equal(head, 'Minions here, from the board\'s watch: 2 new things');
   assert.equal(lines.length, 2, 'one line for each event');
-  assert.match(lines[0], /^decide · stuck · Q2 to the lead, from worker w2 of B2 stopped on card 2: "the second note" {3}→ minions answer Q2 "<your answer>"$/);
-  assert.match(lines[1], /^decide · stuck · Q3 to the lead, from worker w3 of B3 stopped on card 3: "the third note" {3}→ minions answer Q3 "<your answer>"$/);
+  assert.match(lines[0], new RegExp(`^decide · stuck · Q2 to the lead, from worker w2 of B2 stopped on card ${cards[1]}: "the second note" {3}→ minions answer Q2 "<your answer>"$`));
+  assert.match(lines[1], new RegExp(`^decide · stuck · Q3 to the lead, from worker w3 of B3 stopped on card ${cards[2]}: "the third note" {3}→ minions answer Q3 "<your answer>"$`));
   assert.doesNotMatch(sends[1].message, /reaction|agreed/);
 }));
 
 test('a question answered while the message is put together is not sent to the lead', withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   e.ok(['watch', 'thread', 'thread-lead']);
   ask(e, 'Which colour should the invoice use?');
   ask(e, 'Which font should the invoice use?');
@@ -159,10 +159,10 @@ test('a question answered while the message is put together is not sent to the l
 }));
 
 test('a note of several lines takes one line in a message of several things', withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
-  for (const n of [1, 2, 3]) e.ok(['add', `card ${n}`, '--c', '[see] it is done', '--area', `a${n}`, '--words', 'w']);
-  const wt = [1, 2, 3].map((n) => wtOf(e.ok(['dispatch', String(n)])));
-  const stuck = (i, note) => e.ok(['report', `B${i + 1}`, '-'], { cwd: wt[i], input: JSON.stringify({ cards: { [i + 1]: { state: 'stuck', note } } }) });
+  e.board('g', [], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+  const cards = [1, 2, 3].map((n) => e.card(`card ${n}`, '[see] it is done', ['--area', `a${n}`]));
+  const wt = cards.map((no) => wtOf(e.ok(['dispatch', String(no)])));
+  const stuck = (i, note) => e.ok(['report', `B${i + 1}`, '-'], { cwd: wt[i], input: JSON.stringify({ cards: { [cards[i]]: { state: 'stuck', note } } }) });
   stuck(0, 'the first note');
   const sends = [];
   let at = 0;
@@ -181,7 +181,7 @@ test('a note of several lines takes one line in a message of several things', wi
 }));
 
 test('a lead that has run no command for an hour since its last message gets all that waits in one message, at most once an hour', withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   e.ok(['watch', 'thread', 'thread-lead']);
   ask(e, 'Which colour should the invoice use?');
   const sends = [];
@@ -219,7 +219,7 @@ test('a lead that has run no command for an hour since its last message gets all
 }));
 
 test('the lead.silent setting of the board sets the hour: ten minutes of silence send what waits', withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   e.ok(['watch', 'thread', 'thread-lead']);
   e.ok(['set', 'lead.silent', '10', '--words', 'ten minutes is enough']);
   ask(e, 'Which colour should the invoice use?');
@@ -244,7 +244,7 @@ test('the lead.silent setting of the board sets the hour: ten minutes of silence
 }));
 
 test('while a sent message waits for the lead to run a command, the hub looks at the board once a minute, and as soon as before once the lead has run one', withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+  e.board('g', [], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
   let at = 0;
   let looks = 0;
   const sends = [];
@@ -269,7 +269,7 @@ test('while a sent message waits for the lead to run a command, the hub looks at
 }));
 
 test("the board's state shows since when the lead is silent and how many things wait for it, and shows nothing once the lead runs a command", withEnv({}, async (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.board('g');
   e.ok(['watch', 'thread', 'thread-lead']);
   ask(e, 'Which colour should the invoice use?');
   await makeLeadSender({ env: e.env(), send: async () => ({ ok: true, said: '' }), now: () => 0 }).pass([e.dir]);

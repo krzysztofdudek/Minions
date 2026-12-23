@@ -18,6 +18,7 @@ import { openReview, openDebtReview } from './reviews.mjs';
 import { enginePlan } from './live.mjs';
 import { withdrawalFor } from './withdrawals.mjs';
 import { sweepOwed } from './owed.mjs';
+import { openCards } from './opens.mjs';
 import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue, budgetReached } from './holds.mjs';
 import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
@@ -854,6 +855,9 @@ export class Tick {
       yield* this.sweepsBeside();
     } else yield* this.lands();
     yield* this.follows();
+    yield;
+    const opened = this.step('the cards for criteria the target does not meet', () => openCards(this.ctx));
+    if (opened) this.say(opened);
     if (!runnerOf(this.b, 'worker')) return this.result('no worker runner');
     const removed = removedRunnerLine(this.ctx);
     if (removed) {

@@ -19,6 +19,7 @@ Record a message of his shaped `<name>: <answer>` as the core says, under Asking
 | `C2: yes` · `C2: drop` · `C2: later` (a change that travels with cards) | `change agree C2` · `change drop C2` · `later C2` |
 | `X1: yes` · `X1: drop` (a proposed pruning) | `prune X1` · `prune drop X1 --why "<his reason, or: dropped at his word>"` |
 | `201: done` · `201: not mine` (his own task) | `tick 201` · `drop 201 --why "<reason>"` |
+| `O3: yes` · `O3: drop` (a text to go out) | `duty agree O3 --read <mark>` (the command `owner` prints) · `duty skip O3 --why "<reason>"` |
 | `157: drop` · `157: bring back` (a card on his daily line) | `drop 157 --why "<reason>"` · `reopen 157` |
 | `turn the engine on` | `engine on`, after the checks in [Leaving it to the engine](<Leaving it to the engine.md>) |
 

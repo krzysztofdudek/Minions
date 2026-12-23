@@ -37,7 +37,7 @@ import { earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, forceRule, lackText, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
 import { accountLines } from './account.mjs';
-import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, matterNames, matterRule, requirementsNamed, HELD, markDoorStart, filesMatters, keepsMatter, namesRequirements, repoNameOf, nameProduct, NO_PRODUCT, criteriaNamed, criterionNo } from './door.mjs';
+import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, isMatter, resultAfter, matterNames, matterRule, requirementsNamed, HELD, markDoorStart, filesMatters, keepsMatter, namesRequirements, repoNameOf, nameProduct, NO_PRODUCT, criteriaNamed, criterionNo } from './door.mjs';
 import { checkWithin, needsReading, withinText, withinMend, withinReqsText } from './within.mjs';
 import { unprovable } from './homes.mjs';
 import { leaves, sameText, textOf } from './rebase.mjs';
@@ -446,7 +446,7 @@ export function docProblem(doc) {
   if (doc == null) return null;
   if (typeof doc !== 'string') return 'the document is one string of markdown';
   const n = normDoc(doc).length;
-  return n > DOC_MAX ? `the document is ${n} characters, and a card's document holds at most ${DOC_MAX}` : null;
+  return n > DOC_MAX ? `the document is ${n} characters, and a document holds at most ${DOC_MAX}` : null;
 }
 
 function docFromFlag(ctx) {
@@ -873,6 +873,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       ...(inp.argues ? { argues: inp.argues } : {}),
       ...(inp.stops ? { stops: inp.stops } : {}),
       ...(inp.finding ? { finding: true } : {}),
+      ...(inp.cut ? { cut: true } : {}),
       ...(matter ? { matter: true } : {}),
       ...(inp.kind === 'requirement' ? { tests: OWN_TESTS } : {}),
       ...(inp.inChange ? { in_change: inp.inChange.id } : {}),
@@ -1160,7 +1161,7 @@ function refuseWithoutPlain(ctx, inputs, single) {
     const problem = plainProblem(inp.plain);
     const notOne = inp.plain != null && typeof inp.plain !== 'string';
     if (inp.brings || !problem || (ctx.isOwner && !notOne)) return;
-    if (single) throw plainRefusal('a card filed without the owner\'s words', problem, ctx.retry('--plain "<what goes wrong for the owner, and what he loses>"', { drop: ['plain'] }));
+    if (single) throw plainRefusal(`a ${inp.kind === 'requirement' ? 'requirement' : 'card'} filed without the owner's words`, problem, ctx.retry('--plain "<what goes wrong for the owner, and what he loses>"', { drop: ['plain'] }));
     throw plainRefusal(`card ${i + 1} of the list ("${cut(String(inp.title ?? ''), 50)}")`, problem, `do: give that card "plain": "<what goes wrong for the owner, and what he loses>" in the list, then ${ctx.retry()}`);
   });
 }
@@ -1323,6 +1324,7 @@ function sameCriterion(x, y) {
 
 function refuseHandBack(ctx, card) {
   if (card.done || card.landed) throw new Refusal(`card ${card.no} is done: the owner's tick closed it, so it stays his`, ctx.cmd(`show ${card.no}`));
+  if (card.accepted) throw new Refusal(`card ${card.no} is a task the owner took: only his exact words hand it back to the agents; nothing is recorded`, ctx.retry(`--words "<the owner's exact words>"`, { drop: ['words', 'by'] }));
   if (card.by !== ctx.who.by) throw new Refusal(`card ${card.no} is the owner's own task, added by ${card.by}: only the agent that added it hands it back to the agents`, ctx.cmd(`show ${card.no}`));
 }
 
@@ -1359,6 +1361,7 @@ function editNeedsOwner(b, card, set) {
 function refuseIntoMatter(ctx, card, set) {
   const b = ctx.board();
   const next = { ...card, ...set };
+  next.result = resultAfter(card, next);
   if (!isMatter(next)) {
     const items = b.itemsOf(card);
     if (items.length) throw new Refusal(`card ${card.no} holds what goes out (${items.map((d) => b.label(d)).join(' ')}), and only a matter, work that does not change the product, holds it; nothing is recorded`, ctx.cmd(`show ${card.no}`));
@@ -1494,7 +1497,7 @@ function editCard(ctx, card) {
   if (a.has('why')) set.why = a.get('why');
   if (a.has('plain')) {
     const problem = ctx.isOwner ? (hasWords(a.get('plain')) ? null : 'it holds no letter or digit') : plainProblem(a.get('plain'));
-    if (problem) throw plainRefusal(`card ${card.no}`, problem, ctx.retry('--plain "<what goes wrong for the owner, and what he loses>"', { drop: ['plain'] }));
+    if (problem) throw plainRefusal(`${card.kind === 'requirement' ? 'requirement' : 'card'} ${card.no}`, problem, ctx.retry('--plain "<what goes wrong for the owner, and what he loses>"', { drop: ['plain'] }));
     set.plain = String(a.get('plain')).trim();
   }
   if (a.has('c') && card.criteria.length) {

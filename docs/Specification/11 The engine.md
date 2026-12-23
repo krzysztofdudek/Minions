@@ -80,6 +80,16 @@ Then, in order:
    **Visits.**
    For each batch that waits for its pull request, no agent runs on it and a visit is due (7.7.1, item 10): start a visit.
    It needs the worker runner and is held by credit and the budgets as any agent; it is no worker, so `wip` does not hold it, and it is no attempt.
+   2e.
+   **Cards for criteria not met.**
+   In each round with the engine on, the engine files one card for each two criteria, in their order, of each agreed leaf that carries a tag on `engine.tags`, or stands under a requirement that carries one, where the target does not meet them.
+   Only `[run]` criteria count: one with no test of its own that proves it, or one whose named test a run on the target failed, did not list or skipped.
+   A named test no run could say anything of (a check that could not start) files nothing.
+   A leaf that is proposed, stale, pruned, put away or on its way with no text in force gets none, nor does a criterion an unfinished card already names (every card neither done nor dropped, one waiting in Ideas or put away too), nor one an agreed change on its way rewords or removes.
+   The card names its leaf and those criteria, carries the leaf's release and engine tags, is no finding, and is accepted at `card.add` as `under` (6.2), with `cut` on the event; with `intake` closed it waits in Ideas.
+   With no `engine.tags` none is filed.
+   A card dropped leaves its criteria with no unfinished card, so the next round files one again.
+   When the engines of two clones file for the same criteria before either heard of the other, the card the record orders second is dropped, naming the first.
 3. **Reviews before landing.**
    For each reported batch that needs one and has no open review: open it and start a reviewer.
    A reviewer that ends without a verdict is started again, `attempts` times in all for one review.
@@ -135,7 +145,7 @@ Then, in order:
    The same holds for steps 3 to 5 and 7: an open batch or a review of a repository with no checkout here (opened on another machine that shares the record) gets no worker and no reviewer from the engine here, and does not escalate; what is coming next shows its worker, its review or its reviewer waiting for `a checkout of <name> here`.
 10. **Idle.**
     Nothing started, nothing running, nothing ready: the engine records nothing and waits.
-    It never invents work.
+    Apart from the cards of 11.1 step 2e, which come from requirements the owner agreed, it never invents work.
     When what is left waits on the owner, `next` says so.
     Only what holds work in his queue counts there (questions that hold cards, his own tasks that hold cards, pull requests he merges); when nothing does and things wait for whoever leads the board, `why` says `nothing to start: 2 things wait for whoever leads the board`.
 

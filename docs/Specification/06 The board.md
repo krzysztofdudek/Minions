@@ -12,7 +12,7 @@ Ready is taken from in this order, so moving a card that is not accepted leaves 
 
 `plain` is the line for the owner; `title` and `why` are for agents.
 It is one to three sentences in the language of the owner's own words on this board: what goes wrong or what he gains, when he would meet it, and what he loses if it is not done; no file, function or setting names, no card or batch numbers, none of the tool's own terms.
-A card filed without the owner's words needs one (`add --plain`, key `plain` in a list), and so does every `found` entry of a report (7.5) and every finding of a verdict (7.6), since any of them can become a card.
+A requirement or a matter filed without the owner's words needs one (`add --plain`, key `plain` in a list), and so does every `found` entry of a report (7.5) and every finding of a verdict (7.6) that can become a card with words of its own, such as a proposed requirement. A found entry or a finding that names an agreed criterion and its failing test needs none: its card holds no text and reads as that criterion.
 Without it, or with one that holds what the owner does not read (a backtick; a card or batch number, also one after the word for a card, a batch or a task in his language, such as `karcie 1482`; a label of the board such as `B12`, for a batch, a check, a decision, a question, a review, a pruning, a change or a run; a file name; a command, such as `minions report` or `git push`; a command flag; a setting name, such as `review.clears`; a function call), or longer than 500 characters, the call is refused, records nothing, and prints the corrected command or what to add to the file.
 The refusal lists every one of them it found, each with its words.
 The owner's own cards need none.
@@ -230,14 +230,14 @@ A place moves no card and holds nothing: it only says which branch counts the ca
 The **owner's own task** (`--for owner`) is work only he can do (only he reaches production) or an action an agent proposes to him.
 It is never dispatched (`card 12 is the owner's own task: he does it himself, and nobody is sent to it`, with the move `tick 12 --words "…"`) and no proposal holds it, so the engine never takes it.
 Filed with his words it is his at once.
-An agent may file one without his words: it carries its plain line (6.1) and what it is about (its `why`, a card in `from` or `related`, or a reference), otherwise it is refused and nothing is recorded; it is then **proposed** and waits in the column `owner` until he takes it (`accept`) or drops it (`drop … --words`; dropping or putting away an owner's task is his, accepted or not).
+An agent may file one without his words: it carries its plain line (6.1) and what it is about (its `why`, a card in `from` or `related`, or a reference), otherwise it is refused and nothing is recorded; it is then **proposed** and waits in the column `owner` until he takes it (`accept`), puts it away or drops it: each takes his words, from the session that leads the board too.
 It is a matter (below): only his words, or a rule of his own words that selects it, let it in.
-The agent that filed a proposed task hands it back with `edit <card> --for agents` while nobody has taken it: the card leaves the column `owner`, waits as an idea until he takes it or drops it, and the lead's intake of the last day lists it as given back to the agents.
+The agent that filed a proposed task hands it back with `edit <card> --for agents` until he takes or ticks it: the card leaves the column `owner`, waits for him as a matter until he takes it or drops it, and the lead's intake of the last day lists it as given back to the agents.
 Only that agent may do it; another agent is refused and the refusal names who filed the task.
 A task he ticked stays his, and once he has accepted it only his own words give it back (`edit <card> --for agents --words "…"`).
 `tick 12 --words "…"` closes it: it records his acceptance when it was proposed, the tick of its `[owner]` criteria when it has any, and `card.done`; `done 12` closes it only with his words.
 A card that waits `after` it is held until it is closed.
-`owner` lists these under `what you do yourself:`, apart from the questions and the ideas, one line each with the cards it holds and the move (`take it: … accept 12 · not yours: … drop 12` while proposed, `when it is done: … tick 12` once his), and under it its plain line; `next` counts them in `on the owner` (`2 tasks of your own`).
+`owner` lists these in `waiting on you` with everything else that waits on him, one line each with the cards it holds and the move (`take it: … accept 12 · not yours: … drop 12` while proposed, `when it is done: … tick 12` once his), and under it its plain line; `next` counts them in `on the owner` (`2 tasks of your own`).
 
 A card **needs** what a machine must reach to work it (`--needs <name>`, several; a name is one word of letters, digits, `.`, `-` and `_`): the test environment that only one virtual machine reaches.
 What a machine reaches is said on that machine and kept in its own `local/reach.json` (`{ "reach": ["test-vm"] }`), never in the record, since a shared record is read on machines that reach different things: `reach <name>…` adds, `reach --drop <name>` removes, `reach` lists.
@@ -310,6 +310,7 @@ Otherwise it waits in `ideas`.
 
 A defect the session that leads the board files with `add --kind defect --under <requirement>.<n>`, under a criterion of a requirement the owner agreed, is accepted at `card.add` with no words of his, unless intake is `closed`: his agreement of the requirement is the authority, and the card stands under that criterion as one `accept --under` puts there.
 The event carries `under`, and the replay takes the card in only while that requirement is agreed and holds that criterion.
+A card the engine cuts for criteria the target does not meet (11.1, step 2e) is accepted the same way: its event carries `under` and `cut`, and every requirement it names is agreed.
 The same defect filed by any agent of the board is a finding and waits like any other, and one filed under a requirement that is not agreed, that is put away or that is on its way waits in `ideas`; the answer says why (`7 breaks criterion 1 of requirement 3, and waits in Ideas: requirement 3 is proposed, not agreed`).
 Filed with the owner's words, it goes in by them whoever files it, and the answer says so (`9 breaks criterion 1 of requirement 2, and is in ready: the owner's words took it in`).
 
