@@ -92,6 +92,7 @@ test('push: a red CI run whose failing tests an open defect already names is add
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'the same failing tests file one defect');
   assert.match(e.thing(held).why, /failed on tests this defect already names: CI \(https:\/\/github\.com\/o\/r\/actions\/runs\/12\)$/);
   const one = redOn(first).card;
+  assert.ok(one, 'the first red run names its defect');
   assert.equal(redOn(second).card, one, 'the second red run is recorded against that defect');
 
   await landCard(e, 'make third', ci.env);
