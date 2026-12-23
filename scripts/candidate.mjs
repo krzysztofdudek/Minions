@@ -94,9 +94,9 @@ export function publicOnly(commits, branch) {
   return held(commit, files[0]);
 }
 
-// the accounts and the address that the tests and the examples of this repository make up
+// the accounts and the addresses that the tests and the examples of this repository make up
 const INVENTED = new Set(['a', 'me', 'node', 'runner']);
-const INVENTED_ADDRESSES = new Set([`100.${64}.0.7`]);
+const INVENTED_ADDRESS = new RegExp(`^(?:100\\.64\\.0\\.7|(?:[\\w-]+\\.)?example\\.ts\\.net)$`);
 const KEY = [
   '-----BEGIN [A-Z ]*PRIVATE KEY-----',
   '\\bgh[pousr]_[A-Za-z0-9]{36}', '\\bgithub_pat_[A-Za-z0-9_]{50}', '\\bsk-(?:[a-z]+-)*[A-Za-z0-9_-]{32}', '\\bAKIA[0-9A-Z]{16}\\b',
@@ -104,7 +104,7 @@ const KEY = [
 ].join('|');
 const RULES = [
   ['a home folder of a person', /(?<![\w.~-])(?:\/|\\{1,2})(?:home|Users)(?:\/|\\{1,2})([\p{L}\p{N}_][\p{L}\p{N}._-]*)/gu, (found) => !INVENTED.has(found[1])],
-  ['an address of a computer', /\b[\w-]+(?:\.[\w-]+)*\.ts\.net\b|\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/gu, (found) => !INVENTED_ADDRESSES.has(found[0])],
+  ['an address of a computer', /\b[\w-]+(?:\.[\w-]+)*\.ts\.net\b|\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/gu, (found) => !INVENTED_ADDRESS.test(found[0])],
   ['what looks like a key or a token', new RegExp(KEY, 'g'), () => true],
 ];
 
