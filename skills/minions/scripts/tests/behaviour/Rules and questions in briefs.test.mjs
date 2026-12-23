@@ -20,7 +20,7 @@ test("the worker, batch reviewer and finding review briefs print the board's rul
   e.ok(['verdict', 'V1', '-', '--code', codeOf(opened)], { cwd: wt, input: JSON.stringify({ findings: [finding], covered: 'all' }) });
   const again = e.ok(['review', 'B1', '--finding', 'V1.1', '--why', 'it holds one']);
   const judged = e.ok(['brief', 'V2', '--code', codeOf(again)]);
-  for (const [brief, line, way] of [[worker, DECIDE_STUCK, 'report the card stuck with the question, and go on with the rest of the batch.'], [reviewer, DECIDE_VERDICT, 'put the question into your verdict as a finding with "blocks": false, and judge the rest.'], [judged, DECIDE_FINDING, 'say "stands" and put the question into "because".']]) {
+  for (const [brief, line, way] of [[worker, DECIDE_STUCK, 'report the card stuck with the question, and go on with the rest of the batch.'], [reviewer, DECIDE_VERDICT, 'put the question into your verdict as a finding with "blocks": false and "beyond": true, and judge the rest.'], [judged, DECIDE_FINDING, 'say "stands" and put the question into "because".']]) {
     assert.equal(line, SAID + way);
     assert.ok(brief.split('\n').includes(line), way);
     assert.match(brief, RULE);

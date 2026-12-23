@@ -163,7 +163,7 @@ A merging batch's brief has no such line: its last rule says the work lands.
 # Reviewer brief · review V2 of batch B3
 You judge work you did not write. Scope: <from, 7 characters>..<to, 7 characters> in <worktree> (`git diff <from>..<to>`). Change no file there.
 Nobody reads this chat: a question goes into what you hand in.
-Decide within the owner's rules: the ones below and the general rules of the person you run for count the same. Where neither settles it, or two settle it differently, put the question into your verdict as a finding with "blocks": false, and judge the rest.
+Decide within the owner's rules: the ones below and the general rules of the person you run for count the same. Where neither settles it, or two settle it differently, put the question into your verdict as a finding with "blocks": false and "beyond": true, and judge the rest.
 
 ## Boundaries
 ## Cards in scope

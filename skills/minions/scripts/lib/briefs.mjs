@@ -36,7 +36,7 @@ import { criterionText } from './input.mjs';
 
 const DECIDE = "Decide within the owner's rules: the ones below and the general rules of the person you run for count the same. Where neither settles it, or two settle it differently, ";
 export const DECIDE_STUCK = `${DECIDE}report the card stuck with the question, and go on with the rest of the batch.`;
-export const DECIDE_VERDICT = `${DECIDE}put the question into your verdict as a finding with "blocks": false, and judge the rest.`;
+export const DECIDE_VERDICT = `${DECIDE}put the question into your verdict as a finding with "blocks": false and "beyond": true, and judge the rest.`;
 export const DECIDE_FINDING = `${DECIDE}say "stands" and put the question into "because".`;
 export const DECIDE_VISIT = `${DECIDE}ask it as one question, as step 4 says, and go on with the rest of the visit.`;
 // an agent the board starts runs without a person at its side, so a skill written for a chat with one would stop it at a question nobody reads
