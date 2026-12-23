@@ -8,7 +8,8 @@
 //
 // The results of tests that nobody names now stay on the machine that has them, for a criterion that names them later.
 import { mentionOf } from './runs.mjs';
-import { nameOf, nameIn } from './names.mjs';
+import { nameOf, nameIn } from './filenames.mjs';
+import { plain } from './shapes.mjs';
 
 const fileOf = ({ file }, repo, check) => `${file}/${nameOf(repo)}/${nameOf(check)}.json`;
 const ofFile = (name) => ({ repo: nameIn(name.split('/').at(-2)), check: nameIn(name.split('/').at(-1).replace(/\.json$/, '')) });
@@ -16,21 +17,22 @@ const keyOf = ({ repo, check }) => `${repo}\0${check}`;
 const partsOf = (key) => { const at = key.indexOf('\0'); return { repo: key.slice(0, at), check: key.slice(at + 1) }; };
 
 // the pieces of one name out of the files that hold it, each with what its file is of
-const under = (files, field) => [...files].filter(([, held]) => Object.hasOwn(held, field)).map(([name, held]) => ({ of: ofFile(name), held: held[field] }));
+const under = (files, field, { value }) => [...files].filter(([, held]) => Object.hasOwn(held, field)).map(([name, held]) => ({ of: ofFile(name), held: value(held[field]) }));
 
 const redIn = (run) => (run.tests ?? []).filter(({ outcome }) => outcome === 'failed').map(({ name }) => name);
 
 export const LAST_RUNS = {
-  write: (kind, map, speller, board) => [...map].map(([key, run]) => {
+  write: (kind, map, { spell }, { board }) => [...map].map(([key, run]) => {
     const of = partsOf(key);
-    return [fileOf(kind, of.repo, of.check), 'last', JSON.stringify({ ...mentionOf(board, run, of), red: redIn(run) })];
+    return [fileOf(kind, of.repo, of.check), 'last', spell(plain({ ...mentionOf(board, run, of), red: redIn(run) }), [...kind.place, key])];
   }),
-  read(kind, files, { after }) {
+  read(kind, files, reader) {
     const map = new Map();
-    after((board, find) => {
-      for (const { of, held } of under(files, 'last')) {
+    const all = under(files, 'last', reader);
+    reader.after((board, find) => {
+      for (const { of, held } of all) {
         const run = find(held, of);
-        if (run.id === null) run.tests ??= held.red.map((name) => ({ name, outcome: 'failed' }));
+        if (run.no === null) run.tests ??= held.red.map((name) => ({ name, outcome: 'failed' }));
         map.set(keyOf(of), run);
       }
     });
@@ -40,15 +42,16 @@ export const LAST_RUNS = {
 };
 
 export const GREEN_RUNS = {
-  write: (kind, map, speller, board) => [...map].map(([key, { green, first }]) => {
+  write: (kind, map, { spell }, { board }) => [...map].map(([key, { green, first }]) => {
     const of = partsOf(key);
     const run = green === board.proofs.last.get(key) ? {} : { run: mentionOf(board, green, of) };
-    return [fileOf(kind, of.repo, of.check), 'green', JSON.stringify({ ...run, ...(first === green ? {} : { since: mentionOf(board, first, of) }) })];
+    return [fileOf(kind, of.repo, of.check), 'green', spell(plain({ ...run, ...(first === green ? {} : { since: mentionOf(board, first, of) }) }), [...kind.place, key])];
   }),
-  read(kind, files, { after }) {
+  read(kind, files, reader) {
     const map = new Map();
-    after((board, find) => {
-      for (const { of, held } of under(files, 'green')) {
+    const all = under(files, 'green', reader);
+    reader.after((board, find) => {
+      for (const { of, held } of all) {
         const green = held.run ? find(held.run, of) : board.proofs.last.get(keyOf(of));
         map.set(keyOf(of), { green, first: held.since ? find(held.since, of) : green });
       }
@@ -67,7 +70,7 @@ function saidOf(x, said, { board, of, last }) {
 
 function readSaid(x, { run: mention, items = 0, not = [] }, { board, of, last, find }) {
   const run = mention ? find(mention, of) : last;
-  if (run.id !== null) return { run, outcomes: board.outcomesIn(run, x) };
+  if (run.no !== null) return { run, outcomes: board.outcomesIn(run, x) };
   const failed = new Map(not);
   const passed = Array.from({ length: items - not.length }, () => ({ name: null, outcome: 'passed' }));
   return { run, outcomes: x.every ? [...not.map(([name, outcome]) => ({ name, outcome })), ...passed] : x.tests.map((name) => ({ name, outcome: failed.get(name) ?? 'passed' })) };
@@ -116,18 +119,19 @@ const resultsIn = (tests) => [...tests].flatMap(([check, repos]) => [...repos].f
 
 // the results of the tests that criteria name now
 export const NAMED_RESULTS = {
-  write(kind, tests, speller, board) {
+  write(kind, tests, { spell }, { board }) {
     const named = board.resultsNamed();
     const files = new Map();
     for (const { of, x } of resultsIn(tests)) {
-      if (named.has(x) && hasResult(x)) files.set(fileOf(kind, of.repo, of.check), [...files.get(fileOf(kind, of.repo, of.check)) ?? [], [listOf(x), JSON.stringify(resultFields(x, board, of))]]);
+      if (named.has(x) && hasResult(x)) files.set(fileOf(kind, of.repo, of.check), [...files.get(fileOf(kind, of.repo, of.check)) ?? [], [listOf(x), spell(plain(resultFields(x, board, of)), [...kind.place, of.check, of.repo, listOf(x)])]]);
     }
     return [...files].map(([name, list]) => [name, 'named', `[\n${list.sort(([a], [b]) => (a < b ? -1 : 1)).map(([, text]) => `  ${text}`).join(',\n')}\n]`]);
   },
-  read(kind, files, { after }) {
+  read(kind, files, reader) {
     const tests = new Map();
-    after((board, find) => {
-      for (const { of, held } of under(files, 'named')) for (const one of held) put(tests, of, resultFrom(one, board, find, of));
+    const all = under(files, 'named', reader);
+    reader.after((board, find) => {
+      for (const { of, held } of all) for (const one of held) put(tests, of, resultFrom(one, board, find, of));
     });
     return tests;
   },
@@ -136,7 +140,7 @@ export const NAMED_RESULTS = {
 
 // and what stays here: those of the others, and the lists that nothing was heard of yet
 export const OTHER_RESULTS = {
-  write({ part, file }, tests, speller, board) {
+  write({ part, file }, tests, speller, { board }) {
     const named = board.resultsNamed();
     const others = resultsIn(tests).filter(({ x }) => !named.has(x) || !hasResult(x));
     const line = ({ of, x }) => `  ${JSON.stringify({ ...of, cmd: x.cmd, only: x.only, ...resultFields(x, board, of) })}`;
@@ -155,18 +159,18 @@ export const OTHER_RESULTS = {
 
 // The results of the gates. Which batches broke one is known to the machine that landed them, so it stands in a file of its own there.
 export const GATES = {
-  write(kind, list, speller, board) {
+  write(kind, list, { spell }, { board }) {
     const files = new Map();
     for (const g of list) {
       const repo = board.repoKey(g.repo);
       const name = fileOf(kind, repo, g.gate);
-      const text = JSON.stringify({ ...(g.repo === repo ? {} : { repo: g.repo }), n: g.n, at: g.at, commit: g.commit, state: g.state, ...(g.since === g.n ? {} : { since: g.since }), red: g.red, filed: g.filed.map(({ part, card }) => ({ part, card })) });
+      const text = spell(plain({ ...(g.repo === repo ? {} : { repo: g.repo }), n: g.n, at: g.at, commit: g.commit, state: g.state, ...(g.since === g.n ? {} : { since: g.since }), red: g.red, filed: g.filed.map(({ part, card }) => ({ part, card })) }), [...kind.place, g.n]);
       files.set(name, [...files.get(name) ?? [], text]);
     }
     return [...files].map(([name, texts]) => [name, 'gate', `[${texts.join()}]`]);
   },
-  read(kind, files) {
-    const all = under(files, 'gate').flatMap(({ of, held }) => held.map(({ repo = of.repo, n, at, commit, state, since = n, red, filed }) => ({ gate: of.check, repo, commit, state, red, broke: [], filed, since, n, at })));
+  read(kind, files, reader) {
+    const all = under(files, 'gate', reader).flatMap(({ of, held }) => held.map(({ repo = of.repo, n, at, commit, state, since = n, red, filed }) => ({ gate: of.check, repo, commit, state, red, broke: [], filed, since, n, at })));
     return all.sort((a, b) => a.n - b.n);
   },
   folder: true,

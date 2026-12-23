@@ -8,6 +8,7 @@
 //
 // What a criterion shares with the text of its requirement, its words and its place, is not told again.
 import { mentionOf } from './runs.mjs';
+import { plain } from './shapes.mjs';
 
 const EMPTY = Object.freeze({ born: null, back: 0, runs: 0, move: null, mended: 0 });
 const PROBE = 'probe';
@@ -46,12 +47,16 @@ function readMark(board, req, index, find, { probe, check, tests, first, once })
 const lookText = ({ by, note, given, n, at, commit, tip, waits, card }) => ({ by, note, ...(given === n ? {} : { given }), n, at, commit, tip, ...listed({ waits }), card });
 const readLook = (board, { by, note, n, given = n, at, commit, tip, waits = [], card }) => ({ by, note, review: [...board.reviews.values()].find((r) => r.verdict?.n === given)?.id ?? null, given, n, at, commit, tip, waits: Object.freeze(waits), card });
 
+// the act that turned a criterion, with what it did under a name of its own: this is no act, only what such a one said
+const turnText = (act) => act && (({ do: what, ...rest }) => ({ ...rest, what }))(act);
+const readTurn = (held) => held && (({ what, n, at, ...rest }) => Object.freeze({ n, at, do: what, ...rest }))(held);
+
 function slotFields(board, req, slot, index) {
   return {
     n: slot.n, ...only({ born: slot.born, back: slot.back, runs: slot.runs, move: slot.move, mended: slot.mended }, EMPTY),
     ...listed({ taken: slot.taken, returned: slot.returned, marks: [...slot.marks].map((mark) => markText(board, req, index, mark)), looks: slot.looks.map(lookText) }),
     met: slot.met, ...(slot.ok === slot.met ? {} : { ok: slot.ok }),
-    ...only({ metAt: slot.metAt, lostAt: slot.lostAt }, { metAt: null, lostAt: null }),
+    ...only({ metAt: turnText(slot.metAt), lostAt: turnText(slot.lostAt) }, { metAt: null, lostAt: null }),
   };
 }
 
@@ -60,7 +65,7 @@ function readSlot(board, req, find, c, index, held) {
   for (const act of [metAt, lostAt]) frozen(act?.cards);
   return {
     req: req.id, c, n, born: frozen(born), back, runs, move: frozen(move), mended, taken, returned,
-    marks: new Map(marks.map((mark) => readMark(board, req, index, find, mark))), looks: looks.map((look) => readLook(board, look)), ok, met, metAt: frozen(metAt), lostAt: frozen(lostAt),
+    marks: new Map(marks.map((mark) => readMark(board, req, index, find, mark))), looks: looks.map((look) => readLook(board, look)), ok, met, metAt: readTurn(metAt), lostAt: readTurn(lostAt),
   };
 }
 
@@ -72,7 +77,7 @@ export const STANDING = {
   write(p, req, { spell, place }, board) {
     const current = isCurrent(p, req);
     const slotText = (list, slot, index) => {
-      const text = JSON.stringify(slotFields(board, req, slot, list === 'now' ? index : null));
+      const text = spell(plain(slotFields(board, req, slot, list === 'now' ? index : null)), [...place, list, index]);
       const words = current && list === 'now' && slot.c === req.criteria[index] ? null : spell(slot.c, [...place, list, index, 'c']);
       return words === null ? text : `{"c":${words},${text.slice(1)}`;
     };
@@ -93,7 +98,7 @@ const ofProbe = ({ id }) => ({ probe: id });
 
 // what the command of a probe showed last on the target
 export const LAST_RUN = {
-  write: (run, probe, speller, board) => JSON.stringify(mentionOf(board, run, ofProbe(probe))),
+  write: (run, probe, { spell, place }, board) => spell(plain(mentionOf(board, run, ofProbe(probe))), place),
   read: (held, probe, board, find) => find(held, ofProbe(probe)),
 };
 
@@ -105,7 +110,7 @@ export const RETIRED = {
 
 // the last time it passed there, and since when it does
 export const GREEN_RUN = {
-  write: ({ green, first }, probe, speller, board) => JSON.stringify({ ...mentionOf(board, green, ofProbe(probe)), ...(first === green ? {} : { since: mentionOf(board, first, ofProbe(probe)) }) }),
+  write: ({ green, first }, probe, { spell, place }, board) => spell(plain({ ...mentionOf(board, green, ofProbe(probe)), ...(first === green ? {} : { since: mentionOf(board, first, ofProbe(probe)) }) }), place),
   read(held, probe, board, find) {
     const green = find(held, ofProbe(probe));
     return { green, first: held.since ? find(held.since, ofProbe(probe)) : green };

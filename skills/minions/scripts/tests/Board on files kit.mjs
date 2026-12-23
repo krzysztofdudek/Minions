@@ -1,8 +1,9 @@
 // Whether two boards are one and the same: a board that was written down, read back and gone on from beside the board that went on without it.
-import { Board, fold } from '../lib/state.mjs';
+import { Board, HANDLED, fold } from '../lib/state.mjs';
 import { readEvents } from '../lib/store.mjs';
 import { lengthenRecord } from './Long record kit.mjs';
 import { act } from '../lib/record/use-cases/act.mjs';
+import { ACTS } from '../lib/record/domain/gate.mjs';
 import { NOT_WRITTEN } from '../lib/record/domain/kinds.mjs';
 import { changesBetween, readBoard, writeBoard } from '../lib/record/domain/board.mjs';
 
@@ -11,7 +12,7 @@ const inOrder = (set) => new Set([...set].sort());
 const byId = (list) => [...list].sort((a, b) => (a.id < b.id ? -1 : 1));
 
 // Worked out again from what is written, so it has to come out the same too. Each is only ever asked for one key, so the order of their keys is no part of them.
-const WORKED_OUT = { endedRuns: inOrder, runIdx: ({ probe, check, batch }) => ({ probe: byKey(probe), check: byKey(check), batch: byKey(batch) }), siftIdx: byKey, targetMoves: byKey };
+const WORKED_OUT = { endedRuns: inOrder, runIdx: ({ probe, check, batch }) => ({ probe: byKey(probe), check: byKey(check), batch: byKey(batch) }), siftIdx: byKey };
 
 const nested = (x) => (x instanceof Map ? byKey(new Map([...x].map(([key, inner]) => [key, nested(inner)]))) : x);
 
@@ -159,4 +160,102 @@ export function throughStore(hands, board, own = new Map()) {
   if (refused ?? gaveUp) throw new Error(refused ?? gaveUp);
   for (const [name, text] of changesBetween(own, written.own)) text === null ? own.delete(name) : own.set(name, text);
   return { own, back: () => readFiles({ shared: hands.store.read().files, own }) };
+}
+
+const MAKES_OWN = { 'batch.open': 'w', run: 'R', 'review.open': 'r', 'agent.start': 'A', 'lead.open': 'L' };
+const APART = 7_000_000;
+// the names the tool gives after such a number, whole or in what a rule accepts
+const GIVEN_NAME = /^(by:)?([wrAL])(\d+)((?:-\d+)?)$/;
+const NAMES_IN = ['by', 'worker', 'reviewer', 'carrier', 'agent', 'accepts'];
+const PLACES_IN = ['pid', 'thread', 'log', 'worktree', 'path'];
+
+// The same acts, where whatever only one machine knows can be told by its text: the number of each batch, run, review, agent and call of a lead, the names
+// made from them, and each process, thread, log and folder hold a number 7000xxx or 7500xxx, which nothing else on the board has.
+export function numberedApart(acts) {
+  let places = 0;
+  const seen = new Map();
+  const marked = (key, value) => {
+    const name = `${key} ${value}`;
+    if (!seen.has(name)) seen.set(name, APART + 500_000 + (places += 1));
+    return key === 'pid' ? seen.get(name) : `${key}-${seen.get(name)}`;
+  };
+  return structuredClone(acts).map((e) => {
+    if (Object.hasOwn(MAKES_OWN, e.do) && Number.isInteger(e.no)) e.no += APART;
+    for (const key of NAMES_IN) if (typeof e[key] === 'string') e[key] = e[key].replace(GIVEN_NAME, (_, by = '', letter, no, more) => `${by}${letter}${Number(no) + APART}${more}`);
+    for (const key of PLACES_IN) if (e[key] != null && (key !== 'path' || e.do === 'visit.checkout')) e[key] = marked(key, e[key]);
+    return e;
+  });
+}
+
+// The places in the files every machine gets that hold something only one machine has, wherever it stands in a text; board: folded from numberedApart
+export function namesInShared(board, { shared }) {
+  const ids = ['batches', 'runs', 'reviews', 'agents', 'leads'].flatMap((part) => [...board[part].keys()]);
+  const looked = new RegExp(`.{0,40}(?:(?<!\\d)7[05]00\\d{3}(?!\\d)${ids.map((id) => `|(?<![\\w-])${id.replaceAll('.', '\\.')}(?!\\d)`).join('')})`, 'g');
+  // the hash of a commit may hold such digits too
+  return [...shared].flatMap(([name, text]) => [...text.replace(/\b[0-9a-f]{40}\b/g, 'commit').matchAll(looked)].map((m) => `${name}: ${m[0]}`));
+}
+
+// the acts that change a board and that the gate to what every machine gets does not know
+export const unlistedActs = () => HANDLED.filter((kind) => !ACTS.has(kind));
+
+// The acts of a board and after them one more, of the owner's: the last one of this kind said again by him, or for a kind that is not among them one that names
+// everything such an act may name; ofWork: whether the kind is about the work of one machine
+export function saidByHim(acts, kind, ofWork) {
+  const said = acts.findLast((e) => e.do === kind);
+  const one = (part) => acts.findLast((e) => e.do === part)?.id ?? null;
+  const [batch, review, run, agent, lead, card, question] = ['batch.open', 'review.open', 'run', 'agent.start', 'lead.open', 'card.add', 'question'].map(one);
+  const names = { batch, review, run, agent, lead, card, cards: [card], question, items: [`merge:${batch}`], until: { day: '2999-01-01' }, ref: batch, finding: `${review}:0`, machine: 'attic', tests: [], rank: 1, set: {}, text: 'so', title: 'so', what: 'so', tag: 'spring', key: 'checks.slow.cmd', value: 'exit 0', priority: 1, index: 0, criterion: 0, no: 90, commit: 'd'.repeat(40), goal: 'a shop', runner: 'cmd', repo: 'shop', role: 'worker', answer: 'none', gate: 'nightly', version: '1.0.0' };
+  const places = { pid: 51, thread: 'told', log: 'kept', worktree: '/w', path: '/w' };
+  const { n, at } = acts.at(-1);
+  return [...acts, { ...(said ?? { ...names, ...(ofWork ? places : {}) }), do: kind, id: 'attic.said.1', n: n + 1, at, by: 'owner', via: 'lead', words: 'yes' }];
+}
+
+// A board where the review of what landed looks at a page that a requirement asks somebody to see, a pull request was put off by the owner, he started an agent
+// again, a rule takes in what one worker files, that worker's agent asked him, and his answer went to a thread.
+export function lookedAtInReview() {
+  const at = '2026-12-20T10:00:00Z';
+  const [from, to, tip] = ['a', 'b', 'c'].map((x) => x.repeat(40));
+  const owner = { by: 'owner', via: 'lead', words: 'yes' };
+  const card = { do: 'card.add', tags: [], after: [], caused_by: [] };
+  const page = { requirements: [{ requirement: 'm.3', text: 3, tense: 'builds' }], changes: [], commits: [tip], tests: [] };
+  return [
+    { ...owner, do: 'init', goal: 'a shop', target: 'main', mode: 'local', loop: 'shop', commit: from, standing: true },
+    { ...owner, ...card, no: 1, title: 'the shop', plain: 'It sells.', criteria: [], kind: 'requirement', rank: 1 },
+    { ...owner, ...card, no: 2, title: 'the page', plain: 'It shows the shop.', criteria: [{ text: 'reads well', by: 'see' }], kind: 'requirement', from_cards: ['m.2'], rank: 2 },
+    { ...owner, ...card, no: 3, brings: [{ ref: 'm.3', criteria: [1] }], kind: 'task', from_cards: ['m.3'], rank: 3 },
+    { by: 'lead', do: 'batch.open', no: 1, cards: ['m.4'], prior: { 'm.4': null }, worker: 'w1', repo: 'shop', branch: 'page', base: from, worktree: '/w/page' },
+    { by: 'w1', do: 'batch.report', batch: 'm.5', carrier: 'w1', tip, cards: { 'm.4': { state: 'done' } }, commits: { 'm.4': [tip] } },
+    { ...owner, do: 'later', items: ['merge:m.5'], until: { day: '2999-01-01' } },
+    { by: 'engine', do: 'agent.start', no: 1, role: 'worker', ref: 'm.5', runner: 'cmd', pid: 41, attempt: 1 },
+    { ...owner, do: 'agent.resume', agent: 'm.8', pid: 42, thread: 'first', again: true },
+    { ...owner, do: 'decision', no: 1, text: 'what it files goes in', scope: ['all'], accepts: 'by:w1' },
+    { by: 'A1', do: 'question', no: 1, text: 'blue or red?', to: 'owner', blocks: [], card: 'm.4' },
+    { ...owner, do: 'answer', question: 'm.11', text: 'blue', take: true },
+    { by: 'lead', do: 'answer.taken', question: 'm.11', answer: 'm.12', thread: 'second' },
+    { by: 'w1', do: 'batch.landing', batch: 'm.5', commit: to, from },
+    { by: 'w1', do: 'batch.land', batch: 'm.5', commit: to, depth: 3, auto: true, protect: [], lines: 1, req: 'checkpoint', from, commits: { 'm.4': [tip] }, stood: {}, served: { 'm.4': page }, files: ['page.txt'] },
+    { by: 'lead', do: 'review.open', no: 1, kind: 'debt', repo: 'shop', from, to, reviewer: 'r1', worktree: '/w/review', round: 1 },
+    { by: 'r1', do: 'review.verdict', review: 'm.16', verdict: 'approve', findings: [], drift: [], entries: true },
+    { by: 'lead', do: 'run', no: 1, check: 'fast', cmd: 'exit 0', repo: 'shop', where: 'batch', batch: 'm.5', commit: to, state: 'running', pid: 43, log: 'kept' },
+  ].map((e, i) => ({ id: `m.${i + 1}`, n: i + 1, at, ...e }));
+}
+
+// what another machine of the board has when it got the shared files and has done nothing itself
+export const onAnotherMachine = ({ shared }) => readFiles({ shared, own: writeBoard(fold([])).own });
+
+// the files as they stand once every day of this machine's log is gone
+export const withoutLog = ({ shared, own }) => ({ shared, own: new Map([...own].filter(([name]) => !/^log\/[^/]+\/[^/]+\.json$/.test(name))) });
+
+// agents that no command of a test starts: a worker that ran into its limit, one that works now, and a call of the lead that was answered
+export function withAgents(acts, ref) {
+  const { n, at } = acts.at(-1);
+  const act = (seq, more) => ({ id: `attic.a${seq}.${seq}`, n: n + seq, at, by: 'engine', ...more });
+  const first = act(1, { do: 'agent.start', no: 1, role: 'worker', ref, runner: 'cmd', model: 'small', pid: 41, attempt: 1 });
+  const lead = act(4, { do: 'lead.open', no: 1, situation: 'question', ref: null });
+  return [
+    ...acts, first,
+    act(2, { do: 'agent.end', agent: first.id, state: 'limit', exit: 1, secs: 9, limit: 'the limit of the day is reached' }),
+    act(3, { do: 'agent.start', no: 2, role: 'worker', ref, runner: 'cmd', model: 'small', pid: 42, attempt: 2 }),
+    lead, act(5, { do: 'lead.close', lead: lead.id, note: 'so be it' }),
+  ];
 }

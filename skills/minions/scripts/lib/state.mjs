@@ -103,6 +103,14 @@ export function engineApplies(state, e) {
 }
 
 const SHARED = new Set(['run', 'run.end']);
+// The owner's acts are read on every machine of the board. Of one that is about the work of one machine they say that he did it, when and in which words.
+// The record refuses such an act with more than that (lib/record/domain/gate.mjs), and one that is on neither list.
+const MACHINE_ACTS = new Set([
+  'agent.end', 'agent.gone', 'agent.resume', 'agent.start', 'answer.taken', 'batch.adopt', 'batch.cancel', 'batch.fail', 'batch.green', 'batch.join', 'batch.keep', 'batch.land', 'batch.landing', 'batch.mark', 'batch.open',
+  'batch.pr', 'batch.report', 'batch.retry', 'batch.revert', 'batch.reverting', 'batch.stand', 'batch.sweep', 'batch.takeover', 'batch.unreverting', 'batch.unshown', 'finding.end', 'gate', 'lead.close', 'lead.open',
+  'pr.blind', 'pr.seen', 'pr.wake', 'push', 'push.held', 'remote.down', 'remote.up', 'review.code', 'review.open', 'review.settle', 'review.verdict', 'run', 'run.end', 'runner.fail', 'sift', 'visit.checkout',
+]);
+const actAlone = ({ id, n, at, do: act, by, words, via, batch }) => Object.fromEntries(Object.entries({ id, n, at, do: act, by, words, via, batch }).filter(([, value]) => value !== undefined));
 export const SHAPING = ['card.add', 'card.edit', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.priority', 'card.return', 'card.agree', 'tag'];
 const ENDS = ['batch.land', 'batch.cancel', 'batch.revert'];
 
@@ -297,7 +305,7 @@ export class Board {
     this.byId.set(e.id, e);
     this.n = Math.max(this.n, e.n);
     this.at = e.at;
-    if (e.by === 'owner') this.ownerActs.push(e);
+    if (e.by === 'owner') this.ownerActs.push(MACHINE_ACTS.has(e.do) ? actAlone(e) : e);
     keepWritten(this, e);
     const h = HANDLERS[e.do];
     const from = e.card === undefined ? undefined : this.cards.get(e.card)?.from_cards;
@@ -1455,8 +1463,6 @@ export class Board {
 
   // what the record of what stands does not hold, since the board has it from what the record does hold; asked once, when the board was read from there
   workOut() {
-    const moves = [...this.batches.values()].flatMap((x) => [x.landed?.result ? null : x.landed, x.reverted]).filter(Boolean).sort((x, y) => x.n - y.n);
-    for (const { commit, checked, n } of moves) for (const c of [commit, checked]) if (c && !this.targetMoves.has(c)) this.targetMoves.set(c, n);
     workOutProofs(this);
   }
 
@@ -4466,7 +4472,7 @@ const HANDLERS = {
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, landing: null, machine: e.machine ?? null, here: !!e.here, own: !!e.own, snapshot: e.snapshot ?? null, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null, onTip: e.on_tip ?? (e.on ? e.base ?? null : null),
-      state: 'open', reports: [], marks: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
+      state: 'open', reports: [], marks: [], fails: [], backs: 0, lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], left: [], blind: null,
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
       carrier: e.carrier ? { name: e.carrier, n: e.n, at: e.at } : null, stands: [], tally: newTally(), verdicts: [],
@@ -4557,7 +4563,6 @@ const HANDLERS = {
     if (e.kind === 'closed') batch.pr = null;
     batch.state = 'back';
     if (e.kind !== 'question' && e.kind !== 'criteria' && e.kind !== 'wording' && e.kind !== 'readagain') batch.backs++;
-    batch.backList.push(f);
     batch.lastBack = f;
     buildsUnder(b, batch, e.at);
   },
@@ -4788,7 +4793,6 @@ const HANDLERS = {
         batch.state = 'back';
         batch.backs++;
         batch.lastBack = { kind: 'changes', review: r.id, n: e.n, at: e.at };
-        batch.backList.push(batch.lastBack);
         buildsUnder(b, batch, e.at);
       }
       if (batch) touch(batch, e);
@@ -4834,7 +4838,7 @@ const HANDLERS = {
   },
   'answer.taken'(b, e) {
     const a = b.questions.get(e.question)?.answer;
-    if (a?.id === e.answer) a.taken ??= { thread: e.thread, at: e.at };
+    if (a?.id === e.answer) a.taken ??= { at: e.at };
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
@@ -5085,6 +5089,9 @@ const HANDLERS = {
 };
 
 HANDLERS.series = HANDLERS.tag;
+
+// the names of the acts that change a board; the record asks of each whether another machine may get it (lib/record/domain/gate.mjs)
+export const HANDLED = Object.keys(HANDLERS);
 
 function closeDuty(b, e, state, note) {
   const d = b.duties.get(e.duty);

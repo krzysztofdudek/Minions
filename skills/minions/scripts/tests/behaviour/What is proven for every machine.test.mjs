@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { withEnv, script, commitFile, wtOf } from '../board.mjs';
 import { dice } from '../Random orders kit.mjs';
 import { play } from '../Random orders of the board kit.mjs';
-import { actsIn, boardOf, differences, readFiles, writeBoard, writtenAndRead } from '../Board on files kit.mjs';
+import { actsIn, boardOf, differences, lookedAtInReview, namesInShared, numberedApart, readFiles, writeBoard, writtenAndRead } from '../Board on files kit.mjs';
 import { begunAgain, board as shop, mend, sentBack } from '../Mended findings kit.mjs';
 import { metOf } from '../../lib/proofs.mjs';
 import { changesBetween } from '../../lib/record/domain/board.mjs';
@@ -14,10 +14,12 @@ const OF_A_CRITERION = /^"(standing|named)": /;
 // what the shared files say of what is proven, each line with its file: whole files, and of a card what it holds of its criteria
 const provenLines = ({ shared }) => [...shared].flatMap(([name, text]) => text.split('\n').filter((line) => PROVEN.test(name) || (name.startsWith('cards/') && OF_A_CRITERION.test(line))).map((line) => ({ name, line })));
 
-// the lines that name a run, a review or a batch of the board, by its id or by its number
+// the lines that name a run, a review or a batch of the board, by its id or by its number, or an agent by the name made of such a number
 function namingOwn(board) {
   const things = [['R', board.runs], ['V', board.reviews], ['B', board.batches]];
   const names = things.flatMap(([letter, map]) => [...map.values()].flatMap(({ id, no }) => [`"${id}"`, `"${id}:`, `"${letter}${no}"`]));
+  const people = [...board.batches.values()].flatMap((x) => x.workers).concat([...board.reviews.values()].map((x) => x.reviewer), [...board.agents.values()].map((x) => `A${x.no}`));
+  names.push(...people.filter((name) => /^[wrA]\d/.test(name)).map((name) => `"${name}"`));
   return provenLines(writeBoard(board)).filter(({ line }) => names.some((name) => line.includes(name)));
 }
 
@@ -87,6 +89,26 @@ test('a review that sent work back and a finding with a probe leave no name of t
     assert.deepEqual(readings(elsewhere(board)), readings(board), `after ${n} acts`);
   });
 }));
+
+test('after a review looked at landed work, a worker named the test of a criterion, and a command that a reviewer filed was retired, no shared file holds the name of a worker or a reviewer, and this machine reads each of them back', () => {
+  const played = lookedAtInReview();
+  const { at } = played[0];
+  const more = [
+    { by: 'w1', do: 'criterion.tests', card: 'm.3', criterion: 0, check: 'fast', tests: ['the page opens'] },
+    { by: 'r1', do: 'card.see', cards: ['m.3'], note: 'it reads well' },
+    { by: 'r1', do: 'probe.add', no: 1, card: 'm.4', cmd: 'exit 1', review: 'm.16' },
+    { by: 'w1', do: 'probe.retire', probe: 'more.3', why: 'mended', mended: 'm.5' },
+  ];
+  const acts = numberedApart([...played, ...more.map((x, i) => ({ id: `more.${i + 1}`, n: played.length + 1 + i, at, ...x }))]);
+  eachBoard(acts, (board, n) => {
+    assert.deepEqual(namesInShared(board, writeBoard(board)), [], `after ${n} acts`);
+    assert.deepEqual(differences(writtenAndRead(board), board).found, [], `after ${n} acts`);
+  });
+  const board = boardOf(acts);
+  const [probe] = board.probes.values();
+  const page = board.cards.get('m.3');
+  assert.deepEqual([page.standing.now[0].looks.map((x) => x.by), page.sees.map((x) => x.by), page.named[0].by, probe.by, probe.retired.by].flat(), ['r7000001', 'r7000001', 'w7000001', 'r7000001', 'w7000001']);
+});
 
 test('a gate, the CI, a source, a version and what waits for a look after a landing have files of their own that name no batch, and the machine they came from has its own back', withEnv({}, (e) => {
   trimmed(e);
