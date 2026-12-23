@@ -56,7 +56,7 @@ test('the worked example of the part runs as it is written', withEnv({}, (e) => 
   e.ok(['add', 'totals add up', '--kind', 'requirement', '--from', '1', '--plain', 'A total adds up.', '--c', '[see] totals add up', '--words', 'go']);
   e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'an order goes through', '--ref', 'jira:ABC-12', '--by', 'jira-pass']);
   for (const s of steps) assert.equal(e.ok(argv(s.cmd)).split('\n')[0], s.says);
-  assert.match(e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'a coupon is used once', '--ref', 'jira:ABC-14', '--by', 'jira-pass']), /^5 ideas /);
+  assert.match(e.ok(['add', '--kind', 'defect', '--under', '2.1', '--test', 'a coupon is used once', '--ref', 'jira:ABC-14', '--again', '--by', 'jira-pass']), /^5 ideas /);
   assert.match(e.ok(['show', '4']), /^ready /m);
   assert.match(e.ok(['show', '3']), /^ideas /m);
 }));

@@ -25,7 +25,7 @@ test('a version names a requirement whose work came in since the last version wi
   const name = (i, words_) => `Thing ${'abcdefghijk'[i]} reads ${words_}`;
   const rows = TABLE.map((row, i) => ({ ...row, i, two: row.proof === 'none', leaf: e.leaf(name(i, 'old'), row.proof === 'none' && row.text !== 'before' ? ['[see] one', '[see] two'] : '[see] one') }));
   const work = (row, criterion) => {
-    const card = e.ok(['add', '--under', `${row.leaf}.${criterion}`, ...words]).match(/^(\d+) /m)[1];
+    const card = e.ok(['add', '--under', `${row.leaf}.${criterion}`, '--again', ...words]).match(/^(\d+) /m)[1];
     const wt = wtOf(e.ok(['dispatch', card]));
     const file = `${row.leaf}-${criterion}-${batches}.txt`;
     commitFile(wt, file, `${file}\n`, file);
