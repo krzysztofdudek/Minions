@@ -16,7 +16,7 @@ import { productText } from './shipping.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid, namedEarlier, isNamed } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
-import { isMatter, thingOf } from './door.mjs';
+import { isMatter, resultAfter, thingOf } from './door.mjs';
 import { notRunOf } from './runs.mjs';
 import { newLasts, keepLasts, resultKey } from './lasts.mjs';
 import { newTally, keepTally, triesUsed, backsCharged, greenKey, twinKey, knownByChecks } from './tally.mjs';
@@ -3907,6 +3907,15 @@ const HANDLERS = {
     const owned = c.for === 'owner';
     if ('from_cards' in e.set) relink(c, e);
     setCard(b, c, set);
+    c.result = resultAfter({ for: owned ? 'owner' : null }, c);
+    // handed back before he took it, it still waits for him
+    if (owned && c.for !== 'owner' && !c.accepted) {
+      c.handedBack = true;
+      c.thing = thingOf(b, c);
+    } else if (!owned && c.for === 'owner' && !c.accepted) {
+      delete c.handedBack;
+      c.thing = thingOf(b, c);
+    }
     if (c.kind === 'requirement') reword(b, c, criteria, e);
     if (names && !workIn(c)) {
       c.brings = namedLeaves(set.brings, c.brings ?? []);

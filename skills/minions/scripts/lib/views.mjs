@@ -38,7 +38,7 @@ import { reviewStalled, stallText } from './engine.mjs';
 import { leftCodeLines } from './lines.mjs';
 import { showRef, refRows } from './refs.mjs';
 import { tagArg, byFamily, familyOf, canonTag, actName, tagEventText, tickedTag, sortTags, tagProgressText } from './tags.mjs';
-import { owedLines, openDuties, dutyJson, itemLine, itemLines, itemJson } from './owed.mjs';
+import { owedLines, openDuties, openItems, itemMove, dutyJson, itemLine, itemLines, itemJson } from './owed.mjs';
 import { creditOut, creditLine } from './credit.mjs';
 import { driftOf } from './drift.mjs';
 import { waitingByBranch, waitingJson, waitingCount } from './requirements.mjs';
@@ -58,8 +58,8 @@ import { pruningLines, pruningJson, pruningRow, stageText, hangsText, proposalWa
 import { changeLines, changeJson, changeRow, touchOf, touchLines, countsText, partText, lackText } from './changes.mjs';
 import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
-import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, sayLine, traceSay } from './foryou.mjs';
-import { traceAsked, traceLine, doorOn, unbacked, firstDayText, isMatter } from './door.mjs';
+import { questionSay, tickSay, ideaSay, taskSay, textSay, mergeSay, changeSay, laterSay, lookSay, sayLine, traceSay } from './foryou.mjs';
+import { traceAsked, traceLine, doorOn, unbacked, firstDayText, isMatter, filedMatter, matterRule } from './door.mjs';
 import { MATTER_PLACE } from './homes.mjs';
 import { renameText, earlierOf, earlierText, isNamed } from './rewording.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
@@ -224,10 +224,14 @@ export function ownJson(b) {
   return ownTasks(b).map((t) => ({ no: t.card.no, name: String(t.card.no), say: taskSay(String(t.card.no), t.proposed), title: t.card.title, plain: t.card.plain ?? null, why: t.card.why ?? null, proposed: t.proposed, by: t.card.by, since: t.card.at, holds: t.holds.map((x) => x.no), refs: t.card.refs, from: b.cameFrom(t.card).map((x) => x.no), related: b.relatedOf(t.card).map((x) => x.no), place: b.placeOf(t.card) }));
 }
 
-export function ownerCounts(b) {
-  const qs = b.ownerQuestions();
-  const m = merges(b);
-  return { own: ownTasks(b).length, questions: qs.length, onDefault: qs.filter((q) => q.default).length, merges: m.count, mergeAreas: m.areas.length, ideas: ownerIdeas(b).length };
+// counts the owner's list itself, so no other way of counting can differ from it; the proposed requirements are counted by branch, beside these
+export function ownerCounts(ctx) {
+  const b = ctx.board();
+  const items = ownerItems(ctx);
+  const of = (kind) => items.filter((it) => it.kind === kind);
+  const qs = of('question');
+  const m = merges(b, new Set(of('merge').map((it) => it.ref)));
+  return { own: of('task').length, questions: qs.length, onDefault: qs.filter((q) => q.default).length, merges: m.count, mergeAreas: m.areas.length, ideas: of('idea').filter((it) => b.cards.get(it.ref).kind !== 'requirement').length, changes: of('change').length, looks: of('look').length, texts: of('text').length };
 }
 
 function laterCandidates(b) {
@@ -291,8 +295,8 @@ function prTitle(url) {
   return n ? `Pull request #${n}` : 'The pull request';
 }
 
-export function merges(b) {
-  const list = b.prBatches().filter((x) => b.ownerMerges(x) && !b.laterOf(`merge:${x.id}`));
+export function merges(b, only = null) {
+  const list = b.prBatches().filter((x) => b.ownerMerges(x) && !b.laterOf(`merge:${x.id}`) && (!only || only.has(x.id)));
   const areas = [...new Set(list.map((x) => `${b.otherRepo(x.repo) ? `${x.repo}:` : ''}${x.area ?? ''}`).filter((a) => !a.endsWith(':') && a))];
   return {
     count: list.length, areas,
@@ -412,18 +416,20 @@ export function digest(ctx, { withRules = true } = {}) {
   if (known.length) workLines.push(`known red, being fixed, holding no landing: ${known.map((k) => `${b.knownText(k)} on ${b.branchOf(k.repo)}`).join(' · ')}     → ${ctx.m} show ${known[0].card.no}`);
   const handed = handedList(ctx);
   for (const x of handed) workLines.push(`running: ${x.batch} · cards ${first(x.cards, 12)} · worker ${x.worker}${x.waits ? ` · ${x.waits}` : ''} · led by the session ${x.session}, which handed it out`);
-  const held = withheldWaits(ctx);
-  const c0 = ownerCounts(b);
-  const o = { ...c0, ideas: c0.ideas - held.filter((x) => x.kind === 'idea').length };
+  const o = ownerCounts(ctx);
   const op = [];
   const unwritten = writeUpItems(ctx).length;
   if (o.questions || unwritten) op.push(`${plural(o.questions, 'question')} written${o.onDefault ? ` (${o.onDefault} running on ${o.onDefault > 1 ? 'their defaults' : 'its default'})` : ''}`, `${plural(unwritten, 'thing')} to write up`);
   if (o.ideas) op.push(`${plural(o.ideas, 'idea')} to accept or put away`);
   if (o.own) op.push(plural(o.own, 'task of your own', 'tasks of your own'));
-  if (o.merges) op.push(mergesText(merges(b)));
+  if (o.merges) op.push(mergesText({ count: o.merges, areas: { length: o.mergeAreas } }));
+  if (o.looks) op.push(`${plural(o.looks, 'result')} to look at`);
+  if (o.changes) op.push(`${plural(o.changes, 'change')} to decide`);
+  if (o.texts) op.push(`${plural(o.texts, 'text')} to send`);
   const ownerLines = [];
   if (op.length) ownerLines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
-  const waiting = waitingByBranch(b);
+  const listed = new Set(ownerItems(ctx).filter((it) => it.kind === 'idea').map((it) => it.ref));
+  const waiting = waitingByBranch(b, (c) => listed.has(c.id));
   if (waiting.length) {
     ownerLines.push(`requirements waiting for the owner's yes: ${plural(waitingCount(waiting), 'proposed requirement')} in ${plural(waiting.length, 'branch', 'branches')}; one answer agrees a branch's requirements     → ${ctx.m} requirements`);
     for (const g of waiting.slice(0, 12)) ownerLines.push(`- branch ${g.branch.no} (${cut(g.branch.title, 50)}): ${cut(g.requirements.map((r) => r.no).join(' '), 160)}     → ${ctx.m} requirements ${g.branch.no}`);
@@ -1296,8 +1302,17 @@ function broughtByChange(b) {
 
 function ownerIdeas(b) {
   const brought = broughtByChange(b);
-  // a card from a remark on a pull request is a finding that waits on him or the session that leads the board, not on the list read at the release
-  return b.cardsIn('ideas').filter((c) => c.plain && !brought.has(c.id) && (c.finding ? !!c.remark : !b.aboutCommissioned(c) && (!isProposal(c) || b.proposalAsks(c).length)));
+  return b.cardsIn('ideas').filter((c) => {
+    if (!c.plain || brought.has(c.id)) return false;
+    const matter = filedMatter(b, c);
+    // a card from a remark on a pull request is a finding that waits on him or the session that leads the board, not on the list read at the release
+    if (c.finding && !matter) return !!c.remark;
+    // what a rule of his selects is let in already, whoever takes it into work
+    if (matter && matterRule(b, c)) return false;
+    if (isProposal(c) && !b.proposalAsks(c).length) return false;
+    // the lead takes in work about what he commissioned, but never a proposed requirement nor a matter
+    return c.kind === 'requirement' || matter || !b.aboutCommissioned(c);
+  });
 }
 
 const DAY_LABEL = "the lead's intake of the last day";
@@ -1364,7 +1379,7 @@ export function unbuiltOwner(b) {
   return { changes: labels, since, line: `${plural(list.length, 'change')} you agreed ${list.length === 1 ? 'has' : 'have'} no work: nobody builds ${list.length === 1 ? 'it' : 'them'}${since ? `, ${list.length === 1 ? '' : 'the oldest '}agreed on ${localDay(since)}` : ''} (${labels.slice(0, 10).join(' ')}${labels.length > 10 ? ` and ${labels.length - 10} more` : ''})` };
 }
 
-const OWNER_KIND_ORDER = { question: 0, merge: 1, look: 2, idea: 4, change: 5 };
+const OWNER_KIND_ORDER = { question: 0, merge: 1, look: 2, idea: 4, change: 5, text: 6, task: 7 };
 
 export const SAYS = 'he answers an agent with: ';
 
@@ -1474,6 +1489,8 @@ function ownerWaits(ctx) {
     const say = ideaSay(`${c.no}`, isProposal(c), !refused);
     tell(b, acc, { told: refused ? unbackedIdeaTold(b, c, say) : ideaTold(b, c, isProposal(c) ? b.proposalAsks(c) : null, say), kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : c.remark ? 'asked on a pull request' : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: refused ? `${ctx.m} drop ${c.no} --why "…" --words "…"` : `${ctx.m} accept ${c.no} --words "…"`, partLines: refused ? [] : [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
   }
+  for (const t of ownTasks(b)) items.push(ownWaiting(ctx, t));
+  for (const d of openItems(b).filter((x) => !x.agreed)) items.push(textWaiting(ctx, d));
   items.sort((x, y) => !!y.hard - !!x.hard || y.holds - x.holds || OWNER_KIND_ORDER[x.kind] - OWNER_KIND_ORDER[y.kind] || Date.parse(x.since) - Date.parse(y.since));
   const out = { m: ctx.m, items, withheld };
   b.memo.set('ownerWaits', out);
@@ -1509,15 +1526,21 @@ function ownWaiting(ctx, t) {
   return { kind: 'task', item: String(c.no), label: String(c.no), name: String(c.no), say: taskSay(String(c.no), t.proposed), title: c.title, plain: c.plain ?? null, proposed: t.proposed, default: null, options: [], since: c.at, holds: t.holds.length, exhibits: [], ref: c.id, cards: [c.no], by: c.by, card: c.no, line: ownTaskLine(ctx, t), cmd };
 }
 
-const NAME_KIND = { question: 'question', tick: 'tick', merge: 'pull request to merge', look: 'shown result', idea: 'idea', change: 'change above', task: 'own task' };
+function textWaiting(ctx, d) {
+  const b = ctx.board();
+  const name = `O${d.no}`;
+  const card = b.cards.get(d.card)?.no ?? null;
+  return { kind: 'text', item: name, label: name, name, say: textSay(name), title: `to ${d.to}: ${cut(d.text.replace(/\s+/g, ' '), 80)}`, default: null, options: [], since: d.at, holds: 0, exhibits: [], ref: d.id, cards: [card], by: d.by, card, line: `${name} · a text to go out from card ${card}, to ${d.to}, at ${d.place}`, partLines: [...d.text.split('\n'), `or it does not go out: ${ctx.m} duty skip ${name} --why "…"`], cmd: itemMove(ctx, d) };
+}
+
+const NAME_KIND = { question: 'question', tick: 'tick', merge: 'pull request to merge', look: 'shown result', idea: 'idea', change: 'change above', task: 'own task', text: 'text to go out' };
 
 function namedText(x) {
   return `${x.name} ${x.kind} "${cut(x.title, 50)}"${x.said ? ` (${x.said})` : ''}`;
 }
 
 export function ownerNames(ctx) {
-  const b = ctx.board();
-  return [...ownerItems(ctx), ...ownTasks(b).map((t) => ownWaiting(ctx, t))].map((it) => ({ name: it.name, kind: NAME_KIND[it.tick ? 'tick' : it.kind], title: it.gist ?? it.title, said: it.kind === 'merge' && it.lookParts ? `${it.lookParts.who} ${ageText(it.since)}` : null }));
+  return ownerItems(ctx).map((it) => ({ name: it.name, kind: NAME_KIND[it.tick ? 'tick' : it.kind], title: it.gist ?? it.title, said: it.kind === 'merge' && it.lookParts ? `${it.lookParts.who} ${ageText(it.since)}` : null }));
 }
 
 const WITHHELD_KIND = { merge: 'a pull request to merge', look: 'a shown result', idea: 'an idea', change: 'a change above' };
@@ -1550,7 +1573,6 @@ export function cmdOwner(ctx) {
   const b = ctx.board();
   const without = decidedWithout(b, period, clockMs());
   const items = ownerItems(ctx);
-  const own = ownTasks(b);
   const m = merges(b);
   const writeUp = writeUpItems(ctx);
   const since = b.since.n;
@@ -1561,80 +1583,69 @@ export function cmdOwner(ctx) {
   const c = creditOut(b);
   const credit = c ? creditLine(b, c) : null;
   const held = holdLines(b);
-  const owed = owedLines(ctx, { max: 20 });
+  const owed = owedLines(ctx, { max: 20, agreedOnly: true });
   const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
   const carried = carriedCards(b);
   const trace = traceItem(ctx);
   const stale = staleOwner(b);
   const unbuilt = unbuiltOwner(b);
-  if (ctx.json) return { trace, stale, unbuilt, credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), decided_without: without, words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
-  held.forEach((l) => ctx.out(l));
-  if (stale) ctx.out(`${stale.line}   → ${ctx.m} show <requirement>`);
-  if (unbuilt) ctx.out(`${unbuilt.line}   → ${ctx.m} show C<n>`);
-  intakeOut(ctx, b).forEach((l) => ctx.out(l));
-  if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
-  if (words.length) {
-    ctx.out("the owner's words since the start of today:");
-    for (const g of words) ctx.out(`- "${g.words}" · ${actsText(g.what)}${g.covered.size ? ` on ${[...g.covered].join(' ')}` : ''} · via ${g.via ?? '?'} · ${g.at}`);
-  }
-  decidedWithoutLines(without).forEach((l) => ctx.out(l));
-  ctx.out(`waiting on you${items.length || own.length || m.count ? '' : ': nothing'}`);
+  if (ctx.json) return { trace, stale, unbuilt, credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: items, own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), decided_without: without, words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
+  ctx.out(`waiting on you${items.length ? '' : ': nothing'}`);
   items.forEach((it, i) => {
-    ctx.out(`${i + 1}. ${it.told ? it.name : it.line}   → ${it.cmd}`);
-    for (const l of it.told ?? []) ctx.out(`   ${l}`);
-    for (const l of it.partLines ?? []) ctx.out(`   ${l}`);
-    if (it.unclear) ctx.out(`   ${unclearMark(it.unclear)}`);
-    if (it.sifted) ctx.out(`   ${siftedMark(it.sifted)}`);
-    if (it.say.length) ctx.out(`   ${SAYS}${sayLine(it.say)}`);
+    const [head, ...rest] = ownerItemLines(it);
+    ctx.out(`${i + 1}. ${head}`);
+    rest.forEach((l) => ctx.out(`   ${l}`));
   });
   if (trace) {
     ctx.out(`the board's first question, which holds nothing until you answer: ${trace.line}   → ${trace.cmd}, or take it out: ${trace.out}`);
     for (const l of trace.told ?? []) ctx.out(`   ${l}`);
     ctx.out(`   ${SAYS}${sayLine(trace.say)}`);
   }
-  if (m.count) {
-    ctx.out(`${mergesText(m)}:`);
-    for (const x of m.batches) {
-      ctx.out(`- ${x.batch} (card${x.cards.length > 1 ? 's' : ''} ${x.cards.join(' ')})${x.area ? ` · area ${x.area}` : ''} · ${x.url}${x.base !== b.branchOf(x.repo ?? null) ? ` into ${x.base}` : ''}${x.on ? ` · stands on ${x.on}` : ''}   → ${ctx.m} land ${x.batch} once it is merged`);
-      ctx.out(`  ${x.can ? 'can be merged now' : 'in care'}: ${x.look ? x.look.line : 'not looked at yet'}${x.joined.length ? ` · card${x.joined.length > 1 ? 's' : ''} ${x.joined.join(' ')} joined it from a remark` : ''}`);
-      if (x.blind) ctx.out(`  ${x.blind}`);
-    }
+  const read = [...held];
+  if (stale) read.push(`${stale.line}   → ${ctx.m} show <requirement>`);
+  if (unbuilt) read.push(`${unbuilt.line}   → ${ctx.m} show C<n>`);
+  read.push(...intakeOut(ctx, b));
+  if (unsynced) read.push(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
+  if (words.length) {
+    read.push("the owner's words since the start of today:");
+    for (const g of words) read.push(`- "${g.words}" · ${actsText(g.what)}${g.covered.size ? ` on ${[...g.covered].join(' ')}` : ''} · via ${g.via ?? '?'} · ${g.at}`);
   }
-  if (own.length) {
-    ctx.out('what you do yourself:');
-    for (const t of own) {
-      ctx.out(`- ${ownTaskLine(ctx, t)}`);
-      if (t.card.plain) ctx.out(`  ${t.card.plain}`);
-      ctx.out(`  ${SAYS}${sayLine(taskSay(String(t.card.no), t.proposed))}`);
+  read.push(...decidedWithoutLines(without));
+  if (m.count) {
+    read.push(`${mergesText(m)}:`);
+    for (const x of m.batches) {
+      read.push(`- ${x.batch} (card${x.cards.length > 1 ? 's' : ''} ${x.cards.join(' ')})${x.area ? ` · area ${x.area}` : ''} · ${x.url}${x.base !== b.branchOf(x.repo ?? null) ? ` into ${x.base}` : ''}${x.on ? ` · stands on ${x.on}` : ''}   → ${ctx.m} land ${x.batch} once it is merged`);
+      read.push(`  ${x.can ? 'can be merged now' : 'in care'}: ${x.look ? x.look.line : 'not looked at yet'}${x.joined.length ? ` · card${x.joined.length > 1 ? 's' : ''} ${x.joined.join(' ')} joined it from a remark` : ''}`);
+      if (x.blind) read.push(`  ${x.blind}`);
     }
   }
   if (carried.length) {
-    ctx.out('in work outside a batch:');
-    for (const x of carried) ctx.out(`- ${x.no} ${cut(x.title, 80)} · ${carriedText(x).replace(/^carried outside a batch /, 'carried ')}`);
+    read.push('in work outside a batch:');
+    for (const x of carried) read.push(`- ${x.no} ${cut(x.title, 80)} · ${carriedText(x).replace(/^carried outside a batch /, 'carried ')}`);
   }
   const put = putOffItems(b);
   if (put.length) {
-    ctx.out('put off by you:');
-    for (const x of put) ctx.out(`- ${x.label} ${cut(x.title.replace(/\s+/g, ' '), 100)} · ${x.text}   → bring it back: ${ctx.m} later ${x.label} --back --words "…" (he says ${laterSay(x.label).said})`);
+    read.push('put off by you:');
+    for (const x of put) read.push(`- ${x.label} ${cut(x.title.replace(/\s+/g, ' '), 100)} · ${x.text}   → bring it back: ${ctx.m} later ${x.label} --back --words "…" (he says ${laterSay(x.label).said})`);
   }
   if (writeUp.length) {
-    ctx.out('to be written up for you, by whoever leads the board:');
-    for (const x of writeUp) for (const move of x.moves) ctx.out(`- ${move.text}   → ${move.cmd}`);
+    read.push('to be written up for you, by whoever leads the board:');
+    for (const x of writeUp) for (const move of x.moves) read.push(`- ${move.text}   → ${move.cmd}`);
   }
   if (outside.length) {
-    ctx.out(outsideText(outside));
-    for (const x of outside) ctx.out(`- ${x.line}   → ${x.cmd}`);
+    read.push(outsideText(outside));
+    for (const x of outside) read.push(`- ${x.line}   → ${x.cmd}`);
   }
-  owed.forEach((l) => ctx.out(l));
+  read.push(...owed);
   if (reviews.length) {
-    ctx.out('reviews open:');
-    for (const r of reviews) ctx.out(`- ${openReviewText(b, r)}`);
+    read.push('reviews open:');
+    for (const r of reviews) read.push(`- ${openReviewText(b, r)}`);
   }
+  if (read.length) ['what you only read:', ...read].forEach((l) => ctx.out(l));
 }
 
 export function waitingOnOwner(ctx) {
-  const b = ctx.board();
-  return [...ownerItems(ctx), ...ownTasks(b).map((t) => ownWaiting(ctx, t))];
+  return ownerItems(ctx);
 }
 
 // the lines one thing that waits on the owner prints when it is new

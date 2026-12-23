@@ -228,14 +228,14 @@ A place moves no card and holds nothing: it only says which branch counts the ca
 The **owner's own task** (`--for owner`) is work only he can do (only he reaches production) or an action an agent proposes to him.
 It is never dispatched (`card 12 is the owner's own task: he does it himself, and nobody is sent to it`, with the move `tick 12 --words "…"`) and no proposal holds it, so the engine never takes it.
 Filed with his words it is his at once.
-An agent may file one without his words: it carries its plain line (6.1) and what it is about (its `why`, a card in `from` or `related`, or a reference), otherwise it is refused and nothing is recorded; it is then **proposed** and waits in the column `owner` until he takes it (`accept`) or drops it (`drop … --words`; dropping or putting away an owner's task is his, accepted or not).
+An agent may file one without his words: it carries its plain line (6.1) and what it is about (its `why`, a card in `from` or `related`, or a reference), otherwise it is refused and nothing is recorded; it is then **proposed** and waits in the column `owner` until he takes it (`accept`), puts it away or drops it: each takes his words, from the session that leads the board too.
 It is a matter (below): only his words, or a rule of his own words that selects it, let it in.
-The agent that filed a proposed task hands it back with `edit <card> --for agents` while nobody has taken it: the card leaves the column `owner`, waits as an idea until he takes it or drops it, and the lead's intake of the last day lists it as given back to the agents.
+The agent that filed a proposed task hands it back with `edit <card> --for agents` until he takes or ticks it: the card leaves the column `owner`, waits for him as a matter until he takes it or drops it, and the lead's intake of the last day lists it as given back to the agents.
 Only that agent may do it; another agent is refused and the refusal names who filed the task.
 A task he ticked stays his, and once he has accepted it only his own words give it back (`edit <card> --for agents --words "…"`).
 `tick 12 --words "…"` closes it: it records his acceptance when it was proposed, the tick of its `[owner]` criteria when it has any, and `card.done`; `done 12` closes it only with his words.
 A card that waits `after` it is held until it is closed.
-`owner` lists these under `what you do yourself:`, apart from the questions and the ideas, one line each with the cards it holds and the move (`take it: … accept 12 · not yours: … drop 12` while proposed, `when it is done: … tick 12` once his), and under it its plain line; `next` counts them in `on the owner` (`2 tasks of your own`).
+`owner` lists these in `waiting on you` with everything else that waits on him, one line each with the cards it holds and the move (`take it: … accept 12 · not yours: … drop 12` while proposed, `when it is done: … tick 12` once his), and under it its plain line; `next` counts them in `on the owner` (`2 tasks of your own`).
 
 A card **needs** what a machine must reach to work it (`--needs <name>`, several; a name is one word of letters, digits, `.`, `-` and `_`): the test environment that only one virtual machine reaches.
 What a machine reaches is said on that machine and kept in its own `local/reach.json` (`{ "reach": ["test-vm"] }`), never in the record, since a shared record is read on machines that reach different things: `reach <name>…` adds, `reach --drop <name>` removes, `reach` lists.

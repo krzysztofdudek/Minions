@@ -153,7 +153,7 @@ test('with deliver pr an area with an open pull request takes a new batch standi
   assert.ok(!e.json(['next']).moves.some((m) => new RegExp(`dispatch ${b}`).test(m.cmd)), 'green with no pull request still holds the area');
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
 
-  assert.match(e.ok(['next']), /^on the owner: 1 pull request to merge, holding 1 area/m);
+  assert.doesNotMatch(e.ok(['next']), /^on the owner:/m, 'a pull request still in care waits on nobody\'s yes');
   const owner = e.ok(['owner']);
   assert.match(owner, new RegExp(`^1 pull request to merge, holding 1 area:\\n- B1 \\(card ${a}\\) · area pages · https://forge\\.example/pull/1   → .*land B1 once it is merged$`, 'm'));
   const oj = e.json(['owner']).merges;
@@ -172,7 +172,7 @@ test('with deliver pr an area with an open pull request takes a new batch standi
   const deep = e.run(['dispatch', String(c)]);
   assert.notEqual(deep.code, 0);
   assert.match(deep.all, /area pages waits on B2's pull request https:\/\/forge\.example\/pull\/2, and a batch on it would make a stack of 3: pr\.depth is 2/);
-  assert.match(e.ok(['next']), /^on the owner: 2 pull requests to merge, holding 1 area/m);
+  assert.match(e.ok(['owner']), /^2 pull requests to merge, holding 1 area:$/m);
   assert.notEqual(e.run(['set', 'pr.depth', '3', '--by', 'agentA']).code, 0, 'pr.depth is the console\'s');
   e.ok(['set', 'pr.depth', '3', '--words', 'three may wait']);
   assert.match(e.ok(['dispatch', String(c)]), /^B3 stands on B2/m);

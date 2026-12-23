@@ -131,7 +131,7 @@ minions watch thread here|<thread>|--off
 
 #### `owner`
 
-Anyone. Prints the owner's digest: what waits on him (questions, ticks of `[owner]` criteria, ideas with a plain line and proposed requirements, his own tasks, pull requests to merge, changes above that wait on him, proposed prunings), what the console must still write up for him (`to be written up for you`), what he only reads, and his words since the start of today. What `next` lists for the console besides (an idea without a plain line or about work he commissioned, conflict markers, a missing reference or checkout, a stalled review) is the console's first.
+Anyone. Prints the owner's digest: what waits on him, in one numbered list, the most important first (questions, ticks of `[owner]` criteria, pull requests to merge, shown results, his own tasks, proposed requirements, the matters that wait for his yes, changes and prunings that wait on him, texts that are to go out), then, under `what you only read:`, what the console must still write up for him (`to be written up for you`), his words since the start of today and the rest that asks nothing of him. The counts in `next` and in the hub's line are counts of this list. What `next` lists for the console besides (an idea without a plain line or about work he commissioned, conflict markers, a missing reference or checkout, a stalled review) is the console's first.
 
 `minions owner [--wait] [--period day|week|all]`
 
@@ -272,7 +272,7 @@ On a board that traces its work, a card that changes the product takes no `--tit
 - `--with <cards>`: on a requirement, files the change of its text given in the same edit (`--title`, `--plain`, the criteria or `--doc`, nothing else) as a change that travels with those cards (Changing what is agreed, in Keeping the requirements). With no text it puts the cards into the change on its way.
 - `--onto C<n>`: with `--with` or `--in`, writes the change onto the text that the change `C<n>`, on its way to the same requirement, leaves; when it is needed and what happens if `C<n>` drops: Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>).
 - `--after none`: takes every wait off the card.
-- `--for agents`: hands an owner's task that an agent filed back to the agents, while nobody has taken it. Without his words only the agent that filed it may, and only while the card is not accepted; on an accepted card it is the console's.
+- `--for agents`: hands an owner's task that an agent filed back to the agents, where it waits for him as a matter. Without his words only the agent that filed it may, until he takes or ticks it; after he took it only his words do.
 - `--plain "…"`: anyone may set the plain line alone on an existing card.
 
 #### `accept`

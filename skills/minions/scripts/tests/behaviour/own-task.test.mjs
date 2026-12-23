@@ -24,7 +24,7 @@ test('the owner\'s own task is never dispatched nor planned, shows under what he
   assert.deepEqual(state.own.map((t) => [t.no, t.proposed, t.holds]), [[1, false, [2]]]);
   assert.ok(!state.waiting.some((w) => (w.cards ?? []).includes(1)));
   const owner = e.ok(['owner']);
-  assert.match(owner, /^what you do yourself:\n- 1 deploy to production · holds 2 {3}→ when it is done: minions tick 1 --words "…"$/m);
+  assert.match(owner, /^waiting on you\n1\. 1 deploy to production · holds 2 {3}→ when it is done: minions tick 1 --words "…"$/m);
   assert.match(e.ok(['show', '2']), /^blocked by: card 1$/m);
   const done = e.run(['done', '1', '--note', 'deployed']);
   assert.equal(done.code, 1);
@@ -47,9 +47,10 @@ test('an agent proposes a task for the owner with its plain line and what it is 
   assert.match(e.ok(['add', 'ask legal', '--for', 'owner', '--plain', PLAIN, '--related', '1']), /^2 the owner's own task, proposed by lead: it waits for him to take it \(minions accept 2 --words "…"\) or drop it$/m);
   e.ok(['add', 'call the bank', '--for', 'owner', '--plain', PLAIN, '--why', 'the account']);
   assert.equal(e.json(['show', '2']).column, 'owner');
-  assert.match(e.ok(['owner']), /^- 2 ask legal \(proposed by lead\) {3}→ take it: minions accept 2 --words "…" · not yours: minions drop 2 --why "…" --words "…"\n {2}Only you reach production/m);
-  e.ok(['drop', '3', '--why', 'no']);
-  assert.deepEqual([e.json(['show', '3']).mark.by, e.json(['show', '3']).mark.words ?? undefined], ['lead', undefined], 'the console drops a task it proposed without his words');
+  assert.match(e.ok(['owner']), /^\d+\. 2 ask legal \(proposed by lead\) {3}→ take it: minions accept 2 --words "…" · not yours: minions drop 2 --why "…" --words "…"\n {3}Only you reach production/m);
+  assert.equal(e.wrote(() => assert.equal(e.run(['drop', '3', '--why', 'no']).code, 1)), false, 'a task proposed to him is dropped only with his words, by the lead too');
+  e.ok(['drop', '3', '--why', 'no', '--words', 'not mine']);
+  assert.equal(e.json(['show', '3']).mark.words, 'not mine');
   e.ok(['accept', '2', '--words', 'I take it']);
   const t = e.state().own;
   assert.deepEqual(t.map((x) => [x.no, x.proposed, x.related]), [[2, false, [1]]]);
