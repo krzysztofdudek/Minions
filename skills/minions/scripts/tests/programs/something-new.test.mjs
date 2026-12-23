@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { withEnv, script, git, cloneRepo } from './helpers.mjs';
-import { WORKER, setup, runner, tick, of, settle, coming, started } from './engine-kit.mjs';
-import { NEWS_WAIT } from '../lib/news.mjs';
+import { withEnv, script, git, cloneRepo } from '../board.mjs';
+import { WORKER, runner, tick, settle, coming } from '../engine-kit.mjs';
+import { NEWS_WAIT } from '../../lib/news.mjs';
 
 // a fresh board: made by init, with the settings a test needs and no decision of its own
 const fresh = (e) => assert.deepEqual(e.json(['list', 'decisions']).decisions, []);
@@ -13,15 +13,15 @@ test('a landing through a pull request records the files it changed, and one tha
   git(e.base, 'clone', '-q', '--bare', e.dir, origin);
   git(e.dir, 'remote', 'add', 'origin', origin);
   git(e.dir, 'fetch', '-q', 'origin');
-  e.ok(['init', 'the goal', '--words', 'go', '--local', '--check', `fast=${script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('work-B2.txt') && !fs.existsSync('fixed-B2.txt') ? 1 : 0);\n")}`]);
+  e.board('the goal', ['--local', '--check', `fast=${script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('work-B2.txt') && !fs.existsSync('fixed-B2.txt') ? 1 : 0);\n")}`]);
   e.ok(['set', 'deliver', 'pr', '--words', 'the work leaves through pull requests']);
   e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', WORKER), '--words', 'use the script']);
   e.ok(['set', 'wip', '2', '--words', 'two at once']);
   e.ok(['engine', 'on', '--words', 'drive']);
   e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  e.ok(['add', '--tag', 'feature:work', 'the page', '--c', 'it works', '--area', 'pages', '--words', 'w']);
-  e.ok(['add', '--tag', 'feature:work', 'the invoice', '--c', 'it works', '--area', 'invoices', '--words', 'w']);
+  e.card('the page', 'it works', ['--tag', 'feature:work', '--area', 'pages', '--words', 'w']);
+  e.card('the invoice', 'it works', ['--tag', 'feature:work', '--area', 'invoices', '--words', 'w']);
   fresh(e);
   tick(e);
   await settle(e);
@@ -39,7 +39,7 @@ test('a landing through a pull request records the files it changed, and one tha
   git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #7', 'FETCH_HEAD');
   git(forge, 'push', '-q', 'origin', 'main');
   e.ok(['land', 'B1']);
-  assert.deepEqual(of(e, 'batch.land').map((x) => x.files), [['work-B1.txt']], 'the landing records the files it changed');
+  assert.deepEqual([e.json(['show', 'B1']).landed.files], [['work-B1.txt']], 'the landing records the files it changed');
   assert.deepEqual(coming(e).filter(([, l]) => l === 'B2'), [['worker', 'B2', NEWS_WAIT]], 'B2 still waits for something new');
   assert.doesNotMatch(tick(e), /started on B2/);
 }));
