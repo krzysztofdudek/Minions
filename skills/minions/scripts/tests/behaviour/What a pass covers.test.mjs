@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, script, commitFile, git } from '../board.mjs';
-import { board, reported, report, state, reviews, verdict, finding, sentBack, mend, PASSES, FAILS, CUT } from '../Mended findings kit.mjs';
+import { board, reported, report, reviews, verdict, finding, sentBack, mend, PASSES, FAILS, CUT } from '../Mended findings kit.mjs';
 
 test('a finding that is only described makes the batch wait for a delta round, whoever asks, also beside one that a result shows', withEnv({}, (e) => {
   board(e);

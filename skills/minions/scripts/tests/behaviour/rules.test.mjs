@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, tmpDir, wtOf } from '../board.mjs';
+import { withEnv, commitFile, tmpDir, wtOf } from '../board.mjs';
 import { dirLock, OWNERLESS_MS } from '../../lib/util.mjs';
 
 test('the worker of an open batch edits none of its cards; on an accepted card only the console or the owner removes or changes a judged criterion', withEnv({}, (e) => {

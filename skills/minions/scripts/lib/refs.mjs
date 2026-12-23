@@ -77,19 +77,19 @@ export function refStand(b, cards) {
   return 'in work';
 }
 
-export function refColumns(b, cards) {
+function refColumns(b, cards) {
   const columns = Object.fromEntries(COLUMNS.filter((k) => !['agreed', 'delivered', 'owner'].includes(k)).map((k) => [k, 0]));
   for (const c of cards) columns[b.column(c)] = (columns[b.column(c)] ?? 0) + 1;
   return columns;
 }
 
-export const columnsText = (columns) => COLUMNS.filter((k) => columns[k]).map((k) => `${columns[k]} ${k}`).join(' · ');
+const columnsText = (columns) => COLUMNS.filter((k) => columns[k]).map((k) => `${columns[k]} ${k}`).join(' · ');
 
 export function cardsWithRef(b, ref) {
   return [...b.cards.values()].filter((c) => (c.refs ?? []).includes(ref)).sort(compareNos);
 }
 
-export function refSummary(b, ref) {
+function refSummary(b, ref) {
   const cards = cardsWithRef(b, ref);
   const columns = refColumns(b, cards);
   const stand = refStand(b, cards);
@@ -97,7 +97,7 @@ export function refSummary(b, ref) {
   return { ref, system: refSystem(ref), key: ref.slice(refSystem(ref).length + 1), stand, columns, cards, line: `${ref} · ${stand}${counts ? ` · ${cards.length} card${cards.length > 1 ? 's' : ''}: ${counts}` : ''}` };
 }
 
-export function allRefs(b) {
+function allRefs(b) {
   return [...new Set([...b.cards.values()].flatMap((c) => c.refs ?? []))].sort();
 }
 

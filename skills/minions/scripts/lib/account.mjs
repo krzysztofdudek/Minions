@@ -7,7 +7,7 @@ const SHOWN = 20;
 const open = (ch) => !ch.applied && !ch.dropped && !ch.inForce;
 
 // the decision model's newest run on a change: every criterion or rule it read as anything but unrelated
-export function modelPicks(b, ch) {
+function modelPicks(b, ch) {
   const all = b.siftsOn(ch.id).filter((e) => e.task === 'change' && !e.failed);
   if (!all.length) return [];
   const run = all.at(-1).run;
@@ -69,7 +69,7 @@ export function accountOf(b, ch) {
     list.set(ref.id, x);
   };
   for (const c of k.under) add('requirement', c, 'under');
-  for (const x of k.named) add('requirement', x.c, 'named', {});
+  for (const x of k.named) add('requirement', x.c, 'named');
   for (const x of k.changes) add('change', x, 'changes');
   for (const d of k.rules) add('rule', d, 'rules');
   for (const pick of modelPicks(b, ch)) {
