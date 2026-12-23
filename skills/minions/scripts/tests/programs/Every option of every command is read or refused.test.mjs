@@ -106,12 +106,7 @@ const report = (data) => (e, n, m) => {
 };
 const question = ok('ask "Which colour?" --context "The page has none yet." --option "red => warm" --option "blue => cold" --recommend 1 --because "warm" --blocks {card}');
 const asked = ok('ask "Which colour?" --to lead --default "red"');
-const probed = (e) => {
-  const dir = path.join(e.dir, '.minions', 'probes');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'fault.mjs'), 'process.exit(1);\n');
-};
-const registered = (e, n, m) => { probed(e); ok('probe {card} "node {probes}/fault.mjs"')(e, n, m); };
+const registered = ok('probe {card} "node -e \'process.exit(1)\'"');
 const own = (e, name) => {
   const dir = path.join(e.base, name);
   fs.mkdirSync(dir);
@@ -259,7 +254,7 @@ const CALLS = {
   "defer": [["{other} --why w --words w", null]],
   "reopen": [["{other} --why w", dropped]],
   "move": [["{other} --top", null], ["{other} --priority 1", null]],
-  "probe": [["{card} \"node {probes}/fault.mjs\"", probed], ["{leaf} --test t --criterion 1", null], ["retire P1 --why w", registered]],
+  "probe": [["{card} \"node -e 'process.exit(1)'\"", null], ["{leaf} --test t --criterion 1", null], ["retire P1 --why w", registered]],
   "exhibit": [["{card} {note}", null]],
   "decide": [["\"no red\" --scope all --words w", null]],
   "prune": [["{leaf} \"the dark mode\" --why w", null], ["X1 --words w", pruned], ["drop X1 --why w --words w", pruned], ["lift X1 --words w", inForce]],
@@ -353,7 +348,7 @@ test('every option of every command is read by the call that takes it, or the ca
     let row = made.get(prepare ?? null);
     if (!row) {
       copy(seeded, e.base);
-      const more = { probes: '{probes}' };
+      const more = {};
       const cwd = prepare?.(e, names, more) ?? e.dir;
       const kept = prepare ? `${prepared} ${made.size}` : seeded;
       if (prepare) copy(e.base, kept);
