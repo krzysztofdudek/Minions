@@ -30,18 +30,25 @@ export function inProduct(b) {
 
 export const openCards = (b, x) => (x.live ?? []).filter((c) => !inProduct(b).has(c.id) && c.mark !== 'dropped');
 
-// why a criterion that is not met lacks its proof, told by itself alone
-export function whyUnproven({ c, named, tests, untested, defects }) {
-  if (defects) return `${defects.length > 1 ? 'defects' : 'defect'} ${defects.map((d) => d.no).join(' ')} ${defects.length > 1 ? 'are' : 'is'} open on it`;
+function whyResult({ c, named, tests, untested }) {
   if (c.by === 'see') return 'a look by someone else';
   if (c.by === 'owner') return 'your tick';
   if (named?.broken || (tests ?? []).some((p) => p.last && p.last.exit !== 0)) return 'its result fails on the target';
   return untested ? 'no result is named on it' : 'no green result on the target';
 }
 
+// Everything a criterion that is not met lacks, told by itself alone: each open defect, and what its results lack. Each is a gap of its own, so words over
+// one let out nothing that comes after them. The gap names a defect by its id: its number changes when a shared board gives it one, and it is only printed.
+const lacksOf = (item) => [...(item.defects ?? []).map((d) => ({ defect: d })), ...(!item.defects || item.lacksResult ? [{ why: whyResult(item) }] : [])];
+
+export const whyUnproven = (item) => lacksOf(item).map((x) => x.why ?? `defect ${x.defect.no} is open on it`).join(', and ');
+
 const testsOn = (named, probes = []) => ({ check: named?.check ?? null, tests: named?.every ? 'every' : named?.tests ?? [], probes: probes.map((p) => p.id) });
 
-const proofGap = (b, req, item) => ({ kind: 'proof', req: req.id, text: item.c.text, ...testsOn(req.named?.[item.index], b.testsOf(req, item.index)), why: whyUnproven(item) });
+const proofGaps = (b, req, item) => {
+  const gap = { kind: 'proof', req: req.id, text: item.c.text, ...testsOn(req.named?.[item.index], b.testsOf(req, item.index)) };
+  return lacksOf(item).map((x) => ({ ...gap, ...(x.defect ? { defect: x.defect.id } : { why: x.why }) }));
+};
 
 function unnamedGap(b, ch, { req, part, c }) {
   const named = part.what === 'new' ? req.named?.[req.criteria.findIndex((y) => sameWords(y, c))] : ch.ahead.find((y) => y.on === req.id && sameWords(y.c, c))?.named;
@@ -56,7 +63,7 @@ export function gapsOf(b, x) {
   return [
     ...x.landed.map((c) => ({ kind: 'work', card: c.id, batch: there.get(c.id).batch })),
     ...openCards(b, x).map((c) => ({ kind: 'card', card: c.id })),
-    ...(x.unproven ?? []).map((u) => proofGap(b, x.req, b.ownProof(x.req).items[u.index])),
+    ...(x.unproven ?? []).flatMap((u) => proofGaps(b, x.req, b.ownProof(x.req).items[u.index])),
     ...(x.unnamed ?? []).map((u) => unnamedGap(b, x.ch, u)),
   ];
 }
@@ -145,6 +152,6 @@ export function keepWords(b, e, moved) {
 export function keepUnproven(b, req, own, met) {
   const list = b.letOut.get(`R:${req.id}`);
   if (!list) return;
-  const now = new Set(own.items.filter((x) => !met[x.index]).map((x) => asSeen(proofGap(b, req, x))));
+  const now = new Set(own.items.filter((x) => !met[x.index]).flatMap((x) => proofGaps(b, req, x)).map(asSeen));
   keepOnly(list, (gap, seen) => gap.kind !== 'proof' || now.has(seen));
 }

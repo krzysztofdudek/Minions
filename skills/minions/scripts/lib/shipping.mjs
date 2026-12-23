@@ -214,8 +214,10 @@ export function requirementStanding(b, rows) {
 
 function lacks(b, r, state, i, cards) {
   const naming = cards.filter((c) => !workIn(c) && c.mark !== 'dropped' && namesCriterion(c, r, r.criteria[i]));
-  if (naming.length) return `waits for card ${naming.map((c) => (b.column(c) === 'parked' ? `${c.no}, put away` : c.no)).join(' ')}`;
-  return `lacks the proof: ${whyUnproven(state.own.items[i])}`;
+  const item = state.own.items[i];
+  const waits = naming.filter((c) => !item.defects?.includes(c)).map((c) => (b.column(c) === 'parked' ? `${c.no}, put away` : c.no));
+  const lacking = waits.length && !item.defects ? [] : [`lacks the proof: ${whyUnproven(item)}`];
+  return [...(waits.length ? [`waits for card ${waits.join(' ')}`] : []), ...lacking].join(', and ');
 }
 
 // each requirement with work in the product and a criterion that is not proven, with what each such criterion lacks

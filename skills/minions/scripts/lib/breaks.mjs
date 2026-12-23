@@ -123,6 +123,13 @@ export function breaksJson(b, f) {
   return f.breaks ? { breaks: whatJson(b, f.breaks) } : null;
 }
 
+// where the quoted criterion stands now, or -1: a number alone says nothing once the words are gone, and only chooses among those that carry them
+export function quotedAt(card, { criterion, quote }) {
+  const exact = card.criteria.map((k, i) => (k.text === quote ? i : -1)).filter((i) => i >= 0);
+  const hits = exact.length ? exact : card.criteria.map((k, i) => (quoted(quote ?? '', [k.text]).ok ? i : -1)).filter((i) => i >= 0);
+  return hits.includes(criterion - 1) ? criterion - 1 : hits[0] ?? -1;
+}
+
 // the criterion a named thing stands on: the one it names, or the one its quote is taken from
 export function criterionOf(card, x) {
   if (Number.isInteger(x.criterion)) return x.criterion;
