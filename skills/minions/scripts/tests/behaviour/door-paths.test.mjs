@@ -310,7 +310,7 @@ test('acceptance at filing takes in only a card already backed: his words, a rul
   assert.equal(column(e, fileCard(e, '--under', '3.1')), 'ready');
 }));
 
-test('an idea with no agreed requirement behind it waits in Ideas, and the owner\'s list offers him only to put it away, while a backed idea gets his accept: his words do not back it', withEnv({}, (e) => {
+test('an idea with no agreed requirement behind it waits in Ideas, and the owner\'s list offers him only to put it away, while a backed idea waits for the lead and stands on no list of his', withEnv({}, (e) => {
   shop(e);
   const req = fileCard(e, 'refunds', '--kind', 'requirement', '--from', '1', '--plain', 'M.', '--c', '[see] refunds exact');
   const filed = e.ok(['add', '--kind', 'idea', '--under', `${req}.1`]);
@@ -318,7 +318,8 @@ test('an idea with no agreed requirement behind it waits in Ideas, and the owner
   e.ok(['add', '--kind', 'idea', '--under', '3.1']);
   const waiting = (no) => e.json(['owner']).waiting.find((x) => String(x.name) === String(no));
   assert.match(waiting(5).cmd, /drop 5 --why "…" --words/);
-  assert.match(waiting(6).cmd, /accept 6 --words/);
+  assert.equal(waiting(6), undefined);
+  assert.match(e.ok(['next']), /in Ideas wait.* → .* accept 6 --note/);
 }));
 
 test('his own task and work that is shown or recorded pass the door, and making an accepted card his own or shown is an act of the console, refused to anyone else', withEnv({}, (e) => {
