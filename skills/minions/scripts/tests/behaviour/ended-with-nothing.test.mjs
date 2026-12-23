@@ -35,6 +35,6 @@ test("a reviewer's brief does not hold the text of the ended rule on how rare a 
   e.ok(['report', 'B1', '--done', 'all', '--note', 'card-1.txt'], { cwd: wt });
   e.ok(['review', '--debt']);
   const brief = e.ok(['brief', 'V1']);
-  assert.match(brief, /File only what a person using the product would plausibly hit\./);
+  assert.match(brief, /File only what a person using the product would plausibly hit, and name what you leave out for that in one line under "not_covered"\./);
   assert.doesNotMatch(brief, /once a year|one in a thousand/);
 }));

@@ -3040,7 +3040,7 @@ function refuseDoubtToOwner(ctx, q, pointed) {
   if (!flagged) return;
   const label = b.label(flagged);
   throw new Refusal(`Q${q.no} asks about the doubted change ${label}, which the lead settles and never hands to the owner as Q${pointed.no}; nothing is recorded`,
-    `do: answer it yourself: keep the change, which keeps what exists (${ctx.cmd(`answer Q${q.no} "keep the change: <why, one line>"`)}), or file the card that restores what ${label} removed and answer with it`);
+    `do: settle it within the owner's rules: answer that the change is kept, which keeps what exists (${ctx.cmd(`answer Q${q.no} "keep the change: <why, one line>"`)}), or file the card that restores what ${label} removed and answer with it; where his rules do not settle which, ask him a question of its own`);
 }
 
 // the open question to the owner that a lead's answer passes to: one he answered already is no question to wait on

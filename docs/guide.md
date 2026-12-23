@@ -183,7 +183,7 @@ Put your own paths in place of `/path/to/minions` and of `node` (`which node` pr
 
 ## When something goes wrong
 
-- **An agent stops in the middle.** The engine starts a worker again on the same batch. After the same batch has come back three times, it starts no worker on it: the session that leads the board decides, sent it by the board's watch, and asks you only what is yours.
+- **An agent stops in the middle.** The engine starts a worker again on the same batch. After the same batch has come back three times, it starts no worker on it: the session that leads the board decides, sent it by the board's watch, settles it within your rules, the board's and your general ones, and asks you what they do not settle.
 - **You have uncommitted work.** A landing is made in the batch's own copy and then moves your branch forward. If your uncommitted changes overlap what lands, the landing waits and says so.
 - **You want it to stop.** `minions engine off --why "<one line>"` for one board (the start of each session then says since when, who and why), `minions hub --stop` for all of them. Cards in work stay in Doing with their branches. The record on disk is the whole state, so `minions engine on --words "…"` or the next `minions hub` picks up where it was.
 - **A landed batch was a mistake.** `minions revert B1 --why "…"` undoes its merge commit and puts its cards back in Ready.

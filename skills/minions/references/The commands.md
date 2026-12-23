@@ -280,7 +280,7 @@ On a board that changes a product, a card that changes the product takes no `--t
 
 #### `accept`
 
-His words for an idea of a new feature, a finding an agent filed and a requirement; the console accepts any other card without them, and a finding whose named test failed in a run of its check at the tip of the target. Takes cards into Ready as one act, however many cards the call names; a requirement goes to agreed instead of Ready. Run his with `--words "<his exact words>"`. The console may accept an idea about work the owner commissioned, with `--note` and `--line` instead of words, and a card from a remark on a pull request. Only his words agree a requirement: the console, a session beside the board, a worker and a reviewer only propose one, and their `accept` of it is refused. `accept` on a requirement changed since agreed agrees it again, with his words. A refusal names its cause and the move: words missing (quote him, or ask him with `--blocks`), a card with no criterion or probe (shape it with `edit`), a card filed without his words that has no plain line (`edit <card> --plain`).
+His words for an idea of a new feature, a finding an agent filed and a requirement; the console accepts any other card without them, and a finding whose named test failed in a run of its check at the tip of the target, within the owner's rules, asking him where they do not settle it. Takes cards into Ready as one act, however many cards the call names; a requirement goes to agreed instead of Ready. Run his with `--words "<his exact words>"`. The console may accept an idea about work the owner commissioned, with `--note` and `--line` instead of words, and a card from a remark on a pull request. Only his words agree a requirement: the console, a session beside the board, a worker and a reviewer only propose one, and their `accept` of it is refused. `accept` on a requirement changed since agreed agrees it again, with his words. A refusal names its cause and the move: words missing (quote him, or ask him with `--blocks`), a card with no criterion or probe (shape it with `edit`), a card filed without his words that has no plain line (`edit <card> --plain`).
 
 `minions accept <cards|all> [--select "<selector>"] --words "…"`
 
@@ -624,7 +624,7 @@ His words (`--words "<his exact words>"`). Puts off an item that waits on him (a
 
 #### `finding`
 
-Console. Ends a confirmed finding that is itself wrong, or wanted no more, so that it holds no work any longer: on every batch it stands on and on its card. The command that showed it is retired when it was filed for this finding alone. The end stays on the finding with who and why (`show V<n>`). A finding that has ended already is refused. When you are not sure, open a review of it instead: `review <B> --finding <V>.<n>`.
+Console. Ends a confirmed finding that is itself wrong, or wanted no more, so that it holds no work any longer: on every batch it stands on and on its card. The console ends one within the owner's rules, the board's and the general ones of the person it runs for; where they do not settle whether it is wrong or still wanted, or two settle it differently, it asks him. The command that showed it is retired when it was filed for this finding alone. The end stays on the finding with who and why (`show V<n>`). A finding that has ended already is refused. When you are not sure, open a review of it instead: `review <B> --finding <V>.<n>`.
 
 ```
 minions finding <V>.<n> --end --note "<why>" [--words "<his exact words>"]
@@ -766,7 +766,7 @@ minions source words --file <path>|- [--day <YYYY-MM-DD>]
 
 - `--file <path>|-`: reads the text from the file, or from standard input with `-`. The answer gives the line counts and names each requirement the new copy makes stale.
 - `--day <YYYY-MM-DD>`: the day the text was copied. Today by default; a later day is refused.
-- `words`: keeps a message of the owner that asks for something as a source of its own, `words:<day>.<n>`. Each of its lines then ends as a change or a requirement, a rule, a pruning or context, by `quote`, and none of that is asked of him. A bare yes, a pick or a "go on" is context: it makes no entry and records nothing.
+- `words`: keeps a message of the owner that asks for something as a source of its own, `words:<day>.<n>`. Each of its lines then ends as a change or a requirement, a rule, a pruning or context, by `quote`, and sorting them so asks him nothing unless a line can be read two ways. A bare yes, a pick or a "go on" is context: it makes no entry and records nothing.
 - `--overrides <system>:<key>#<lines>`: the lines of this source override those lines of another. It makes no copy. Naming a pair again replaces it. A source cannot override itself, and the other source must have a copy. `#none` takes the overrides off.
 - `--under <system>:<key>`: stands the source under another, such as a comment under its ticket, with its own copy and day. `--under none` takes it off. A source never stands under itself.
 - To read a copy back, line by line with the state of each line, use `minions show source <system>:<key>`.
@@ -1082,7 +1082,7 @@ His words. He says "not this": the card goes back to Ready at the top, and his w
 
 #### `fine`
 
-Console. The protection change is fine. The flag clears. On a batch that came back for conflict markers, the markers may land.
+Console. The protection change is fine. The flag clears. The tool takes it from the console without words; whoever leads the board gives it only where the owner's rules, the board's and the general ones of the person it runs for, say so, and otherwise asks him (`ask … --act "1 fine B<n>"`). On a batch that came back for conflict markers, the markers may land.
 
 `minions fine <B|P>`
 
