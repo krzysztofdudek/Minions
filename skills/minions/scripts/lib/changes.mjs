@@ -3,7 +3,7 @@ import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
 import { criterionText, parseCards, parseCriteria } from './input.mjs';
 import { agreedText, OWN_TESTS, changeCards, changeAgreed, changeParts, changeWaits, partOn, partBase, readsAgain, readAgainText } from './state.mjs';
-import { textOf, leaves, sameText, sameWords, meets, alters } from './rebase.mjs';
+import { textOf, leaves, sameText, sameWords, meets } from './rebase.mjs';
 import { Refusal, UsageError, hasWords, cut, plural, localDay, lineDiff } from './util.mjs';
 import * as B from './cmd-board.mjs';
 import * as R from './requirements.mjs';
@@ -92,7 +92,7 @@ export function touchLines(b, t) {
   ];
 }
 
-export function touchJson(b, t) {
+function touchJson(b, t) {
   return {
     requirements: t.requirements.map((c) => ({ card: c.no, stage: b.requirementStage(c) ?? b.column(c) })),
     inWork: t.inWork.map((c) => ({ card: c.no, batch: `B${b.batchOf(c).no}` })),
@@ -182,7 +182,7 @@ export function partsText(keys) {
 
 const whose = (x) => `by ${x.by === 'owner' ? 'the owner' : x.by}${x.words ? ` ("${x.words}")` : ''}`;
 
-export function replacedText(b, old) {
+function replacedText(b, old) {
   const heir = b.heirOf(old);
   if (heir === old) return `D${old.no} is not in force: no rule holds in its place`;
   if (!b.endsWithNothing(heir) && !b.decisionInForce(heir)) return `D${old.no} is no longer in force: nothing holds in its place, since D${heir.no}, which replaced it, ${whose(heir)}, has run out`;
@@ -413,7 +413,7 @@ function meetText(m) {
 }
 
 // whether a change on its way is written, through the changes between, onto the text another leaves
-export function standsOn(b, req, ch, other) {
+function standsOn(b, req, ch, other) {
   const seen = new Set();
   for (let id = partOn(ch, req)?.after; id && !seen.has(id); id = partOn(b.changes.get(id), req)?.after) {
     if (id === other.id) return true;
@@ -423,7 +423,7 @@ export function standsOn(b, req, ch, other) {
 }
 
 // the change on its way a part is written onto, through the changes between, ending at one in force or at the text in force
-export function standsOnText(b, req, p) {
+function standsOnText(b, req, p) {
   const x = p.after ? b.changes.get(p.after) : null;
   if (!x) return 'the text in force';
   return x.inForce ? `the text in force, which C${x.no} brought` : `the text C${x.no} leaves`;
@@ -486,14 +486,14 @@ export function travelState(b, ch) {
 }
 
 // the changes on their way a change is written onto, which come into force before it
-export function waitsFor(b, ch) {
+function waitsFor(b, ch) {
   return [...new Set(changeParts(ch).filter((p) => p.what === 'edit' && p.after).map((p) => b.changes.get(p.after)))].filter((x) => x && !x.dropped && !x.applied && !x.inForce);
 }
 
 const REWRITTEN = { force: (x) => `C${x} came into force first`, drop: (x) => `C${x}, which it was written onto, was dropped`, revert: (x) => `C${x} was taken out of force`, rewrite: (x) => `C${x}, which it is written onto, was written again`, edit: () => 'the text in force was edited', apply: (x) => `C${x} was applied to the text in force`, hand: () => 'it was written again by hand' };
 
 // how a change stands to the others on their way to the same requirements: what it is written onto, what is written onto it, how it was rewritten
-export function orderLines(ctx, b, ch) {
+function orderLines(ctx, b, ch) {
   const out = [];
   for (const p of changeParts(ch).filter((x) => x.what === 'edit')) {
     const req = b.cards.get(p.on);
@@ -584,11 +584,11 @@ function ruleNow(b, p) {
 }
 
 // the cards still to land under a requirement a change retires: each needs a place under a requirement that carries it on
-export function openUnder(b, ch, req) {
+function openUnder(b, ch, req) {
   return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && !c.landed && !c.done && c.from_cards.includes(req.id) && !ch.cards.includes(c.id)).sort((x, y) => x.no - y.no);
 }
 
-export function unplaced(b, ch, p) {
+function unplaced(b, ch, p) {
   const req = b.cards.get(p.on);
   if (!req || (p.into ?? []).length === 1) return [];
   return openUnder(b, ch, req).filter((c) => !p.place?.[c.id]);
@@ -681,7 +681,7 @@ export function waitsAsProposal(ctx, ch) {
   return t.under ? t : null;
 }
 
-function stateText(ch, b = null) {
+function stateText(ch, b) {
   if (ch.travels && b) return travelState(b, ch);
   if (b && b.overtaken(ch)) return `cannot be applied: ${ch.rules.map((id) => b.decisions.get(id)).filter((d) => d && !b.decisionInForce(d)).map((d) => replacedText(b, d)).join('; ')}. Drop it`;
   if (ch.applied) return `applied by ${ch.applied.by}${ch.applied.words ? ` ("${ch.applied.words}")` : ''} on ${localDay(ch.applied.at)}`;
@@ -807,7 +807,7 @@ function applyEdit(ctx, ch) {
 }
 
 // the requirements under a changed text the account of a change answers: somebody said what happens to each, so they keep their agreement
-export function untouchedUnder(b, ch, req) {
+function untouchedUnder(b, ch, req) {
   const under = new Set(below(b, req).filter((c) => c.kind === 'requirement').map((c) => c.id));
   return Object.keys(ch.account ?? {}).filter((id) => under.has(id));
 }
@@ -820,18 +820,11 @@ export function rewriteLines(b, cause, kind) {
     if (!ch || ch.dropped || ch.inForce) continue;
     for (const r of ch.rewrites.filter((x) => x.by === cause.id && x.cause === kind && x.n === ch.rewrites.at(-1).n)) {
       const req = b.cards.get(r.on);
-      out.push(`C${ch.no} rewritten on ${standsOnText(b, req, partOn(ch, req) ?? {})} of requirement ${req?.no}, as ${REWRITE_WHY[kind]?.(cause) ?? 'its text moved'}: it changes what it changed before, and nothing else`);
+      out.push(`C${ch.no} rewritten on ${standsOnText(b, req, partOn(ch, req) ?? {})} of requirement ${req?.no}, as ${REWRITTEN[kind](cause.no)}: it changes what it changed before, and nothing else`);
     }
   }
   return out;
 }
-
-const REWRITE_WHY = {
-  drop: (x) => `C${x.no}, which it was written onto, was dropped`,
-  force: (x) => `C${x.no} came into force first`,
-  revert: (x) => `C${x.no} was taken out of force`,
-  rewrite: (x) => `C${x.no}, which it is written onto, was written again`,
-};
 
 export function staleLine(ctx, above, stale) {
   return `stale now, agreed under the earlier text of requirement ${above.no}: ${stale.map((c) => c.no).join(' ')}; each is suspended (no card is built toward it, no reviewer enforces it) until it is agreed again (${ctx.cmd(`accept ${stale[0].no} --words "…"`)}), rewritten or pruned`;

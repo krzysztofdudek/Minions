@@ -156,10 +156,6 @@ export function siftFindings(ctx, items, who) {
   return lines;
 }
 
-function requirementText(c) {
-  return [`"${c.title}"`, c.plain ? `In plain words: ${c.plain}` : null, ...c.criteria.map((k) => `- ${criterionText(k)}`)].filter(Boolean).join('\n');
-}
-
 // The likeliest criteria a change meets, and the owner's rules that reach it, each get one pick: the same, contradicts, narrows or unrelated.
 // The criteria are those of the requirements its lookups name, and the likeliest the model offers for its text in two steps.
 // detail: the lines that show what the change would make of the text
@@ -330,7 +326,7 @@ export function siftSource(ctx, ref) {
   return [`sifted, ${ref}: ${sourceText(e)} (${tokensText(e)}; ${NOT_PROOF})`];
 }
 
-export function siftCode(ctx, r) {
+function siftCode(ctx, r) {
   const b = ctx.board();
   // sift.timeout is the time of the whole command: the places and the files are read on this clock, and its end is kept for stopping a call and writing what it got
   const limit = (b.config.get('sift.timeout') ?? 120) * 1000;
@@ -397,7 +393,7 @@ const OWNER_WHY = {
   resources: 'it uses your machine, subscription or time', taste: 'only your eye can judge it', conflict: 'two of your rules cannot both hold', meaning: 'your words can be read two ways', authority: 'who may decide in your place',
 };
 const AGENT_WHY = { technical: 'a choice of how to build, test or repair', defect: 'a choice of when to fix a fault in what you ordered', process: 'a choice of how the agents work the board' };
-export const READINGS = { hard: 'yours and hard to undo', easy: 'yours and easy to undo', agent: 'an agent could decide this' };
+const READINGS = { hard: 'yours and hard to undo', easy: 'yours and easy to undo', agent: 'an agent could decide this' };
 const AGREEMENT = { kind: 'agreement', why: 'only your words agree a requirement here' };
 
 const ownerSaid = (d) => d.by === 'owner' && !!d.words;
@@ -603,7 +599,7 @@ function decisionsOf(b, q) {
 }
 
 // matters: one question, or several the reading joins as asking the same decision about the same thing (named as the same, or the owner's on one card and of one kind)
-export function questionMatters(b) {
+function questionMatters(b) {
   return b.m('question-matters', () => {
     const read = new Map();
     for (const q of b.questions.values()) {
@@ -696,7 +692,7 @@ export function decidedWithout(b, period = 'day', now = clockMs()) {
 }
 
 // the texts the session brought in the owner's place, each with its write-up: a requirement it agreed, or criteria it added; only records written before the owner alone agreed requirements hold them
-export function broughtInPlace(b) {
+function broughtInPlace(b) {
   const out = [];
   for (const c of b.cards.values()) {
     if (c.kind === 'requirement' && c.accepted?.told) out.push({ label: `requirement ${c.no}`, what: 'requirement', requirement: c.no, criteria: c.criteria.length, told: c.accepted.told, by: c.accepted.by, at: c.accepted.at });
@@ -735,7 +731,7 @@ export function decidedWithoutLines(x) {
   return x.matters || x.others || texts.length ? out : [];
 }
 
-export function questionStats(b) {
+function questionStats(b) {
   const out = {};
   for (const q of b.questions.values()) {
     if (q.to !== 'owner') continue;
@@ -834,7 +830,7 @@ function sumTokens(events) {
 }
 
 // the newest answers of the decision model on one thing: on a card, on a change (its id), or on a source (source:<ref>)
-export function siftedOf(b, on) {
+function siftedOf(b, on) {
   const all = b.siftsOn(on);
   if (!all.length) return [];
   const out = [];
@@ -897,7 +893,7 @@ export const unclearMark = (parts) => `hard to follow: after ${STRANGER_TRIES_TE
 const STRANGER_TRIES_TEXT = 'three tries';
 
 // questions to the owner the decision model read as a stranger would: refused, rewritten after a refusal and filed, and filed marked as hard to follow
-export function strangerStats(b) {
+function strangerStats(b) {
   const refused = b.sifts.filter((e) => e.task === 'stranger' && e.unclear).length;
   const read = [...b.questions.values()].filter((q) => q.read);
   if (!refused && !read.length) return null;
@@ -910,7 +906,7 @@ export function questionStatsText(q) {
   return `questions read by the decision model: ${Object.entries(q).map(([k, v]) => `${READINGS[k]} ${v.read} (the owner answered ${v.ownWay} his own way and ${v.recommended} with the recommended option, ${v.open} open)`).join(' · ')}`;
 }
 
-export function offText(ctx) {
+function offText(ctx) {
   return new Refusal(`the decision model is off on this board: the owner turns it on by naming the command that reaches it; ${NONE}`, ctx.cmd('set sift.cmd "<command>" --words "<the owner\'s exact words>"'));
 }
 

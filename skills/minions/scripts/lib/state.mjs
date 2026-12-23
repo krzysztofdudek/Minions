@@ -1,4 +1,4 @@
-import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids.mjs';
+import { KINDS, label, compareNos, parseLabel, splitId } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 import { localDay, startOfDay } from './util.mjs';
 import { tickedTag, tagAncestors, sortTags, familyOf } from './tags.mjs';
@@ -29,7 +29,7 @@ export const ITEM_PARTS = ['text', 'place', 'to'];
 const FREE_BACKS = new Set(['below', 'question', 'criteria', 'wording']);
 // an edit that gives an agent something new to work to: a card's criteria or why, changed by the owner or by the session that leads the board,
 // not by the tool, the engine or a one-decision agent
-export function countsAsEdit(e) {
+function countsAsEdit(e) {
   return ['owner', 'lead', 'console'].includes(e.by) && !e.agent && !e.follows && !!e.set && ('criteria' in e.set || 'why' in e.set || 'brings' in e.set);
 }
 
@@ -48,9 +48,9 @@ export const ownTested = (x) => !!(x.tests?.length || x.named);
 // only a requirement agreed before tests of its own has a [run] criterion with no test proven by a green run of its check; one nobody agreed has no such proof
 const suiteProves = (req) => !!req.agreed && !req.agreed.ownTests;
 
-export const ENTRY_KINDS = ['drift', 'doubt'];
+const ENTRY_KINDS = ['drift', 'doubt'];
 
-export const entryId = (review, kind, entry) => `${review}:${kind}:${entry}`;
+const entryId = (review, kind, entry) => `${review}:${kind}:${entry}`;
 
 function openEntry(b, review, kind, entry, e) {
   const id = entryId(review, kind, entry);
@@ -1433,11 +1433,7 @@ export class Board {
   }
 
   blockers(card) {
-    const out = [];
-    for (const id of card.after) {
-      const a = this.cards.get(id);
-      if (a && a.mark !== 'dropped' && !this.isDone(a)) out.push({ kind: 'after', card: a });
-    }
+    const out = this.openWaits(card).map((a) => ({ kind: 'after', card: a }));
     if (!(card.landed || card.done || this.inOpenBatch(card))) {
       for (const r of this.requirementsOf(card)) {
         if (changedSinceAgreed(r)) out.push({ kind: 'requirement', card: r });
@@ -2706,7 +2702,7 @@ export function twinsOf(batch) {
   return (batch.reports.at(-1)?.probe_twins ?? []).filter((t) => !t.own || batch.active.includes(t.own));
 }
 
-export function guardCards(p) {
+function guardCards(p) {
   return [p.card, ...(p.attached ?? []).map((a) => a.card)];
 }
 
@@ -3699,7 +3695,7 @@ function turnBack(b, batch, e) {
 }
 
 // the entries of the lists of what is not in the tree, on the board's own repository, that a landing opened before the rule took hold or that stood before the lists were first taken
-export function olderOutside(b) {
+function olderOutside(b) {
   let n = 0;
   for (const [k, v] of b.outsideOpen) if (b.sameRepo(b.outsideRepo.get(k), null) && (v === null || !b.doorStart || (v.n ?? 0) < b.doorStart.n)) n++;
   return n;
@@ -4976,4 +4972,3 @@ function touch(batch, e) {
   batch.lastEventAt = e.at;
 }
 
-export { KIND_BY_DO };
