@@ -137,11 +137,12 @@ test('the first probe in a checkout whose check ran brings its dev container up,
   const stub = stubs(e);
   const checked = tool(e, ['run', 'fast'], stub);
   assert.equal(checked.status, 0, checked.stderr);
-  assert.deepEqual(containerCalls(stub), [], 'the check started no dev container');
+  const started = () => containerCalls(stub).filter((c) => !/^docker (ps -aq|images --format .*)$/.test(c));
+  assert.deepEqual(started(), [], 'the check started no dev container');
   const added = tool(e, ['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', probeScript(e, 'p.mjs', FAULT), '--words', 'w'], stub);
   assert.equal(added.status, 0, added.stderr);
   assert.match(added.stdout, /^P1 registered with no run yet: /m);
-  assert.deepEqual(containerCalls(stub), [], 'filing the probe started no dev container');
+  assert.deepEqual(started(), [], 'filing the probe started no dev container');
   const r = tool(e, ['probe', '1'], stub);
   assert.equal(r.status, 0, r.stderr);
   assert.ok(containerCalls(stub).some((c) => c.startsWith(`devcontainer up --workspace-folder ${fs.realpathSync(e.dir)} `)), containerCalls(stub).join('\n'));

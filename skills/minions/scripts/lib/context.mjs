@@ -415,8 +415,14 @@ export class Ctx {
     return [...new Set([cards].flat().flatMap((c) => c?.needs ?? []))].filter((n) => !have.has(n));
   }
 
+  // The one place that says which checkout of the target a run or a landing is about: what names no repository belongs to the product, wherever the board lies
+  targetCheckoutIfAny(repo) {
+    const dir = this.repoDir(repo ?? this.board().product, { quiet: true });
+    return dir ? checkoutOf(dir, this.board().branchOf(repo ?? null)) : null;
+  }
+
   targetCheckout(repo) {
-    const dir = this.repoDir(repo);
+    const dir = this.repoDir(repo ?? this.board().product);
     const target = this.board().branchOf(repo ?? null);
     const co = checkoutOf(dir, target);
     if (!co) throw new Refusal(`the target branch ${target} is not checked out anywhere in ${dir}`, `do: check out ${target} in a checkout of ${dir} (git worktree add <a new folder> ${target}), or name the branch ${repo ?? 'this repository'} lands on: ${this.cmd(`set ${repo ? `target.${repo}` : 'target'} <branch> --words "…"`)}`);
