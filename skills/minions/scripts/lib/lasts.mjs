@@ -9,7 +9,7 @@ export function newLasts() {
   return { deliveries: new Map(), carriers: new Map(), redCi: new Map(), results: new Map(), greens: new Map(), ran: new Map(), known: new Map(), workedN: 0 };
 }
 
-const NOTHING = { pushes: [], commits: new Map(), green: 0, concluded: null };
+const NOTHING = { pushes: [], commits: new Map(), seen: new Set(), green: 0, concluded: null };
 
 export function delivery(b, repo, branch) {
   return b.lasts.deliveries.get(deliveryKey(repo, branch)) ?? NOTHING;
@@ -17,7 +17,7 @@ export function delivery(b, repo, branch) {
 
 function ownDelivery(l, repo, branch) {
   const key = deliveryKey(repo, branch);
-  if (!l.deliveries.has(key)) l.deliveries.set(key, { repo: keyOf(repo), pushes: [], commits: new Map(), green: 0, concluded: null });
+  if (!l.deliveries.has(key)) l.deliveries.set(key, { repo: keyOf(repo), pushes: [], commits: new Map(), seen: new Set(), green: 0, concluded: null });
   return l.deliveries.get(key);
 }
 
@@ -27,7 +27,10 @@ export const concludedCi = (state) => state === 'green' || state === 'red';
 function prune(d) {
   const end = d.pushes.findIndex((p, i) => i > 0 && concludedCi(d.commits.get(p.commit)?.state));
   if (end < 0) return;
-  for (const p of d.pushes.splice(end + 1)) d.commits.delete(p.commit);
+  for (const p of d.pushes.splice(end + 1)) {
+    d.commits.delete(p.commit);
+    d.seen.delete(p.commit);
+  }
 }
 
 function keepPush(l, e) {
@@ -40,6 +43,7 @@ function keepPush(l, e) {
 function keepCi(l, e) {
   const d = ownDelivery(l, e.repo, e.branch);
   d.commits.set(e.commit, { state: e.state, said: e.said ?? null, absent: !!e.absent, none: !!e.none, first: !!e.first, card: e.card ?? null, asks: Math.max(d.commits.get(e.commit)?.asks ?? 0, e.asks ?? 0) });
+  if (concludedCi(e.state)) d.seen.add(e.commit);
   if (e.state === 'green') d.green = e.n;
   if (concludedCi(e.state)) d.concluded = { commit: e.commit, branch: e.branch, state: e.state, tests: e.tests ?? [], n: e.n, read: new Set() };
   if (e.state === 'red' && e.card) {
@@ -85,6 +89,9 @@ const KEEP = {
   },
   ci(b, e) {
     keepCi(b.lasts, e);
+  },
+  'ci.seen'(b, e) {
+    ownDelivery(b.lasts, e.repo, e.branch).seen.add(e.commit);
   },
   run(b, e) {
     const r = b.runs.get(e.id);

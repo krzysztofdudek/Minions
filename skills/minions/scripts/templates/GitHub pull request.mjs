@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { launchSpec } from '../lib/runners.mjs';
+import { neverStarted } from '../lib/github.mjs';
 
 // The state of a pull request (MINIONS_PR_URL), read from GitHub with gh. It prints one JSON object
 // {"gates":"green|red|pending","remarks":["<address>", …],"mergeable":true|false}: the remarks are the review threads not resolved.
+// A check whose job never started says nothing about the change: it is not red, and the gates stay pending.
 // It exits 1 with one line on stderr when it cannot answer.
 
 const RED_CONCLUSIONS = new Set(['FAILURE', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE']);
@@ -38,7 +40,20 @@ function ghJson(args, what) {
   return o;
 }
 
-function gatesOf(rollup) {
+const JOB_ADDRESS = /\/actions\/runs\/(\d+)\/jobs?\/(\d+)/;
+
+function jobReader(repo) {
+  const runs = new Map();
+  return (check) => {
+    const m = JOB_ADDRESS.exec(check.detailsUrl ?? '');
+    if (!m) return null;
+    const [, run, job] = m;
+    if (!runs.has(run)) runs.set(run, ghJson(['run', 'view', run, '--repo', repo, '--json', 'jobs'], 'gh run view').jobs ?? []);
+    return runs.get(run).find((j) => String(j.databaseId) === job) ?? null;
+  };
+}
+
+function gatesOf(rollup, jobOf) {
   let red = false;
   let pending = false;
   for (const c of rollup) {
@@ -46,7 +61,11 @@ function gatesOf(rollup) {
       if (RED_STATES.has(c.state)) red = true;
       else if (PENDING_STATES.has(c.state)) pending = true;
     } else if (c.status !== 'COMPLETED') pending = true;
-    else if (RED_CONCLUSIONS.has(c.conclusion)) red = true;
+    else if (RED_CONCLUSIONS.has(c.conclusion)) {
+      const job = jobOf(c);
+      if (job && neverStarted(job)) pending = true;
+      else red = true;
+    }
   }
   return red ? 'red' : pending ? 'pending' : 'green';
 }
@@ -70,12 +89,12 @@ function unresolved(owner, name, number) {
 
 function main() {
   const url = process.env.MINIONS_PR_URL ?? '';
-  const m = /^https?:\/\/[^/]+\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(url);
+  const m = /^https?:\/\/([^/]+)\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(url);
   if (!m) throw new Stop(`the address of the pull request is not one this reads: ${url || 'none'}`);
-  const [, owner, name, number] = m;
+  const [, host, owner, name, number] = m;
   const view = ghJson(['pr', 'view', url, '--json', 'state,mergeStateStatus,statusCheckRollup'], 'gh pr view');
   const remarks = unresolved(owner, name, number);
-  const gates = gatesOf(Array.isArray(view.statusCheckRollup) ? view.statusCheckRollup : []);
+  const gates = gatesOf(Array.isArray(view.statusCheckRollup) ? view.statusCheckRollup : [], jobReader(`${host}/${owner}/${name}`));
   process.stdout.write(JSON.stringify({ gates, remarks, mergeable: view.state === 'OPEN' && MERGEABLE.has(view.mergeStateStatus) }) + '\n');
 }
 
