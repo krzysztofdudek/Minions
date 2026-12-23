@@ -49,6 +49,13 @@ export function taskSay(name, proposed) {
   ];
 }
 
+export function textSay(name) {
+  return [
+    one(`${name}: yes`, 'exactly this text may go out to this place'),
+    one(`${name}: drop`, 'it does not go out'),
+  ];
+}
+
 export function mergeSay(name) {
   return [one(`${name}: later`, 'it waits until you merge it')];
 }

@@ -82,7 +82,7 @@ export function boardState({ cwd, env }) {
     merges: () => views.merges(b),
     handed: () => handedList(ctx),
     owed: () => openDuties(b).map((d) => dutyJson(b, d)),
-    waiting: () => views.ownerItems(ctx),
+    waiting: () => views.ownerItems(ctx).filter((it) => it.kind !== 'task'),
     agents: () => [...b.agents.values()].map((a) => ({
       label: `A${a.no}`, by: a.by === 'engine' ? 'engine' : 'session', role: a.role, on: b.label(a.ref), model: a.model, state: a.state, at: a.at, alive: a.state === 'running' && pidAlive(a.pid),
       name: b.batches.get(a.ref)?.worker && a.role === 'worker' ? b.batches.get(a.ref).worker : a.role === 'reviewer' ? b.reviews.get(a.ref)?.reviewer ?? null : null,
