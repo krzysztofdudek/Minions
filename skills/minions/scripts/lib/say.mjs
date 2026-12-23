@@ -2,13 +2,13 @@ import { cmdAnswer } from './cmd-board.mjs';
 import { clockMs } from './clock.mjs';
 import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
-import { compareEvents, parseLabel } from './ids.mjs';
+import { parseLabel } from './ids.mjs';
 import { git } from './git.mjs';
 import { momentOf } from './question-form.mjs';
 import { questionItem, waitOf } from './shown.mjs';
-import { fold } from './state.mjs';
-import { appendDraft, readEvents } from './store.mjs';
+import { appendDraft, boardBefore } from './store.mjs';
 import { writeAtRemote } from './sync.mjs';
+import { leadOf } from './watch.mjs';
 import { LockHeld, UsageError } from './util.mjs';
 
 // The option a person picked in another program, on a question of the owner's list. The answer is the one `answer --pick` makes, drafted whole and then written as
@@ -34,7 +34,7 @@ function callOf(a) {
 // the question as it stood when it was answered; what an answer from another program was given to is written with it
 function printAtAnswer(ctx, q) {
   if (q.answer.said) return q.answer.said.print;
-  const b = fold(readEvents(ctx.root).filter((e) => compareEvents(e, q.answer) < 0));
+  const b = boardBefore(ctx.root, q.answer);
   return waitOf(b, b.loop, questionItem(b.questions.get(q.id))).print;
 }
 
@@ -43,7 +43,7 @@ function saidOf(q, print) {
   const open = a.act === 'open' || a.act === 'refused' || !!q.asked?.permanent;
   return {
     person: a.said?.person ?? null, at: a.said?.at ?? a.at, print, pick: a.pick ?? null, words: a.said ? null : a.words ?? a.text,
-    files: [], signed: null, read: null, refused: a.refused ?? null, taken: null, used: null, done: open ? null : a.at,
+    files: [], signed: null, read: null, refused: a.refused ?? null, taken: a.taken?.at ?? null, used: null, done: open ? null : a.at,
   };
 }
 
@@ -70,7 +70,7 @@ function refusalOf(ctx, call) {
   const withdrawn = b.withdrawnOf(q);
   if (withdrawn) return no('gone', `Q${q.no} is withdrawn: ${withdrawn.why}`, { instead: null });
   const off = b.laterOf(`q:${q.id}`);
-  const waits = waitOf(b, b.loop, questionItem(q), off?.put ? off : null);
+  const waits = waitOf(b, b.loop, questionItem(q), leadOf(ctx.root)?.title ?? null, off?.put ? off : null);
   if (waits.print !== call.print) return no('changed', `Q${q.no} reads otherwise than in this print`, { waits });
   if (!Number.isInteger(call.pick) || call.pick < 1 || call.pick > q.options.length) return badCall(`Q${q.no} has the options 1 to ${q.options.length}`);
   if (call.at !== undefined) {

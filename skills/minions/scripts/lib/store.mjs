@@ -567,6 +567,9 @@ export function followBoard(root) {
   };
 }
 
+// the board as it stood when this entry was written, by the order every clone reads the entries in
+export const boardBefore = (root, entry) => fold(readEvents(root).filter((e) => compareEvents(e, entry) < 0));
+
 export function append(root, who, items, env) {
   return appendWith(root, who, () => items, env);
 }

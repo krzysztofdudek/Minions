@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // The gate of this repository: a batch lands only when the whole Linux suite is green on GitHub on a merge of its reported tip with the target.
 //   node scripts/candidate.mjs start <batch> <tip>   makes that merge, pushes it to candidate/<batch> of origin and says its commit
-//   node scripts/candidate.mjs gate                  run in the folder of the merge that would land: green, red, or waits for the runs that still go
+//   node scripts/candidate.mjs gate                  run in the folder of the merge that would land: green, red, or waits for the runs that still go;
+//                                                    when no run judged the very tree of that merge, the looks of LOOKS run on the merge itself
 //   node scripts/candidate.mjs tidy                  takes away the candidate branches of batches that landed or were closed, and the branches
 //                                                    of ended long runs whose tip landed or stands on no other branch
 // The target is the local branch main, which landings move; the branch next is only where origin gets main.
 // CANDIDATE_POLL_MS and CANDIDATE_WAIT_MS set how often and how long gate asks.
+// No push brings a file of a board, nor a new line with a private name (~/.config/private-names), a home folder of a person or a key (publicOnly).
 // Exit codes: 0 green or done, 1 red or the tip does not merge, 2 on a wrong call, 126 when git or GitHub cannot be asked (nothing is said of the work).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -28,13 +30,30 @@ const RED = ['failure', 'timed_out'];
 const USAGE = 'usage: node scripts/candidate.mjs start <batch> <tip> | gate | tidy';
 const FETCH_JUNIT = fileURLToPath(new URL('./fetch-junit.mjs', import.meta.url));
 
+const BOARD_WRITES = `try {
+  const { Board } = await import('./skills/minions/scripts/lib/state.mjs');
+  const { writeBoard } = await import('./skills/minions/scripts/lib/record/domain/board.mjs');
+  writeBoard(new Board());
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}`;
+
+// The looks that read the whole tree and take no time: batches that are green each alone can be red together in one of these. A look is left out
+// where the file it needs is not in the checkout.
+export const LOOKS = [
+  { name: 'every part of a board has its line in the list of kinds', needs: 'skills/minions/scripts/lib/record/domain/kinds.mjs', program: process.execPath, args: ['--input-type=module', '-e', BOARD_WRITES] },
+  { name: 'lawcheck check --full', needs: '.lawcheck/law.yaml', program: 'lawcheck', args: ['check', '--full'] },
+];
+
 export class CannotAsk extends Error {}
 
-export function run(program, args, env) {
-  const r = spawnSync(program, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 10 * 60 * 1000, windowsHide: true, env: env ? { ...process.env, ...env } : process.env });
+export function run(program, args, env, cwd) {
+  const r = spawnSync(program, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 10 * 60 * 1000, windowsHide: true, env: env ? { ...process.env, ...env } : process.env });
   const out = String(r.stdout ?? '');
-  const said = String(r.stderr ?? '').trim().split('\n').pop() || (r.error ? r.error.message : `${program} exited ${r.status}`);
-  return { status: r.error ? null : r.status, out, said };
+  const err = String(r.stderr ?? '');
+  const said = err.trim().split('\n').pop() || (r.error ? r.error.message : `${program} exited ${r.status}`);
+  return { status: r.error ? null : r.status, out, err, said };
 }
 
 export function must(program, args) {
@@ -69,9 +88,76 @@ export function publicOnly(commits) {
   }
   const brought = must('git', ['log', '-m', '--root', '--no-renames', '--no-relative', '--diff-filter=d', '--format=%x01%H', '--name-only', ...commits, '--not', '--remotes=origin', '--', ...BOARD]);
   const first = brought.split('\x01').find((part) => part.trim());
-  if (!first) return null;
+  if (!first) return privateLine(commits);
   const [commit, ...files] = first.split('\n').filter(Boolean);
   return held(commit, files[0]);
+}
+
+// the accounts that the tests and the examples of this repository make up
+const INVENTED = new Set(['a', 'me', 'runner']);
+const HOME = /(?<![\w.~-])(?:\/|\\{1,2})(?:home|Users)(?:\/|\\{1,2})([\p{L}\p{N}_][\p{L}\p{N}._-]*)/gu;
+const KEY = new RegExp([
+  '-----BEGIN [A-Z ]*PRIVATE KEY-----',
+  '\\bgh[pousr]_[A-Za-z0-9]{36}', '\\bgithub_pat_[A-Za-z0-9_]{50}', '\\bsk-(?:[a-z]+-)*[A-Za-z0-9_-]{32}', '\\bAKIA[0-9A-Z]{16}\\b',
+  '\\bxox[abprs]-[0-9A-Za-z-]{20}', '\\bAIza[0-9A-Za-z_-]{35}', '\\bnpm_[A-Za-z0-9]{36}', '\\beyJ[\\w-]{10,}\\.eyJ[\\w-]{10,}\\.[\\w-]{10,}',
+].join('|'));
+
+// a machine without the list, as one of GitHub, looks for no name
+function privateNames() {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(os.homedir(), '.config', 'private-names'), 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw new CannotAsk(`cannot read the list of private names: ${error.code}`);
+  }
+  const names = text.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
+  if (!names.length) return null;
+  return new RegExp(`(?<![\\p{L}\\p{N}_])(?:${names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
+}
+
+// every line that a commit origin has not got adds; of a merge, only the lines that none of its parents has
+function* addedLines(commits) {
+  const log = must('git', ['-c', 'core.quotepath=off', 'log', '-p', '--cc', '--root', '-U0', '--no-renames', '--no-relative', '--no-color', '--no-ext-diff', '--no-textconv',
+    '--src-prefix=a/', '--dst-prefix=b/', '--format=%x01%H', ...commits, '--not', '--remotes=origin']);
+  let commit;
+  let file;
+  let columns = 0;
+  let line = 0;
+  for (const text of log.split('\n')) {
+    const hunk = /^(@@+) .*?\+(\d+)(?:,\d+)? @@/.exec(text);
+    if (text.startsWith('\x01')) [commit, columns] = [text.slice(1), 0];
+    else if (text.startsWith('diff ')) columns = 0;
+    else if (hunk) [columns, line] = [hunk[1].length - 1, Number(hunk[2])];
+    else if (!columns) {
+      if (text.startsWith('+++ ')) file = text.slice(4).replace(/\t$/, '').replace(/^b\//, '');
+    } else if (!text.startsWith('\\')) {
+      const marks = text.slice(0, columns);
+      if (marks.includes('-')) continue;
+      if (marks === '+'.repeat(columns)) yield { commit, file, line, text: text.slice(columns) };
+      line += 1;
+    }
+  }
+}
+
+// a line that origin holds word for word is public, so a file may be moved with it
+function onOrigin(text) {
+  const refs = must('git', ['for-each-ref', '--format=%(objectname)', 'refs/remotes/origin']).split('\n').filter(Boolean);
+  return refs.length > 0 && run('git', ['grep', '-h', '-I', '-F', '-e', text, ...refs]).out.split('\n').includes(text);
+}
+
+// what is said of a refused line never holds the word itself: the output of a run on GitHub is public too
+function privateLine(commits) {
+  const names = privateNames();
+  for (const { commit, file, line, text } of addedLines(commits)) {
+    const what = (names && text.search(names) >= 0 && 'a name of the list of private names')
+      || ([...text.matchAll(HOME)].some((found) => !INVENTED.has(found[1])) && 'a home folder of a person')
+      || (KEY.test(text) && 'what looks like a key or a token');
+    if (!what || onOrigin(text)) continue;
+    const where = names ? file.replace(names, '…') : file;
+    return `${short(commit)} adds ${what} in ${where}, line ${line}: the repository is public, so it is not pushed`;
+  }
+  return null;
 }
 
 export const dropAt = (sha, branch) => run('git', ['push', '--quiet', `--force-with-lease=refs/heads/${branch}:${sha}`, 'origin', `:refs/heads/${branch}`]);
@@ -166,6 +252,22 @@ function failures(found, seen) {
   }
 }
 
+const treeOf = (commit) => must('git', ['rev-parse', `${commit}^{tree}`]);
+
+function looks(say) {
+  const root = must('git', ['rev-parse', '--show-toplevel']);
+  for (const { name, needs, program, args } of LOOKS) {
+    if (!fs.existsSync(path.join(root, needs))) continue;
+    const r = run(program, args, undefined, root);
+    if (r.status === 0) continue;
+    if (r.status === null) throw new CannotAsk(`${name}: ${r.said}`);
+    say(`gate: red, the merge itself fails the look "${name}":`);
+    for (const line of `${r.out}\n${r.err}`.split('\n').filter((l) => l.trim()).slice(0, 30)) say(`  ${line}`);
+    return 1;
+  }
+  return 0;
+}
+
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export async function gate({ say = console.log, waitMs = WAIT_MS, pollMs = POLL_MS, lostMs = LOST_MS } = {}) {
@@ -244,6 +346,8 @@ export async function gate({ say = console.log, waitMs = WAIT_MS, pollMs = POLL_
   const moved = green.some((g) => g.base !== target);
   say(`gate: green, ${green.map((g) => `${short(g.tip)} in CI run ${g.run}`).join(', ')}`);
   if (moved) say(`gate: ${TARGET} has moved since a candidate was made; the whole suite is not run again for that, the named tests of the cards run on the merge itself`);
+  const merged = treeOf('HEAD');
+  if (!green.some((g) => treeOf(g.sha) === merged) && looks(say)) return 1;
   const let_in = new Set(green.map((g) => g.tip));
   for (const { sha, branch } of branches()) {
     if (known(sha) && let_in.has(parents(sha)[1])) drop(branch);

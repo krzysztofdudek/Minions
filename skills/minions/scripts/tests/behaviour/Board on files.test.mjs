@@ -114,6 +114,10 @@ test('a part of the board that the list of kinds does not name is an error at th
   board.proofs.newer = 1;
   assert.throws(() => writeBoard(board), /the list of kinds has no line for proofs\.newer$/);
   delete board.proofs.newer;
+  const { paused } = board;
+  delete board.paused;
+  assert.throws(() => writeBoard(board), /the list of kinds has a line for paused, which no board has$/);
+  board.paused = paused;
   const files = writeBoard(board);
   files.shared.set('something/1.json', '{}');
   assert.throws(() => readFiles(files), /no kind of the list has the file something\/1\.json$/);

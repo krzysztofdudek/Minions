@@ -11,7 +11,7 @@ import { reconcileAgents, startAgent, runnerOf, removedRunnerLine, resumeTold, A
 import { waitsNews, toldNews, newsSince, turnStart } from './news.mjs';
 import { proposals, liveAgent, debtStill, handHeld, handHolder, isStale, workGone } from './moves.mjs';
 import { needsReading } from './within.mjs';
-import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, placedPrompt, remadeCopy, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
+import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, findingsNote, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, placedPrompt, remadeCopy, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
@@ -209,13 +209,13 @@ export class Tick {
     return id;
   }
 
-  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, root, bring, here, prompt, key, seat }) {
+  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, root, bring, here, prompt, key, seat, note }) {
     if (!seat && !this.canStart()) return null;
     const taken = seat ?? this.seat(ref);
     if (!taken) return null;
     let a;
     try {
-      a = this.launch(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, root, bring, here, prompt, key });
+      a = this.launch(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, root, bring, here, prompt, key, note });
     } finally {
       if (a) fillSeat(this.ctx.env, taken, a);
       else freeSeat(this.ctx.env, taken);
@@ -223,7 +223,7 @@ export class Tick {
     return a;
   }
 
-  launch(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, root, bring, here, prompt, key }) {
+  launch(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, root, bring, here, prompt, key, note }) {
     const b = this.b;
     const lbl = b.label(ref);
     const repoDir = repo ?? this.ctx.repoDir(null, { quiet: true }) ?? this.ctx.root;
@@ -234,7 +234,7 @@ export class Tick {
       const text = typeof prompt === 'function' ? prompt(repoDir, AGENT_TOKEN) : prompt ?? runnerPrompt(role, lbl, `${remote ? ' --raised' : ''}${bring || remote || here ? rootArg(this.ctx, repoDir, { runner: true }) : ''}`, null, AGENT_TOKEN);
       a = this.step(`the start of a ${role} on ${lbl}`, () => startAgent(this.ctx, {
         role, ref, name, cwd: bring ? repoDir : cwd, prompt: text,
-        choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b, repoOfRef(b, ref)).name : ''), root, title: agentTitle(lbl, role, name), key,
+        choice, attempt, code, before, note, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b, repoOfRef(b, ref)).name : ''), root, title: agentTitle(lbl, role, name), key,
       }));
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
@@ -264,7 +264,7 @@ export class Tick {
     const made = remadeCopy(this.ctx, batch, { not: 'cannot start', again: this.ctx.cmd('next') });
     const placed = !!made || (!!batch.bring && !!batch.worktree && fs.existsSync(batch.worktree));
     return this.start('worker', batch.id, {
-      seat,
+      seat, note: findingsNote(this.ctx, batch),
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
       repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch.own ? '' : b.target ? startOf(b, batch) : undefined, bring: !!batch.bring && !placed, here: batch.here, root: matterBatch(batch),
       prompt: placed ? (repoDir, agent) => placedPrompt(this.ctx, batch, { agent, made: !!made }) : batch.bring ? (repoDir, agent) => bringPrompt(this.ctx, batch, { runner: true, agent }) : batch.own ? (repoDir, agent) => runnerPrompt('worker', b.label(batch.id), rootArg(this.ctx, repoDir, { runner: true, always: true }), null, agent) : undefined,
