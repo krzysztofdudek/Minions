@@ -6,8 +6,8 @@ import { act } from '../lib/record/use-cases/act.mjs';
 import { NOT_WRITTEN } from '../lib/record/domain/kinds.mjs';
 import { changesBetween, readBoard, writeBoard } from '../lib/record/domain/board.mjs';
 
-// Worked out again from what is written, so it has to come out the same too. Both are only ever asked for one key, so the order of their keys is no part of them.
-const WORKED_OUT = { runIdx: ({ probe, check, batch }) => ({ probe: byKey(probe), check: byKey(check), batch: byKey(batch) }), siftIdx: (map) => byKey(map) };
+// Worked out again from what is written, so it has to come out the same too. Each is only ever asked for one key, so the order of their keys is no part of them.
+const WORKED_OUT = { endedRuns: (set) => new Set([...set].sort()), runIdx: ({ probe, check, batch }) => ({ probe: byKey(probe), check: byKey(check), batch: byKey(batch) }), siftIdx: (map) => byKey(map) };
 const byKey = (map) => new Map([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
 
 const shown = (value) => (typeof value === 'object' && value !== null ? value.constructor?.name ?? 'object' : JSON.stringify(value) ?? String(value));
@@ -104,6 +104,32 @@ export function metAnotherClone(acts) {
     other(6, { do: 'renumber', target: 'attic.1', no: 71 }),
     other(7, { do: 'card.edit', card: 'attic.1', set: { why: 'both are here' } }),
   ];
+}
+
+// The acts of a board with those of two other clones laid between them at random places, each clone's in their order: the board is shared, the clones name their
+// machines, one of them moves to another machine, the numbering is handed over and taken, and the checks they started end or are lost.
+export function amongOtherClones(events, roll) {
+  const [first] = events[0].id.split('.');
+  const seqs = {};
+  const act = (writer, more) => ({ id: `${writer}.${writer === first ? 'share' : ''}${seqs[writer] = (seqs[writer] ?? 0) + 1}`, at: events[0].at, by: 'lead', ...more });
+  const run = (writer, no) => act(writer, { do: 'run', no, check: 'slow', cmd: 'exit 0', where: 'other', state: 'running', by: 'w9' });
+  const [ran, lost] = [run('garret', 901), run('attic', 902)];
+  const on = act('garret', { do: 'engine', on: true, machine: 'loft' });
+  const theirs = [
+    act(first, { do: 'share', loop: 'shop', by: 'owner', words: 'yes' }),
+    act('garret', { do: 'clone', machine: 'den' }),
+    act('attic', { do: 'clone', machine: 'barn' }),
+    ran,
+    act('garret', { do: 'clone', machine: 'loft' }),
+    on,
+    lost,
+    act('garret', { do: 'run.end', run: ran.id, state: 'done', exit: 0, secs: 1, tail: '', by: 'w9' }),
+    act(first, { do: 'numbers.hand', engine: on.id, to: 'loft' }),
+    act('attic', { do: 'run.end', run: lost.id, state: 'lost', exit: null, secs: null, tail: '', by: 'w9' }),
+    act('attic', { do: 'numbers.take', machine: 'barn', from: 'loft' }),
+  ];
+  const places = theirs.map(() => 1 + roll(events.length)).sort((a, b) => a - b);
+  return events.flatMap((e, i) => [e, ...theirs.filter((_, j) => places[j] === i + 1)]).map((e, i) => ({ ...e, n: i + 1 }));
 }
 
 // a board put into a store of the record as one act, and the board that the store and this machine's own files give back
