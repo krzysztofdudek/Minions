@@ -224,6 +224,8 @@ export class Board {
     // whatever waits for a person, by its id: since when and which lead's thread asked, and of an answered question what the person was shown (waits.mjs).
     // Only a board that holds what stands now keeps it: from the past entries it is worked out
     this.waits = new Map();
+    // the title of the thread that leads the board on each machine that has one, as its last act told it: only that machine can say whether an answer reached it
+    this.leadThreads = new Map();
     this.releases = new Map();
     this.owedLines = new Map();
     this.refStates = new Map();
@@ -2626,6 +2628,11 @@ export class Board {
     return about.leftToDo(this, q);
   }
 
+  // whether an answer that made no rule is told by the briefs of the cards it is about
+  briefTells(q) {
+    return about.briefTells(q.answer);
+  }
+
   // what a question names, with each reach of several kinds as its grounds: whoever takes a question off the record asks what is still open of it
   namedBy(q) {
     const { cards, refs, tags, meets } = about.aboutOf(this, q);
@@ -3997,6 +4004,7 @@ const HANDLERS = {
     card.selfNamed = e.self_named === true;
     b.create('card', e, card);
     b.treeMoved(card);
+    about.filedForAnswer(b, card);
     if (Array.isArray(e.brings)) {
       card.brings = namedLeaves(e.brings);
       b.bringing.add(card.id);
@@ -4022,6 +4030,7 @@ const HANDLERS = {
     const { kind } = c;
     if ('from_cards' in e.set) relink(c, e);
     setCard(b, c, set);
+    if ('from' in set) about.filedForAnswer(b, c);
     c.result = resultAfter({ for: owned ? 'owner' : null }, c);
     // handed back before he took it, it still waits for him
     if (owned && c.for !== 'owner' && !c.accepted) {
@@ -4887,6 +4896,7 @@ const HANDLERS = {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(lookEntry) : [];
     const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), previews: options.map((o) => o.preview ?? null), asked: e.asked ?? null, acts: options.map((o) => (o.act && o.act.do !== 'engine' ? o.act : null)), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, allowed: e.allowed ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], scope: Array.isArray(e.scope) && e.scope.length ? e.scope : null, to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, tags: Array.isArray(e.tags) ? e.tags : [], finished: !!e.finished, passed: [], lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, answer: null });
+    about.askedAnew(b, q);
     if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
     if (e.default) workBuildsUnder(b, e.at);
   },

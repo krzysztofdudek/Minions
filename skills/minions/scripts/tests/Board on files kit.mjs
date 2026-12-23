@@ -226,7 +226,9 @@ export function heardByLead(events, roll) {
   const line = [...events];
   events.filter((x) => x.do === 'answer' && x.take).forEach((x, i) => {
     const from = line.indexOf(x) + 1;
-    line.splice(from + roll(Math.min(8, line.length - from + 1)), 0, { do: 'answer.taken', id: `told.${i + 1}`, at: x.at, by: 'engine', question: x.question, answer: x.id, thread: 'told' });
+    // the rules an answer makes are written with it, so nobody hears it before they are there
+    const at = Math.max(from + roll(Math.min(8, line.length - from + 1)), line.findLastIndex((y) => y.answers === x.question) + 1);
+    line.splice(at, 0, { do: 'answer.taken', id: `told.${i + 1}`, at: x.at, by: 'engine', question: x.question, answer: x.id, thread: 'told' });
   });
   return line.map((x, i) => ({ ...x, n: i + 1 }));
 }
@@ -375,4 +377,16 @@ export function withAgents(acts, ref) {
     act(3, { do: 'agent.start', no: 2, role: 'worker', ref, runner: 'cmd', model: 'small', pid: 42, attempt: 2 }),
     lead, act(5, { do: 'lead.close', lead: lead.id, note: 'so be it' }),
   ];
+}
+
+// the board as the record keeps it after each of these acts, once what ended has gone from it
+export function standingAfterEach(acts) {
+  const hands = { boardOf: readFiles, goOn: taken, past: pastInMemory(), unknown: throwing };
+  let files = settled(fold([]), { unknown: throwing }).standing;
+  return acts.map((one) => {
+    const kept = standingAfter(hands, files, [one]);
+    hands.past.keep(kept);
+    files = kept.standing;
+    return () => readFiles(kept.standing);
+  });
 }

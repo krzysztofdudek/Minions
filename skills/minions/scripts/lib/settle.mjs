@@ -1,4 +1,4 @@
-import { filedFrom, holds, leftToDo, waiting } from './about.mjs';
+import { holds, leftToDo, tickKey, waiting } from './about.mjs';
 import { markersHeld, noOneRefText } from './moves.mjs';
 import { awayCards } from './views.mjs';
 import { cut, plural } from './util.mjs';
@@ -67,6 +67,12 @@ function writtenUp(b, t) {
 }
 
 
+// a tick whose answer did not tick it waits for the cards filed from that answer (--from <Q>)
+function missingAtWork(b, t) {
+  const key = tickKey({ tag: t.tag, card: t.cards[0]?.id });
+  return [...b.cards.values()].some((c) => c.tickAfter === key && waiting(c));
+}
+
 // a thing waits until it moved, or a question to the owner about it is open, or a card filed from his answer about it is still at work
 export function consoleThings(ctx) {
   const b = ctx.board();
@@ -79,11 +85,8 @@ export function consoleThings(ctx) {
       continue;
     }
     if (writtenUp(b, t)) continue;
-    // a tick whose answer did not tick it waits for the cards filed from that answer (--from <Q>)
-    const answer = lastAnswer(b, t);
-    const filed = t.kind === 'tick' && answer ? filedFrom(b, answer) : [];
-    if (filed.some(waiting)) continue;
-    out.push({ ...t, answer: filed.length ? null : answer });
+    if (t.kind === 'tick' && missingAtWork(b, t)) continue;
+    out.push({ ...t, answer: lastAnswer(b, t) });
   }
   for (const t of out) t.line = thingLine(ctx, t);
   return out;

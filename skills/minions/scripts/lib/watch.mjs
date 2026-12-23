@@ -1,6 +1,6 @@
 import { waitingOnOwner, ownerItemLines } from './views.mjs';
 import { staleBatches, backReason } from './moves.mjs';
-import { eventsMark, localDir } from './store.mjs';
+import { eventsMark, localDir, writerId } from './store.mjs';
 import { realMs, clockNow } from './clock.mjs';
 import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
@@ -174,13 +174,15 @@ function deliveryEvents(ctx, b) {
 export const untaken = (b) => [...b.questions.values()].filter((q) => leftToDo(b, q).includes('hear'));
 
 // With no lead thread nothing brings his answers to whoever leads the board: they have heard one once `next` showed it to them, or once they act on what it is about.
-// A question that a lead thread of another machine asked waits for that thread. acts: the entries of an act, none for what `next` showed
+// A question that a lead thread of another machine asked waits for that thread, as long as another machine has one. acts: the entries of an act, none for what `next` showed
 export function heardBy(ctx, acts = null) {
   if (leadThread(ctx) || !(ctx.isSession || ['lead', 'console'].includes(ctx.who.via)) || ctx.agentHere()) return [];
   const b = ctx.board();
   const named = new Set(acts?.flatMap((e) => [e.card, e.question, e.from, e.on, ...(Array.isArray(e.cards) ? e.cards : [])]).filter(Boolean));
   const met = (q) => named.has(q.id) || [...named].some((id) => b.cards.has(id) && isAbout(b, q, b.cards.get(id)));
-  return untaken(b).filter((q) => !b.waits.get(q.id)?.asks && (!acts || met(q))).map((q) => ({ do: 'answer.taken', by: 'minions', question: q.id, answer: q.answer.id }));
+  const mine = writerId(ctx.root);
+  const elsewhere = [...b.leadThreads.keys()].some((writer) => writer !== mine);
+  return untaken(b).filter((q) => !(elsewhere && b.waits.get(q.id)?.asks) && (!acts || met(q))).map((q) => ({ do: 'answer.taken', by: 'minions', question: q.id, answer: q.answer.id }));
 }
 
 export function answerEvents(ctx) {

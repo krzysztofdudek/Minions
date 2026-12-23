@@ -2,8 +2,8 @@
 // that one takes its file away (use-cases/act.mjs). So its last version is found in the history, and whoever reads the newest state meets only what holds.
 //
 //   a rule         that was ended, whose day, tag or card is over, or that reaches only cards of which none is open
-//   a question     when nobody has anything left to do with it (leftToDo in about.mjs), and a rule says its answer or no card it is about is open. An answer that made
-//                  no rule stays until then, since only the question tells it to whoever works on them
+//   a question     when nobody can be told anything that is left to do about it (leftToDo in about.mjs). An answer of somebody other than the owner makes no rule, so it stays
+//                  until no card it is about is open: the briefs of these cards tell it from the question
 //   a text         that is owed to another system and went out, or never will
 //
 // The line of the second write says what left, and with what: "Q12; D7 with 5 6; D3 with C7". When a card, a tag, a reference or a change named there is open
@@ -61,13 +61,6 @@ function ruleLeaves(board, open, rule) {
   return until && !end.startsWith('date:') ? [labelOf(board, until)] : [];
 }
 
-// what opens the tick or the work an answer is about again brings it back
-function owedNames(board, question) {
-  if (!question.answer.owes?.length) return [];
-  const filed = [...board.cards.values()].filter((card) => card.from === question.id).map((card) => card.id);
-  return [...new Set([...filed, ...(question.card ? [question.card] : [])].map((id) => labelOf(board, id))), ...(question.series ? [`tag:${question.series}`] : [])];
-}
-
 function questionLeaves(board, open, question) {
   const { answer } = question;
   if (question.asked?.permanent && answer && !answer.rewritten && !answer.points) return null;
@@ -83,7 +76,7 @@ function questionLeaves(board, open, question) {
       const other = board.questions.get(answer.points);
       return other && !other.answer ? questionLeaves(board, open, other) : [];
     }
-    if (answer.ruled) return owedNames(board, question);
+    if (answer.ruled || !board.briefTells(question)) return [];
   }
   const { cards, refs, tags, meets } = board.namedBy(question);
   const names = [...[...cards].map((id) => labelOf(board, id)), ...[...refs].map((ref) => `ref:${ref}`), ...[...tags].map((tag) => `tag:${tag}`)];

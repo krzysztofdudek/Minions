@@ -1,5 +1,7 @@
 import { bearerOf, questionItem, sinceOf, waitOf } from './shown.mjs';
 import { openItems } from './owed.mjs';
+import { splitId } from './ids.mjs';
+import { keepDone } from './about.mjs';
 import { ownTasks, ownerChanges, ownerIdeas, shownLooks } from './views.mjs';
 
 // What a board that holds only what stands keeps with each thing that waits for a person: which kind of request it is, since when, and the title of the lead's thread
@@ -78,6 +80,14 @@ function keepSaid(b) {
   }
 }
 
+// which machines have a thread that leads the board: the one that wrote these acts says it of itself
+function keepLeadThread(b, e, asks) {
+  if (!e) return;
+  const [writer] = splitId(e.id);
+  if (asks) b.leadThreads.set(writer, asks);
+  else b.leadThreads.delete(writer);
+}
+
 // the board taken further by these acts, with what waits on it as it stands after them; asks: the title of the thread that leads the board at this moment, or null
 export function goOnWaiting(b, events, asks) {
   let from = 0;
@@ -89,6 +99,8 @@ export function goOnWaiting(b, events, asks) {
     from = i;
   }
   b.more(events.slice(from));
+  keepLeadThread(b, events.at(-1), asks);
+  keepDone(b);
   keepWaits(b, asks);
   keepSaid(b);
   keepOutcomes(b);

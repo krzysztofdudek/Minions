@@ -3098,7 +3098,7 @@ export function cmdAnswer(ctx) {
   const reached = ctx.board().cardsOf(about).map((c) => c.no);
   const acted = r.refused ? ` · not done: ${r.doing}, because ${r.refused}` : r.act ? ` · option ${pick} ${r.done}` : '';
   ctx.outRecorded(`Q${q.no} answered${who ? ` by ${who}` : ''}${option ? ` with option ${option}` : ''}: “${cut(option ? q.options[option - 1] : text, 200)}” · ${made.length ? `recorded as ${made.map((d) => `D${d.no}`).join(' and ')}` : reached.length ? `no rule: the next brief of card${reached.length > 1 ? 's' : ''} ${reached.join(' ')} prints it` : 'no rule'}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
-  if (r.refused) ctx.out(`the answer stands; what it asked for is left for the console: ${ctx.cmd(`next`)}`);
+  if (r.refused) ctx.out(`the answer stands; ${leftToDo(ctx.board(), ctx.board().questions.get(q.id) ?? q).includes('act') ? `what it asked for is left for the console: ${ctx.cmd('next')}` : 'what it asked for holds already'}`);
   if (q.to === 'lead') freedAgainLine(ctx, q, freed);
   (r.lines ?? []).forEach((l) => ctx.out(l));
   if (!pick && q.acts.some(Boolean)) ctx.out(`its options carry acts, and no option was picked: the console does the one the answer asks for (${ctx.m} answer Q${q.no} --pick <n>|none --words "…")`);

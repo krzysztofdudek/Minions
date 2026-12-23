@@ -42,7 +42,7 @@ test('an answer whose act was refused, or was not done before the process ended,
   assert.deepEqual(questions(e), []);
 }));
 
-test('what he said to a tick in his own words stays until the card for what is missing is finished, or whoever leads the board says that nothing is missing; then the tick is asked anew', withEnv(onTrial, (e) => {
+test('what he said to a tick in his own words stays until a card is filed for what is missing, the tick is asked anew, or whoever leads the board says that nothing is missing; the tick waits for that card', withEnv(onTrial, (e) => {
   const page = shop(e);
   e.ok(['tag', 'spring', '--title', 'Spring', '--c', '[owner] it looks right', ...YES]);
   e.ok(['edit', page, '--tag', 'spring', ...YES]);
@@ -54,11 +54,10 @@ test('what he said to a tick in his own words stays until the card for what is m
   answered('Q1', 'the title is too small');
   assert.match(e.ok(['next']), /the owner answered Q1 "the title is too small"; when that does not tick it, file a card .* --from Q1/);
   const fix = e.ok(['add', 'a bigger title', '--result', 'record', '--c', '[see] ok', '--plain', 'A bigger title.', '--from', 'Q1', ...YES]).match(/^(\d+) /m)[1];
+  assert.deepEqual(questions(e), [], 'the card carries what he said from here on');
   assert.doesNotMatch(e.ok(['next']), /the owner's tick/, 'the tick waits for that card');
-  assert.deepEqual(questions(e), Q1);
   e.ok(['done', fix, '--note', 'made', ...YES]);
   e.ok(['see', fix, '--note', 'it is bigger']);
-  assert.deepEqual(questions(e), []);
   const next = e.ok(['next']);
   assert.match(next, /the tag spring waits for the owner's tick/);
   assert.doesNotMatch(next, /the owner answered Q1/);
@@ -66,6 +65,9 @@ test('what he said to a tick in his own words stays until the card for what is m
   assert.deepEqual(questions(e), ['questions/0/2.json']);
   assert.match(e.ok(['answer', 'Q2', '--pick', 'none'], AT_LEAD), /Q2: nothing is left to do about the answer/);
   assert.deepEqual(questions(e), []);
+  answered('Q3', 'I will look later');
+  e.ok(['ask', 'Does it look right now?', ...TWO_WAYS, '--tag', 'spring']);
+  assert.deepEqual(questions(e), ['questions/0/4.json']);
 }));
 
 test('an answer against the default the work went on with stays, with a move, until a card is filed for what must be undone or whoever leads the board says that nothing is', withEnv(onTrial, (e) => {
@@ -105,6 +107,7 @@ test('a remark on a pull request filed as a question is known by its address unt
   e.ok(['answer', 'Q1', '--pick', '1', ...YES], AT_LEAD);
   assert.match(e.run(ask).all, /is filed already, as Q1/);
   assert.deepEqual(questions(e), Q1);
+  assert.match(e.ok(['next']), /the pull request of B1 is open and holds a remark that was answered in Q1 \("left"\): see that it is answered there, \S+#r1 → minions show B1/);
   e.ok(['cancel', 'B1', '--why', 'not now', ...YES]);
   assert.deepEqual(questions(e), []);
 }));
@@ -219,4 +222,39 @@ test('an answer whose act ends the only card its rule reaches is told whole, and
   assert.match(e.ok(['answer', 'Q1', '--pick', '2', ...YES], AT_LEAD), /recorded as D1 · option 2 drops /);
   assert.deepEqual(Object.keys(keptBy(e).files).filter((file) => /^(questions|rules)\//.test(file)), []);
   assert.match(e.ok(['show', 'D1']), /Do we still want the page\? Answer: right$/m);
+}));
+
+test('an act that was refused is nothing left to do once it holds, whoever did it, and what becomes of it later does not bring the question back', withEnv(onTrial, (e) => {
+  const page = shop(e);
+  const till = String(e.matter('the till'));
+  e.ok(['dispatch', till]);
+  e.ok(['ask', 'Which way does the page go?', ...TWO_WAYS, '--act', `2 drop ${till}`, '--blocks', page]);
+  assert.match(e.ok(['answer', 'Q1', '--pick', '2', ...YES], AT_LEAD), /not done: /);
+  e.ok(['cancel', 'B1', '--why', 'stop']);
+  assert.deepEqual(questions(e), Q1);
+  assert.match(e.ok(['next']), /Q1 was answered with option 2, and .* was not done/);
+  e.ok(['drop', till, '--why', 'not wanted', ...YES]);
+  assert.deepEqual(questions(e), []);
+  e.ok(['reopen', till, ...YES]);
+  assert.deepEqual(questions(e), []);
+  assert.doesNotMatch(e.ok(['next']), /Q1/);
+}));
+
+test('an answer about a tick is nothing left to do once the tick is given through another question, its criterion is gone or not his any more, or its tag is closed', withEnv(onTrial, (e) => {
+  const page = shop(e);
+  const ends = [['--c', '[see] ok'], ['--close'], null];
+  e.ok(['tag', 'spring', '--title', 'Spring', ...YES]);
+  e.ok(['edit', page, '--tag', 'spring', ...YES]);
+  e.ok(['done', page, '--note', 'made', ...YES]);
+  for (const [i, end] of ends.entries()) {
+    e.ok(['tag', 'spring', '--c', `[owner] it looks right, ${i}`, '--c', '[see] ok', ...YES]);
+    e.ok(['ask', 'Does the spring page look right?', ...TWO_WAYS, '--tag', 'spring', '--act', '1 tick tag:spring']);
+    e.ok(['answer', `Q${i + 1}`, 'do not ask me about looks', '--words', 'do not ask me about looks'], AT_LEAD);
+    assert.deepEqual(questions(e), [`questions/0/${i + 1}.json`]);
+    assert.match(e.ok(['next']), new RegExp(`--from Q${i + 1}`));
+    e.ok(end ? ['tag', 'spring', ...end, ...YES] : ['tick', 'tag:spring', ...YES]);
+    assert.deepEqual(questions(e), [], `${end}`);
+    assert.doesNotMatch(e.ok(['next']), new RegExp(`\\bQ${i + 1}\\b`));
+    if (end?.[0] === '--close') e.ok(['tag', 'spring', '--reopen', ...YES]);
+  }
 }));
