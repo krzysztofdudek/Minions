@@ -3,6 +3,8 @@ import { NEXT } from './store.mjs';
 import { runCommand, probeBox, probeContainer, probeNotRun, containerNote, CONTAINER_WAITS, CUT_OFF } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
 import { Refusal, samePath } from './util.mjs';
+import { readShown } from './outcomes.mjs';
+import { leaveMended } from './mended.mjs';
 import { COMMANDS, records } from './commands.mjs';
 import { findCommand, parseArgs } from './args.mjs';
 import { locateRoot } from './root.mjs';
@@ -10,16 +12,20 @@ import { innerCommands, refuseCommand, toolCall } from './faultshown.mjs';
 
 export const PROBE_TIMEOUT = 300;
 
+const SAID = 600;
+// the command and what it printed, for whoever is told it keeps work out
+export const saidBy = (cmd, run) => `\n  command: \`${cmd}\`\n  it printed: ${String(run.tail ?? '').trim().slice(-SAID) || 'nothing'}`;
+
 // exit 1 is the probe's word that the fault is there; any other failure (a setup that broke, a missing option, a crash it caught, an error it did not catch, a timeout) says it could not look
 export const FAULT_EXIT = 1;
 
 export function showsFault(run) {
-  return run?.state === 'done' && run.exit === FAULT_EXIT && !run.uncaught;
+  return readShown(run) === 'fault';
 }
 
 // a probe that should pass and could not look: it ended with neither 0 nor its fault's exit 1, or on an error it did not catch
 export function cannotLook(run) {
-  return run?.state === 'done' && run.exit !== 0 && (run.exit !== FAULT_EXIT || !!run.uncaught);
+  return run?.state === 'done' && readShown(run) === 'blind';
 }
 
 export function unrunText(run) {
@@ -122,11 +128,11 @@ export function runWaitingProbes(ctx, wanted = () => true, opts = {}) {
     const run = runProbe(ctx, probe, dir, { expect: 'pass', where: 'target' });
     ran.push({ card, probe, run });
   }
+  leaveMended(ctx);
   return ran.map(({ card, probe, run }) => {
     if (!run) return `P${probe.no} of card ${card.no}: ${CONTAINER_WAITS}`;
     const nb = ctx.board();
-    const green = run.exit === 0;
-    return `P${probe.no} of card ${card.no} on ${nb.branchOf(card.repo ?? null)}: ${green ? 'green' : probeNotRun(run) ? 'not run' : 'RED'} (R${run.no}) · card ${card.no} is in ${nb.column(nb.cards.get(card.id))}`;
+    return `P${probe.no} of card ${card.no} on ${nb.branchOf(card.repo ?? null)}: ${run.exit === 0 ? 'green' : probeNotRun(run) ? 'not run' : cannotLook(run) ? 'could not look' : 'RED'} (R${run.no}) · card ${card.no} is in ${nb.column(nb.cards.get(card.id))}`;
   });
 }
 

@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canClose, judgeClosing } from './closing.mjs';
-import { readEvents, eventsMark, forgetEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
-import { fold, changeAgreed, MOVES_LEAVES } from './state.mjs';
+import { readKept, dropKeptBoard, eventsMark, forgetEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
+import { changeAgreed, MOVES_LEAVES } from './state.mjs';
 import { namedCriteria, namedBacks } from './criteria.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, holdsCommit, checkoutOf, forgetAnswers, readAgentMark } from './git.mjs';
-import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords, processCache } from './util.mjs';
+import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords } from './util.mjs';
 import { parseLabel, KINDS, splitId } from './ids.mjs';
 import { machineName } from './machine.mjs';
 import { resourceNames } from './resources.mjs';
@@ -37,21 +37,6 @@ export function ownName(env = process.env) {
     }
   }
   return longName(SCRIPT);
-}
-
-// A board of 80,000 events takes a second to fold, and the engine asks for its board several times a round, every round, while
-// the record mostly stands still: a context that keeps its board folds again only once the record has an event it lacks.
-const keptBoards = processCache();
-
-// while a lane folds a board of its own the record moves under it anyway, and two boards held at once cost more than the folds saved
-export function dropKeptBoard(root) {
-  keptBoards.delete(root);
-}
-
-function sameEvents(a, b) {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
 }
 
 export class Ctx {
@@ -97,15 +82,7 @@ export class Ctx {
     if (!this._board) {
       this.boardMark = eventsMark(this.root);
       if (this.boardOf) return this.take(this.boardOf(this.root));
-      const events = readEvents(this.root);
-      const ahead = this.ahead ?? [];
-      const kept = this.keepsBoard && !ahead.length ? keptBoards.get(this.root) : null;
-      if (kept && sameEvents(kept.events, events)) return this.take(kept.board.reused());
-      keptBoards.delete(this.root);
-      this.beforeFold?.();
-      const b = fold(ahead.length ? [...events, ...ahead] : events);
-      if (this.keepsBoard && !ahead.length) keptBoards.set(this.root, { events, board: b });
-      this.take(b);
+      this.take(readKept(this.root, { keep: this.keepsBoard, ahead: this.ahead ?? [], beforeFold: this.beforeFold }));
     }
     return this._board;
   }
@@ -190,7 +167,7 @@ export class Ctx {
     const b = this.board();
     const mark = String(this.env.MINIONS_AGENT ?? '');
     const writer = mark.slice(0, mark.lastIndexOf('-'));
-    if (writer && (writer === writerId(this.root) || b.events.some((e) => splitId(e.id)[0] === writer))) return mark.slice(writer.length + 1);
+    if (writer && (writer === writerId(this.root) || b.writers.has(writer))) return mark.slice(writer.length + 1);
     const batches = [...b.batches.values()].filter((x) => !x.here || matterBatch(x));
     const reviews = [...b.reviews.values()];
     const names = this.env.MINIONS_ROOT && !samePath(this.env.MINIONS_ROOT, this.root) ? [] : [this.args.get('by'), this.env.MINIONS_BY].filter((n) => n && !['lead', 'console', 'owner'].includes(n));
@@ -236,7 +213,7 @@ export class Ctx {
     const list = Array.isArray(items) ? items : [items];
     const read = this.readBefore(list);
     const held = this.heldChanges();
-    const evs = this.write((events) => (check?.(events), list), who);
+    const evs = this.write((latest) => (check?.(latest()), list), who);
     if (evs.length) this.wrote = true;
     else this.invalidate();
     this.sendBack(read, evs);
@@ -261,13 +238,12 @@ export class Ctx {
   write(build, who) {
     refuseInRun(this.env, this.root, this.command);
     let after = null;
-    const judge = (events, written) => {
+    const held = this.boardOf ? null : this._board;
+    const judge = (latest, written) => {
       if (this.isOwner || !written.some(canClose)) return;
-      const held = this.boardOf ? null : this._board;
-      keptBoards.delete(this.root);
+      dropKeptBoard(this.root);
       this._board = null;
-      const b = held?.events.every((e, i) => e.id === events[i]?.id) ? held : fold(events);
-      if (b.events.length < events.length) b.more(events.slice(b.events.length));
+      const b = latest({ advance: true });
       try {
         judgeClosing(this, b, written);
         after = b;
@@ -275,7 +251,7 @@ export class Ctx {
         this._board = null;
       }
     };
-    const evs = appendWith(this.root, who ?? this.who, build, this.env, { judge });
+    const evs = appendWith(this.root, who ?? this.who, build, this.env, { judge, held });
     if (evs.length) this._board = after;
     return evs;
   }

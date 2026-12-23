@@ -524,7 +524,7 @@ export function workerBrief(ctx, batch) {
     for (const p of [...c.probes.map((id) => b.probes.get(id)), ...c.criteria.flatMap((_, i) => b.leafTests(c, i))]) {
       if (p && !p.retired) {
         const box = probeBox(ctx.root, vars.dir, { container: probeContainer(ctx) });
-        items.push(`probe P${p.no} ${box ? 'passes in the dev container of its checkout' : 'passes'}: \`${box ? commandInContainer(box, p.cmd) : substitute(p.cmd, vars)}\` (fails now; if it cannot pass as written, replace it as the rules above say)`);
+        items.push(`probe P${p.no} ${box ? 'passes in the dev container of its checkout' : 'passes'}: \`${box ? commandInContainer(box, p.cmd) : substitute(p.cmd, vars)}\` (fails now; if it cannot pass as written, replace it as the rules above say)${c.kind === 'defect' && p.card === c.id ? '; your report names under "tests" a result that fails before your fix and passes on it, or says under "no_test" why there can be none' : ''}`);
       }
     }
     if (items.length) {
@@ -722,6 +722,8 @@ function reviewCardLines(ctx, c, review, batch, budget, apart = false) {
     const blind = red ? null : runs.find((r) => r.exit !== 0);
     const commit = batch ? review.to : c.landed?.checked ?? c.landed?.commit;
     const green = apart ? b.probeGreen(c, p) : runs.find((r) => r.exit === 0 && r.commit === commit);
+    const why = c.kind === 'defect' && p.card === c.id ? batch?.reports.at(-1)?.cards[c.id]?.no_test : null;
+    if (why) items.push(`${pad(`probe P${p.no}`)}no result shows the fix, its report says: "${cut(why, 300)}": judge whether that holds`);
     items.push(`${pad(`probe P${p.no}`)}seen: ${red ? 'red before' : blind ? `not seen red, only failing for another reason (R${blind.no}, exit ${blind.exit})` : 'not seen red'}, ${green ? `green at ${short(green.commit)}` : 'not green yet'}`);
   }
   if (items.length) {

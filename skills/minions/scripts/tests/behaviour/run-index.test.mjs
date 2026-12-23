@@ -20,6 +20,6 @@ test('whether a card and its probes are green is found without going through eve
   const card = b.cardOf(no);
   const st = b.cardStatus(card);
   assert.equal(st.satisfied, true);
-  assert.deepEqual(st.items.map((x) => [x.type, x.ok]), [['criterion', true], ['probe', true]]);
+  assert.deepEqual(st.items.map((x) => [x.type, x.ok]), [['criterion', true]]);
   assert.equal(b.column(card), 'done');
 }));

@@ -14,7 +14,6 @@ export const OWNER_ACTS = Object.freeze({
   prune: 'putting a pruning in force',
   lift: 'lifting a pruning',
   move: "moving another board's requirements and cards onto this one",
-  rewrite: 'rewriting commits of a branch',
   owed: 'the table of what is owed outside',
   out: 'agreeing what goes out from a matter, for exactly its text',
   tick: 'his tick, or sending back what he did not tick',

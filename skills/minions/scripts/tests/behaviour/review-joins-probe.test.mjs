@@ -16,7 +16,7 @@ test('a finding whose command a done card holds already stands whole on its own 
   const other = wtOf(e.ok(['dispatch', String(otherCard)]));
   commitFile(other, 'safe.txt', 'safe\n', '2: safe');
   assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: other }), /^B2 landed at /m);
-  assert.match(e.ok(['list', 'probes']), new RegExp(`^${probe} card ${otherCard} · last green `, 'm'));
+  assert.match(e.ok(['list', 'probes']), new RegExp(`^${probe} card ${otherCard} · a defect shown by a command, mended`, 'm'));
 
   commitFile(login, 'login.txt', 'login\n', '1: login');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: login }), /^B1 reported: waits for a review/m);
@@ -26,6 +26,6 @@ test('a finding whose command a done card holds already stands whole on its own 
   e.ok(['verdict', label, '--code', codeOf(sent)]);
 
   const probes = e.json(['list', 'probes']).probes.filter((x) => x.cmd === 'test -f safe.txt');
-  assert.deepEqual(probes.map((x) => x.cards), [[otherCard], [loginCard]]);
-  assert.equal(probes[0].label, probe);
+  assert.deepEqual(probes.map((x) => x.cards), [[loginCard]]);
+  assert.notEqual(probes[0].label, probe);
 }));

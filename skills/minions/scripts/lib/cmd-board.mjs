@@ -2,7 +2,7 @@ import { offText } from './live.mjs';
 import fs from 'node:fs';
 import { unprovable } from './tree.mjs';
 import path from 'node:path';
-import { NEXT, writerId, loopFile } from './store.mjs';
+import { NEXT, writerId, loopFile, makeEventsDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { notMetJson, notMetText, outcomesFor, namedVerdict, speaksFor, itemsMet, itemsText, namesCheck } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
@@ -20,9 +20,12 @@ import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batch
 import { listStranded } from './reviews.mjs';
 import { workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { CONTAINER_WAITS, probeContainer } from './runs.mjs';
-import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
+import { parseLabel, compareNos, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
+import { overLimits, readQuestion, FILE_FORM } from './question-form.mjs';
+import { fieldGivenTwice } from './verdictform.mjs';
+import { clockMs } from './clock.mjs';
 import { PARTS_HOW, partsProblem, partsEvent, splitOption, askCommand } from './asked.mjs';
 import { refsArg, refsEdit, refuseRepeats } from './refs.mjs';
 import { tagsArg, tagArg, byFamily, sortTags } from './tags.mjs';
@@ -35,7 +38,7 @@ import { decisionLine, laterTarget, showTag, untaggedNote, endedRuleLines } from
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
-import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, blockerText, byRank, agreedText, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText, newCriteria, partOn, partBase } from './state.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, blockerText, byRank, agreedText, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText, newCriteria, partOn, partBase } from './state.mjs';
 import { earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, forceRule, lackText, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
@@ -98,7 +101,7 @@ export function cmdInit(ctx) {
   const target = a.get('target') ?? (top ? currentBranch(top) : 'main');
   const commit = top ? head(top) : null;
   const rec = path.join(root, REC);
-  ensureDir(path.join(rec, 'events'));
+  makeEventsDir(rec);
   ensureDir(path.join(rec, 'local', 'inbox'));
   fs.writeFileSync(path.join(rec, '.gitignore'), shared ? 'local/\n/events/\n' : '*\n');
   fs.writeFileSync(path.join(rec, '.gitattributes'), '* -text\n');
@@ -2717,9 +2720,62 @@ function lookArg(ctx, list) {
   return out;
 }
 
-function partsRefusal(ctx, parts, problem, extra) {
+function partsRefusal(ctx, parts, problem, extra, form = false) {
   const sample = ownerSample(ctx.board());
-  return new Refusal(`the owner reads a question to him, and ${problem.part} does not stand: ${problem.problem}. ${PARTS_HOW[0].toUpperCase()}${PARTS_HOW.slice(1)}; each part is written ${QUESTION_HOW.slice(3)}${sample ? `. His words: "${sample}"` : ''}; nothing is recorded`, askCommand(ctx, parts, extra));
+  const next = parts.file ? `do: change that in ${parts.file === '-' ? 'the question you give' : parts.file}, then ${ctx.retry()}` : askCommand(ctx, parts, extra);
+  return new Refusal(`the owner reads a question to him, and ${problem.part} does not stand: ${problem.problem}. ${PARTS_HOW[0].toUpperCase()}${PARTS_HOW.slice(1)}; each part is written ${QUESTION_HOW.slice(3)}${sample ? `. His words: "${sample}"` : ''}${form ? `. The form of the file, every part but "text" being one to leave out where it does not apply: ${FILE_FORM}` : ''}; nothing is recorded`, next);
+}
+
+// The one reading of a question, from a file, from standard input and from the options alike: its parts and every fault of them. A part
+// given in the file is not given as an option too. Nothing here throws, so that no fault hides another and `ask` refuses once.
+function readAsked(ctx) {
+  const a = ctx.args;
+  const piped = a.pos.length === 1 && a.pos[0] === '-';
+  const from = a.has('file') ? a.get('file') : piped ? '-' : null;
+  const faults = [];
+  const flagged = {
+    text: piped ? '' : a.pos.join(' ').trim(), context: a.get('context')?.trim(),
+    options: a.all('option').map((o) => String(o).trim()).filter(Boolean).map(splitOption),
+    recommend: a.get('recommend'), because: a.get('because')?.trim(), looks: a.all('look'),
+  };
+  let parts = flagged;
+  let unreadable = false;
+  if (from !== null) {
+    let filed = null;
+    let text = '';
+    try {
+      const got = readJsonInput(ctx, null);
+      text = got.text;
+      filed = readQuestion(got.data, { now: clockMs() });
+    } catch (e) {
+      if (!(e instanceof Refusal)) throw e;
+      faults.push({ part: 'the file', problem: e.message });
+    }
+    unreadable = !filed?.parts;
+    faults.push(...(filed?.faults ?? []));
+    const twice = fieldGivenTwice(text);
+    if (twice) faults.push({ part: `"${twice}"`, problem: 'it is given twice' });
+    if (filed?.parts) {
+      const p = filed.parts;
+      for (const [part, flag, inFile] of [['the question', flagged.text, p.text], ['the context', a.has('context'), p.context], ['the number of options', a.has('option'), p.options.length], ['the recommendation', a.has('recommend'), p.recommend], ['the reason', a.has('because'), p.because], ['what there is to look at', a.has('look'), p.look.length]]) if (flag && inFile) faults.push({ part, problem: 'it is in the file and on the command line' });
+      parts = {
+        text: p.text ?? flagged.text, context: p.context ?? flagged.context, options: p.options.length ? p.options : flagged.options,
+        recommend: p.recommend ?? flagged.recommend, because: p.because ?? flagged.because, looks: p.look.length ? p.look : flagged.looks, asked: p.asked,
+      };
+    }
+  }
+  const look = [];
+  const unseen = [];
+  for (const raw of parts.looks) {
+    try {
+      look.push(...lookArg(ctx, [raw]));
+    } catch (e) {
+      if (!(e instanceof Refusal) && !(e instanceof UsageError)) throw e;
+      const problem = e.message.replace(/; nothing is recorded$/, '');
+      unseen.push({ part: 'what there is to look at', problem: from === null ? problem : problem.replace(/^--look takes/, 'a thing to look at is') });
+    }
+  }
+  return { ...parts, look, unseen, faults: [...faults, ...unseen], from, unreadable };
 }
 
 const TOLD_FLAGS = TOLD_PARTS.map(([k, name]) => `--${k} "<${name}>"`).join(' ');
@@ -2749,14 +2805,16 @@ function toldRefusal(ctx, what, r) {
 export function cmdAsk(ctx) {
   const a = ctx.args;
   const b = ctx.board();
-  const text = a.pos.join(' ').trim();
+  const input = readAsked(ctx);
+  const filed = input.from !== null;
+  const text = input.text;
   // a remark a person left on his pull request is his to answer, whoever files it
   const agent = a.has('remark') ? null : ctx.agentHere();
   const to = a.get('to') ?? (agent ? 'lead' : 'owner');
   if (!['owner', 'lead', 'outside'].includes(to)) throw new Refusal(`--to is owner, lead or outside, got ${to}`, ctx.retry());
   if (agent && to === 'owner') throw new Refusal(`a question to the owner is the lead's to ask: this call comes from ${agent}, an agent of this board, so its question goes to the lead, who asks him when it is his; nothing is recorded`, ctx.retry('', { drop: ['to'] }));
   const strict = to === 'owner' && !ctx.isOwner;
-  if (!text && !strict) throw new UsageError('ask needs the question', `${ctx.m} ask "<question>" --default "<what happens meanwhile>"`);
+  if (!text && to !== 'owner' && !filed) throw new UsageError('ask needs the question', `${ctx.m} ask "<question>" --default "<what happens meanwhile>"`);
   const who = a.get('who')?.trim() || undefined;
   if (to === 'outside') {
     if (!who) throw new Refusal('a question to someone outside names who: --who "<who>"', ctx.retry('--who "<who>"', { drop: ['who'] }));
@@ -2774,15 +2832,21 @@ export function cmdAsk(ctx) {
   const card = blocks.length === 1 && !refs.length && !blockTags.length && (blocks[0].landed || blocks[0].done) ? blocks[0] : null;
   const tag = a.has('tag') ? tagArg(ctx, a.get('tag')) : null;
   if (tag && !b.series.has(tag)) throw new Refusal(`there is no tag ${a.get('tag')} with criteria: --tag names the tag whose tick the question is about; nothing is recorded`, ctx.cmd('list tags'));
-  const look = lookArg(ctx, a.all('look'));
+  if (to !== 'owner' && input.unseen.length) lookArg(ctx, input.looks);
+  const look = input.look;
+  if (filed && to !== 'owner') throw new Refusal(`a question file holds the parts of a question to the owner: this question is to the ${to === 'outside' ? 'someone outside' : to}; nothing is recorded`, ctx.retry('', { drop: ['file'] }));
   if (a.has('scope') && to !== 'owner') throw new Refusal(`--scope names where the rule made of the owner's answer will hold: this question is to the ${to}`, ctx.retry('', { drop: ['scope'] }));
   const scope = a.has('scope') ? askedScope(ctx, b, a.all('scope')) : null;
   const parts = {
-    text, context: a.get('context')?.trim(), options: a.all('option').map((o) => String(o).trim()).filter(Boolean).map(splitOption),
-    recommend: a.get('recommend'), because: a.get('because')?.trim(), meanwhile: a.has('meanwhile') ? a.get('meanwhile') : null,
+    text, context: input.context, options: input.options, recommend: input.recommend, because: input.because, asked: input.asked,
+    meanwhile: a.has('meanwhile') ? a.get('meanwhile') : null,
     held: a.has('blocks') ? tokens.join(',') : null, nothing: a.bool('nothing-waits'), look, actSpecs: a.all('act').map(String),
     tag, allowed: a.get('allowed-by')?.trim() || undefined,
+    ...(filed ? { file: input.from } : {}),
   };
+  // what is wrong with the parts themselves is told before anything is read from the board about them
+  const asked = { found: input.faults, strict, unreadable: input.unreadable };
+  if (to === 'owner' && partsProblem(parts, { ...asked, waits: false })) throw partsRefusal(ctx, parts, partsProblem(parts, asked), [], filed);
   if (parts.actSpecs.length && to !== 'owner') throw new Refusal(`--act lets the owner's pick do an act of his: this question is to the ${to}`, ctx.retry('', { drop: ['act'] }));
   const notBeforeRaw = a.has('not-before') ? String(a.get('not-before')).trim() : null;
   if (notBeforeRaw != null && to !== 'owner') throw new Refusal(`--not-before keeps a question from the owner until later: this question is to the ${to}`, ctx.retry('', { drop: ['not-before'] }));
@@ -3183,9 +3247,10 @@ export function cmdCarry(ctx) {
   const raw = a.get('progress');
   if (raw == null || raw === true || !String(raw).trim()) throw new UsageError(`carry ${c.no} needs the file its progress is written to: --progress <path>`, ctx.retry('--progress <path>'));
   const progress = path.resolve(ctx.cwd, String(raw).trim());
+  const seen = b.n;
   ctx.append([{ do: 'card.carry', card: c.id, carrier, progress }], undefined, {
-    check: (events) => {
-      const late = takenSince(events, b.n, [c.id]).find((x) => x.batch);
+    check: (now) => {
+      const late = now.takenSince(seen, [c.id]).find((x) => x.batch);
       if (late) throw new Refusal(`card ${c.no} was given to B${late.batch} while this carry was being recorded, and its worker carries it; nothing is recorded`, ctx.cmd(`show B${late.batch}`));
     },
   });
@@ -3314,12 +3379,12 @@ export function cmdRenumber(ctx) {
   if (lines.length) ctx.out(`renumbered: ${lines.join(', ')}`);
   if (handed) ctx.out(handedText(handed));
   if (given.length) ctx.out(`numbered: ${given.join(', ')}`);
-  if (!lines.length && !given.length) ctx.out(numbersHere(ctx) || !unnumbered(ctx.board()).length ? 'no duplicate numbers' : `no duplicate numbers; ${waitingText(ctx.board())} get their numbers ${waitText(numberingWriter(ctx.board().events))}`);
+  if (!lines.length && !given.length) ctx.out(numbersHere(ctx) || !unnumbered(ctx.board()).length ? 'no duplicate numbers' : `no duplicate numbers; ${waitingText(ctx.board())} get their numbers ${waitText(ctx.board().numbering)}`);
 }
 
 function takeNumbers(ctx) {
   ctx.requireConsole('taking the numbering');
-  const who = numberingWriter(ctx.board().events);
+  const who = ctx.board().numbering;
   if (!who) throw new Refusal('the record is local: its numbers come from this clone already', ctx.cmd('renumber'));
   const here = machineName(ctx.env);
   if (who.writer === writerId(ctx.root)) throw new Refusal(`this clone gives the numbers already (${who.machine ?? here})`, ctx.cmd('renumber'));
@@ -3367,23 +3432,23 @@ export function renumber(ctx, { cards = true } = {}) {
 }
 
 export function numbersHere(ctx) {
-  const who = numberingWriter(ctx.board().events);
+  const who = ctx.board().numbering;
   return !who || who.writer === writerId(ctx.root);
 }
 
 export function handNumbers(ctx) {
-  const who = numberingWriter(ctx.board().events);
+  const who = ctx.board().numbering;
   if (!who?.pending || who.writer !== writerId(ctx.root)) return null;
   ctx.append([{ do: 'numbers.hand', engine: who.pending.engine, to: who.pending.machine }]);
   return who.pending.machine;
 }
 
 export function markClone(ctx) {
-  const events = ctx.board().events;
+  const b = ctx.board();
   const writer = writerId(ctx.root);
   const machine = machineName(ctx.env);
-  if (numberingWriter(events)?.writer === writer || events.some((e) => e.do === 'close')) return;
-  if (events.some((e) => e.do === 'clone' && e.machine === machine && splitId(e.id)[0] === writer)) return;
+  if (b.numbering?.writer === writer || b.closed) return;
+  if (b.machinesOf.get(writer)?.all.has(machine)) return;
   ctx.append([{ do: 'clone', machine }]);
 }
 

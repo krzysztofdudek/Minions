@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, revParse } from './git.mjs';
 import { runCommand } from './runs.mjs';
-import { showsFault, unrunText, PROBE_TIMEOUT } from './probes.mjs';
+import { showsFault, unrunText, PROBE_TIMEOUT, cannotLook } from './probes.mjs';
 import { reachProblem, wayOf } from './faultshown.mjs';
 import { worktreePath, removeWorktree } from './batches.mjs';
 import { parseLabel } from './ids.mjs';
@@ -71,7 +71,7 @@ export function proveTwins(ctx, batch, entries, wt) {
     const at = `the twin of P${t.probe.no}`;
     const red = redHere(ctx, batch, t, b);
     const green = twinRun(ctx, batch, t, wt, { where: 'batch', expect: 'pass' });
-    if (green.exit !== 0) throw new Refusal(`${at} fails on your tip (R${green.no}); nothing is recorded`, `do: fix the twin or the work, then ${ctx.retry()}`);
+    if (green.exit !== 0) throw new Refusal(`${at} ${cannotLook(green) ? `shows nothing on your tip: ${unrunText(green)}` : 'fails on your tip'} (R${green.no}); nothing is recorded`, `do: fix the twin or the work, then ${ctx.retry()}`);
     out.push({ probe: t.probe.id, cmd: t.cmd, at: t.at, why: t.why, red: red.id, green: green.id, own: t.own });
   }
   return out;

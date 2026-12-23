@@ -458,13 +458,13 @@ export function stats(ctx) {
   }
   for (const s of Object.values(agents)) if (s.cost != null) s.cost = Math.round(s.cost * 10000) / 10000;
   const writes = {};
-  for (const e of b.events) {
-    const role = e.by === 'owner' ? 'owner' : e.by === 'engine' ? 'engine' : e.by === 'lead' ? 'lead' : /^w/.test(e.by) ? 'worker' : /^r/.test(e.by) ? 'reviewer' : e.by;
-    writes[role] = (writes[role] ?? 0) + 1;
+  for (const [by, n] of b.actsBy) {
+    const role = by === 'owner' ? 'owner' : by === 'engine' ? 'engine' : by === 'lead' ? 'lead' : /^w/.test(by) ? 'worker' : /^r/.test(by) ? 'reviewer' : by;
+    writes[role] = (writes[role] ?? 0) + n;
   }
   const done = cols.done ?? 0;
   const sift = siftStats(b);
-  return { cards: { columns: cols, kinds }, batches, runs, landings, probes, reviews, escaped, questions, agents, writes, writesPerDoneCard: done ? Math.round((b.events.length / done) * 10) / 10 : null, ...(sift ? { sift } : {}) };
+  return { cards: { columns: cols, kinds }, batches, runs, landings, probes, reviews, escaped, questions, agents, writes, writesPerDoneCard: done ? Math.round((b.actCount / done) * 10) / 10 : null, ...(sift ? { sift } : {}) };
 }
 
 function removedLines(dir, commit, file, max = 40) {

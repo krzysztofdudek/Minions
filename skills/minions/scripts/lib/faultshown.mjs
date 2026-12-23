@@ -364,9 +364,10 @@ function resultLine(ctx, b, shown) {
 
 // a confirmed finding with what shows it, the same wherever it is read by who mends it or judges it
 export function findingText(ctx, b, f, dir) {
-  const p = f.probe ? b.probes.get(f.probe) : null;
+  // the command that stands for it now is the one a report and a landing look at
+  const p = b.standingProbe(f.probe);
   const shows = [
-    p ? `Its probe ${b.label(f.probe)} must pass; its command is \`${ready(ctx, dir, p.cmd)}\`` : null,
+    p ? `Its probe ${b.label(p.id)} must pass; its command is \`${ready(ctx, dir, p.cmd)}\`` : null,
     f.shown?.test != null ? resultLine(ctx, b, f.shown) : null,
     f.shown?.cmd != null ? `This command, which failed in ${b.label(f.shown.cmdRun)}, must pass: \`${ready(ctx, dir, f.shown.cmd)}\`` : null,
   ].filter(Boolean);
