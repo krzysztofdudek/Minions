@@ -225,3 +225,64 @@ test('a short English sentence made only of words English shares with other lang
   }
   for (const said of ['my to zrobimy by go nie bylo', 'zrob to do jutra', 'dodaj to do listy', 'go na produkcje', 'das ist so', 'het is een test', 'la page a un bug', 'alles so lassen', 'no cambies nada', 'it to przerzuci']) assert.equal(readsEnglish(said), false, said);
 });
+
+// a shop with one agreed requirement of two [run] criteria, whose tests are read from the check, and a card under the first in work in B1
+function shopInWork(e) {
+  const suite = script(e, 'suite.mjs', `import fs from 'node:fs';
+fs.mkdirSync('out', { recursive: true });
+fs.writeFileSync('out/junit.xml', '<testsuite name="s"><testcase classname="s" name="totals"/><testcase classname="s" name="rounding">' + (fs.existsSync('rounding.txt') ? '<failure/>' : '') + '</testcase></testsuite>');
+`);
+  e.board('a shop that sells', ['--words', HIS, '--check', `fast=${suite}`]);
+  e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', HIS]);
+  e.ok(['set', 'land.auto', 'false', '--words', HIS]);
+  commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
+  const leaf = e.leaf('invoices add up', ['[run] every total adds up', '[run] the tax is rounded once'], ['--words', HIS]);
+  const card = filedAs(e.ok(['add', '--under', `${leaf}.1`, '--area', 'till', '--words', HIS]));
+  const wt = wtOf(e.ok(['dispatch', card]));
+  commitFile(wt, 'receipt.txt', 'x\n', 'a receipt');
+  return { wt, leaf, card };
+}
+
+// the words of the line "try: minions …" as a shell reads them
+const wordsOfTry = (line) => [...line.replace(/^try: minions /, '').matchAll(/"((?:[^"\\]|\\.)*)"|(\S+)/g)].map((m) => (m[1] == null ? m[2] : m[1].replace(/\\(.)/g, '$1')));
+
+test('a requirement filed or reworded without the owner\'s words needs a plain line, and the command its refusal prints runs once the line is written in; his own needs none', withEnv({}, (e) => {
+  e.board('g', ['--words', HIS]);
+  const add = ['add', 'photos stay', '--kind', 'requirement', '--c', '[see] they stay'];
+  let r;
+  assert.equal(e.wrote(() => { r = e.run(add); }), false);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /a requirement filed without the owner's words needs a plain line for the owner, and it is missing: write .*; nothing is recorded/);
+  assert.equal(e.wrote(() => { assert.match(e.run([...add, '--plain', 'Like card 40.']).err, /a card or batch number/); }), false);
+  const filed = filedAs(e.ok(wordsOfTry(tryLine(r)).map((w) => (w.startsWith('<') ? PLAIN : w))));
+  assert.equal(e.thing(filed).plain, PLAIN);
+  let again;
+  assert.equal(e.wrote(() => { again = e.run(['edit', filed, '--plain', 'See B12.']); }), false);
+  assert.match(again.err, new RegExp(`requirement ${filed} needs a plain line for the owner, and it holds a label`));
+  e.ok(wordsOfTry(tryLine(again)).map((w) => (w.startsWith('<') ? 'Your photos stay.' : w)));
+  assert.equal(e.thing(filed).plain, 'Your photos stay.');
+  e.ok(['add', 'his own', '--kind', 'requirement', '--c', '[see] ok', '--words', HIS]);
+}));
+
+test('a requirement proposed in a report or a verdict needs a plain line, and a defect on an agreed criterion, which holds no text, needs none', withEnv({}, (e) => {
+  const { wt, leaf, card } = shopInWork(e);
+  const proposal = { title: 'a receipt goes out by mail', criteria: ['[see] a receipt arrives by mail'] };
+  const report = (found) => e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [card]: { state: 'done', proof: 'receipt.txt', tests: { [`${card}.1`]: ['totals'] } } }, found }) });
+  let r;
+  assert.equal(e.wrote(() => { r = report([proposal]); }), false);
+  assert.match(r.err, /found entry 1 \("a receipt goes out by mail"\) needs a plain line for the owner, and it is missing/);
+  assert.equal(report([{ ...proposal, plain: PLAIN }]).code, 0);
+  const rv = e.ok(['review', 'B1']);
+  commitFile(wt, 'rounding.txt', 'twice\n', 'rounded twice');
+  const defect = { title: 'the tax is rounded twice', why: 'seen', blocks: false, breaks: { requirement: Number(leaf), quote: 'the tax is rounded once' }, test: 'rounding' };
+  const newer = { title: 'a receipt is kept', why: 'seen', blocks: false, beyond: true, done: ['[see] a receipt is found later'] };
+  const verdict = (findings) => {
+    inbox(e, 'V1', { findings });
+    return e.run(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt });
+  };
+  let bad;
+  assert.equal(e.wrote(() => { bad = verdict([defect, newer]); }), false);
+  assert.match(bad.err, /finding 2 \("a receipt is kept"\), which becomes a card unless it is confirmed, needs a plain line for the owner/);
+  const good = verdict([defect, { ...newer, plain: PLAIN }]);
+  assert.equal(good.code, 0, good.err);
+}));

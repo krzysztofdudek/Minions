@@ -12,7 +12,7 @@ Ready is taken from in this order, so moving a card that is not accepted leaves 
 
 `plain` is the line for the owner; `title` and `why` are for agents.
 It is one to three sentences in the language of the owner's own words on this board: what goes wrong or what he gains, when he would meet it, and what he loses if it is not done; no file, function or setting names, no card or batch numbers, none of the tool's own terms.
-A card filed without the owner's words needs one (`add --plain`, key `plain` in a list), and so does every `found` entry of a report (7.5) and every finding of a verdict (7.6), since any of them can become a card.
+A requirement or a matter filed without the owner's words needs one (`add --plain`, key `plain` in a list), and so does every `found` entry of a report (7.5) and every finding of a verdict (7.6) that can become a card with words of its own, such as a proposed requirement. A found entry or a finding that names an agreed criterion and its failing test needs none: its card holds no text and reads as that criterion.
 Without it, or with one that holds what the owner does not read (a backtick; a card or batch number, also one after the word for a card, a batch or a task in his language, such as `karcie 1482`; a label of the board such as `B12`, for a batch, a check, a decision, a question, a review, a pruning, a change or a run; a file name; a command, such as `minions report` or `git push`; a command flag; a setting name, such as `review.clears`; a function call), or longer than 500 characters, the call is refused, records nothing, and prints the corrected command or what to add to the file.
 The refusal lists every one of them it found, each with its words.
 The owner's own cards need none.
@@ -308,6 +308,7 @@ Otherwise it waits in `ideas`.
 
 A defect the session that leads the board files with `add --kind defect --under <requirement>.<n>`, under a criterion of a requirement the owner agreed, is accepted at `card.add` with no words of his, unless intake is `closed`: his agreement of the requirement is the authority, and the card stands under that criterion as one `accept --under` puts there.
 The event carries `under`, and the replay takes the card in only while that requirement is agreed and holds that criterion.
+A card the engine cuts for criteria the target does not meet (11.1, step 2e) is accepted the same way: its event carries `under` and `cut`, and every requirement it names is agreed.
 The same defect filed by any agent of the board is a finding and waits like any other, and one filed under a requirement that is not agreed, that is put away or that is on its way waits in `ideas`; the answer says why (`7 breaks criterion 1 of requirement 3, and waits in Ideas: requirement 3 is proposed, not agreed`).
 Filed with the owner's words, it goes in by them whoever files it, and the answer says so (`9 breaks criterion 1 of requirement 2, and is in ready: the owner's words took it in`).
 

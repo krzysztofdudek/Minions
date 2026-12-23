@@ -15,7 +15,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `target` | the branch checked out at `init` | The branch work lands on |
 | `target.<name>` | `target` | The branch work lands on in the repository `<name>` |
 | `intake` | `guarded` | Who puts cards into Ready: `guarded` (his own cards; a defect filed `--from` a batch report, a review or a check run of work he asked for, with a probe (`--probe`) or from a check red on the target; and what a rule of his with `--accepts` lets in), `open` (also every other card filed, except ideas and requirements), `closed` (only his own cards and his `accept`) |
-| `engine.tags` | none | The tags whose Ready cards the engine and the lead take, separated by spaces or commas; a tag reaches the tags under it. With none, the engine starts nothing, except a fix for a check that is red on the target. `dispatch` by hand does not hold to it. A card outside its window (`edit --window`) is not taken until the window opens |
+| `engine.tags` | none | The tags whose Ready cards the engine and the lead take, separated by spaces or commas; a tag reaches the tags under it. With none, the engine starts nothing, except a fix for a check that is red on the target. `dispatch` by hand does not hold to it. A card outside its window (`edit --window`) is not taken until the window opens The engine also files a card for each criterion the target does not meet of an agreed requirement that carries a listed tag or stands under one that does; with none it files none. |
 
 ### Checks and probes
 
