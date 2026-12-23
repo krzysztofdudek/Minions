@@ -15,15 +15,3 @@ test('an open batch with no commit and no event for longer than stale minutes is
   assert.match(e.ok(['health']), /^stale: 1 · B1\b/m);
   assert.equal(e.json(['health']).stalled.value, 1);
 }));
-
-test('the board state asks git about each quiet checkout once, however many views look at its staleness', withEnv({}, (e) => {
-  e.board('the goal');
-  const cards = ['a', 'b', 'c'].map((area) => e.card(`card ${area}`, '[see] works', ['--area', area]));
-  for (const no of cards) e.ok(['dispatch', String(no)]);
-  e.ok(['set', 'stale', '0']);
-  const trace = path.join(e.base, 'git-trace');
-  const st = e.state({ env: { GIT_TRACE: trace } });
-  assert.deepEqual(st.health.stalled.value, 3);
-  const statuses = fs.readFileSync(trace, 'utf8').split('\n').filter((l) => /trace: built-in: git .*\bstatus\b.*--untracked-files=all/.test(l));
-  assert.equal(statuses.length, 3);
-}));

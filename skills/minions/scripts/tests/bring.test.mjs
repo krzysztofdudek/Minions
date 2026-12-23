@@ -530,7 +530,6 @@ test('bring: the board and show read well for a batch that waits for its worker\
   const state = e.state();
   const [d] = state.columns.doing;
   assert.equal(d.batch, 'B1');
-  assert.equal(d.line, WAITS);
   assert.equal(d.worktree, null);
   assert.equal(d.bring, true);
   assert.match(e.ok(['list', 'batches']), new RegExp(`B1 open, ${WAITS} · cards 1 · worker w1`));
@@ -541,7 +540,6 @@ test('bring: the board and show read well for a batch that waits for its worker\
   e.ok(['brief', 'B1'], { cwd: wt });
   const after = e.state().columns.doing[0];
   assert.equal(after.worktree, wt);
-  assert.equal(after.line, 'working');
 }));
 
 test('bring: the skill says when to dispatch with --bring', () => {

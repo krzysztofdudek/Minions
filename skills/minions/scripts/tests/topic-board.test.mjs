@@ -18,6 +18,7 @@ function at(e, dir) {
     run: (args, cwd = dir) => e.run(args, { cwd, env: ENV }),
     ok: (args, cwd = dir) => e.ok(args, { cwd, env: ENV }),
     json: (args, cwd = dir) => e.json(args, { cwd, env: ENV }),
+    state: (opts = {}) => e.state({ cwd: opts.cwd ?? dir, env: ENV }),
   };
 }
 

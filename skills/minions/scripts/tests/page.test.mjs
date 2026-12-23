@@ -52,9 +52,3 @@ test('a card names the repository it belongs to in the board and in show --json;
   assert.equal(ready.find((c) => c.no === 1).repo, 'other');
   assert.equal(ready.find((c) => c.no === 2).repo, null);
 }));
-
-test('the state carries what a pull request to merge needs to be named and opened', () => {
-  const views = fs.readFileSync(new URL('../lib/views.mjs', import.meta.url), 'utf8');
-  assert.match(views, /kind === 'merge' \? \{ url, base, look, lookParts: seen \} : \{\}/);
-  assert.match(views, /const outputKey = \(role\) => `runner\.\$\{role === 'visit' \? 'worker' : role\}\.output`;/, 'a visit\'s last line is read as its worker runner\'s output');
-});

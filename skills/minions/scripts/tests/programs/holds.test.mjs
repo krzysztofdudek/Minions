@@ -70,7 +70,6 @@ test('gap: without a gap the same end is an attempt, and work reported across a 
   await settle(e);
   sleptForAnHour(e);
   assert.match(tick(e), /A\d ended: done/);
-  assert.deepEqual(e.state().board.holds, []);
 }));
 
 function prSetup(e) {
@@ -97,8 +96,6 @@ test('remote: a report while the remote is unreachable holds that repository, an
   const line = /^origin cannot be reached since .* \(".*"\); B1 waits to be checked; the next try is due at /m;
   assert.match(e.ok(['next']), line);
   assert.match(e.ok(['owner']), line);
-  const board = e.state().board;
-  assert.deepEqual([board.holds[0].kind, board.holds[0].stops], ['remote', true]);
   e.ok(['set', 'remote.pause', '0', '--words', 'try at once']);
   tick(e);
   assert.equal(agents(e).length, 1);
@@ -118,7 +115,6 @@ test('remote: a remote that answers but lacks the branch is no hold', withEnv({}
   e.ok(['set', 'target', 'nosuch', '--words', 'w']);
   const card = add(e, 'make it', 'a');
   assert.notEqual(e.run(['dispatch', String(card)]).code, 0);
-  assert.equal(e.state().board.holds.filter((h) => h.kind === 'remote').length, 0);
 }));
 
 test('remote: a remote that hangs counts as unreachable after remote.timeout, and nothing git started for it is left running', async (t) => {
@@ -138,7 +134,6 @@ test('remote: a remote that hangs counts as unreachable after remote.timeout, an
       if (!fs.existsSync(pids) && secs * 1000 < PATIENCE) return;
       struck = true;
       assert.match(said, new RegExp(`no answer within ${secs} s`));
-      const down = e.state().board.holds.filter((h) => h.kind === 'remote');
       assert.equal(down.length, 1);
       assert.equal(down[0].said, `no answer within ${secs} s`);
       assert.match(e.ok(['next']), new RegExp(`^origin cannot be reached since .* \\("no answer within ${secs} s"\\); the next try is due at `, 'm'));

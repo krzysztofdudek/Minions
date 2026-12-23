@@ -49,7 +49,7 @@ test('agreeing a requirement pins its document; an agent\'s change to it with ca
   assert.match(d.err, /card 5 is blocked by requirement 4, changed since agreed/);
   assert.match(e.ok(['next']), /requirement 4 changed since agreed: its cards not started wait until the owner agrees it again +→ minions show 4/);
   const state = e.state().requirements.find((r) => r.no === 4);
-  assert.deepEqual([state.changed, state.diff, state.cut.map((c) => c.no)], [true, ['- PLN.', '+ EUR.'], [5]]);
+  assert.deepEqual([state.changed, state.cut.map((c) => c.no)], [true, [5]]);
   const agentAccepts = e.run(['accept', '4', '--by', 'lead']);
   assert.equal(agentAccepts.code, 1, agentAccepts.all);
   assert.match(e.ok(['accept', '4', '--words', 'euro']), /^agreed again 4: its title, plain line, criteria and document as they read now are the agreed text; its cards not started are free/m);

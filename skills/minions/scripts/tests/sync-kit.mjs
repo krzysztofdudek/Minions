@@ -12,6 +12,7 @@ export function at(e, dir) {
     run: (args) => e.run(args, { cwd: dir, env: ENV }),
     ok: (args) => e.ok(args, { cwd: dir, env: ENV }),
     json: (args) => e.json(args, { cwd: dir, env: ENV }),
+    state: () => e.state({ cwd: dir, env: ENV }),
   };
 }
 
@@ -127,6 +128,7 @@ export function onMachine(e, m, machine) {
     run: (args) => e.run(args, { cwd: m.dir, env }),
     ok: (args) => e.ok(args, { cwd: m.dir, env }),
     json: (args) => e.json(args, { cwd: m.dir, env }),
+    state: () => e.state({ cwd: m.dir, env }),
   };
 }
 

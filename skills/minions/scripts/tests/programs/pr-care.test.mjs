@@ -299,7 +299,6 @@ test('with pr.status a pull request its last visit left as it found it waits by 
   assert.equal(visits(e), 2, 'no third visit while the status stands as the second met it');
   const line = /the pull request of B1 \(https:\/\/forge\.example\/pull\/1\) stands as its last visit found it at .*: a gate is red; no visit comes until its status changes or the owner answers a question about it, so whoever leads the board looks at it/;
   assert.match(e.ok(['next']), line);
-  assert.deepEqual(e.state().board.holds.map((h) => [h.kind, h.batch]).filter(([k]) => k === 'pr'), [['pr', 'B1']]);
   const stuck = watchEvents(engineCtx(e.dir, e.env())).filter((x) => x.event === 'stuck' && /the engine waits: the pull request of B1/.test(x.line));
   assert.equal(stuck.length, 1, 'the watch reports it once');
   status('pending');

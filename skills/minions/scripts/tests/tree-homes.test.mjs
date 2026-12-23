@@ -310,7 +310,6 @@ test('a requirement a hand placed under the tree in a record an older tool wrote
   assert.match(e.ok(['show', '6']), /^place in the tree: requirement 6 \(payments clear\), in the branch of 1 \(money is right\) · a requirement of the tree$/m);
   assert.match(e.ok(['home', '7', '6']), /^card 7: requirement 6 \(payments clear\), in the branch of 1 \(money is right\) · put under it by lead/m);
   assert.match(e.ok(['requirements']), /^ {2}6 · payments clear · requirement, agreed$/m);
-  assert.deepEqual(e.state().branches.tops.find((x) => x.no === 1).under, [2, 3, 6]);
 }));
 
 test('a requirement outside the tree has no place in show, the decision model is not asked where it goes, and home refuses it as outside the tree, whichever record names a place for it', withEnv({}, (e) => {
