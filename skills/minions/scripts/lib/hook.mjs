@@ -33,7 +33,7 @@ const CLOSING = 'Use the minions skill for how to work the board. Never work a c
 const NOTHING_LEFT = `Nothing else is left to drop: the lines that stay pass ${LIMIT} characters.`;
 const amount = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-export const OUTSIDE_PART = 'A session that is not the console';
+const OUTSIDE_PART = 'A session that is not the console';
 
 const BRIEF_ONLY = 'If you were raised with a worker or reviewer brief, follow only that brief.';
 
@@ -42,7 +42,7 @@ function callerName(ctx) {
   return named || ctx.batchHere()?.worker;
 }
 
-export function isConsole(ctx) {
+function isConsole(ctx) {
   const name = callerName(ctx);
   return !name || ['lead', 'console', 'owner'].includes(name);
 }
