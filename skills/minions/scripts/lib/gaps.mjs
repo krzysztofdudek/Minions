@@ -71,7 +71,7 @@ export function wordsOver(entries) {
 }
 
 export function takeWords(b, { changes = [], commits = [], ...e }) {
-  const words = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+  const words = Object.freeze({ by: e.by, words: e.words ?? null, n: e.n, at: e.at });
   for (const { key, gaps = [] } of changes) {
     const list = b.letOut.get(key) ?? b.letOut.set(key, new Map()).get(key);
     for (const gap of gaps) list.set(asSeen(gap), { gap, words });

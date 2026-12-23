@@ -17,7 +17,7 @@ import { textOf, leaves, sameText, sameCriterion, sameWords, rebase } from './re
 import { uncutText } from './shipping.mjs';
 import { keepCuts } from './cuts.mjs';
 import { keepWords, takeWords } from './gaps.mjs';
-import { newProofs, keepProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead } from './proofs.mjs';
+import { newProofs, keepProofs, asksAgain, turnedProofs, settleProofs, takeProofBack, broughtIn, returnProof, carryProof, proofOf, metOf, provenAhead, workOutProofs } from './proofs.mjs';
 import { reword, setAsideByCard, saidWhenAgreed, followSaid } from './rewording.mjs';
 import { namedLeaves, follow, textBrought, withoutText } from './brought.mjs';
 import { doorHold, withinHold, partsText } from './within.mjs';
@@ -1448,6 +1448,18 @@ export class Board {
   // a look or a tick recorded with no commit was given at the last landing before it
   momentOf(m) {
     return { n: m.n, at: m.at, commit: m.commit ?? m.tip ?? null };
+  }
+
+  // what the record of what stands does not hold, since the board has it from what the record does hold; asked once, when the board was read from there
+  workOut() {
+    const moves = [...this.batches.values()].flatMap((x) => [x.landed?.result ? null : x.landed, x.reverted]).filter(Boolean).sort((x, y) => x.n - y.n);
+    for (const { commit, checked, n } of moves) for (const c of [commit, checked]) if (c && !this.targetMoves.has(c)) this.targetMoves.set(c, n);
+    workOutProofs(this);
+  }
+
+  // how a run on the target speaks of the tests a criterion names
+  outcomesIn(run, named) {
+    return outcomesFor(run, named);
   }
 
   // the proof of a requirement's own criteria on the target
@@ -3969,7 +3981,7 @@ const HANDLERS = {
     }
   },
   release(b, e) {
-    const r = { version: e.version, date: e.date, cards: [...(e.cards ?? [])], batch: e.batch ?? null, repo: e.repo ?? null, by: e.by, words: e.words ?? null, n: e.n, at: e.at, outsideOld: b.sameRepo(e.repo, null) && b.outsideTaken ? olderOutside(b) : null };
+    const r = { version: e.version, date: e.date, cards: [...(e.cards ?? [])], batch: e.batch ?? null, repo: e.repo ?? null, words: e.words ?? null, n: e.n, at: e.at, outsideOld: b.sameRepo(e.repo, null) && b.outsideTaken ? olderOutside(b) : null };
     b.releases.set(`${b.repoKey(r.repo)}@${r.version}`, r);
     for (const id of r.cards) {
       const c = b.cards.get(id);
@@ -4302,6 +4314,8 @@ const HANDLERS = {
   'source.copy'(b, e) {
     let s = b.sources.get(e.ref);
     if (!s) b.sources.set(e.ref, (s = { ref: e.ref, copies: [] }));
+    // of an earlier copy only its day, its length and who brought it are asked for
+    s.copies = s.copies.map((c) => (c.lines ? { day: c.day, held: c.lines.length, by: c.by } : c));
     s.copies.push({ day: e.day, lines: Array.isArray(e.lines) ? e.lines.map(String) : [], by: e.by, n: e.n, at: e.at });
   },
   quote(b, e) {
@@ -4613,7 +4627,7 @@ const HANDLERS = {
     batch.reverting = null;
     batch.state = 'reverted';
     targetMoved(b, e);
-    const move = { n: e.n, commit: e.commit ?? null, checked: e.checked ?? null, depth: e.depth ?? null, repo: batch.repo ?? null };
+    const move = Object.freeze({ n: e.n, commit: e.commit ?? null, checked: e.checked ?? null, depth: e.depth ?? null, repo: batch.repo ?? null });
     // a card left out of the landing may have commits in it all the same
     for (const c of b.cardsOf(batch.cards)) {
       const { list, reqs } = broughtIn(b, batch, c);
@@ -4961,10 +4975,14 @@ const HANDLERS = {
     b.pushHolds.set(key, { commit: e.commit, said: e.said ?? null, since: open && e.said ? prev.since : e.at, at: e.at, n: e.n });
   },
   gate(b, e) {
-    b.gateRuns.push({ gate: e.gate, repo: e.repo ?? null, commit: e.commit ?? null, state: e.state, red: e.red ?? [], known: e.known ?? [], runs: e.runs ?? [], broke: e.broke ?? [], filed: e.filed ?? [], landings: e.landings ?? 0, n: e.n, at: e.at });
+    const before = b.lastGate(e.repo ?? null, e.gate);
+    const since = e.state === 'red' && before?.state === 'red' ? before.since : e.n;
+    // the last result of each gate, and the earlier ones that filed what mends them
+    b.gateRuns = b.gateRuns.filter((g) => g !== before || g.filed.length);
+    b.gateRuns.push({ gate: e.gate, repo: e.repo ?? null, commit: e.commit ?? null, state: e.state, red: e.red ?? [], broke: e.broke ?? [], filed: e.filed ?? [], since, n: e.n, at: e.at });
   },
   ci(b, e) {
-    b.cis.set(b.repoKey(e.repo), { commit: e.commit, branch: e.branch, state: e.state, said: e.said ?? null, runs: e.runs ?? [], jobs: e.jobs ?? [], tests: e.tests ?? [], card: e.card ?? null, at: e.at, n: e.n });
+    b.cis.set(b.repoKey(e.repo), { commit: e.commit, branch: e.branch, state: e.state, said: e.said ?? null, tests: e.tests ?? [], card: e.card ?? null, at: e.at, n: e.n });
   },
   'batch.retry'(b, e) {
     const batch = b.batches.get(e.batch);

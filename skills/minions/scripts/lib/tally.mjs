@@ -61,7 +61,7 @@ function keepKnown(b, batch, f) {
   if (!probe && !check) return;
   const repo = batch.repo ?? null;
   const key = probe ? `probe:${probe}` : `check:${check}`;
-  b.lasts.known.set(`${repo ?? ''}\0${key}\0${f.card}`, { repo, key, check, probe, card: f.card, run: f.run, commit: f.commit, n: f.n, batch: batch.id });
+  b.lasts.known.set(`${repo ?? ''}\0${key}\0${f.card}`, { repo, key, check, probe, card: f.card, run: f.run, commit: f.commit, n: f.n });
 }
 
 function keepFail(b, batch, e, freeKinds) {
@@ -243,7 +243,7 @@ export function knownByChecks(b, repo, fixing) {
   for (const k of b.lasts.known.values()) {
     if (!b.sameRepo(k.repo, repo)) continue;
     const card = fixing(k.card);
-    if (card && !(out.get(k.key)?.n >= k.n)) out.set(k.key, { key: k.key, check: k.check, probe: k.probe, card, run: k.run, commit: k.commit, n: k.n, batch: k.batch });
+    if (card && !(out.get(k.key)?.n >= k.n)) out.set(k.key, { key: k.key, check: k.check, probe: k.probe, card, run: k.run, commit: k.commit, n: k.n });
   }
   return [...out.values()].sort((p, q) => p.n - q.n);
 }
