@@ -83,6 +83,7 @@ export function cli(argv, { cwd, env, stdin }) {
     try {
       if (ctx.wrote && spec.root !== false) loadedModule('./owed.mjs').sweepOwed(ctx);
       if (ctx.wrote && spec.root !== false) for (const l of loadedModule('./batches.mjs').sweepShown(ctx)) if (!ctx.json) ctx.out(l);
+      if (spec.root !== false) for (const l of loadedModule('./sync.mjs').heardLines(ctx)) if (!ctx.json) ctx.after.push(l);
       for (const l of ctx.after) ctx.out(l);
       if (copyWarning) process.stderr.write(copyWarning + '\n');
       if (spec.root !== false) {
@@ -131,6 +132,8 @@ export function cli(argv, { cwd, env, stdin }) {
         const { awaitsFirstSync, unsyncedClone } = loadedModule('./store.mjs');
         if (awaitsFirstSync(root)) throw unsyncedClone(root);
       }
+      // on a shared board that sends each act at once, a command that records reads the newest state first; say looks for itself
+      if (command !== 'sync' && !spec.forProgram && !inOwnRun(env, root) && records(command, spec, args)) loadedModule('./store.mjs').lookThere(root);
       copyWarning = copyCheck(ctx, command, spec);
       if (args.has('words') && !spec.read) ctx.refuseAgent();
       // a read tidies the record on the way, which a run of this board leaves to others

@@ -2,7 +2,8 @@ import { offText } from './live.mjs';
 import fs from 'node:fs';
 import { unprovable } from './tree.mjs';
 import path from 'node:path';
-import { NEXT, writerId, loopFile, makeRecord } from './store.mjs';
+import { NEXT, writerId, loopFile, makeRecord, lookThere } from './store.mjs';
+import { isPresent } from './trial.mjs';
 import { machineName } from './machine.mjs';
 import { notMetJson, notMetText, outcomesFor, namedVerdict, speaksFor, itemsMet, itemsText, namesCheck } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
@@ -12,7 +13,7 @@ import { parseValue, REPO_NAME, whenText } from './config.mjs';
 import { keyAct } from './owneracts.mjs';
 import { clearsGround, ruleOfWords } from './flags.mjs';
 import { readySettings } from './ready.mjs';
-import { localText } from './sync.mjs';
+import { localText, sendsItself } from './sync.mjs';
 import { parseCards, parseCriteria, parseCriterion, emptyCriterion, criterionText, readJsonInput, splitTokens, selectCards, refuseDropped } from './input.mjs';
 import { registerProbe, probeRunOf, unrunText, runWaitingProbes, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook } from './probes.mjs';
 import { refuseCommand } from './faultshown.mjs';
@@ -137,15 +138,20 @@ export function cmdInit(ctx) {
   if (byRemote) ctx.out(`shared because ${top} has the remote ${remote}: a board whose record stays on this machine alone is started with --local; if ${top} is a code repository the board changes, remove ${rec} and start it again with --local, or start it in a workspace`);
   if (ownRepo) ctx.out(`local, though ${top} has the remote ${remote}: a board at the top of a repository works on that repository, and a board never becomes shared inside a code repository; a shared board lies in the Workspace topic of its product (a folder such as Topics/<product> in the workspace repository), started there with ${ctx.m} init and pointed at this repository with ${ctx.m} repo add <name> ${top}`);
   if (!shared) ctx.out(localText(ctx));
-  if (shared) ctx.out(`other clones read this board from its record line after their first sync, which travels through ${top ?? 'the repository this folder is in'}: that is a repository the board does not work on, such as a workspace, never a code repository it changes (point the board at those with ${ctx.m} repo add <name> <folder>); commit ${rec} there once, allow the push (${ctx.m} set sync.push true --words "…") and run ${ctx.m} sync`);
+  if (shared) ctx.out(`other clones read this board from its record line after their first sync, which travels through ${top ?? 'the repository this folder is in'}: that is a repository the board does not work on, such as a workspace, never a code repository it changes (point the board at those with ${ctx.m} repo add <name> <folder>); commit ${rec} there once${kept === 'record' ? ' and push it' : `, allow the push (${ctx.m} set sync.push true --words "…") and run ${ctx.m} sync`}`);
+  if (shared && kept === 'record') ctx.out(sendsItself(ctx, top ?? 'the repository this folder is in', lookThere(root)));
   if (!cfg.landCheck()) ctx.out(`no landing check: work will land unverified by a machine (${ctx.m} set checks.fast.cmd "<command>" --words "<the owner\'s exact words>")`);
   ctx.next(ctx.cmd(product ? 'add "<what the product does>" --kind requirement --c "<criterion>" --plain "…"' : 'add "<title>" --c "<criterion>" --plain "…"'));
 }
+
+// the settings of a record of event files, which a board that sends each act at once has no use for
+const GONE_WITH_SHARING = ['sync.push', 'sync.keep'];
 
 export function setConfig(ctx, key, raw, extra = {}) {
   const b = ctx.board();
   const p = parseValue(key, raw);
   if (p.error) throw new Refusal(p.error, ctx.cmd('config'));
+  if (GONE_WITH_SHARING.includes(key) && isPresent(ctx.root)) throw new Refusal(`there is no ${key} on this board: ${key === 'sync.push' ? 'the owner\'s words that share a board are the leave to send its record, and every act is sent when it is made' : 'nothing of a run is sent to another machine'}; nothing is recorded`, ctx.cmd('config'));
   const old = b.config.get(key);
   const signed = keyAct(key) === 'owner';
   if (signed) ctx.requireOwner('setting', `setting ${key}`);
@@ -188,6 +194,7 @@ export function cmdMode(ctx) {
 export function cmdConfig(ctx) {
   const b = ctx.board();
   const eff = b.config.effective();
+  if (isPresent(ctx.root)) for (const key of GONE_WITH_SHARING) delete eff[key];
   const wt = worktreePattern(ctx);
   eff.worktrees = wt.pattern;
   if (ctx.json) return { ...eff, ...(wt.fromEnv ? { 'worktrees.from': 'MINIONS_WORKTREES' } : {}), ...(clearsGround(b) ? { 'review.clears.ground': clearsGround(b) } : {}) };

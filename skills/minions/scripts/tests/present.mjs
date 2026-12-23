@@ -6,14 +6,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { REC } from '../lib/root.mjs';
+import { sharedLoop } from '../lib/store.mjs';
 import { Board, fold } from '../lib/state.mjs';
 import { splitId } from '../lib/ids.mjs';
 import { realMs } from '../lib/clock.mjs';
+import { git } from '../lib/git.mjs';
 import { processCache, randomBase36, readJson, Refusal, sleepSync, writeJson } from '../lib/util.mjs';
 import { handKeeper } from '../lib/trial.mjs';
 import { act } from '../lib/record/use-cases/act.mjs';
 import { changesBetween, readBoard, writeBoard } from '../lib/record/domain/board.mjs';
-import { gitStore, newRecord } from '../lib/record/adapters/store/git.mjs';
+import { gitStore, newRecord, SEEN } from '../lib/record/adapters/store/git.mjs';
+
+// what the door of the record hands over (lib/record/door.mjs)
+let shared = null;
 
 const recordDir = (root) => path.join(root, REC, 'record');
 const ownDir = (root) => path.join(root, REC, 'local', 'own');
@@ -24,10 +29,18 @@ const actsFile = (root) => path.join(root, REC, 'local', 'acts.jsonl');
 
 const storeOf = (root) => gitStore(recordDir(root));
 
+// a clone of the folder brings the board's key and not its record, which stays empty until the first look at the place the machines meet in
+function made(root) {
+  if (!fs.existsSync(recordDir(root))) newRecord(recordDir(root));
+}
+
 // the texts of the newest state this process has read or written, so that a command starts git only for what is new
 const texts = processCache();
 
 function stateOf(root, store = storeOf(root)) {
+  const pin = shared.pinnedAt(root);
+  if (pin) return pin;
+  if (!fs.existsSync(recordDir(root))) return { tip: null, files: new Map(), own: new Map() };
   for (;;) {
     const tip = store.tip();
     if (tip === null) return { tip, files: new Map(), own: new Map() };
@@ -48,8 +61,9 @@ function stateOf(root, store = storeOf(root)) {
 // the acts before this board was read, by the lines of their writes: { n, at, tip }
 function pastOf(root, tip) {
   let lines = null;
-  const all = () => (lines ??= storeOf(root).lines(null, tip).map((line) => ({ n: splitId(line.id)[1], at: line.at, tip: line.tip })));
+  const all = () => (lines ??= storeOf(root).lines(null, tip).map((line) => ({ n: line.n ?? splitId(line.id)[1], at: line.at, tip: line.tip })));
   return {
+    tip,
     // the number of the last act that is over by this moment
     lastBy: (ms) => all().reduce((n, line) => (Date.parse(line.at) + 1000 <= ms ? Math.max(n, line.n) : n), 0),
   };
@@ -61,14 +75,18 @@ function boardOf(root, { tip, files, own }) {
   return board;
 }
 
-const tipOf = (root) => storeOf(root).tip();
+function tipOf(root) {
+  const pin = shared.pinnedAt(root);
+  if (pin) return pin.tip;
+  return fs.existsSync(recordDir(root)) ? storeOf(root).tip() : null;
+}
 const readPresent = (root) => boardOf(root, stateOf(root));
 
 // an act as a line of JSON gives it back: a board keeps parts of the acts it takes in, so each board gets its own
 const asRead = (events) => events.map((e) => JSON.parse(JSON.stringify(e)));
 const goOn = (board, events) => board.more(asRead(events));
 
-const lineOf = (machine) => (e) => ({ id: e.id, person: e.by, machine, at: e.at, act: e.do, words: e.words ?? null });
+const lineOf = (machine) => (e) => ({ id: e.id, n: e.n, person: e.by, machine, at: e.at, act: e.do, words: e.words ?? null });
 const chance = () => parseInt(randomBase36(4), 36) / 36 ** 4;
 
 // One write, worked out on the newest state and there whole or not at all. plan(state) says what stands after it, or null when nothing is written.
@@ -98,8 +116,37 @@ function settle(root, from, state) {
   if (from.tip !== null && from.tip !== state.tip) fs.rmSync(ownFile(root, from.tip), { force: true });
 }
 
+// the author of a write on a shared board is the person, whoever of the board's agents made the act
+const personOf = (root) => git(root, ['config', 'user.name'], { allowFail: true }).out || null;
+
+function sharedOf(root, limit = Infinity) {
+  made(root);
+  const { config } = readPresent(root);
+  const secs = config.get('remote.timeout');
+  return shared.sharedRecord(root, {
+    recordDir: recordDir(root), branch: branchOf(root), limit: Number.isFinite(limit) || secs > 0 ? Math.min(limit, secs > 0 ? secs * 1000 : Infinity) : undefined, store: storeOf(root),
+    kept: (tip) => (texts.get(root)?.tip === tip ? texts.get(root) : null),
+    keep: (state) => texts.set(root, { tip: state.tip, files: state.files, own: state.own }),
+    boardOf: (state) => boardOf(root, state), goOn, pause: sleepSync, chance, lineOf: (machine) => (e) => ({ ...lineOf(machine)(e), person: personOf(root) ?? e.by, by: e.by }),
+  });
+}
+
+const branchOf = (root) => `minions-board/${sharedLoop(root)}`;
+
+// One act of a shared board. What became of it is heard by the command that made it, or thrown when it is not written
+function appendShared(root, machine, decide, options) {
+  const given = new Set();
+  const said = sharedOf(root).run(decide, { ...options, machine, give: (board) => given.add(board) });
+  if (said.nothing) return [];
+  if (said.tip === undefined) throw shared.refusalOf(said);
+  for (const board of given) board.past.tip = tipOf(root);
+  fs.appendFileSync(actsFile(root), asLines(said.written));
+  return Object.assign(said.written, { said });
+}
+
 // decide(latest) gives the entries of an act; latest() gives the board as it stands, the same at each call, and with advance one that the caller may take further
-function append(root, machine, decide) {
+function append(root, machine, decide, options) {
+  if (sharedLoop(root)) return appendShared(root, machine, decide, options);
   let written = null;
   put(root, (from) => {
     let now = null;
@@ -126,14 +173,42 @@ export function standAfter(root, events) {
   fs.writeFileSync(actsFile(root), asLines(events));
 }
 
-handKeeper({
-  url: import.meta.url,
-  make: (root) => newRecord(recordDir(root)),
-  tip: tipOf,
-  read: readPresent,
-  goOn,
-  append,
-  forget: (root) => texts.delete(root),
-  // the folder in which a file changes with every write
-  watched: (root) => path.join(recordDir(root), 'refs', 'heads'),
+// the board as it stood before the write with this entry, with what this machine keeps of its own now; null when no write holds it
+function before(root, id) {
+  const store = storeOf(root);
+  const state = stateOf(root, store);
+  const tips = [...new Set(store.lines(null, state.tip).map((line) => (line.id === id ? null : line.tip)))];
+  const at = tips.indexOf(null);
+  if (at < 0) return null;
+  return boardOf(root, at === 0 ? { tip: null } : { ...store.read(tips[at - 1]), own: state.own });
+}
+
+// the newest tip this machine has seen at the place, from the file of its note
+function seenOf(root) {
+  try {
+    return fs.readFileSync(path.join(recordDir(root), SEEN), 'utf8').trim();
+  } catch {
+    return null;
+  }
+}
+
+await handKeeper((door) => {
+  shared = door;
+  return {
+    url: import.meta.url,
+    make: (root) => newRecord(recordDir(root)),
+    tip: tipOf,
+    // a shared board: look() brings what is new and sends what waits, and answers as the use case of a shared act does
+    look: (root, options = {}) => sharedOf(root, options.limit).run(null, options),
+    waiting: (root) => (sharedLoop(root) && tipOf(root) !== null ? shared.waitingCount(storeOf(root), seenOf(root), tipOf(root)) : 0),
+    aside: shared.asideOf,
+    branch: branchOf,
+    before,
+    read: readPresent,
+    goOn,
+    append,
+    forget: (root) => texts.delete(root),
+    // the folder in which a file changes with every write
+    watched: (root) => path.join(recordDir(root), 'refs', 'heads'),
+  };
 });

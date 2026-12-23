@@ -2,20 +2,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from './spawns.mjs';
 import { carriedFiles, spentFiles, sharedFile, holdsFile } from './carried.mjs';
-import { git as plainGit, remoteGit as plainRemoteGit, topLevel, currentBranch, revParse, isAncestor, commonDir } from './git.mjs';
-import { isPresent } from './trial.mjs';
-import { writerId, sharedEventsDir, ownEventNames, joinEvents, joinTexts, linesOf, takeShared, sharedLoop, localDir, loopFile } from './store.mjs';
+import { git as plainGit, remoteGit as plainRemoteGit, topLevel, revParse, isAncestor } from './git.mjs';
+import { PLAIN_C, atTheDoor, codeRepository, gist, pickRemote, quoted } from './carrier.mjs';
+import { isPresent, presentKeeper } from './trial.mjs';
+import { writerId, sharedEventsDir, ownEventNames, joinEvents, joinTexts, linesOf, takeShared, sharedLoop, localDir, loopFile, lookThere, takeHeard, withRecordLock } from './store.mjs';
 import { REC } from './root.mjs';
+import { KINDS } from './ids.mjs';
 import { SCRIPT } from './context.mjs';
 import { renumber, giveNumbers, handNumbers, handedText, markClone } from './cmd-board.mjs';
 import { tidyLandedElsewhere } from './batches.mjs';
-import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir, dirLock, samePath, randomBase36, sleepSync } from './util.mjs';
+import { machineName } from './machine.mjs';
+import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir, dirLock, randomBase36, sleepSync } from './util.mjs';
 import { realMs } from './clock.mjs';
 import { noteWriter } from './copies.mjs';
 
 const TRIES = 5;
 const LOCK_WAIT_MS = 10 * 60 * 1000;
-const PLAIN_C = { LC_ALL: 'C', LANG: 'C', LANGUAGE: undefined };
 const git = (cwd, args, opts = {}) => plainGit(cwd, args, { ...opts, env: PLAIN_C });
 const WITHIN = 'MINIONS_SYNC_WITHIN';
 const BACKSTOP_MS = 15000;
@@ -142,6 +144,7 @@ export function recordStanding(ctx) {
   if (!top) return { kind: 'loose', ahead: 0, text: 'shared, but its folder is in no git repository, so nothing carries it', moves: ['sync'] };
   const remote = pickRemote(top);
   if (!remote) return { kind: 'loose', ahead: 0, text: `shared, but ${top} has no remote to carry it`, moves: [], raw: `git -C ${quoted(top)} remote add origin <address>` };
+  if (isPresent(ctx.root)) return standingThere(ctx, remote);
   const line = recordLine(loop);
   const mine = revParse(top, `refs/${line}`);
   const theirs = revParse(top, `refs/remotes/${remote}/${line}`);
@@ -150,6 +153,12 @@ export function recordStanding(ctx) {
   const ahead = theirs ? count(top, `${theirs}..${mine}`) : count(top, mine);
   if (!ahead) return { kind: 'shared', ahead: 0, text: `shared through ${remote}: no record commit waits to be pushed`, moves: ['sync'] };
   return { kind: 'unpushed', ahead, text: `shared, with ${plural(ahead, 'record commit')} not pushed to ${remote}: other machines do not see ${ahead === 1 ? 'it' : 'them'}`, moves: push.length ? push : ['sync'] };
+}
+
+function standingThere(ctx, remote) {
+  const waits = presentKeeper(ctx.root).waiting(ctx.root);
+  if (!waits) return { kind: 'shared', ahead: 0, text: `shared through ${remote}: every act is there`, moves: ['sync'] };
+  return { kind: 'unpushed', ahead: waits, text: `shared, with ${plural(waits, 'act')} that ${waits === 1 ? 'waits' : 'wait'} on this machine for ${remote}: other machines do not see ${waits === 1 ? 'it' : 'them'}`, moves: ['sync'] };
 }
 
 const movesText = (s, as) => s.raw ?? s.moves.map(as).join(', then ');
@@ -169,17 +178,23 @@ export function cmdShare(ctx) {
   if (!b.init) throw new Refusal(`the record at ${ctx.rec} holds no start of a board; nothing is written`, ctx.cmd('next'));
   const top = topLevel(ctx.root);
   if (!top) throw new Refusal(`the record at ${ctx.rec} is in no git repository, and a shared record travels through the repository its folder is in; nothing is written`, `do: move the board's folder into a repository the board does not work on, such as a workspace, then ${ctx.cmd(SHARE)}`);
-  const worked = workedOn(ctx, top) ?? ownTop(ctx, top);
+  const worked = codeRepository(ctx.root, top);
   if (worked) throw new Refusal(`the record sits in ${top}, ${worked}, and a repository the board works on never carries its record; nothing is written`, `do: keep the board local, or move its folder into a repository the board does not work on, such as a workspace, then ${ctx.cmd(SHARE)}`);
   const remote = pickRemote(top);
   if (!remote) throw new Refusal(`${top} has no remote to carry the record through; nothing is written`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd(SHARE)}`);
   const loop = b.loop ?? randomBase36(6);
   ctx.append([{ do: 'share', loop }]);
-  fs.writeFileSync(path.join(ctx.rec, '.gitignore'), 'local/\n/events/\n');
+  const itself = isPresent(ctx.root);
+  fs.writeFileSync(path.join(ctx.rec, '.gitignore'), `local/\n/${itself ? 'record' : 'events'}/\n`);
   fs.writeFileSync(loopFile(ctx.root), loop + '\n');
   const nb = ctx.board();
   const counts = Object.entries({ card: nb.cards.size, batch: nb.batches.size, decision: nb.decisions.size }).map(([k, v]) => plural(v, k, k === 'batch' ? 'batches' : undefined)).join(', ');
   ctx.out(`record at ${ctx.rec} is shared now · loop ${loop} · it keeps all ${plural(nb.actCount, 'event')} and every number (${counts})`);
+  if (itself) {
+    ctx.out(sendsItself(ctx, top, lookThere(ctx.root)));
+    if (ctx.json) return { loop, remote, line: lineThere(ctx), events: nb.actCount };
+    return ctx.next(`commit ${ctx.rec} in ${top} and push it, so that another clone of ${top} finds the board`);
+  }
   ctx.out(`it travels through ${top} on the line ${recordLine(loop)} of ${remote}: commit ${ctx.rec} there once, allow the push (${ctx.cmd('set sync.push true --words "…"')}) and run ${ctx.cmd('sync')}`);
   if (ctx.json) return { loop, remote, line: recordLine(loop), events: nb.actCount };
   ctx.next(ctx.cmd('sync'));
@@ -187,19 +202,18 @@ export function cmdShare(ctx) {
 
 // where a shared record travels: the repository that carries it, its remote and the board's line there; a refusal says what is missing
 function carrierOf(ctx) {
-  if (isPresent(ctx.root)) throw new Refusal('this board tries the new form of the record, and nothing carries such a record to another machine yet; nothing is synced', ctx.cmd('next'));
   const b = ctx.board();
   const loop = b.loop ?? sharedLoop(ctx.root);
   if (b.init ? b.mode !== 'shared' : !loop) throw new Refusal('the record is local: only a shared record travels through git', `do: share it, keeping every card and number: ${ctx.cmd(SHARE)}`);
   const top = topLevel(ctx.root);
   if (!top) throw new Refusal(`the record at ${ctx.rec} is in no git repository`, `do: put its folder in a repository, then ${ctx.cmd('sync')}`);
   if (!loop) throw new Refusal(`the record at ${ctx.rec} holds no start of a board`, `do: pull the commit that holds its folder, then ${ctx.cmd('sync')}`);
-  const worked = workedOn(ctx, top) ?? ownTop(ctx, top);
+  const worked = codeRepository(ctx.root, top);
   if (worked) throw new Refusal(`the record is not synced: it sits in ${top}, ${worked}, and a repository the board works on never carries its record`, `do: start the shared board in a folder of a repository the board does not work on, such as a workspace, and point it at the code with ${ctx.cmd('repo add <name> <folder>')}`);
   const remote = pickRemote(top);
   if (!remote) throw new Refusal(`${top} has no remote to carry the record through`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd('sync')}`);
-  if (!carriesRecord(top, ctx.rec)) throw new Refusal(`the record is not synced: ${top} holds no commit of the record folder ${ctx.rec}, so it may be a repository the board works on, and a repository the board works on never carries its record`, `do: if ${top} is a workspace and no code repository, commit ${ctx.rec} there once, then ${ctx.cmd('sync')}; otherwise start the shared board in a workspace and point it at the code with ${ctx.cmd('repo add <name> <folder>')}`);
-  return { top, remote, line: recordLine(loop), loop };
+  if (!isPresent(ctx.root) && !carriesRecord(top, ctx.rec)) throw new Refusal(`the record is not synced: ${top} holds no commit of the record folder ${ctx.rec}, so it may be a repository the board works on, and a repository the board works on never carries its record`, `do: if ${top} is a workspace and no code repository, commit ${ctx.rec} there once, then ${ctx.cmd('sync')}; otherwise start the shared board in a workspace and point it at the code with ${ctx.cmd('repo add <name> <folder>')}`);
+  return { top, remote, line: isPresent(ctx.root) ? lineThere(ctx) : recordLine(loop), loop };
 }
 
 function underSyncLock(ctx, act) {
@@ -214,7 +228,86 @@ function underSyncLock(ctx, act) {
 
 export function cmdSync(ctx) {
   const { top, remote, loop } = carrierOf(ctx);
-  return underSyncLock(ctx, (deadline) => syncLocked(ctx, top, remote, loop, deadline));
+  return underSyncLock(ctx, (deadline) => (isPresent(ctx.root) ? syncThere(ctx, remote, deadline) : syncLocked(ctx, top, remote, loop, deadline)));
+}
+
+// A board of the new form is a repository of its own, whose branch on the remote every act goes to when it is made: sharing the board is the leave for that.
+const lineThere = (ctx) => presentKeeper(ctx.root).branch(ctx.root);
+
+// what a board that was just shared says of the first time its record is sent
+export function sendsItself(ctx, top, said) {
+  const line = lineThere(ctx);
+  const sent = said?.tip && !said.away ? `it is on the branch ${line} of ${said.remote} now` : `it waits on this machine for the branch ${line}: ${whyThere(said)}`;
+  return `${sent}, and every act goes there when it is made, through ${top}: the owner's words that shared the board are the leave for that`;
+}
+
+const whyThere = (said) => said.away ?? said.hostRefused ?? said.byHand ?? said.gaveUp ?? said.words ?? 'the branch there was moved back or written anew';
+
+const asideText = ({ acts, why }) => `set aside, not on the board: ${acts.map(({ act, at }) => `${act} of ${at}`).join(', ')} · ${why}`;
+const renumberedText = (list) => list.map(({ kind, from, to }) => `${KINDS[kind].prefix}${from} → ${KINDS[kind].prefix}${to}`).join(', ');
+
+// what the acts of a command on such a board left to say beside its own answer
+export function heardLines(ctx) {
+  const heard = takeHeard(ctx.root);
+  const lines = heard.filter(({ renumbered }) => renumbered.length).map(({ renumbered }) => `renumbered, because another machine gave the number first: ${renumberedText(renumbered)}`);
+  if (heard.some(({ aside }) => aside?.length)) lines.push(...asideLines(ctx));
+  const waits = heard.findLast((one) => one.waits);
+  if (waits) lines.push(`this waits on this machine and is sent with the next act or ${ctx.cmd('sync')}: ${waits.waits}`);
+  return lines;
+}
+
+// the acts made here while the remote was away that did not fit what others had written
+export function asideLines(ctx) {
+  if (!isPresent(ctx.root)) return [];
+  const { aside } = presentKeeper(ctx.root);
+  const all = aside(ctx.root);
+  if (!all.length) return [];
+  return [...all.map(asideText), `do: make again what still holds, as the board reads now, then take it out of ${ctx.local('aside.json')}`];
+}
+
+function syncThere(ctx, remote, deadline) {
+  const waited = presentKeeper(ctx.root).waiting(ctx.root);
+  const said = lookThere(ctx.root, deadline ? { longest: Math.max(1000, deadline.at - realMs()), limit: Math.max(1000, deadline.at - realMs()) } : undefined);
+  takeHeard(ctx.root);
+  ctx.invalidate();
+  if (said.tip === undefined || said.away) {
+    const waits = waited ? `; ${plural(waited, 'act')} ${waited === 1 ? 'waits' : 'wait'} on this machine` : '';
+    throw new Refusal(`sync stopped: ${whyThere(said)}${waits}`, `do: settle what stands in the way, then ${ctx.cmd('sync')}`);
+  }
+  if (said.tip === null) throw new Refusal(`sync stopped: ${remote} holds no ${lineThere(ctx)} yet: the clone that started the board has to send it`, `do: run ${ctx.m} sync there, then ${ctx.cmd('sync')} here`);
+  const aside = said.aside ?? [];
+  const took = said.took();
+  const sent = waited - aside.reduce((sum, { lines }) => sum + lines.length, 0);
+  const tidied = tidyLandedElsewhere(ctx);
+  const parts = [took ? `took in ${plural(took, 'act')} from ${remote}` : `nothing new from ${remote}`, sent ? `sent ${plural(sent, 'act')}` : 'nothing waited here'];
+  ctx.out(`sync: ${parts.join(' · ')}`);
+  if (said.madeAgain) ctx.out(`the branch ${lineThere(ctx)} was gone from ${remote} and is made again from the newest state this machine had seen`);
+  if (said.renumbered.length) ctx.out(`renumbered: ${renumberedText(said.renumbered)}`);
+  if (aside.length) for (const l of asideLines(ctx)) ctx.out(l);
+  for (const l of tidied) ctx.out(l);
+  if (ctx.json) return { line: lineThere(ctx), took, sent, renumbered: said.renumbered, aside: aside.map(({ lines, why }) => ({ acts: lines.map(({ act }) => act), why })), tidied, tip: said.tip };
+}
+
+// An act that `draft` makes on the newest state of such a board, whole at the place or nowhere; it answers as writeAtRemote does
+function writeThere(ctx, draft, began) {
+  const keeper = presentKeeper(ctx.root);
+  try {
+    const written = withRecordLock(ctx.root, () => keeper.append(ctx.root, machineName(ctx.env), () => {
+      ctx.invalidate();
+      const events = draft();
+      if (events.length) began();
+      return events;
+    }, { once: true, onNewest: true }));
+    ctx.invalidate();
+    if (!written.length) return { came: 'nothing' };
+    noteWriter(ctx.root);
+    ctx.wrote = true;
+    return { came: 'written' };
+  } catch (e) {
+    ctx.invalidate();
+    if (!['away', 'stopped', 'unsure'].includes(e.came)) throw e;
+    return { came: e.came, why: e.why };
+  }
 }
 
 // brings the remote's line into this repository; what the clone holds of the record is not touched
@@ -345,6 +438,7 @@ const REFUSALS = 3;
 // `began` is called before the first try to hand it over. Returns { came }: 'written', 'nothing', or, with why, 'away', 'stopped' and 'unsure'.
 export function writeAtRemote(ctx, draft, { began = () => {} } = {}) {
   const { top, remote, line } = carrierOf(ctx);
+  if (isPresent(ctx.root)) return writeThere(ctx, draft, began);
   return underSyncLock(ctx, (deadline) => {
     const mine = `refs/${line}`;
     const theirs = `refs/remotes/${remote}/${line}`;
@@ -522,26 +616,10 @@ function blob(top, oid) {
   return git(top, ['cat-file', 'blob', oid], { raw: true }).out;
 }
 
-// why the repository that holds the record is one the board works on: a repository registered to the board
-function workedOn(ctx, top) {
-  const own = commonDir(top);
-  if (!own) return null;
-  const repos = readJson(ctx.local('repos.json'), {});
-  for (const [name, dir] of Object.entries(repos)) {
-    const c = typeof dir === 'string' && fs.existsSync(dir) ? commonDir(dir) : null;
-    if (c && samePath(c, own)) return `the repository ${name} the board works on`;
-  }
-  return null;
-}
-
-function ownTop(ctx, top) {
-  return samePath(ctx.root, top) ? 'the repository the board\'s cards land in when they name none' : null;
-}
-
 function codeHome(ctx) {
   const top = topLevel(ctx.root);
   if (!top) return null;
-  const worked = workedOn(ctx, top) ?? ownTop(ctx, top);
+  const worked = codeRepository(ctx.root, top);
   return worked ? `${top}, ${worked}` : null;
 }
 
@@ -550,31 +628,6 @@ function carriesRecord(top, rec) {
   return !!git(top, ['ls-files', '--', rec], { allowFail: true }).out;
 }
 
-// deliver.remote names a remote of the code repository, which the workspace holding the record may lack, so the record never reads it
-function pickRemote(top) {
-  const branch = currentBranch(top);
-  const up = branch ? git(top, ['config', '--get', `branch.${branch}.remote`], { allowFail: true }).out : '';
-  if (up && up !== '.') return up;
-  const all = git(top, ['remote'], { allowFail: true }).out.split('\n').filter(Boolean);
-  return all.includes('origin') ? 'origin' : all.length === 1 ? all[0] : null;
-}
-
 function count(top, range) {
   return Number(git(top, ['rev-list', '--count', range], { allowFail: true }).out || 0);
-}
-
-function gist(text) {
-  const ls = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
-  return ls.find((l) => /^(fatal|error):/.test(l)) ?? ls.pop() ?? 'no answer';
-}
-
-// a host that lets nothing in says why on the line before git's own, which reads the same for every reason
-function atTheDoor(text) {
-  const ls = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
-  const own = ls.findIndex((l) => l.startsWith('fatal:'));
-  return own > 0 ? `${ls[own - 1]} · ${ls[own]}` : gist(text);
-}
-
-function quoted(p) {
-  return /\s/.test(p) ? `"${p}"` : p;
 }

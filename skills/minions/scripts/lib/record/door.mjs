@@ -1,0 +1,317 @@
+// The door of the record: the one file here that a module of the tool may use. It puts the record of a shared board together from the parts of this area.
+//
+// Every act of a command goes to the place the machines of the board meet in, on the newest state there, whole or not at all, and one made while that place is
+// away waits here and goes with the next look (use-cases/shared-act.mjs). Only the boards of the tests take this form yet (lib/trial.mjs).
+//
+// Beside the record, in .minions/local:
+//   own/<tip>.json       what this machine keeps of its own for the state of that write, written before the write is sent or the board's tip moves there. The state
+//                        of a write that another machine made goes on with what stood at the nearest write under it that this machine has such a file for.
+//   waiting/<id>.json    an act that waits: its entries, and the write it was made on, so that it can be done again on another state
+//   aside.json           the acts that waited and fit no more, each with why
+//   sent.json            the write that was sent and got no answer
+import fs from 'node:fs';
+import path from 'node:path';
+import { REC } from '../root.mjs';
+import { Board, fold } from '../state.mjs';
+import { KIND_BY_DO } from '../ids.mjs';
+import { realMs } from '../clock.mjs';
+import { atTheDoor, carrierAround } from '../carrier.mjs';
+import { nowIso, processCache, readJson, Refusal, writeJson } from '../util.mjs';
+import { sharedAct } from './use-cases/shared-act.mjs';
+import { LONGEST_ACT } from './use-cases/act.mjs';
+import { clashes, firstOf, isOnce, saidOf } from './domain/clash.mjs';
+import { changesBetween, writeBoard } from './domain/board.mjs';
+import { gitRemote } from './adapters/remote/git.mjs';
+
+const local = (root, ...parts) => path.join(root, REC, 'local', ...parts);
+const waitingFile = (root, id) => local(root, 'waiting', `${id}.json`);
+const asideFile = (root) => local(root, 'aside.json');
+const sentFile = (root) => local(root, 'sent.json');
+export const ownFile = (root, tip) => local(root, 'own', `${tip}.json`);
+
+// What a command saw at the place a moment ago is taken for the newest state: a hand-over to a line that moved since is not taken, and then it looks again.
+const LOOK_HOLDS = 10_000;
+// how far back the writes of a file are read to say who was first
+const PAST = 50;
+
+const looks = processCache();
+const carriers = processCache();
+// the writes this process made on each other, so that a command is not told that its own act came between
+const ownSteps = processCache();
+const pinned = processCache();
+
+export const pinnedAt = (root) => pinned.get(root) ?? null;
+
+function namesIn(dir) {
+  try {
+    return fs.readdirSync(dir).filter((name) => name.endsWith('.json'));
+  } catch {
+    return [];
+  }
+}
+
+// the settings of the repository around come first in the record's own file, so that git reads the record's after them
+function takeSettings(recordDir, settings) {
+  const file = path.join(recordDir, 'config');
+  const line = `[include]\n\tpath = ${JSON.stringify(settings.split(path.sep).join('/'))}\n`;
+  const text = fs.readFileSync(file, 'utf8');
+  if (!text.startsWith(line)) fs.writeFileSync(file, line + text.replace(/^\[include\]\n\tpath = .*\n/, ''));
+}
+
+// what a host answered, on one line: its own words and then git's
+function inOneLine(said) {
+  if (said?.answer === 'away') return { ...said, words: atTheDoor(said.words) };
+  if (said?.answer !== 'refused') return said;
+  const lines = said.words.split('\n').map((line) => line.trim()).filter(Boolean);
+  return { ...said, words: [...new Set([...lines.filter((line) => line.startsWith('remote:')), lines.at(-1)])].join(' · ') };
+}
+
+const awayRemote = (words) => ({ bring: () => ({ answer: 'away', words }), handOver: () => ({ answer: 'away', words }) });
+
+// hands: what belongs to one board and its keeper. recordDir, its store and the branch at the place; limit, how long one call there may take; kept(tip), a
+// state the process still holds, and keep(state); boardOf(state), goOn(board, entries) and lineOf(machine); and pause(ms) and chance() as act.mjs takes them
+export function sharedRecord(root, hands) {
+  const { store: held, boardOf, goOn, lineOf } = hands;
+  // the states of this act by their tip, and by their files, which is what an act is asked with
+  const states = new Map();
+  const byFiles = new WeakMap();
+  // the state that the write which is made next leaves
+  let next = null;
+  let there = null;
+  let madeOn;
+  const known = (state) => {
+    states.set(state.tip, state);
+    byFiles.set(state.files, state);
+    return state;
+  };
+
+  // what this machine keeps of its own at a write it has no file for
+  function ownAt(tip) {
+    const near = held.lines(held.tip(), tip) ?? [];
+    const line = near.findLast((one) => fs.existsSync(ownFile(root, one.tip))) ?? (fs.existsSync(ownFile(root, held.tip())) && held.lines(tip, held.tip())?.length === 0 ? { tip: held.tip() } : null)
+      ?? held.lines(null, tip).findLast((one) => fs.existsSync(ownFile(root, one.tip)));
+    return line ? new Map(Object.entries(readJson(ownFile(root, line.tip), {}))) : writeBoard(fold([])).own;
+  }
+
+  function stateAt(tip) {
+    if (states.has(tip)) return states.get(tip);
+    if (tip === null) return known({ tip, files: new Map(), own: new Map() });
+    const was = hands.kept(tip);
+    if (was) return known(was);
+    const { files } = held.read(tip);
+    const own = readJson(ownFile(root, tip), null);
+    return known({ tip, files, own: own ? new Map(Object.entries(own)) : ownAt(tip) });
+  }
+
+  const keepOwn = (state) => {
+    if (state.tip !== null && !fs.existsSync(ownFile(root, state.tip))) writeJson(ownFile(root, state.tip), Object.fromEntries(state.own));
+  };
+
+  const store = {
+    ...held,
+    read: (tip) => stateAt(tip === undefined ? held.tip() : tip),
+    make(write) {
+      const tip = held.make(write);
+      if (tip === null) return null;
+      madeOn = write.from;
+      keepOwn(known({ tip, files: next.files, own: next.own }));
+      if (next.events) states.get(tip).waits = { events: next.events, from: write.from };
+      return tip;
+    },
+    move(from, to) {
+      const state = stateAt(to);
+      keepOwn(state);
+      if (to !== there && state.waits) writeJson(waitingFile(root, state.waits.events[0].id), state.waits);
+      const answer = held.move(from, to);
+      if (answer === 'moved') hands.keep(state);
+      return answer;
+    },
+  };
+
+  function remoteOf() {
+    let carrier = carriers.get(root);
+    if (!carrier || realMs() - carrier.at >= LOOK_HOLDS) carriers.set(root, carrier = { ...carrierAround(root), at: realMs() });
+    if (carrier.missing) return { ...awayRemote(carrier.missing), missing: carrier };
+    takeSettings(hands.recordDir, carrier.settings);
+    const real = gitRemote(hands.recordDir, { place: carrier.place, branch: hands.branch, limit: hands.limit });
+    const heard = (said) => {
+      if (said.answer === 'brought') there = said.tip;
+      return said;
+    };
+    return {
+      name: carrier.remote,
+      bring() {
+        const last = looks.get(root);
+        if (last && realMs() - last.at < LOOK_HOLDS) return heard(last.said);
+        const said = inOneLine(real.bring());
+        if (['brought', 'away'].includes(said.answer)) looks.set(root, { at: realMs(), said });
+        return heard(said);
+      },
+      handOver(from, to) {
+        const said = inOneLine(real.handOver(from, to));
+        if (said?.answer === 'taken') {
+          there = to;
+          looks.set(root, { at: realMs(), said: { answer: 'brought', tip: to } });
+        } else if (said?.answer === 'away') looks.set(root, { at: realMs(), said });
+        else looks.delete(root);
+        return said;
+      },
+    };
+  }
+
+  // the write with these entries on a state, or why they do not fit there, seen being the state their writer read
+  function writeOn(state, events, board, seen, machine) {
+    const to = writeBoard(goOn(board, events));
+    const met = seen && seen.tip !== state.tip ? clashes({ seen: seen.files, now: state.files, after: to.shared, events }) : [];
+    if (met.length) {
+      const why = met.map((clash) => saidOf(clash, firstOf(clash, clash.path ? held.versions(clash.path, PAST, state.tip) : [])));
+      return { refused: why.join('; '), met };
+    }
+    next = { files: to.shared, own: to.own, events };
+    return { changes: changesBetween(state.files, to.shared), lines: events.map(lineOf(machine)) };
+  }
+
+  const renumbered = new Map();
+  function redo(lines) {
+    const { events, from, machine } = { ...readJson(waitingFile(root, lines[0].id), {}), machine: lines[0].machine };
+    if (!events) throw new Error(`the act ${lines[0].id} waits to be sent, and ${waitingFile(root, lines[0].id)} is not there: it cannot be done again on what others wrote`);
+    return (files) => {
+      const state = byFiles.get(files);
+      const board = boardOf(state);
+      const { again, moved } = numberedAnew(events, board);
+      const write = writeOn(state, again, board, from === null ? null : stateAt(from), machine);
+      if (write.refused === undefined) renumbered.set(lines[0].id, moved);
+      else renumbered.delete(lines[0].id);
+      return write;
+    };
+  }
+
+  function putAside({ lines, why }) {
+    const all = readJson(asideFile(root), []);
+    if (all.some((one) => one.id === lines[0].id)) return;
+    const { events } = readJson(waitingFile(root, lines[0].id), { events: [] });
+    writeJson(asideFile(root), [...all, { id: lines[0].id, at: nowIso(), acts: lines.map(({ act, at }) => ({ act, at })), why, events }]);
+  }
+
+  // what only the states before the newest one needed
+  function tidy() {
+    const tip = held.tip();
+    if (tip !== there) return;
+    const { from, to: sent } = readJson(sentFile(root), {});
+    // on another tip than the one it was sent on it never goes in any more
+    const open = sent && from === tip;
+    if (!open) fs.rmSync(sentFile(root), { force: true });
+    for (const name of namesIn(local(root, 'own'))) if (![tip, open ? sent : null].includes(name.slice(0, -5))) fs.rmSync(local(root, 'own', name), { force: true });
+    for (const name of namesIn(local(root, 'waiting'))) fs.rmSync(local(root, 'waiting', name), { force: true });
+  }
+
+  function note(said) {
+    const file = local(root, 'sync.json');
+    const was = readJson(file, {});
+    const at = nowIso();
+    const last = looks.get(root)?.said;
+    const why = said.waits ?? said.away ?? (last?.answer === 'away' ? last.words : null) ?? said.hostRefused ?? said.byHand ?? said.gaveUp ?? said.words ?? (said.moved ? MOVED : null);
+    if (why) writeJson(file, { at, since: was.since ?? at, seen: (was.since ? was.seen : was.at) ?? null, why, file: null });
+    else writeJson(file, { at });
+  }
+
+  // decide(latest) gives the entries of an act, saw the tip its writer read; without decide it only looks. More than the use case answers: before and there, the
+  // tips of this board's line and of the place when it began and ended, renumbered, and met, what an act that was refused ran into
+  //
+  // once: an act that is never left on this machine alone. onNewest: its entries are worked out anew on each state, so there is none its writer read before
+  function run(decide = null, { saw, machine, longest = LONGEST_ACT, give, once: always = false, onNewest = false } = {}) {
+    const from = held.tip();
+    if (!decide || onNewest) looks.delete(root);
+    const seenTip = decide ? latestOwn(root, saw ?? from) : null;
+    let written = [];
+    let met = null;
+    let once = null;
+    const deed = decide && {
+      // asked before the act was tried anywhere when the place is away from the start
+      get once() {
+        if (once === null) deed.decide(stateAt(held.tip()).files);
+        return once;
+      },
+      decide(files) {
+        const state = byFiles.get(files);
+        let now = null;
+        pinned.set(root, state);
+        try {
+          written = decide(({ advance = false } = {}) => {
+            const board = advance ? boardOf(state) : (now ??= boardOf(state));
+            give?.(board);
+            return board;
+          });
+          once = always || isOnce(written);
+          if (!written.length) return { refused: '' };
+          const write = writeOn(state, written, now ?? boardOf(state), onNewest ? null : stateAt(seenTip), machine);
+          met = write.met ?? null;
+          return write;
+        } finally {
+          pinned.delete(root);
+        }
+      },
+    };
+    const remote = remoteOf();
+    const said = sharedAct({ store, remote, redo, putAside, now: realMs, pause: hands.pause, chance: hands.chance }, deed, { longest });
+    if (said.unanswered) writeJson(sentFile(root), said.unanswered);
+    if (said.tip && deed && madeOn === from) ownSteps.set(root, new Map([...ownSteps.get(root) ?? [], [from, held.tip()]]));
+    tidy();
+    note(said);
+    // how many acts of others came
+    const took = () => {
+      const mine = new Set((held.lines(there, from) ?? []).map(({ id }) => id));
+      return (held.lines(from, held.tip()) ?? held.lines()).filter(({ id }) => !mine.has(id)).length;
+    };
+    return { ...said, took, written: said.tip ? written : [], met, nothing: said.refused === '', before: from, there, remote: remote.name, missing: remote.missing, renumbered: [...renumbered.values()].flat() };
+  }
+
+  return { run };
+}
+
+const MOVED = 'the line of the board on its remote was moved back or written anew, without what this machine has seen there';
+
+function latestOwn(root, tip) {
+  const steps = ownSteps.get(root);
+  let at = tip;
+  while (steps?.has(at) && steps.get(at) !== at) at = steps.get(at);
+  return at;
+}
+
+// the entries of an act on a board that took others in since: they come after what stands there, and a thing whose number is another's now takes the next one
+function numberedAnew(events, board) {
+  const taken = {};
+  const moved = [];
+  const again = events.map((event, i) => {
+    const kind = KIND_BY_DO[event.do];
+    const n = board.n + i + 1;
+    if (!kind || !Number.isInteger(event.no)) return { ...event, n };
+    const nos = board.nos[kind];
+    taken[kind] ??= new Set();
+    let { no } = event;
+    if (nos.has(no) || taken[kind].has(no)) no = Math.max(0, ...[...nos.keys()].filter(Number.isInteger), ...taken[kind]) + 1;
+    taken[kind].add(no);
+    if (no !== event.no) moved.push({ kind, from: event.no, to: no });
+    return { ...event, n, no };
+  });
+  return { again, moved };
+}
+
+export const waitingCount = (store, seen, tip) => (seen === tip ? 0 : (store.lines(seen, tip) ?? store.lines(null, tip)).length);
+export const asideOf = (root) => readJson(asideFile(root), []);
+
+const LOOK_AGAIN = 'do: read the thing as it stands now, and run the command again if it still holds';
+
+// What a command says when its act is not written. came: away, refused, stopped or unsure; why: the reason alone
+export function refusalOf(said) {
+  const words = said.missing?.missing ?? said.away ?? said.words ?? said.hostRefused ?? said.byHand ?? said.gaveUp ?? (said.moved ? MOVED : 'nobody answered');
+  const refuse = (came, message, move) => Object.assign(new Refusal(message, move), { came, why: words });
+  if (said.refused !== undefined) return refuse('refused', `${said.refused}; nothing is written`, LOOK_AGAIN);
+  if (said.missing) return refuse('away', `${said.missing.missing}, so this act cannot be made: it has to happen once for all machines of the board; nothing is written`, `do: ${said.missing.move}, then run the command again`);
+  if (said.away) return refuse('away', `the remote of the shared record was not reached (${said.away}), and this act has to happen once for all machines of the board, so it is made only there; nothing is written`, 'do: run the command again when the remote answers; a matter, a question or a change of a text can be written meanwhile and is sent later');
+  if (said.unanswered) return refuse('unsure', `the act was sent and no answer came, so nobody knows yet whether it is in the shared record${said.words ? ` (${said.words})` : ''}`, 'do: minions sync when the remote answers, and look whether the act stands before you make it again');
+  if (said.hostRefused) return refuse('stopped', `the host of the shared record does not take the act: ${said.hostRefused}; nothing is written`, 'do: settle what the host says, then run the command again');
+  if (said.moved) return refuse('stopped', `${MOVED}; nothing is written`, 'do: say who changed that line; no machine of the board writes until the line holds what was there');
+  if (said.byHand) return refuse('stopped', `${said.byHand}; nothing is written`, 'do: take that write off the branch, then run the command again');
+  return refuse('away', said.gaveUp, 'do: run the command again');
+}

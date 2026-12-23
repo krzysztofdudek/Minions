@@ -82,7 +82,8 @@ export function awaitsFirstSync(root) {
 }
 
 export function unsyncedClone(root) {
-  return new Refusal(`this clone has not synced the record yet: its events are on minions-record/${sharedLoop(root)}`, 'do: minions sync');
+  const line = isPresent(root) ? presentKeeper(root).branch(root) : `minions-record/${sharedLoop(root)}`;
+  return new Refusal(`this clone has not synced the record yet: ${isPresent(root) ? 'it is' : 'its events are'} on ${line}`, 'do: minions sync');
 }
 
 export function sharedEventsDir(root) {
@@ -500,13 +501,40 @@ function damagedOf(file) {
   }
 }
 
+// a draft that is made while its act holds the record is part of that act
+const heldHere = new Set();
+
 export function withRecordLock(root, fn) {
+  if (heldHere.has(root)) return fn();
   const release = dirLock(localDir(root, 'lock'));
+  heldHere.add(root);
   try {
     return fn();
   } finally {
+    heldHere.delete(root);
     release();
   }
+}
+
+// What the acts of this process on a shared board of the new form left to say, taken once: { waits } with why an act stays on this machine for now, { aside }
+// with the acts that waited here and fit no more, { renumbered }
+const heard = processCache();
+
+export function takeHeard(root) {
+  const said = heard.get(root) ?? [];
+  heard.delete(root);
+  return said;
+}
+
+function hear(root, said) {
+  if (said?.waits || said?.aside?.length || said?.renumbered.length) heard.set(root, [...heard.get(root) ?? [], said]);
+  return said;
+}
+
+// a look at the place where the machines of a shared board of the new form meet: it brings what is new and sends what waits; null on any other board
+export function lookThere(root, options) {
+  if (!isPresent(root) || !sharedLoop(root)) return null;
+  return withRecordLock(root, () => hear(root, presentKeeper(root).look(root, options)));
 }
 
 export function readBoard(root) {
@@ -624,7 +652,7 @@ function followEvents(root) {
 }
 
 // the board as it stood when this entry was written, by the order every clone reads the entries in
-export const boardBefore = (root, entry) => fold(readEvents(root).filter((e) => compareEvents(e, entry) < 0));
+export const boardBefore = (root, entry) => (isPresent(root) ? presentKeeper(root).before(root, entry.id) : null) ?? fold(readEvents(root).filter((e) => compareEvents(e, entry) < 0));
 
 export function append(root, who, items, env) {
   return appendWith(root, who, () => items, env);
@@ -656,6 +684,7 @@ export function appendDraft(root, draft, env = process.env) {
 function draftPresent(root, draft, env) {
   return withRecordLock(root, () => {
     const written = presentKeeper(root).append(root, machineName(env), (latest) => (latest().n >= draft[0].n ? [] : draft));
+    hear(root, written.said);
     if (written.length) noteWriter(root);
     return written.length > 0;
   });
@@ -726,25 +755,37 @@ function numbersOf(board) {
   };
 }
 
-function appendPresent(root, who, build, env, { dry, judge, draft }) {
+function appendPresent(root, who, build, env, { dry, judge, held, draft }) {
   const writer = writerId(root);
+  const shared = !!sharedLoop(root);
   let planned = null;
+  // on a shared board the number of an act changes when another machine is first, and its id does not
+  let seq = null;
   const keeper = presentKeeper(root);
-  const written = keeper.append(root, machineName(env), (standing) => {
+  const plan = (standing) => {
     const ahead = draft?.length ? keeper.goOn(standing({ advance: true }), draft) : null;
     const latest = ahead ? () => ahead : standing;
     const board = latest();
     refuseClosed(board.closed);
     const items = build(latest) ?? [];
-    if (items.length && !board.n && sharedLoop(root)) throw unsyncedClone(root);
+    if (items.length && !board.n && shared) throw unsyncedClone(root);
     // the acts of one board are counted together, so the count tells an act of this writer from its others too
-    planned = stamped(items, who, env, { writer, n: board.n, seq: board.n, numbers: numbersOf(board) });
+    seq ??= shared ? Math.max(draftedSeq(root), board.n) : board.n;
+    planned = stamped(items, who, env, { writer, n: board.n, seq, numbers: numbersOf(board) });
+    if (shared && planned.length) fs.writeFileSync(drafted(root), `${splitId(planned.at(-1).id)[1]}\n`);
     if (dry || draft) return [];
     judge?.(latest, planned);
     return planned;
-  });
+  };
+  if (dry || draft) {
+    let standing = null;
+    plan(({ advance = false } = {}) => (advance ? keeper.read(root) : (standing ??= keeper.read(root))));
+    return planned;
+  }
+  const written = keeper.append(root, machineName(env), plan, { saw: held?.past?.tip });
+  hear(root, written.said);
   if (written.length) noteWriter(root);
-  return planned;
+  return shared && !written.length ? [] : planned;
 }
 
 function appendEvents(root, who, build, env, { dry, judge, held, draft }) {

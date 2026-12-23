@@ -21,6 +21,8 @@ rules:
     why: One suite on the real and the simulated side is the only proof that both behave alike (spec 13).
   invented-only:
     why: A test that names a real address can reach a person (spec 13).
+  door-keeps-its-area:
+    why: A door that reached into another area would open that area to the commands past its own door (D1264).
   known-place:
     why: Every file has a known place in the layout of spec 2, so scratch work an agent leaves behind never sits in the repository (D592).
 
@@ -38,7 +40,7 @@ types:
         about: The command, its modules and the templates it runs, in plain ESM, with one CommonJS preload.
         paths: ["skills/minions/scripts/minions.mjs", "skills/minions/scripts/lib/*.{mjs,cjs}", "skills/minions/scripts/templates/*.mjs"]
         rules: [english-only, built-ins-only]
-        may_use: [tool]
+        may_use: [tool, area-door]
         types:
           clock:
             about: The tool's one clock.
@@ -55,6 +57,11 @@ types:
                 about: Every other module.
                 paths: ["skills/minions/scripts/minions.mjs", "skills/minions/scripts/lib/*.mjs", "!skills/minions/scripts/lib/{clock,beat,bounded,engine,hook,hub,keeper,peers,runs,sift,suites,sync,use,util,watch}.mjs"]
                 rules: [timers-in-one-place]
+      area-door:
+        about: The one way of the tool's modules into an area, one file in each; it puts the use cases and the real adapters of its area together and hands them over.
+        paths: ["skills/minions/scripts/lib/*/door.mjs"]
+        rules: [english-only, built-ins-only, one-clock, timers-in-one-place, door-keeps-its-area]
+        may_use: [area-domain, area-port, area-use-case, area-adapter, tool]
       area-domain:
         about: What an area of the tool knows and decides, with nothing from outside.
         paths: ["skills/minions/scripts/lib/*/domain/*.mjs"]
