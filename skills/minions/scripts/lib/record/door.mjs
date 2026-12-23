@@ -12,7 +12,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { REC } from '../root.mjs';
-import { fold } from '../state.mjs';
 import { KIND_BY_DO } from '../ids.mjs';
 import { realMs } from '../clock.mjs';
 import { atTheDoor, carrierAround } from '../carrier.mjs';
@@ -72,7 +71,19 @@ const awayRemote = (words) => ({ bring: () => ({ answer: 'away', words }), handO
 // tip this machine has seen there; kept(tip), a state the process still holds, and keep(state); boardOf(state), goOn(board, entries) and lineOf(machine); and
 // pause(ms) and chance() as act.mjs takes them
 export function sharedRecord(root, hands) {
-  const { store: held, boardOf, goOn, lineOf } = hands;
+  const { boardOf, goOn, lineOf } = hands;
+  // the writes from one tip to another never change, and one act asks for the same ones several times
+  const between = new Map();
+  const held = {
+    ...hands.store,
+    lines(from = null, to = hands.store.tip()) {
+      if (from !== null && from === to) return [];
+      const key = `${from}..${to}`;
+      const lines = between.get(key) ?? hands.store.lines(from, to);
+      if (lines) between.set(key, lines);
+      return lines;
+    },
+  };
   // the states of this act by their tip, and by their files, which is what an act is asked with
   const states = new Map();
   const byFiles = new WeakMap();
@@ -91,7 +102,7 @@ export function sharedRecord(root, hands) {
     const near = held.lines(held.tip(), tip) ?? [];
     const line = near.findLast((one) => fs.existsSync(ownFile(root, one.tip))) ?? (fs.existsSync(ownFile(root, held.tip())) && held.lines(tip, held.tip())?.length === 0 ? { tip: held.tip() } : null)
       ?? held.lines(null, tip).findLast((one) => fs.existsSync(ownFile(root, one.tip)));
-    return line ? new Map(Object.entries(readJson(ownFile(root, line.tip), {}))) : writeBoard(fold([])).own;
+    return line ? new Map(Object.entries(readJson(ownFile(root, line.tip), {}))) : writeBoard(boardOf({ tip: null })).own;
   }
 
   function stateAt(tip) {

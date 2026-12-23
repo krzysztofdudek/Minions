@@ -196,10 +196,12 @@ export function takeShared(root, name, text) {
 
 // the name of the folder it made
 export function makeRecord(root, env) {
-  if (makePresent(root, env)) return 'record';
-  ensureDir(path.join(recDir(root), 'events'));
-  return 'events';
+  if (!makePresent(root, env)) ensureDir(path.join(recDir(root), 'events'));
+  return keptIn(root);
 }
+
+// the folder of .minions that holds what all machines of a board share
+export const keptIn = (root) => (isPresent(root) ? 'record' : 'events');
 
 // how many acts came after a reader stopped at `from`, a place in what eventFileStats gave it: whole lines after that byte of an event file
 export function actsAfter({ file, size, acts }, from = 0) {

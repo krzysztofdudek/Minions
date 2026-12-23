@@ -5,7 +5,7 @@ import { carriedFiles, spentFiles, sharedFile, holdsFile } from './carried.mjs';
 import { git as plainGit, remoteGit as plainRemoteGit, topLevel, revParse, isAncestor } from './git.mjs';
 import { PLAIN_C, atTheDoor, codeRepository, gist, pickRemote, quoted } from './carrier.mjs';
 import { isPresent, presentKeeper } from './trial.mjs';
-import { writerId, sharedEventsDir, ownEventNames, joinEvents, joinTexts, linesOf, takeShared, sharedLoop, localDir, loopFile, askFirst, lookThere, takeHeard, withRecordLock } from './store.mjs';
+import { keptIn, writerId, sharedEventsDir, ownEventNames, joinEvents, joinTexts, linesOf, takeShared, sharedLoop, localDir, loopFile, askFirst, lookThere, takeHeard, withRecordLock } from './store.mjs';
 import { asideLines, renumberedText } from './heard.mjs';
 import { REC } from './root.mjs';
 import { SCRIPT } from './context.mjs';
@@ -187,7 +187,7 @@ export function cmdShare(ctx) {
   const loop = b.loop ?? randomBase36(6);
   ctx.append([{ do: 'share', loop }]);
   const itself = isPresent(ctx.root);
-  fs.writeFileSync(path.join(ctx.rec, '.gitignore'), `local/\n/${itself ? 'record' : 'events'}/\n`);
+  fs.writeFileSync(path.join(ctx.rec, '.gitignore'), `local/\n/${keptIn(ctx.root)}/\n`);
   fs.writeFileSync(loopFile(ctx.root), loop + '\n');
   const nb = ctx.board();
   const counts = Object.entries({ card: nb.cards.size, batch: nb.batches.size, decision: nb.decisions.size }).map(([k, v]) => plural(v, k, k === 'batch' ? 'batches' : undefined)).join(', ');

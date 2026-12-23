@@ -30,7 +30,7 @@ function awaitsStore(root) {
   }
 }
 
-export const isPresent = (root) => isFolder(path.join(root, REC, 'record')) || (!isFolder(path.join(root, REC, 'events')) && awaitsStore(root));
+export const isPresent = (root) => isFolder(path.join(root, REC, 'record')) || awaitsStore(root);
 
 function keeper(what) {
   if (!handed) throw new Refusal(`${what}, which only the tests of Minions can read and write; nothing is read and nothing is written`, `do: unset ${TRIAL}, or run the command on another board`);
