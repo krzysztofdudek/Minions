@@ -7,7 +7,7 @@ const AGENT = { env: { MINIONS_BY: 'w1' } };
 // cards a worker files are findings, and a finding carries no release tag, so the cards of a branch are filed by the board's lead session
 const LEAD = { env: { MINIONS_BY: 'lead' } };
 
-function ask(e, extra, waits = ['--nothing-waits']) {
+function ask(e, extra, waits = ['--blocks', 'tag:release:0.2']) {
   return e.run(['ask', '--scope', 'once', 'Which of the planned invoice work goes to work?', '--context', 'Three ideas of the release wait for you.',
     '--option', 'all three => all the proposed cards go to work', '--option', 'only the first => the first part goes to work, the rest waits', '--option', 'none => nothing starts',
     '--recommend', '2', '--because', 'the page unlocks the rest', ...waits, ...extra], AGENT);

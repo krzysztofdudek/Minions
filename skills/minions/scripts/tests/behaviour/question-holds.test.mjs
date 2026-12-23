@@ -132,6 +132,6 @@ test('a question to the lead that went on with a sentence of the owner holds not
   const tagged = tagBoard(e);
   e.ok(['ask', 'Which way?', '--to', 'lead', '--option', 'a', '--option', 'b', '--meanwhile', '1', '--allowed-by', 'go on', '--blocks', String(tagged)]);
   e.ok(toOwner());
-  e.ok(['answer', 'Q1', 'asked the owner: Q2']);
+  e.ok(['answer', 'Q1', 'asked the owner: Q2', '--same-as', 'none']);
   assert.equal(blocked(e, tagged), false);
 }));

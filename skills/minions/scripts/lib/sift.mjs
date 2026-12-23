@@ -1,3 +1,4 @@
+import { cardsAbout } from './about.mjs';
 import { siftLog, writeLog } from './logs.mjs';
 import { spawnSync } from './spawns.mjs';
 import { randomUUID } from 'node:crypto';
@@ -490,7 +491,7 @@ const notOneCard = (d) => !(d.scope ?? []).length || d.scope.some((s) => !s.star
 const flat = (t, n) => cut(String(t ?? '').replace(/\s+/g, ' ').trim(), n);
 
 function questionState(b, q, rules, prior, earlier) {
-  const card = q.card ? b.cards.get(q.card) : b.heldCards(q)[0] ?? null;
+  const card = q.card ? b.cards.get(q.card) : cardsAbout(b, q)[0] ?? null;
   return [
     'The owner of a software product works with coding agents through a board. He has little time. He wants to be asked only what he alone can decide.',
     '',
@@ -602,7 +603,7 @@ const pointed = (a, at) => (a && a.choice !== 'none' && (a.p ?? 1) >= at ? a.cho
 
 // a requirement that waits to be agreed, which only the owner's words agree: a question that holds it is his, whatever the model answers
 const waitsToBeAgreed = (c) => c.kind === 'requirement' && c.mark !== 'dropped' && (!c.accepted || changedSinceAgreed(c));
-const agreedByOwnerOnly = (b, q) => b.heldCards(q).some(waitsToBeAgreed);
+const agreedByOwnerOnly = (b, q) => cardsAbout(b, q).some(waitsToBeAgreed);
 
 // the reading of one call, from its answers alone: a question asked before counts only once it was answered before this call
 function readingOf(b, e, q) {

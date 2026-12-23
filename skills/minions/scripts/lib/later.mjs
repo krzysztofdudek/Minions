@@ -57,11 +57,16 @@ export function behind(b, card, held) {
   return walk(card);
 }
 
-export function refuseSelfWait(ctx, until, held, what) {
+// a question that holds a card its put-off waits for, or one that card waits for, would never come back
+export function selfWaits(b, until, held) {
+  return waitingFor(b, until).some((c) => c && (held.includes(c.id) || behind(b, c, held)));
+}
+
+export function refuseSelfWait(ctx, until, held, what, way = null) {
   const b = ctx.board();
   const waits = waitingFor(b, until);
   const stuck = waits.find((c) => held.includes(c.id));
-  if (stuck) throw new Refusal(`${what} holds card ${stuck.no}, which cannot be done until it is answered, so ${untilText(b, until)} never comes; nothing is recorded`, ctx.cmd(`show ${stuck.no}`));
+  if (stuck) throw new Refusal(`${what} holds card ${stuck.no}, which cannot be done until it is answered, so ${untilText(b, until)} never comes; nothing is recorded`, way ?? ctx.cmd(`show ${stuck.no}`));
   const behindIt = waits.find((c) => behind(b, c, held));
-  if (behindIt) throw new Refusal(`${what} holds a card that card ${behindIt.no} waits for, so card ${behindIt.no} cannot be done until it is answered and ${untilText(b, until)} never comes; nothing is recorded`, ctx.cmd(`show ${behindIt.no}`));
+  if (behindIt) throw new Refusal(`${what} holds a card that card ${behindIt.no} waits for, so card ${behindIt.no} cannot be done until it is answered and ${untilText(b, until)} never comes; nothing is recorded`, way ?? ctx.cmd(`show ${behindIt.no}`));
 }
