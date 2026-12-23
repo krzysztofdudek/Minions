@@ -28,7 +28,7 @@ import { notIntegratedLine } from './health.mjs';
 import { fold, isProposal, carriedText, twoCarriersText, takenSince, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, FIX_PRIORITY , changeParts } from './state.mjs';
 import { forceText, lackText, rewriteLines, tellReadAgain, readingAgainKeys, changesOfCard } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
-import { engineDriver, drivenElsewhere } from './engine.mjs';
+import { engineDriver, drivenElsewhere, engineStartsText } from './engine.mjs';
 import { turnText } from './turns.mjs';
 import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingeringThreadOf } from './runners.mjs';
 import { SCRIPT } from './context.mjs';
@@ -50,11 +50,15 @@ export function workerPrompt(ctx, role, lbl, dir, code, root = '') {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}${root}. Do what it prints. End with the one line the tool gives you.`;
 }
 
-// a batch worked in the checkout a board's folder sits in starts above that folder, where its record is not found by itself
+// work done in place lies in a checkout that may start above the board's folder, where the record is not found by itself
+export function placeRoot(ctx, batches, dir) {
+  return batches.some((x) => x.own || x.here) && dir && !samePath(dir, ctx.root) ? ` --root ${quote(ctx.root)}` : '';
+}
+
 function placePrompt(ctx, batch) {
   if (waitsForCheckout(batch)) return bringPrompt(ctx, batch);
-  if ((batch.own || batch.here) && batch.worktree && !samePath(batch.worktree, ctx.root)) return workerPrompt(ctx, 'worker', `B${batch.no}`, batch.worktree, null, ` --root ${quote(ctx.root)}`);
-  return undefined;
+  const root = placeRoot(ctx, [batch], batch.worktree);
+  return root ? workerPrompt(ctx, 'worker', `B${batch.no}`, batch.worktree, null, root) : undefined;
 }
 
 // The brief of a worker is held within its budget (spec 8.5), so the notes for a worker go into its prompt.
@@ -1008,7 +1012,7 @@ function reportBatch(ctx, batch, data) {
   if (batch.own || b.config.get('land.auto')) {
     try {
       const r = land(ctx, batch, { auto: true });
-      return { lines: [...lines, ...r.lines, ...(r.landed && !batch.own ? gatesAfter(ctx, batch.repo ?? null) : [])], batch: r.batch };
+      return { lines: [...lines, ...r.lines], batch: r.batch };
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       lines.push(...notLandedLines(`B${batch.no} reported, ${batch.own ? 'not finished' : 'not landed'}:`, e.message), /^do: /.test(e.tryLine ?? '') ? e.tryLine : `next: ${e.tryLine}`);
@@ -1513,16 +1517,30 @@ function orphanFolder(wt) {
   }
 }
 
-// Git drops a checkout's record even when it cannot delete the folder: a folder a landing could not delete (a process still works in it, as on
-// Windows) is then left with nothing to find it by. Its files are the landed commit's, minus those git already deleted; any other file is work nobody committed.
+// a batch whose folder the tool gives up: one that landed by a merge, or a cancelled one that had a branch of its own
+function leftByTool(x) {
+  if (x.state === 'cancelled') return !x.own && !!x.branch;
+  return (x.result ?? 'merge') === 'merge' && !!x.landed?.commit;
+}
+
+// the commit a left folder's files were checked out from: a cancelled batch's own commits are kept under a reference before its branch goes
+function filesFrom(b, repoDir, x) {
+  if (x.state === 'landed') return x.landed.commit;
+  return revParse(repoDir, keepRef(b.loop, `B${x.no}-unlanded`)) ?? (x.branch ? revParse(repoDir, `refs/heads/${x.branch}`) : null) ?? x.tip ?? x.base;
+}
+
+// Git drops a checkout's record even when it cannot delete the folder: a folder a landing or a cancel could not delete (a process still works in it,
+// as on Windows) is then left with nothing to find it by. Its files are those of the commit it was at, minus those git already deleted; any other file is work nobody committed.
 function leftChanges(repoDir, wt, commit) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'minions-left-'));
   try {
     const env = { GIT_WORK_TREE: wt, GIT_INDEX_FILE: path.join(scratch, 'index') };
     if (!git(repoDir, ['read-tree', commit], { allowFail: true, env }).ok) return null;
-    const r = git(repoDir, ['status', '--porcelain', '--untracked-files=all'], { allowFail: true, env });
-    if (!r.ok) return null;
-    return r.out.split('\n').filter((l) => l && !/^ ?D /.test(l)).map((l) => l.slice(3));
+    // against that commit only: the target's head, which git status also compares with, says nothing about this folder
+    const changed = git(repoDir, ['diff', '--name-only', '--diff-filter=d'], { allowFail: true, env });
+    const extra = git(repoDir, ['ls-files', '--others', '--exclude-standard'], { allowFail: true, env });
+    if (!changed.ok || !extra.ok) return null;
+    return [changed.out, extra.out].flatMap((out) => out.split('\n').filter(Boolean));
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
@@ -1567,7 +1585,7 @@ export function finishedCheckouts(ctx, { dry = false, sweep = false } = {}) {
     const listed = worktreesOf(repoDir);
     const dir = x.worktree ? listed.find((w) => samePath(w.path, x.worktree))?.path ?? null : null;
     if (dir && samePath(dir, listed[0]?.path ?? '')) continue;
-    const left = !dir && x.state === 'landed' && (x.result ?? 'merge') === 'merge' && x.landed?.commit && x.worktree && fs.existsSync(x.worktree) && orphanFolder(x.worktree) ? x.worktree : null;
+    const left = !dir && leftByTool(x) && x.worktree && fs.existsSync(x.worktree) && orphanFolder(x.worktree) ? x.worktree : null;
     const folder = dir ?? left;
     const branch = x.branch && x.branch !== b.branchOf(x.repo ?? null) && x.branch !== x.landed?.kept && branchHere(repoDir, x.branch) ? x.branch : null;
     if (!folder && !branch) continue;
@@ -1590,9 +1608,9 @@ export function finishedCheckouts(ctx, { dry = false, sweep = false } = {}) {
         continue;
       }
     }
-    const dirty = dir ? dirtyFiles(dir, [ctx.rec]) : left ? leftChanges(repoDir, left, x.landed.commit) : [];
+    const dirty = dir ? dirtyFiles(dir, [ctx.rec]) : left ? leftChanges(repoDir, left, filesFrom(b, repoDir, x)) : [];
     if (dirty === null) {
-      stay(`B${x.no} ${x.state}: its checkout ${left} stays: git could not compare what it holds with the commit that landed`);
+      stay(`B${x.no} ${x.state}: its checkout ${left} stays: git could not compare what it holds with the commit ${landed ? 'that landed' : 'it was at'}`);
       continue;
     }
     if (dirty.length) {
@@ -2442,11 +2460,13 @@ export function engineLands(ctx, repo = null) {
 // while the landing runs, its area stays held: a card of that area must not start from the code without this landing
 export function land(ctx, batch, opts = {}) {
   const unmark = markLanding(ctx.root, [batch.id]);
+  let r;
   try {
-    return landBatch(ctx, batch, opts);
+    r = landBatch(ctx, batch, opts);
   } finally {
     unmark();
   }
+  return r.landed && !batch.own ? { ...r, lines: [...r.lines, ...gatesAfter(ctx, batch.repo ?? null)] } : r;
 }
 
 function landBatch(ctx, batch, { auto = false, named = null, lockWait, turn } = {}) {
@@ -3626,9 +3646,7 @@ export function takeover(ctx, batch, { worker, model, why, hand = false, carrier
   const head = `B${x.no} taken over by ${w} · cards ${cardsNos(b.cardsOf(x.active))} · ${waitsForCheckout(x) ? "waits for its worker's checkout" : x.worktree}`;
   const told = (lines) => (remade ? [lines[0], remade, ...lines.slice(1)] : lines);
   if (nb.engine.on && !hand) {
-    const driven = engineDriver(ctx.root) || drivenElsewhere(nb, ctx.env);
-    const starts = driven ? `the engine starts its worker ${w} on its next round` : `the engine is on, but no hub drives it now: its worker ${w} starts only once one does (${ctx.m} hub)`;
-    return told([head, `${starts}: raise no agent for it yourself; to have a helper this session raises carry it, take it over with --hand instead`]);
+    return told([head, `${engineStartsText(ctx, nb, `worker ${w}`)}: raise no agent for it yourself; to have a helper this session raises carry it, take it over with --hand instead`]);
   }
   return told(spawnLines(ctx, {
     head, model, cards: b.cardsOf(x.active), role: 'worker', lbl: `B${x.no}`, dir: x.worktree,

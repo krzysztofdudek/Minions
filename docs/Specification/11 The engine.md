@@ -29,6 +29,7 @@ Then, in order:
    It never touches an open batch's checkout, a cancelled batch whose agent still runs, or a checkout with uncommitted changes.
    The checkout of a cancelled batch whose commits are found in no other branch stays while one of its cards is still open.
    When every card is done or dropped, the checkout and its branch go, and the commits are kept under a ref of the record, as `tidy` keeps them.
+   A folder of a landed or a cancelled batch that git could not delete is deleted by a later pass once nothing holds it, unless a file in it differs from the commit it was at.
    One line names each checkout that stays. A restarted engine writes those lines again only when the set changes.
    It writes one line with the counts: `leftovers of ended work: removed 1 checkout, 1 branch, 2 test folders`; `tidy --check` lists the same and exits 1 while any of it remains.
 2. **Stop here** when the engine is off (`engine off`), the board is stopped (`stop`, `pause`, 7.9), or a daily budget is reached.
