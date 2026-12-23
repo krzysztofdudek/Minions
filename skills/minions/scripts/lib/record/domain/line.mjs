@@ -6,7 +6,7 @@ const LISTS = ['cards', 'prunings'];
 const PUT_OFF = /^(?:q|task|change|pruning):(.+)$/;
 const OF_A_MACHINE = { batch: (x) => x.cards, review: (x) => [x.batch], run: (x) => [x.batch], agent: (x) => [x.ref], lead: (x) => [x.ref] };
 
-export function thingsOfAct(board, act) {
+function thingsOfAct(board, act) {
   const found = new Set();
   const seen = new Set();
   const look = (id) => {
@@ -18,8 +18,9 @@ export function thingsOfAct(board, act) {
     else found.add(board.label(thing));
   };
   for (const field of FIELDS) look(act[field]);
-  for (const list of LISTS) (act[list] ?? []).forEach(look);
-  for (const item of act.items ?? []) look(String(item).match(PUT_OFF)?.[1]);
+  // a report says of its cards by their ids, and its batch already names them
+  for (const list of LISTS) if (Array.isArray(act[list])) act[list].forEach(look);
+  for (const item of Array.isArray(act.items) ? act.items : []) look(String(item).match(PUT_OFF)?.[1]);
   return [...found];
 }
 
