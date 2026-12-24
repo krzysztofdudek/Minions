@@ -283,6 +283,7 @@ export function leftToDo(b, q) {
   if (!a || a.rewritten || a.points || a.relayed) return left;
   if (a.take && !a.taken) left.push('hear');
   if (actLeft(b, q)) left.push('act');
+  if (a.filed) return left;
   if (a.owes?.includes('tick') && tickOwed(b, { tag: q.series, card: q.card }, a.n)) left.push('tick');
   if (a.owes?.includes('undo')) left.push('undo');
   return left;
@@ -294,7 +295,8 @@ export const decides = (a) => !!a && !a.points && !a.rewritten && a.by !== 'engi
 // whether an answer is told by the briefs of the cards it is about: the owner's stand among the rules
 export const briefTells = (a) => decides(a) && a.by !== 'owner';
 
-const noTick = (a) => { a.owes = a.owes.filter((what) => what !== 'tick'); };
+// one that cards were filed from may have left the record, so what it left stays as it was then
+const noTick = (a) => { if (!a.filed) a.owes = a.owes.filter((what) => what !== 'tick'); };
 
 // he was asked anew for a tick: what he said about it before has nothing left to do
 export function askedAnew(b, q) {
@@ -305,12 +307,12 @@ export function askedAnew(b, q) {
 // what a question asks a tick of, as the card that is filed for what is missing keeps it
 export const tickKey = ({ tag, card }) => (tag ? `tag:${tag}` : `card:${card}`);
 
-// a card is filed for what an answer left to do: the card carries that work from here on, and the tick that was asked for waits until it is done
+// Cards are filed for what an answer left to do: they carry that work from here on, and the tick that was asked for waits until each of them is done.
 export function filedForAnswer(b, card) {
   const q = card.from ? b.questions.get(card.from) : null;
   if (!q?.answer?.owes?.length) return;
-  if (q.answer.owes.includes('tick')) card.tickAfter = tickKey({ tag: q.series, card: q.card });
-  q.answer.owes = [];
+  if (q.answer.owes.includes('tick') && tickOwed(b, { tag: q.series, card: q.card }, q.answer.n)) card.tickAfter = tickKey({ tag: q.series, card: q.card });
+  q.answer.filed = true;
 }
 
 // What held once was done, whatever becomes of it later: a board that holds only what stands writes it down with the act after which it held

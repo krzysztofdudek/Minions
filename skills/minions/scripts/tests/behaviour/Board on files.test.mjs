@@ -4,6 +4,7 @@ import { withEnv, wtOf } from '../board.mjs';
 import { dice } from '../Random orders kit.mjs';
 import { play, doubled } from '../Random orders of the board kit.mjs';
 import { memoryRecord } from '../sim/record/store.mjs';
+import { speller } from '../../lib/record/domain/spelling.mjs';
 import { begunAgain, board as shop, mend, opened, sentBack, verdict, finding } from '../Mended findings kit.mjs';
 import { actsIn, afterEach, amongOtherClones, boardOf, differences, goneOnFrom, longer, metAnotherClone, readFiles, throughStore, writeBoard, writtenAndRead } from '../Board on files kit.mjs';
 
@@ -145,6 +146,111 @@ test('a board goes through the store and back; with nothing new it changes no fi
   const again = throughStore(hands(record), after, own);
   assert.deepEqual(changed().filter((name) => name.startsWith('cards/')), ['cards/0/2.json']);
   assert.deepEqual(differences(again.back(), after).found, []);
+}));
+
+// the shortest orders in which a board that goes on from what the record keeps once wrote or knew something else than one that kept everything
+const BY_LEAD = { by: 'lead', via: undefined, words: undefined };
+const PAGE = { do: 'card.add', no: 90, kind: 'requirement', title: 'the gate is swept', plain: 'The gate is swept.', criteria: [{ text: 'it is swept', by: 'see' }], tests: 'own' };
+const WORK = { do: 'card.add', no: 91, kind: 'task', title: 'buy a broom', criteria: [{ text: 'it is there', by: 'see' }] };
+const LOOK_AWAY = { do: 'card.add', no: 92, kind: 'task', title: 'count the brooms', criteria: [], ...BY_LEAD };
+const COMMIT = 'c'.repeat(40);
+const TWO = [{ text: 'it is clean', by: 'see' }, { text: 'it is dry', by: 'see' }];
+const onItsWay = (leaf) => [
+  { ...PAGE, from_cards: [leaf] },
+  { ...WORK, from_cards: [leaf] },
+  { do: 'change', no: 1, what: 'edit', on: leaf, set: { title: 'the yard is swept daily' }, baseParts: { title: 'the yard is swept', plain: 'the yard is swept.', criteria: TWO, doc: null }, cards: ['old.2'], held: true },
+];
+const SHORT = {
+  'a change whose new requirement was dropped keeps the yes it is held by, and waits for its card as before': (leaf) => [
+    ...onItsWay(leaf),
+    { do: 'change.part', change: 'old.3', part: { what: 'new', on: 'old.1' } },
+    { do: 'card.mark', cards: ['old.1'], state: 'dropped', why: 'so' },
+    LOOK_AWAY,
+    { do: 'change.agree', change: 'old.3' },
+  ],
+  'a change that retires a requirement which was dropped before retires it all the same': (leaf) => [
+    ...onItsWay(leaf),
+    { do: 'card.mark', cards: ['old.1'], state: 'dropped', why: 'so' },
+    LOOK_AWAY,
+    { do: 'change.part', change: 'old.3', part: { what: 'retire', on: 'old.1', into: [leaf] } },
+    { do: 'change.agree', change: 'old.3' },
+  ],
+  'a card whose requirement a change retires was joined to the one in its place by whoever joined it to the old one': (leaf) => [
+    ...onItsWay(leaf),
+    { ...LOOK_AWAY, from_cards: ['old.1'] },
+    { do: 'change.part', change: 'old.3', part: { what: 'retire', on: 'old.1', into: [leaf] } },
+    { do: 'change.agree', change: 'old.3' },
+    { do: 'card.done', cards: ['old.2'], note: 'there', ...BY_LEAD },
+  ],
+  'a card with words of its own that is sent back takes what it met from a requirement that was dropped since': (leaf) => [
+    { ...PAGE, from_cards: [leaf] },
+    { ...WORK, from_cards: ['old.1'] },
+    { do: 'card.done', cards: ['old.2'], note: 'there', ...BY_LEAD },
+    { do: 'card.see', cards: ['old.2'], note: 'so', ...BY_LEAD, by: 'r9' },
+    { do: 'card.mark', cards: ['old.1'], state: 'dropped', why: 'so' },
+    { do: 'card.return', card: 'old.2', why: 'it is lost' },
+    { do: 'card.mark', cards: ['old.1'], state: 'open', why: 'so' },
+  ],
+  'a landing is taken back from the requirement it brought the code to, though its card was returned and names another one by now, and that one was dropped': (leaf) => [
+    { ...PAGE, from_cards: [leaf] },
+    { do: 'card.add', no: 91, kind: 'task', brings: [{ ref: 'old.1', criteria: [1] }], from_cards: ['old.1'] },
+    { do: 'batch.open', no: 1, cards: ['old.2'], worker: 'lead', branch: 'main', base: COMMIT, here: true, ...BY_LEAD },
+    { do: 'batch.report', batch: 'old.3', tip: COMMIT, cards: { 'old.2': { state: 'done' } }, ...BY_LEAD },
+    { do: 'batch.land', batch: 'old.3', commit: COMMIT, depth: 2, commits: { 'old.2': [COMMIT] }, ...BY_LEAD },
+    { do: 'card.return', card: 'old.2', why: 'it is still dusty' },
+    { do: 'card.edit', card: 'old.2', set: { brings: [{ ref: leaf, criteria: [1] }], from_cards: [leaf] } },
+    { do: 'card.mark', cards: ['old.1'], state: 'dropped', why: 'so' },
+    { do: 'batch.revert', batch: 'old.3', commit: COMMIT, depth: 3, why: 'so' },
+  ],
+  'a requirement whose title changes after it was dropped is read again, though its criteria are still told for the earlier text': (leaf) => [
+    { do: 'card.mark', cards: [leaf], state: 'dropped', why: 'so' },
+    { do: 'card.edit', card: leaf, set: { title: 'the yard is swept daily' }, tests: 'own' },
+    { do: 'card.edit', card: leaf, set: { tags: ['later'] }, tests: 'own' },
+  ],
+  'a requirement agreed under a text that changed stays to be read again after the one above it was dropped': (leaf) => [
+    { do: 'card.add', no: 90, kind: 'requirement', title: 'the gate is swept', plain: 'The gate is swept.', criteria: [], from_cards: [leaf] },
+    { do: 'card.edit', card: leaf, set: { title: 'the yard is swept daily' }, tests: 'own' },
+    { do: 'card.mark', cards: [leaf], state: 'dropped', why: 'so' },
+    { do: 'card.edit', card: 'old.1', set: { tags: ['later'] }, tests: 'own' },
+  ],
+  'a card that ended is known to have named a requirement, though the criterion it named was gone by then': (leaf) => [
+    { do: 'card.add', no: 90, kind: 'task', brings: [{ ref: leaf, criteria: [2] }], from_cards: [leaf] },
+    { do: 'card.edit', card: leaf, set: { criteria: [{ text: 'it is clean', by: 'see' }] }, tests: 'own' },
+    { do: 'card.done', cards: ['old.1'], note: 'there' },
+  ],
+};
+for (const [name, said] of Object.entries(SHORT)) {
+  test(name, withEnv({}, (e) => {
+    e.board();
+    e.leaf('the yard is swept', ['[see] it is clean', '[see] it is dry']);
+    const acts = actsIn(e);
+    const { n, at } = acts.at(-1);
+    const more = said(acts.findLast((x) => x.do === 'card.add' && x.kind === 'requirement').id).map((x, i) => ({ id: `old.${i + 1}`, n: n + 1 + i, at, by: 'owner', via: 'lead', words: 'yes', ...x }));
+    const all = [...acts, ...more];
+    assert.deepEqual(goneOnFrom(all, afterEach(all)), []);
+  }));
+}
+
+test('a thing whose home is a place the board has not is told whole, and whoever writes the board hears of it', small((e) => {
+  const board = boardOf(actsIn(e));
+  const names = { factOfThing: () => null, fact: () => null, isHere: () => false };
+  const heard = [];
+  const spelling = speller(names, ([part]) => part, (what) => heard.push(what), board);
+  const held = { text: 'so' };
+  assert.equal(spelling.spell(held, ['cards', 'k.1', 'madeFor', 'said']), '{"text":"so"}');
+  assert.equal(spelling.spell(held, ['cards', 'k.2', 'said']), '{"text":"so"}');
+  assert.deepEqual(heard, ['cards > k.2 > said is the same as cards > k.1 > madeFor > said, and the board has something else there']);
+}));
+
+test('what only this machine knows of a card is at home on that card: a verdict on two cards and a proof that a report has too come back as the one thing they are', small((e) => {
+  const board = boardOf(actsIn(e));
+  const [one, two] = [...board.cards.values()].filter((card) => card.kind !== 'requirement');
+  const [verdict, proof] = [{ verdict: 'approve', findings: [] }, { text: 'it is swept' }];
+  Object.assign(one, { verdicts: [verdict], proof });
+  Object.assign(two, { verdicts: [verdict], proof });
+  const back = writtenAndRead(board);
+  assert.deepEqual(differences(back, board).found, []);
+  assert.equal(back.cards.get(one.id).verdicts[0], back.cards.get(two.id).verdicts[0]);
 }));
 
 test('a part of the board that the list of kinds does not name is an error at the first write, and so is a file no kind of the list has', small((e) => {
