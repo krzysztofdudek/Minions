@@ -19,7 +19,8 @@ import { consoleThings, missingMove, thingMove, askedAbout, THINGS } from './set
 import { leadMatters, escalationWhy } from './matters.mjs';
 import { unnamedChecks, nameCheckCmd } from './backing.mjs';
 import { leadThread } from './watch.mjs';
-import { leftToDo } from './about.mjs';
+import { leftToDo, unreadThings, unreadWords } from './about.mjs';
+import { readingCmd, saidLine } from './spoken.mjs';
 import { clockMs } from './clock.mjs';
 import { unanswered } from './account.mjs';
 import { shutText, windowsText } from './windows.mjs';
@@ -297,6 +298,7 @@ function actMove(ctx, q) {
 
 // one move for each thing that is left to do about a question (leftToDo in about.mjs), by its name; null: another place of `next` tells it, which the comment names
 const LEFT = {
+  read: (ctx, q) => readMove(ctx, q),
   // where `next` gives the answers whole, it names there those that did not fit; with no lead thread that is how they are heard (heardBy in watch.mjs)
   hear: (ctx, q, { hears }) => (leadThread(ctx) && !hears ? { text: `Q${q.no} was answered${personAt(q.answer) ? ` by ${personAt(q.answer).name}` : ''}, and the lead has not taken the answer: "${cut(q.answer.text, 80)}"`, cmd: `${ctx.m} show Q${q.no}`, thread: true } : null),
   act: (ctx, q) => ({ ...actMove(ctx, q), owner: true }),
@@ -312,15 +314,24 @@ const LEFT = {
   },
 };
 
+function readMove(ctx, x) {
+  const words = unreadWords(ctx.board(), x);
+  return { text: `${saidLine(ctx.board(), x, words)}: record how they read, and until then nothing it decides goes on`, cmd: readingCmd(ctx, x, words) };
+}
+
 function leftMoves(ctx, add, hears) {
   const b = ctx.board();
   const told = new Set(consoleThings(ctx).filter((t) => t.kind === 'tick').map((t) => t.answer));
   for (const q of b.questions.values()) {
-    if (!q.answer && !b.withdrawnOf(q)) continue;
+    if (!q.answer && !unreadWords(b, q) && !b.withdrawnOf(q)) continue;
     for (const name of leftToDo(b, q)) {
       const move = LEFT[name](ctx, q, { told, hears });
       if (move) add(move.text, move.cmd, { engine: false, ...(move.owner ? { owner: true } : {}), ...(move.thread ? { thread: true } : {}) });
     }
+  }
+  for (const x of unreadThings(b)) {
+    const { text, cmd } = readMove(ctx, x);
+    add(text, cmd, { engine: false });
   }
 }
 

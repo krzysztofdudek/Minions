@@ -49,9 +49,9 @@ const SUBJECTS = {
 };
 
 const TO = {
-  owner: { ask: ['--scope', 'once'], answer: ['--words', 'as I said'] },
-  lead: { ask: ['--to', 'lead'], answer: [] },
-  outside: { ask: ['--to', 'outside', '--who', 'the bank'], answer: ['--who', 'the bank'] },
+  owner: { ask: ['--scope', 'once'], answer: (words = 'as I said') => ['--words', words] },
+  lead: { ask: ['--to', 'lead'], answer: () => [] },
+  outside: { ask: ['--to', 'outside', '--who', 'the bank'], answer: () => ['--who', 'the bank'] },
 };
 
 const options = (to) => (to === 'owner'
@@ -70,12 +70,12 @@ function asked(e, subject, to, { goesOn = false, passed = false } = {}) {
 
 const ENDS = {
   'an option': { answer: (to) => (to === 'owner' ? ['--pick', '2'] : [OTHER]), says: OTHER },
-  'his own words': { answer: () => ['a third form'], says: 'a third form' },
+  'his own words': { answer: (to) => (to === 'owner' ? ['--read', 'rule'] : ['a third form']), words: 'a third form', says: 'a third form' },
 };
 const AFTER_DEFAULT = {
-  'the option the work went on with': { answer: ['--pick', '1'], says: KEPT, back: false },
-  'another option': { answer: ['--pick', '2'], says: OTHER, back: true },
-  'none of these': { answer: ['a third form', '--pick', 'none'], says: 'a third form', back: true },
+  'the option the work went on with': { answer: () => ['--pick', '1'], says: KEPT, back: false },
+  'another option': { answer: () => ['--pick', '2'], says: OTHER, back: true },
+  'none of these': { answer: (to) => [...(to === 'owner' ? ['--read', 'rule'] : ['a third form']), '--pick', 'none'], words: 'a third form', says: 'a third form', back: true },
 };
 
 function heldCase(e, name, to, passed, end) {
@@ -88,7 +88,7 @@ function heldCase(e, name, to, passed, end) {
   if (cards.length) assert.match(e.run(['dispatch', String(cards.at(-1))]).all, new RegExp(`is blocked by Q${q}`), where);
   assert.equal(blocked(e, free), false, `${where}: the card beside goes on`);
   const how = ENDS[end];
-  if (how) e.ok(['answer', `Q${q}`, ...how.answer(to), ...TO[to].answer]);
+  if (how) e.ok(['answer', `Q${q}`, ...how.answer(to), ...TO[to].answer(how.words)]);
   else e.ok(['withdraw', `Q${q}`, '--why', 'settled elsewhere', '--words', 'drop it']);
   const reached = [...cards, ...(subject.later ? [work(e, `filed after ${made}`, subject.later)] : [])];
   for (const no of reached) {
@@ -119,9 +119,9 @@ function goesOnCase(e, name, to, passed, end) {
     }
     return;
   }
-  const unsaid = ['answer', `Q${q}`, 'as we said', ...TO[to].answer];
+  const unsaid = ['answer', `Q${q}`, ...(to === 'owner' ? ['--read', 'rule'] : ['as we said']), ...TO[to].answer()];
   assert.equal(e.wrote(() => assert.match(e.run(unsaid).all, /names the option picked.*in --pick; nothing is recorded/, where)), false, where);
-  const out = e.ok(['answer', `Q${q}`, ...how.answer, ...TO[to].answer]);
+  const out = e.ok(['answer', `Q${q}`, ...how.answer(to), ...TO[to].answer(how.words)]);
   if (how.back) assert.match(out, /file what must be undone \(minions add/, where);
   else assert.doesNotMatch(out, /must be undone/, where);
   for (const x of batches) {

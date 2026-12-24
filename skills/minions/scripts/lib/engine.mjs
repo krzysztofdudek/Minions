@@ -17,6 +17,7 @@ import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { withdrawalFor } from './withdrawals.mjs';
+import { unreadWords } from './about.mjs';
 import { sweepOwed } from './owed.mjs';
 import { openCards } from './opens.mjs';
 import { creditOut } from './credit.mjs';
@@ -189,7 +190,7 @@ export class Tick {
   withdrawOwnAsked() {
     for (const q of this.b.questionsOpen()) {
       const first = this.b.originOf(q);
-      if (first.by !== 'engine' || q.to !== 'owner' || q.lead || q.blocks.length) continue;
+      if (first.by !== 'engine' || q.to !== 'owner' || q.lead || q.blocks.length || unreadWords(this.b, q)) continue;
       this.ctx.append([{ do: 'withdraw', question: q.id, why: 'the engine asks the owner nothing: what it waited for is named as a wait' }]);
       this.say(`Q${q.no} withdrawn: the engine asks the owner nothing`);
     }
@@ -198,7 +199,7 @@ export class Tick {
   withdrawStanding() {
     for (const q of this.b.questionsOpen()) {
       const w = withdrawalFor(this.b, q);
-      if (!w) continue;
+      if (!w || unreadWords(this.b, q)) continue;
       this.ctx.append([{ do: 'withdraw', question: q.id, why: w.why }]);
       this.say(`Q${q.no} withdrawn: ${w.why}`);
     }
@@ -552,6 +553,12 @@ export class Tick {
     }
   }
 
+  // what another machine landed at the remote can be what a returned batch waits for
+  seeOthersLand(repo) {
+    const dir = this.b.sharesCode() && this.b.landsAtRemote(repo) ? this.ctx.repoDir(repo, { quiet: true }) : null;
+    if (dir) this.target(dir, repo);
+  }
+
   target(repoDir, repo) {
     const last = fetchedAt.get(repoDir) ?? 0;
     const t = targetOf(this.b, repo);
@@ -606,6 +613,7 @@ export class Tick {
       // the engine starts no worker of its own on a batch handed out by hand, nor on one that used its rounds or its tries: the lead decides, sent it by the watch
       if (handHolder(b, batch) || (batch.state === 'back' && roundsUsed(b, batch)) || workerTries(b, batch) >= attempts) continue;
       yield;
+      if (batch.state === 'back') this.seeOthersLand(batch.repo ?? null);
       // a batch whose last worker met it as it stands gets no worker until something new comes; what that worker can still be told it hears in its own thread
       const told = toldNews(this.ctx, batch);
       if (!told && waitsNews(b, batch, this.ctx)) continue;

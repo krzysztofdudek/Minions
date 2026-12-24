@@ -30,8 +30,8 @@ test('an answer of the owner to a question passed on to him sends back what was 
   e.ok(['dispatch', String(open)]);
   assert.match(e.ok(['brief', 'B2']), /Q1: Which way\? → a/, 'work started after the question was passed on goes on with the same choice');
 
-  const mine = e.owner().waiting.find((w) => w.label === 'Q2').cmd;
-  const out = e.ok(printed(mine, { '<n>|none': 'none', '"…"': '"neither, take c"' }));
+  const mine = tried(e.run(['answer', 'Q2', '--read', 'rule', '--words', 'neither, take c']));
+  const out = e.ok(printed(mine, { '<n>|none': 'none' }));
   assert.match(out, new RegExp(`B2 \\(cards ${open}\\) was built under it: held, back to its worker`));
   assert.match(out, new RegExp(`B1 \\(cards ${landed}\\) was built under it and has landed`));
   assert.equal(e.thing('B2').state, 'back');
@@ -54,7 +54,7 @@ for (const [pick, state, said] of [['1', 'back', 'the same word, which means the
       assert.match(r.all, /work went on with option 1 “yes” of “Keep the old footer\?” \(Q1\), and “Should the footer change\?” \(Q2\) offers 1 “yes”, 2 “no”: say which of them means the same, or none, in --same-as/);
     }
     assert.match(e.ok(printed(tried(r), { '<n>|none': '2' })), /^the work goes on until he answers: option 1 “yes” of “Keep the old footer\?” \(Q1\) = option 2 “no” of “Should the footer change\?” \(Q2\); any other pick of his sends it back$/m);
-    e.ok(['answer', 'Q2', ...(pick === 'none' ? ['leave it out'] : []), '--pick', pick, '--words', 'as I said']);
+    e.ok(['answer', 'Q2', ...(pick === 'none' ? ['--read', 'rule'] : []), '--pick', pick, '--words', 'as I said']);
     assert.equal(e.thing('B1').state, state);
   }));
 }
@@ -78,7 +78,7 @@ test('two questions passed as one each name their own option, and a question of 
   assert.match(r.all, /“What about the page\?” \(Q5\) offers no options/);
   assert.match(e.ok(printed(tried(r))), /= no option of “What about the page\?” \(Q5\); whatever he picks sends it back$/m);
   assert.match(e.run(['answer', 'Q5', 'green', '--pick', '1', '--words', 'green']).all, /Q5 has no options, so give none/);
-  e.ok(['answer', 'Q5', 'green', '--pick', 'none', '--words', 'green']);
+  e.ok(['answer', 'Q5', '--read', 'rule', '--pick', 'none', '--words', 'green']);
   assert.equal(e.thing('B3').state, 'back');
 }));
 
@@ -102,15 +102,15 @@ test('a card cut from a requirement a question is about, by its number, its refe
       const cut = Number(e.ok(['add', '--under', `${leaf}.1`, '--words', 'do it']).match(/^(\d+) /m)[1]);
       const about = { number: String(leaf), reference: `jira:${mark}`, tag: `tag:${mark}` }[by];
       const ask = (...more) => (to === 'lead' ? toLead(...more) : toOwner({ options: ['a', 'b'] }, ...more).filter((x) => x !== '--nothing-waits'));
-      const words = to === 'owner' ? ['--words', 'as I said'] : [];
+      const said = (text) => (to === 'owner' ? ['--read', 'rule', '--words', text] : [text]);
       e.ok(ask('--blocks', about));
       assert.equal(blocked(e, cut), true, name);
-      e.ok(['answer', `Q${++q}`, `form ${name}`, ...words]);
+      e.ok(['answer', `Q${++q}`, ...said(`form ${name}`)]);
       assert.equal(blocked(e, cut), false, name);
       e.ok(ask('--meanwhile', '1', '--allowed-by', SENTENCE, '--blocks', about));
       const batch = e.ok(['dispatch', String(cut)]).match(/^B(\d+) open/m)[1];
       assert.ok(e.ok(['brief', `B${batch}`]).includes(`form ${name}`), `${name}: the first answer`);
-      e.ok(['answer', `Q${++q}`, `another form ${name}`, '--pick', 'none', ...words]);
+      e.ok(['answer', `Q${++q}`, ...said(`another form ${name}`), '--pick', 'none']);
       assert.equal(e.thing(`B${batch}`).state, 'back', name);
       assert.ok(e.ok(['brief', `B${batch}`]).includes(`another form ${name}`), `${name}: the answer that sent it back`);
     }
@@ -122,7 +122,7 @@ test('a rule asked for a tag in one area leaves the other cards of the tag a rul
   const [ui, api] = ['ui', 'api'].map((area) => work(e, `the ${area}`, ['--tag', 'rel', '--area', area]));
   e.ok(['ask', 'Which way for him?', ...parts({ blocks: 'tag:rel' }), '--scope', 'tag:rel', '--scope', 'area:ui']);
   for (const no of [ui, api]) assert.equal(blocked(e, no), true);
-  e.ok(['answer', 'Q1', 'the short form', '--words', 'short']);
+  e.ok(['answer', 'Q1', '--read', 'rule', '--words', 'the short form']);
   for (const no of [ui, api]) {
     const b = e.ok(['dispatch', String(no)]).match(/^B(\d+) open/m)[1];
     assert.match(e.ok(['brief', `B${b}`]), /the short form/);
@@ -185,7 +185,7 @@ test('a default with cards of its own, asked while they are in work, sends the w
   e.ok(toLead('--default', 'a', '--blocks', String(no)));
   e.ok(toOwner({ options: ['a', 'b'] }));
   e.ok(['answer', 'Q1', 'asked the owner: Q2', '--same-as', '1']);
-  assert.match(e.run(['answer', 'Q2', 'the second', '--words', 'b']).all, /names the option picked/);
+  assert.match(e.run(['answer', 'Q2', '--read', 'rule', '--words', 'b']).all, /names the option picked/);
   assert.match(e.ok(['answer', 'Q2', '--pick', '2', '--words', 'b']), /B1 .* held, back to its worker/);
 }));
 
@@ -223,7 +223,7 @@ test('a question about finished work is asked as any other, holds nothing and wa
     assert.match(e.ok(printed(tried(r))), /holds nothing: what it is about was finished before it was asked$/m, blocks);
     assert.equal(blocked(e, grown), false, 'nor does it hold what came from the finished work');
     assert.ok(e.ok(['owner']).includes(`Which way ${i}?`), 'it stands on his list');
-    e.ok(['answer', `Q${i + 1}`, `form ${i}`, '--words', `form ${i}`]);
+    e.ok(['answer', `Q${i + 1}`, `form ${i}`, '--read', 'rule', '--words', `form ${i}`]);
     assert.ok(!e.ok(['owner']).includes(`Which way ${i}?`));
   });
   e.ok(['return', String(done), '--words', 'once more']);
@@ -311,10 +311,10 @@ test('a card or a tag a question only shows, or names only in its words to the o
     assert.match(e.run([...args, '--nothing-waits']).all, /--nothing-waits is for a question about no card/, args.join(' '));
   }
   e.ok(['ask', 'What of pull request #1?', '--scope', 'once', '--words', 'ask me about it']);
-  e.ok(['answer', 'Q1', 'merge it', '--words', 'merge it']);
+  e.ok(['answer', 'Q1', 'merge it', '--read', 'rule', '--words', 'merge it']);
   e.ok(printed(tried(e.run(cases[0])), { '<cards or references>': String(no) }));
   assert.equal(blocked(e, no), true);
-  e.ok(['answer', 'Q2', 'gold', '--words', 'gold']);
+  e.ok(['answer', 'Q2', 'gold', '--read', 'rule', '--words', 'gold']);
 
   e.ok([...said, '--option', 'keep it', '--option', 'drop it', '--meanwhile', '1', '--allowed-by', SENTENCE]);
   assert.equal(blocked(e, no), false);
@@ -358,7 +358,7 @@ test('a question is passed only to a question the owner can still answer, and th
   e.ok(toLead('--blocks', String(no)));
   e.ok(toLead('--blocks', String(no)));
   e.ok(toOwner());
-  e.ok(['answer', 'Q3', 'the first', '--words', 'the first']);
+  e.ok(['answer', 'Q3', 'the first', '--read', 'rule', '--words', 'the first']);
   for (const [to, why] of [['Q2', /Q2 is asked to the lead/], ['Q3', /Q3 is answered: "the first"/], ['Q9', /there is no Q9/]]) {
     let r;
     assert.equal(e.wrote(() => { r = e.run(['answer', 'Q1', `asked the owner: ${to}`]); }), false);

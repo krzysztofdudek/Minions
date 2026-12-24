@@ -79,7 +79,7 @@ test('a batch records the rulings and defaults it was built under; an answer aga
   e.ok(['land', 'B2']);
   e.ok(['dispatch', '3']);
   assert.match(e.ok(['show', 'B3']), /^built under: D1 Q1 Q2$/m);
-  const ans = e.ok(['answer', 'Q1', 'no, blue', '--pick', 'none', '--words', 'no, blue']);
+  const ans = e.ok(['answer', 'Q1', '--read', 'rule', '--pick', 'none', '--words', 'no, blue']);
   assert.match(ans, /the default was in force since/);
   assert.match(ans, /^B1 \(cards 1\) was built under it: held, back to its worker$/m);
   assert.match(ans, /^B2 \(cards 2\) was built under it and has landed: file what must be undone \(minions add … --kind defect --from B2\)$/m);

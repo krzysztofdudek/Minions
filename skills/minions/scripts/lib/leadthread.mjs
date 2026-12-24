@@ -272,7 +272,7 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
     }
     if (found.thread !== lead.thread || (found.title && found.title !== lead.title)) learn(ctx, lead, found.thread, found);
     const to = found.thread;
-    const answers = fresh.filter((it) => it.event === 'answer').map(({ question, answer }) => ({ question, answer }));
+    const answers = fresh.filter((it) => it.event === 'answer' && it.question).map(({ question, answer }) => ({ question, answer }));
     const unsynced = isSharedRecord(root) ? unsyncedLine(ctx) : null;
     const message = unsynced ? `${messageOf(fresh)}\nThis is what this computer holds: ${unsynced}` : messageOf(fresh);
     const onWay = { id: randomBase36(12), thread: to, message, keys: fresh.map((it) => it.key), answers, keep, look, begun: realMs() };

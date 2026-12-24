@@ -7,9 +7,10 @@ import { realMs, clockNow } from './clock.mjs';
 import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
-import { cardsAbout, isAbout, leftToDo } from './about.mjs';
+import { cardsAbout, isAbout, leftToDo, unreadWords } from './about.mjs';
 import { lookFirst } from './sync.mjs';
 import { isPresent } from './trial.mjs';
+import { readingCmd, saidLine } from './spoken.mjs';
 import { threadInfo } from './t3flow.mjs';
 import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36, localDay, personAt } from './util.mjs';
 
@@ -89,7 +90,7 @@ async function waitFor(ctx, { name, gather, forMs = null }) {
 // The events every lead of a board watches, one list for every board. Each names the waits it covers, keyed by the kind that raises one.
 export const WATCH_EVENTS = [
   { name: 'owner', waits: { owner: 'a question or anything else waiting for the owner' } },
-  { name: 'answer', waits: { answer: 'an answer of the owner that the lead has not taken' } },
+  { name: 'answer', waits: { answer: 'an answer of the owner that the lead has not taken, or his own words that no lead has read' } },
   { name: 'stuck', waits: {
     card: 'work that stands still: a card its worker reported stuck',
     stale: 'a batch with no agent, commit or event for too long',
@@ -184,6 +185,12 @@ function deliveryEvents(ctx, b) {
 // an owner's answer the lead did not record from its own thread, until it has arrived there
 const untaken = (b) => [...b.questions.values()].filter((q) => leftToDo(b, q).includes('hear'));
 
+// his own words on a question, which wait for a reader and which nobody was given yet
+const wordsUnheard = (b, q) => {
+  const words = unreadWords(b, q);
+  return !!words?.take && !words.taken;
+};
+
 // The answers `next` named as waiting because its room was full, by their ids: no act takes one of these
 const LEFT_FILE = 'answers-left.json';
 
@@ -191,37 +198,50 @@ const LEFT_FILE = 'answers-left.json';
 // the thread was named, or that no message could bring, is heard by the first two. Whoever writes an answer down with `answer` heard him say it, so with no lead thread
 // an act of the same machine on what it is about counts as well, unless `next` has said since that the answer waits; one that came from another program is taken by no
 // act. A question that a lead thread of another machine asked waits for that thread, as long as another machine has one.
+// His own words that no lead has read are heard in the same way, and never by an act; heard, they still wait for a lead to record how they read, and whoever does has heard
+// the answer that this makes.
 // acts: the entries of an act, none for what `next` and `show` print
 export function heardBy(ctx, acts = null) {
   const lead = leadThread(ctx);
   if (lead ? acts || ctx.env.T3CODE_THREAD_ID !== lead : !(ctx.isSession || ['lead', 'console'].includes(ctx.who.via))) return [];
   const b = ctx.board();
-  const left = untaken(b);
+  const left = acts ? untaken(b) : [...b.questions.values()].filter((q) => wordsUnheard(b, q) || leftToDo(b, q).includes('hear'));
   if (!left.length || ctx.agentHere()) return [];
   const named = new Set(acts?.flatMap((e) => [e.card, e.question, e.from, e.on, ...(Array.isArray(e.cards) ? e.cards : [])]).filter(Boolean));
   const met = (q) => named.has(q.id) || [...named].some((id) => b.cards.has(id) && isAbout(b, q, b.cards.get(id)));
   const mine = writerId(ctx.root);
   const elsewhere = !lead && [...b.leadThreads.keys()].some((writer) => writer !== mine);
   const waits = acts ? readJson(ctx.local(LEFT_FILE), []) : [];
-  const writtenHere = ({ answer }) => !answer.said && splitId(answer.id)[0] === mine && !waits.includes(answer.id);
-  return left.filter((q) => !(elsewhere && b.waits.get(q.id)?.asks) && (!acts || (writtenHere(q) && met(q)))).map((q) => ({ do: 'answer.taken', by: 'minions', question: q.id, answer: q.answer.id, ...(lead ? { thread: lead } : {}) }));
+  const writtenHere = ({ answer }) => (!answer.said || !!answer.spoken) && splitId(answer.id)[0] === mine && !waits.includes(answer.id);
+  return left.filter((q) => !(elsewhere && b.waits.get(q.id)?.asks) && (!acts || (writtenHere(q) && met(q)))).map((q) => ({ do: 'answer.taken', by: 'minions', question: q.id, answer: (unreadWords(b, q) ?? q.answer).id, ...(lead ? { thread: lead } : {}) }));
 }
 
 const ANSWERS_AT_ONCE = 4000;
 
-// The answers `next` gives here, each with its words whole, and the entries that say they are heard: as many as fit, the oldest first and one at least. What did not fit
-// stays unheard, and the next `next` goes on with it
+// The answers `next` gives here, each with its words whole: as many as fit, the oldest question first and one at least. What did not fit stays unheard, and the next `next`
+// goes on with it. `words`: his own words that no lead has read, which its moves give.
 export function answersHere(ctx) {
-  const heard = new Map((ctx.heardWith?.(null) ?? []).map((e) => [e.question, e]));
-  const all = heard.size ? answerEvents(ctx).filter((x) => heard.has(x.question)) : [];
+  const heard = ctx.heardWith?.(null) ?? [];
+  const b = ctx.board();
+  const isWords = (act) => !!unreadWords(b, b.questions.get(act.question));
+  const told = new Map(heard.length ? answerEvents(ctx).map((x) => [x.answer, x]) : []);
+  const all = heard.filter((act) => !isWords(act)).map((act) => ({ ...told.get(act.answer), act }));
   let room = ANSWERS_AT_ONCE;
   const fits = all.findIndex((x, i) => (room -= x.line.length) < 0 && i > 0);
   const shown = fits < 0 ? all : all.slice(0, fits);
-  return { shown, left: all.slice(shown.length), acts: shown.map((x) => heard.get(x.question)) };
+  return { shown, left: all.slice(shown.length), words: heard.filter(isWords) };
 }
 
-export function answersGiven(ctx, { shown, left, acts }) {
-  if (!shown.length) return;
+// `next` prints only its first moves, and folds those that are alike: words count as heard only when they stand whole in what it printed
+export function answersGiven(ctx, { shown, left, words }, lines) {
+  const b = ctx.board();
+  const page = words.length ? lines.join('\n') : '';
+  const given = words.filter((act) => {
+    const q = b.questions.get(act.question);
+    return page.includes(saidLine(b, q, unreadWords(b, q)));
+  });
+  const acts = [...given, ...shown.map((x) => x.act)];
+  if (!acts.length) return;
   if (left.length) writeJson(ctx.local(LEFT_FILE), left.map((x) => x.answer));
   else fs.rmSync(ctx.local(LEFT_FILE), { force: true });
   ctx.append(acts, undefined, { here: true });
@@ -232,9 +252,17 @@ export function answerShown(ctx, q) {
   if (acts.length) ctx.append(acts, undefined, { here: true });
 }
 
+// words of his that nobody has read are told once, and stay among the moves of `next` until a lead records how they read
+function unreadEvents(ctx, b) {
+  return [...b.spoken].filter(([, words]) => words.take).flatMap(([id, words]) => {
+    const x = b.entity(id);
+    return x ? [{ event: 'answer', key: `words:${id}:${words.id}`, ...(x.kind_ === 'question' ? { question: id } : {}), answer: words.id, line: `${saidLine(b, x, words).replace(/\s*\n\s*/g, ' ')} · nothing it decides goes on before that`, cmd: readingCmd(ctx, x, words) }] : [];
+  });
+}
+
 export function answerEvents(ctx) {
   const b = ctx.board();
-  return untaken(b).map((q) => {
+  return [...unreadEvents(ctx, b), ...untaken(b).map((q) => {
     const a = q.answer;
     const picked = a.pick ? q.options[a.pick - 1] : null;
     const free = cardsAbout(b, q).filter((c) => c.mark !== 'dropped' && !b.isDone(c) && !b.blockers(c).length).map((c) => c.no);
@@ -246,7 +274,7 @@ export function answerEvents(ctx) {
     ].filter(Boolean).join(', ').replace(/\s*\n\s*/g, ' ');
     const line = `Q${q.no} "${q.asked?.short ?? cut(q.text, 80)}" answered by ${personAt(a)?.name ?? a.who ?? 'the owner'} at ${personAt(a)?.at ?? a.at}: ${said} · ${free.length ? `free now: card${free.length > 1 ? 's' : ''} ${free.join(' ')}` : 'no card of it is free now'}`;
     return { event: 'answer', key: `answer:${q.id}:${a.id}`, question: q.id, no: `Q${q.no}`, answer: a.id, line, cmd: ctx.cmd(`show Q${q.no}`) };
-  });
+  })];
 }
 
 // Each event has a key that says what stands and since when, so that a matter which ended and came back while nobody looked is another one, whatever number its act has

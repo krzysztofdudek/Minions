@@ -2,12 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PATIENCE, SCRIPT, commitFile, git, makeRepo, withEnv } from '../board.mjs';
+import { PATIENCE, SCRIPT, commitFile, withEnv } from '../board.mjs';
 import { cloneRepo } from '../helpers.mjs';
 import { forgetProcessCaches, pidAlive } from '../../lib/util.mjs';
 import { engineCtx, engineLoop, engineTick } from '../../lib/engine.mjs';
 import { HEAD, runner } from '../engine-kit.mjs';
 import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
+import { brings, codeAtRemote } from '../Two shops kit.mjs';
 import { ask, leadHub, watch } from '../Watch kit.mjs';
 
 // a worker that writes down each of its turns, stops on a question in the first one and ends the others without a report
@@ -82,13 +83,13 @@ test('an engine that slept while another machine worked looks at the shared reco
 }));
 
 test('a landing of another machine that touches the files of a returned batch starts one turn on it, and one that touches others none', withEnv(ON_TRIAL, async (e) => {
-  const code = makeRepo(path.join(e.base, 'code'));
-  commitFile(code, 'stock.txt', 'shoes\n', 'the stock');
+  const code = codeAtRemote(e);
+  brings({ shop: cloneRepo(code, path.join(e.base, 'stock room')) }, 'stock.txt', 'shoes\n');
   const shopOf = (m) => path.join(e.base, `shop of ${m.name}`);
   let byHand;
   const { machines: [one, two] } = sharedBoard(e, ['one', 'two'], (m) => {
     m.ok('repo', 'add', 'shop', cloneRepo(code, shopOf(m)));
-    for (const [name, value] of [['product', 'shop'], ['worktrees', path.join(e.base, 'trees', '{name}')], ['engine.tags', 'feature:work'], ['runner.worker.cmd', runner(e, 'worker.mjs', ASKS_ONCE)]]) m.ok('set', name, value, ...WORDS);
+    for (const [name, value] of [['product', 'shop'], ['deliver.shop', 'push'], ['worktrees', path.join(e.base, 'trees', '{name}')], ['engine.tags', 'feature:work'], ['runner.worker.cmd', runner(e, 'worker.mjs', ASKS_ONCE)]]) m.ok('set', name, value, ...WORDS);
     m.ok('tag', 'feature:work', '--title', 'The work', ...WORDS);
     e.card('Paint the door', '[see] it is red', ['--tag', 'feature:work'], { cwd: m.dir });
     byHand = ['Wash the window', 'Mend the door'].map((title) => e.card(title, `[see] ${title} is done`, [], { cwd: m.dir }));
@@ -106,7 +107,6 @@ test('a landing of another machine that touches the files of a returned batch st
     const [, batch, checkout] = two.ok('dispatch', String(no)).match(/^(B\d+) open: .* · (.+)$/m);
     commitFile(checkout, file, 'new\n', `${no}: ${file}`);
     e.ok(['report', batch, '--done', 'all'], { cwd: checkout, env: { MINIONS_WORKTREES: undefined } });
-    git(shopOf(one), 'pull', '-q', '--ff-only', shopOf(two), 'main');
     for (let i = 0; i < 3; i++) await round(e, one);
     return turnsOf(one).length;
   };

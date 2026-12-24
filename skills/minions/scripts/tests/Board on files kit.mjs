@@ -337,7 +337,7 @@ export function saidByHim(acts, kind, ofWork) {
   const said = acts.findLast((e) => e.do === kind);
   const one = (part) => acts.findLast((e) => e.do === part)?.id ?? null;
   const [batch, review, run, agent, lead, card, question] = ['batch.open', 'review.open', 'run', 'agent.start', 'lead.open', 'card.add', 'question'].map(one);
-  const names = { batch, review, run, agent, lead, card, cards: [card], question, items: [`merge:${batch}`], until: { day: '2999-01-01' }, ref: batch, finding: `${review}:0`, machine: 'attic', tests: [], rank: 1, set: {}, text: 'so', title: 'so', what: 'so', tag: 'spring', key: 'checks.slow.cmd', value: 'exit 0', priority: 1, index: 0, criterion: 0, no: 90, commit: 'd'.repeat(40), goal: 'a shop', runner: 'cmd', repo: 'shop', role: 'worker', answer: 'none', gate: 'nightly', version: '1.0.0' };
+  const names = { batch, review, run, agent, lead, card, cards: [card], question, items: [`merge:${batch}`], until: { day: '2999-01-01' }, ref: batch, finding: `${review}:0`, machine: 'attic', tests: [], rank: 1, set: {}, text: 'so', title: 'so', what: 'so', tag: 'spring', key: 'checks.slow.cmd', value: 'exit 0', priority: 1, index: 0, criterion: 0, no: 90, commit: 'd'.repeat(40), goal: 'a shop', runner: 'cmd', repo: 'shop', role: 'worker', answer: 'none', gate: 'nightly', version: '1.0.0', on: question, of: 'none', read: 1, pick: 1 };
   const places = { pid: 51, thread: 'told', log: 'kept', worktree: '/w', path: '/w' };
   // the only ref that names a card of a tracker and no thing of the board
   if (kind === 'ref.state') names.ref = 'SHOP-1';
@@ -394,6 +394,10 @@ export function withEveryField() {
     { by: 'lead', do: 'pause' },
     { by: 'lead', do: 'close', summary: 'done' },
     { ...his, do: 'card.add', no: 4, title: 'pay the bill', plain: 'The bill is paid.', criteria: [], kind: 'task', for: 'owner', tags: [], after: [], caused_by: [], rank: 4 },
+    { ...his, do: 'answer.words', on: 'm.31', words: 'paid half of it', said: { person: 'alice', at, print: '1:01' }, take: true },
+    { by: 'lead', do: 'question', no: 3, text: 'how high?', to: 'owner', blocks: ['m.4'], options: [{ choice: 'high' }, { choice: 'low' }] },
+    { ...his, do: 'answer.words', on: 'm.33', words: 'low, I think', pick: 2, take: true },
+    { by: 'lead', do: 'answer.taken', question: 'm.33', answer: 'm.34' },
   ].map((e, i) => ({ id: `m.${i + 19}`, n: i + 19, at, ...e }));
   const board = taken(fold([]), [...lookedAtInReview(), ...more]);
   const [question, answered] = [board.questions.get('m.11'), board.questions.get('m.26')];
@@ -402,12 +406,14 @@ export function withEveryField() {
     refs: ['SHOP-1'], tags: ['spring'], series: 'spring', to: 'outside', who: 'alice', finished: true, lead: 'm.8', review: 'm.16', about: 'm.5', detail: 'it is red', remark: { batch: 'm.5', url: 'https://example.ts.net/1' }, read: 'm.4',
     refused: 1, unclear: ['wide'], withdrawn: { why: 'settled', by: 'lead', n: 30, at }, rewrites: 'm.26', passed: [{ id: 'm.26', same: 1 }], waits: 'option', meanwhile: 1, default: 'wide', allowed: 'go on',
   });
-  Object.assign(answered.answer, { who: 'alice', heldThen: true, points: 'm.11', rewritten: 'm.11', relayed: 'm.11', refused: 'it is done' });
-  Object.assign(question.answer, { settled: true, over: true, owes: ['tick', 'undo'], filed: true });
+  Object.assign(answered.answer, { who: 'alice', heldThen: true, points: 'm.11', rewritten: 'm.11', relayed: 'm.11', refused: 'it is done', spoken: { ...board.spoken.get('m.33'), said: { person: 'alice', at, print: '1:02' } }, read: 1, pick: 1, taken: { at } });
+  Object.assign(question.answer, { settled: true, over: true, owes: ['tick', 'undo'], filed: true, spoken: board.spoken.get('m.33'), read: ['m.10'] });
   board.waits.get(question.id).again = at;
   Object.assign(board.series.get('spring'), { reopened: at, owedAt: at, askedUntil: at });
   Object.assign(board.decisions.get('m.10'), { ...clone, until: 'm.4', over: ['m.10'], replaces: ['m.10'], about: 'm.4', overturns: 'm.10', change: 'm.10', pending: 'm.10', boundary: true, meets: 'card', imported: 'R1', inForceN: 31, quotes: [{ ref: 'SHOP-1', lines: [1], text: ['wide'] }], ended: { by: 'm.10', n: 31 } });
-  Object.assign(board.duties.get('m.21'), { ...clone, agreed: { by: 'owner', words: 'yes', n: 32, at }, out: { at, where: 'the chat' }, edited: at });
+  Object.assign(board.duties.get('m.21'), { ...clone, agreed: { by: 'owner', words: 'yes', n: 32, at }, out: { at, where: 'the chat' }, edited: at, anew: at });
+  board.cards.get('m.31').anew = at;
+  board.spoken.set('m.21', board.spoken.get('m.31'));
   // the card has landed, so what stands beside it is in the write before its file goes
   return settled(board, { unknown: throwing }).first.shared;
 }

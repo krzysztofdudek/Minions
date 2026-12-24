@@ -21,7 +21,7 @@ for (const [form, on] of FORMS) {
     const answers = Array.from({ length: 6 }, (_, i) => `Paint it ${'with care '.repeat(i ? 150 : 600)}and leave the hinges, said ${i + 1}`);
     for (const [i, words] of answers.entries()) {
       e.ok(ask('door'));
-      e.ok(['answer', `Q${i + 1}`, words, ...WORDS]);
+      e.ok(['answer', `Q${i + 1}`, words, '--pick', '1', ...WORDS]);
     }
     e.ok(['watch', 'thread', 'thread-lead']);
     const saidIn = (text) => [...text.matchAll(/hinges, said (\d)/g)].map((m) => Number(m[1]));
@@ -45,7 +45,7 @@ for (const [form, on] of FORMS) {
     for (const n of nine) {
       e.ok(ask('door', '--blocks', cards[n - 1]));
       const words = `Paint it green. ${'Take the oil paint. '.repeat(23)}Leave the hinges, said ${n}`;
-      e.ok(['answer', `Q${n}`, words, '--words', words]);
+      e.ok(['answer', `Q${n}`, words, '--pick', '1', '--words', words]);
     }
     const given = () => [...new Set([...e.ok(['next']).matchAll(/hinges, said (\d)/g)].map((m) => Number(m[1])))];
     const first = given();
@@ -59,16 +59,19 @@ for (const [form, on] of FORMS) {
 }
 
 for (const [form, on] of FORMS) {
-  test(`an answer that next had no room for and that turns out to ask back is heard no more, and the watch tells its new wording once, on a board that holds ${form}`, withEnv(on, async (e) => {
+  test(`words of his that no lead has read are given whole beside a long answer, and once they turn out to ask back they are heard no more and the watch tells the new wording once, on a board that holds ${form}`, withEnv(on, async (e) => {
     e.board('g');
     const lead = (...args) => e.ok(args, { env: { T3CODE_THREAD_ID: 'thread-lead' } });
     for (const [i, short] of ['door', 'lamp'].entries()) {
       e.ok(ask(short));
-      e.ok(['answer', `Q${i + 1}`, `Which ${short} is meant? ${'Say more. '.repeat(500)}`, ...WORDS]);
+      const words = `Which ${short} is meant? ${'Say more. '.repeat(500)}`;
+      e.ok(['answer', `Q${i + 1}`, words, ...(i ? [] : ['--pick', '1']), '--words', words]);
     }
     e.ok(['watch', 'thread', 'thread-lead']);
-    assert.match(lead('next'), /^1 more answer waits to be heard \(Q2\)/m);
-    assert.match(lead('ask', 'Which colour does the lamp at the gate get?', '--instead', 'Q2'), /^Q3 asked .* in place of Q2/);
+    const first = lead('next');
+    assert.match(first, /^Q1 was answered, and here is the answer whole/m);
+    const [, at] = first.match(/Which lamp is meant\? (?:Say more\. )+.*--instead Q2 --at (\S+)/);
+    assert.match(lead('ask', 'Which colour does the lamp at the gate get?', '--instead', 'Q2', '--at', at), /^Q3 asked .* in place of Q2/);
     assert.doesNotMatch(lead('next'), /answered/);
     assert.deepEqual([await watch(e), await watch(e)], [['lamp'], []]);
   }));
@@ -250,14 +253,14 @@ test('a tick of a tag is told again after each time it stopped waiting: a card m
   tells(news(matter('Hang the lights')), [], 'a card more is at work');
   tells(news(['drop', '2', '--why', 'it is day', ...WORDS]), TICK, 'that card is dropped');
   tells(news(ask('stall', ...tag)), [], 'he is asked');
-  tells(news(['answer', 'Q1', 'the sign is missing', ...WORDS]), TICK, 'his answer did not tick it');
+  tells(news(['answer', 'Q1', 'the sign is missing', '--pick', '1', ...WORDS]), TICK, 'his answer did not tick it');
   tells(news(matter('Paint the sign', '--from', 'Q1')), [], 'the card for what is missing is at work');
   tells(news(done('3')), TICK, 'and done');
   tells(news(['tag', 'feature:fair', '--park', ...WORDS], ['tag', 'feature:fair', '--unpark', ...WORDS]), [], 'a parked tag waits for its tick all the same');
   tells(news(['tag', 'feature:fair', '--close', ...WORDS], ['tag', 'feature:fair', '--reopen', ...WORDS]), TICK, 'it was closed');
   const OF_CARD = [/^tick · card 4 waits for the owner's tick/];
   tells(news(['add', 'Hold the fair', '--result', 'record', '--plain', 'The fair is held.', '--c', '[owner] he likes it', ...WORDS], ['done', '4', '--note', 'it was held', ...WORDS]), OF_CARD, 'a matter with a tick of its own is done');
-  tells(news(ask('stall', '--blocks', '4'), ['answer', 'Q2', 'the music is missing', ...WORDS]), OF_CARD, 'his answer did not tick it');
+  tells(news(ask('stall', '--blocks', '4'), ['answer', 'Q2', 'the music is missing', '--pick', '1', ...WORDS]), OF_CARD, 'his answer did not tick it');
   tells(news(['add', 'Bring the music', '--for', 'owner', '--plain', 'There is music.', '--from', 'Q2', ...WORDS]), [], 'the card for what is missing is at work');
   tells(news(done('5')), OF_CARD, 'and done');
 }));

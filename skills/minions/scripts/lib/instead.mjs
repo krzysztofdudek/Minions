@@ -1,4 +1,4 @@
-import { newestWording, unreadWords } from './about.mjs';
+import { momentOfWords, newestWording, unreadWords } from './about.mjs';
 import { leadOf } from './watch.mjs';
 import { Refusal, cut } from './util.mjs';
 
@@ -26,7 +26,7 @@ function refuseOther(ctx, q) {
   if (asked && here && asked !== here) refuse(here);
 }
 
-// F8 makes his words wait for a reader; until then words of his are unread while no lead has taken the answer
+// Words of his that wait for a reader are read as a question back by asking anew, and whoever does it names them by their moment, as every reading does.
 export function rewordable(ctx, label) {
   const q = ctx.resolve(label, ['question']);
   const b = ctx.board();
@@ -34,9 +34,13 @@ export function rewordable(ctx, label) {
   refuseOther(ctx, q);
   if (ctx.args.has('to') && ctx.args.get('to') !== 'owner') throw new Refusal(`a new wording of Q${q.no} goes to the owner, as the old one did; nothing is recorded`, ctx.retry('', { drop: ['to'] }));
   if (q.answer?.rewritten) throw askedAnew(ctx, q);
-  if (q.answer && !unreadWords(q)) throw new Refusal(`Q${q.no} is answered: "${cut(q.answer.text, 80)}", so it takes no new wording; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+  if (q.answer) throw new Refusal(`Q${q.no} is answered: "${cut(q.answer.text, 80)}", so it takes no new wording; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
   const withdrawn = b.withdrawnOf(q);
   if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so it waits for nothing and takes no new wording; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+  const words = unreadWords(b, q);
+  const at = ctx.args.get('at');
+  if (!words && at != null) throw new Refusal(`--at names the moment of words of his that no lead has read, and Q${q.no} has none; nothing is recorded`, ctx.retry('', { drop: ['at'] }));
+  if (words && at !== momentOfWords(words)) throw new Refusal(`Q${q.no} has an answer in his own words, given at ${momentOfWords(words)}, that no lead has read: "${words.words}"; a new wording answers what he asks back in them, and names them by that moment; nothing is recorded`, ctx.retry(`--at ${momentOfWords(words)}`, { drop: ['at'] }));
   return q;
 }
 
@@ -93,24 +97,29 @@ export function keptActs(q, options) {
   return options.map((o) => q.acts[oldAt(q, o.choice)] ?? null);
 }
 
-// the entry that ends the old question, written in the same act as the new one, which is the first of the act
-export const endOf = (q) => (written) => ({ do: 'answer', question: q.id, rewritten: written[0].id, text: `asked anew as Q${written[0].no}`, back: q.answer ? true : undefined });
+// the entry that ends the old question, written in the same act as the new one, which is the first of the act; words: his own that the new one answers
+export const endOf = (q, words) => (written) => ({ do: 'answer', question: q.id, rewritten: written[0].id, text: `asked anew as Q${written[0].no}`, of: words?.id });
 
 // an answered question that nobody has to be told of has left the board, so what has gone says how it ended
 const lateOf = (now, q) => now.questions.get(q.id) ?? now.past?.withGone(`Q${q.no}`)?.questions.get(q.id);
 
-export const stillWaiting = (ctx, q) => (now) => {
+// his own words that came, or that another lead read, since this command looked
+const otherWords = (now, q, words) => (unreadWords(now, q)?.id ?? null) !== (words?.id ?? null);
+
+export const stillWaiting = (ctx, q, words) => (now) => {
   const late = lateOf(now, q);
   const refuse = (why) => { throw new Refusal(`Q${q.no} ${why}; nothing is recorded`, ctx.cmd(`show Q${q.no}`)); };
   if (!late) refuse('left the list while this was being written');
   if (late.answer?.rewritten) refuse('was asked anew while this was being written');
-  if (late.answer && !(q.answer && unreadWords(late))) refuse(`was answered while this was being written: "${cut(late.answer.text, 80)}"`);
-  if (!late.answer && (late.withdrawn || now.withdrawnOf(late))) refuse('was withdrawn while this was being written');
+  if (late.answer) refuse(`was answered while this was being written: "${cut(late.answer.text, 80)}"`);
+  if (late.withdrawn || now.withdrawnOf(late)) refuse('was withdrawn while this was being written');
+  if (otherWords(now, q, words)) refuse(`was answered in his own words while this was being written: "${unreadWords(now, late).words}"`);
 };
 
 // an answer or a withdrawal that another act of this computer came before is refused and not recorded beside it
-export const stillOpen = (ctx, q) => (now) => {
+export const stillOpen = (ctx, q, words) => (now) => {
   const late = lateOf(now, q);
   if (late?.answer?.rewritten) throw askedAnew(ctx, late);
   if (!late || late.answer || late.withdrawn) throw new Refusal(`Q${q.no} was ${late?.answer ? 'answered' : 'withdrawn'} while this was being written; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+  if (otherWords(now, q, words)) throw new Refusal(`Q${q.no} was answered in his own words while this was being written: "${unreadWords(now, late).words}"; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
 };

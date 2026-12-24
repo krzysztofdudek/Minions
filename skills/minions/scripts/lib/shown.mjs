@@ -211,9 +211,9 @@ export function sinceOf(b, it) {
     }
     return since;
   }
-  if (it.kind === 'text') return b.duties.get(it.ref).edited ?? it.since;
+  if (it.kind === 'text') return later(b.duties.get(it.ref).edited ?? it.since, b.duties.get(it.ref).anew);
   const c = it.kind === 'idea' || it.kind === 'task' ? b.cards.get(it.ref) : null;
-  return c ? later(it.since, c.mark ? null : c.markAt, c.returns.at(-1)?.at, c.accepted ? null : c.demoted?.at) : it.since;
+  return c ? later(it.since, c.mark ? null : c.markAt, c.returns.at(-1)?.at, c.accepted ? null : c.demoted?.at, c.anew) : it.since;
 }
 
 const untilOf = (b, u) => u.day ?? (u.card ? `card:${b.cards.get(u.card)?.no}` : `tag:${u.tag}`);

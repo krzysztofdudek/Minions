@@ -6,7 +6,7 @@ import { cloneRepo, commitFile, git, makeRepo, script, withEnv, wtOf } from '../
 import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
 import { actsIn, keptBy } from '../Board on files kit.mjs';
 import { standAfter } from '../present.mjs';
-import { asked, boardOn, say } from '../Say kit.mjs';
+import { AT, PERSON, asked, boardOn, say, told } from '../Say kit.mjs';
 
 const onTrial = { env: { MINIONS_TEST_PRESENT: '1' } };
 const TWO_WAYS = ['--context', 'There are two ways.', '--option', 'left => they go left', '--option', 'right => they go right', '--recommend', '1', '--because', 'it is shorter'];
@@ -50,7 +50,7 @@ test('what he said to a tick in his own words stays until a card is filed for wh
   e.ok(['done', page, '--note', 'made', ...YES]);
   const answered = (no, words) => {
     e.ok(['ask', 'Does the spring page look right?', ...TWO_WAYS, '--tag', 'spring']);
-    e.ok(['answer', no, words, '--words', words], AT_LEAD);
+    e.ok(['answer', no, words, '--read', 'rule', '--words', words], AT_LEAD);
   };
   answered('Q1', 'the title is too small');
   assert.match(e.ok(['next']), /the owner answered Q1 "the title is too small"; when that does not tick it, file a card .* --from Q1/);
@@ -78,7 +78,7 @@ test('the tick he answered in his own words waits for every card filed from that
   e.ok(['done', page, '--note', 'made', ...YES]);
   e.ok(['ask', 'Does the spring page look right?', ...TWO_WAYS, '--tag', 'spring']);
   const said = 'the title is too small and the colour is wrong';
-  e.ok(['answer', 'Q1', said, '--words', said], AT_LEAD);
+  e.ok(['answer', 'Q1', '--read', 'rule', '--words', said], AT_LEAD);
   const filed = (what) => e.ok(['add', what, '--result', 'record', '--plain', 'It is.', '--why', 'he said so', '--from', 'Q1', ...YES]).match(/^(\d+) /m)[1];
   const waiting = [filed('a bigger title'), filed('another colour'), filed('a wider page')];
   for (const card of waiting) {
@@ -166,6 +166,28 @@ test('with no lead thread an answer that came from another program is heard once
     assert.deepEqual(questions(e), []);
     assert.doesNotMatch(e.ok(['next']), /was answered/);
   }
+}));
+
+test('with no lead thread his own words from another program are heard only once next or show gave them whole, stay named until a lead reads them, and never by an act on what they are about', withEnv(onTrial, (e) => {
+  e.board('a shop');
+  const m = boardOn(e);
+  const wrote = (q, words) => assert.equal(told(e.run(['say', q.item, '--print', q.print, '--words', words, '--person', PERSON, '--at', AT, '--json'])).exit, 0);
+  const heard = (q) => !!keptBy(e).files[`questions/0/${q.item.slice(1)}.json`].said.taken;
+  const asks = Array.from({ length: 11 }, (_, i) => asked(m, `Should the export leave out orders of year ${i}?`));
+  for (const [i, q] of asks.entries()) wrote(q, `Only those of the shop number ${i}.`);
+  e.ok(['edit', String(asks[0].page), '--why', 'it is slow', ...YES]);
+  assert.deepEqual(asks.filter(heard), [], 'nobody was given his words');
+  const page = e.ok(['next']);
+  const given = asks.filter((_, i) => page.includes(`"Only those of the shop number ${i}."`));
+  assert.ok(given.length > 0 && given.length < asks.length, 'next prints only its first moves');
+  assert.deepEqual(asks.filter(heard), given);
+  const last = asks.at(-1);
+  assert.match(e.ok(['show', last.item]), /"Only those of the shop number 10\."/);
+  assert.ok(heard(last));
+  assert.match(e.ok(['next']), /"Only those of the shop number 0\."/, 'heard, they still wait to be read');
+  e.ok(['answer', asks[0].item, '--read', '2', '--at', AT]);
+  e.ok(['edit', String(asks[0].page), '--why', 'it is slow again', ...YES]);
+  assert.doesNotMatch(e.ok(['next']), /shop number 0\./, 'whoever read them has heard the answer they make');
 }));
 
 test('with no lead thread an answer written down on another machine is not heard by an act here on what it is about', withEnv(ON_TRIAL, (e) => {
@@ -295,7 +317,7 @@ test('an answer about a tick is nothing left to do once the tick is given throug
   for (const [i, end] of ends.entries()) {
     e.ok(['tag', 'spring', '--c', `[owner] it looks right, ${i}`, '--c', '[see] ok', ...YES]);
     e.ok(['ask', 'Does the spring page look right?', ...TWO_WAYS, '--tag', 'spring', '--act', '1 tick tag:spring']);
-    e.ok(['answer', `Q${i + 1}`, 'do not ask me about looks', '--words', 'do not ask me about looks'], AT_LEAD);
+    e.ok(['answer', `Q${i + 1}`, 'do not ask me about looks', '--read', 'rule', '--words', 'do not ask me about looks'], AT_LEAD);
     assert.deepEqual(questions(e), [`questions/0/${i + 1}.json`]);
     assert.match(e.ok(['next']), new RegExp(`--from Q${i + 1}`));
     e.ok(end ? ['tag', 'spring', ...end, ...YES] : ['tick', 'tag:spring', ...YES]);

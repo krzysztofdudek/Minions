@@ -26,7 +26,7 @@ test('a question on a reference holds every card that carries it, those filed la
   e.ok(['dispatch', String(two)]);
   assert.match(e.ok(['show', 'Q1']), new RegExp(`^holds: jira:A-1 card ${one}$`, 'm'));
   assert.match(e.ok(['owner']), new RegExp(`holds jira:A-1 card ${one} {3}→`));
-  assert.match(e.ok(['answer', 'Q1', 'no', '--words', 'no']), new RegExp(`cards ${one} free`));
+  assert.match(e.ok(['answer', 'Q1', 'no', '--read', 'rule', '--words', 'no']), new RegExp(`cards ${one} free`));
   e.ok(['dispatch', String(one), '--force']);
 }));
 
@@ -44,9 +44,9 @@ test('a question asked while a batch is in work stops it from being merged, on i
   assert.match(land.err, new RegExp(`B1 not landed: card ${one} is held by Q1`));
   assert.match(e.ok(['next']), new RegExp(`B1 waits: card ${one} is held by Q1, so it is not merged`));
   e.ok(['ask', 'Is the wording right?', ...parts({ blocks: String(one) })]);
-  e.ok(['answer', 'Q1', 'go', '--words', 'go']);
+  e.ok(['answer', 'Q1', 'go', '--read', 'rule', '--words', 'go']);
   assert.match(e.run(['land', 'B1']).err, new RegExp(`card ${one} is held by Q2`));
-  e.ok(['answer', 'Q2', 'yes', '--words', 'yes']);
+  e.ok(['answer', 'Q2', 'yes', '--read', 'rule', '--words', 'yes']);
   assert.match(e.ok(['land', 'B1']), /B1 landed/);
   assert.notEqual(git(e.dir, 'rev-parse', 'main'), before);
 }));
@@ -110,7 +110,7 @@ test('with deliver pr a held pull request is not offered to the owner to merge, 
   e.ok(['set', 'merge.by', 'worker', '--words', 'the worker merges']);
   const visit = e.ok(['visit', 'B1'], { cwd: batch.worktree });
   assert.match(visit, new RegExp(`^6\\. Never merge it: card ${one} is held by Q1 \\("Should this wait for the bank\\?"\\)`, 'm'));
-  e.ok(['answer', 'Q1', 'go', '--words', 'go']);
+  e.ok(['answer', 'Q1', 'go', '--read', 'rule', '--words', 'go']);
   assert.match(e.ok(['visit', 'B1'], { cwd: batch.worktree }), /^6\. Merge it only when the forge reports that it can be merged/m);
 }));
 
@@ -135,7 +135,7 @@ test('a reported batch that a question holds does not keep its area closed: anot
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: batch.worktree }), new RegExp(`B1 reported, not landed: card ${one} is held by Q1`));
   assert.ok(e.json(['next']).moves.some((m) => new RegExp(`dispatch ${two}( |$)`).test(m.cmd)), 'the area is offered again while B1 waits for the answer');
   assert.match(e.ok(['dispatch', String(two)]), /^B2 open/m);
-  e.ok(['answer', 'Q1', 'go', '--words', 'go']);
+  e.ok(['answer', 'Q1', 'go', '--read', 'rule', '--words', 'go']);
   assert.match(e.ok(['land', 'B1']), /B1 landed/);
 }));
 
@@ -163,7 +163,7 @@ test('a batch a question stopped gives up its area while every card still open i
   assert.match(e.ok(['next']), new RegExp(`B1 waits: card ${one} waits on the answer to Q3`));
   e.ok(['dispatch', String(three)]);
   assert.match(e.run(['dispatch', String(four)]).err, /area a is held by B3/);
-  e.ok(['answer', 'Q3', 'go', '--words', 'go']);
+  e.ok(['answer', 'Q3', 'go', '--read', 'rule', '--words', 'go']);
   assert.doesNotMatch(e.ok(['next']), /B1 waits/);
   commitFile(b1.worktree, 'menu.txt', 'menu\n', '1: menu');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.worktree }), /B1 landed at/);
@@ -178,5 +178,5 @@ test('a question a lead asks on a reference keeps the cards it holds when the le
   assert.match(e.ok(['answer', 'Q1', 'asked the owner: Q2']), new RegExp(`^Q1 answered: asked the owner as Q2, so card ${one} waits on Q2 until he answers$`, 'm'));
   assert.match(e.ok(['show', 'Q2']), new RegExp(`^holds: jira:A-1 card ${one}$`, 'm'));
   assert.match(e.run(['dispatch', String(one)]).err, new RegExp(`card ${one} is blocked by Q2`));
-  assert.match(e.ok(['answer', 'Q2', 'go', '--words', 'go']), new RegExp(`cards ${one} free`));
+  assert.match(e.ok(['answer', 'Q2', 'go', '--read', 'rule', '--words', 'go']), new RegExp(`cards ${one} free`));
 }));

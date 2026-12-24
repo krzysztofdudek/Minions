@@ -178,7 +178,7 @@ test('an answer that keeps the default in other words, picking its option, holds
   e.ok(['dispatch', two]);
   assert.doesNotMatch(e.ok(['answer', 'Q1', 'lass es so', '--pick', '1', '--words', 'lass es so']), /built under|the default was in force/);
   assert.equal(e.json(['show', 'B1']).state, 'open');
-  const but = e.ok(['answer', 'Q2', 'yes, but in blue', '--pick', 'none', '--words', 'yes, but in blue']);
+  const but = e.ok(['answer', 'Q2', '--read', 'rule', '--pick', 'none', '--words', 'yes, but in blue']);
   assert.match(but, new RegExp(`^B2 \\(cards ${two}\\) was built under it: held, back to its worker$`, 'm'));
   assert.equal(e.json(['show', 'B2']).state, 'back');
   assert.doesNotMatch(e.ok(['next']), /answered against its default/, 'an answer against a default is no move that waits: the batch it held is told instead');
@@ -205,7 +205,7 @@ test('a default that names no card is built under by no batch: an answer against
   e.ok(['ask', '--scope', 'once', 'the list of changes was rewritten too, though nothing asked for it: keep it?', ...parts({ meanwhile: 'leave it' })]);
   e.ok(['dispatch', one]);
   assert.doesNotMatch(e.ok(['show', 'B1']), /^built under:.*Q1/m);
-  const out = e.ok(['answer', 'Q1', 'no, put it back', '--pick', 'none', '--words', 'no, put it back']);
+  const out = e.ok(['answer', 'Q1', '--read', 'rule', '--pick', 'none', '--words', 'no, put it back']);
   assert.match(out, /the default was in force since/);
   assert.doesNotMatch(out, /(?<![\w-])B1(?!\w)/);
   assert.equal(e.json(['show', 'B1']).state, 'open');
@@ -218,7 +218,7 @@ test('an answer to a question about a card that holds nothing reaches the worker
   e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'gold' }), '--blocks', one]);
   e.ok(['dispatch', one]);
   e.ok(['dispatch', two]);
-  assert.match(e.ok(['answer', 'Q1', 'no, blue', '--pick', 'none', '--words', 'no, blue']), new RegExp(`^B1 \\(cards ${one}\\) was built under it: held, back to its worker$`, 'm'));
+  assert.match(e.ok(['answer', 'Q1', '--read', 'rule', '--pick', 'none', '--words', 'no, blue']), new RegExp(`^B1 \\(cards ${one}\\) was built under it: held, back to its worker$`, 'm'));
   assert.match(e.ok(['brief', 'B1']), /which colour\? Answer: no, blue/);
   assert.doesNotMatch(e.ok(['brief', 'B2']), /no, blue/);
 }));

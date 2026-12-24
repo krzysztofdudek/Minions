@@ -1,7 +1,8 @@
 import path from 'node:path';
 
 import { partsLinesOf } from './parts.mjs';
-import { aboutOf, answerArgs, cardsAbout, cardsHeld, meanwhileOf, namesNothing, pickOwed, newestWording } from './about.mjs';
+import { aboutOf, answerArgs, cardsAbout, cardsHeld, meanwhileOf, namesNothing, pickOwed, newestWording, unreadWords } from './about.mjs';
+import { readingCmd, saidLine } from './spoken.mjs';
 import { runLogFile } from './carried.mjs';
 import { readText, quote, personAt, runLabel, runName } from './util.mjs';
 import { goneText, logOf, reportLog, siftLog } from './logs.mjs';
@@ -46,7 +47,7 @@ import { reviewStalled, stallText } from './engine.mjs';
 import { leftCodeLines } from './lines.mjs';
 import { showRef, refRows } from './refs.mjs';
 import { tagArg, byFamily, familyOf, canonTag, actName, sortTags, tagProgressText } from './tags.mjs';
-import { owedLines, openDuties, openItems, itemMove, dutyJson, itemLine, itemLines, itemJson } from './owed.mjs';
+import { owedLines, openDuties, openItems, agreeMove, dutyJson, itemLine, itemLines, itemJson } from './owed.mjs';
 import { driftOf } from './drift.mjs';
 import { waitingByBranch, waitingJson, waitingCount } from './requirements.mjs';
 import { placesOf } from './places.mjs';
@@ -205,7 +206,7 @@ function columnCounts(b) {
 const onList = (b, key, off) => (off ? !!b.laterOf(key)?.put : !b.laterOf(key));
 
 export function ownTasks(b, off = false) {
-  return b.cardsIn('owner').filter((c) => onList(b, `task:${c.id}`, off)).map((c) => ({
+  return b.cardsIn('owner').filter((c) => !unreadWords(b, c) && onList(b, `task:${c.id}`, off)).map((c) => ({
     card: c, proposed: !c.accepted, holds: [...b.cards.values()].filter((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped').sort(compareNos),
   }));
 }
@@ -232,9 +233,9 @@ function ownerCounts(ctx) {
 }
 
 function laterCandidates(b) {
-  const questions = b.questionsOpen().filter((q) => q.to === 'owner').map((q) => ({ kind: 'question', key: `q:${q.id}`, label: `Q${q.no}`, title: q.text, question: q, cards: [], about: [...cardsHeld(b, q).map((c) => c.id), ...(q.card ? [q.card] : [])] }));
+  const questions = b.questionsOpen().filter((q) => q.to === 'owner' && !unreadWords(b, q)).map((q) => ({ kind: 'question', key: `q:${q.id}`, label: `Q${q.no}`, title: q.text, question: q, cards: [], about: [...cardsHeld(b, q).map((c) => c.id), ...(q.card ? [q.card] : [])] }));
   const prs = b.prBatches().filter((x) => b.ownerMerges(x)).map((x) => ({ kind: 'merge', key: `merge:${x.id}`, label: `B${x.no}`, title: `${prTitle(x.pr.url)} ${b.mergeWaitsOnOwner(x) ? 'can be merged' : 'waits to be merged'} (B${x.no})`, cards: x.active }));
-  const tasks = b.cardsIn('owner').map((c) => ({ kind: 'task', key: `task:${c.id}`, label: String(c.no), title: c.title, cards: [c.id] }));
+  const tasks = b.cardsIn('owner').filter((c) => !unreadWords(b, c)).map((c) => ({ kind: 'task', key: `task:${c.id}`, label: String(c.no), title: c.title, cards: [c.id] }));
   const changes = b.pendingChanges().map((ch) => ({ kind: 'change', key: `change:${ch.id}`, label: `C${ch.no}`, title: ch.summary, cards: [] }));
   const prunings = b.pendingPrunings().map((p) => ({ kind: 'pruning', key: `pruning:${p.id}`, label: `X${p.no}`, title: proposalTitle(b, p), cards: [] }));
   return [...questions, ...prs, ...tasks, ...changes, ...prunings];
@@ -767,6 +768,13 @@ function linkLines(b, card, { tree = false } = {}) {
   return out;
 }
 
+// words of his on this thing that no lead has read, and how a lead records how they read
+function unreadLines(ctx, x) {
+  const b = ctx.board();
+  const words = unreadWords(b, x);
+  return words ? [`${saidLine(b, x, words)}   → ${readingCmd(ctx, x, words)}`] : [];
+}
+
 function cardShort(b, c, { everyClass = false } = {}) {
   const bits = [c.priority != null ? `priority ${c.priority}` : null, everyClass ? classText(c) : c.class !== 'standard' ? c.class : null, c.difficulty !== 'ordinary' ? c.difficulty : null, c.kind !== 'task' ? c.kind : null, c.area ? `area ${c.area}` : null, c.tags.length ? c.tags.join(' ') : null].filter(Boolean);
   return `${c.no} · ${c.title}${bits.length ? `   [${bits.join(' · ')}]` : ''}`;
@@ -786,7 +794,7 @@ function answersText(ctx, answers) {
 export function cmdNext(ctx) {
   if (!ctx.args.bool('check')) ctx.shortName();
   const ci = ctx.args.bool('check') ? [] : followCiByHand(ctx);
-  const answers = ctx.args.bool('check') ? { shown: [], left: [], acts: [] } : answersHere(ctx);
+  const answers = ctx.args.bool('check') ? { shown: [], left: [], words: [] } : answersHere(ctx);
   const d = digest(ctx, { hears: answers.shown.length > 0 });
   if (ctx.args.bool('check')) {
     // setting the lead thread is a move of the session, not work of the board that a loop driven by next --check would wait on
@@ -795,7 +803,7 @@ export function cmdNext(ctx) {
     ctx.quiet = true;
     return;
   }
-  answersGiven(ctx, answers);
+  answersGiven(ctx, answers, d.lines);
   if (ctx.json) return { ci, ...(answers.shown.length ? { answers: answers.shown.map((x) => x.line) } : {}), ...(answers.left.length ? { answers_left: answers.left.map((x) => x.no) } : {}), lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews, outside: d.outside, handed: d.handed, waiting: d.waiting };
   [...ci, ...answersText(ctx, answers), ...d.lines].forEach((l) => ctx.out(l));
 }
@@ -935,6 +943,7 @@ export function cmdShow(ctx) {
       if (!notToWorker(c)) for (const r of PICK_ROLES) if (c.pick?.[r]) out.push(`${r} pick: ${pickText(c.pick[r])}`);
       if (c.needs.length) out.push(`needs: ${c.needs.map((n) => `${n}${ctx.lacks(c).includes(n) ? ' (this machine cannot reach it)' : ''}`).join(', ')}`);
       if (c.for === 'owner') out.push(`the owner's own task${c.accepted ? '' : `, proposed by ${c.by}`}: nobody is sent to it; ${c.done ? 'closed' : 'his tick or his words close it'}`);
+      out.push(...unreadLines(ctx, c));
       out.push(...partsLinesOf(c.asked));
       if (c.batch) out.push(b.batches.has(c.batch) ? `batch: ${batchLine(ctx, b.batches.get(c.batch))}` : `${b.label(c.batch)}: it lies on the machine that made it`);
       if (c.carried) out.push(`in work: ${carriedText(c)}, since ${c.carried.at}`);
@@ -1100,6 +1109,9 @@ export function cmdShow(ctx) {
       if (b.builtUnder(ent.id).length) out.push(`built under its default: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
       if (personAt(ent.answer)) out.push(`answered by ${personAt(ent.answer).name} at ${personAt(ent.answer).at}: ${ent.answer.pick && !ent.answer.relayed ? `option ${ent.answer.pick} "${ent.options[ent.answer.pick - 1]}"` : ent.answer.text}`);
       else if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.who ? `, given by ${ent.answer.who}` : ''}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
+      if (ent.answer?.spoken) out.push(`his own words${ent.answer.spoken.pick ? `, beside option ${ent.answer.spoken.pick}` : ''}: "${ent.answer.spoken.words}"`);
+      if (ent.answer?.read) out.push(`read as ${Array.isArray(ent.answer.read) ? `a rule in his exact words: ${ent.answer.read.map((id) => b.label(id)).join(' ')}` : `option ${ent.answer.read}`}`);
+      out.push(...unreadLines(ctx, ent));
       const withdrawn = b.withdrawnOf(ent);
       if (withdrawn) out.push(`withdrawn: ${withdrawn.why}${!withdrawn.final && !namesNothing(b, ent) ? '; it comes back when a card it holds is reopened' : ''}`);
       out.push(...siftedLines(b, ent.id));
@@ -1126,7 +1138,7 @@ export function cmdShow(ctx) {
     case 'duty': {
       const d = dutyJson(b, ent);
       if (ent.card) {
-        out.push(...itemLines(ctx, ent));
+        out.push(...itemLines(ctx, ent), ...unreadLines(ctx, ent));
         json = { ...json, ...d };
         break;
       }
@@ -1334,7 +1346,7 @@ export function cmdList(ctx) {
   } else if (what === 'changes') {
     for (const ch of a.bool('all') ? [...b.changes.values()].sort((x, y) => x.no - y.no) : [...new Set([...b.pendingChanges(), ...[...b.travelling].map((id) => b.changes.get(id)).filter((x) => x && !x.dropped && !x.inForce)])].sort((x, y) => x.no - y.no)) rows.push(changeRow(b, ch));
   } else if (what === 'questions') {
-    for (const q of b.questions.values()) if (!picked || picked.has(q.no)) rows.push({ line: `Q${q.no} to ${askedTo(q)}: ${q.asked?.short ?? cut(q.text, 100)}${q.answer ? (q.answer.rewritten ? ` · ${q.answer.text}` : ' · answered') : b.withdrawnOf(q) ? ' · withdrawn' : q.default ? ` · default: ${cut(q.default, 40)}` : ''}${q.review ? ` · drift seen by ${b.label(q.review)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer, withdrawn: b.withdrawnOf(q)?.why ?? null, to: q.to, parts: partsJson(b, q) } });
+    for (const q of b.questions.values()) if (!picked || picked.has(q.no)) rows.push({ line: `Q${q.no} to ${askedTo(q)}: ${q.asked?.short ?? cut(q.text, 100)}${q.answer ? (q.answer.rewritten ? ` · ${q.answer.text}` : ' · answered') : unreadWords(b, q) ? ' · answered in his own words, which no lead has read' : b.withdrawnOf(q) ? ' · withdrawn' : q.default ? ` · default: ${cut(q.default, 40)}` : ''}${q.review ? ` · drift seen by ${b.label(q.review)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer, withdrawn: b.withdrawnOf(q)?.why ?? null, to: q.to, parts: partsJson(b, q) } });
   } else if (what === 'agents') {
     for (const x of b.agents.values()) rows.push({ line: `A${x.no} ${x.role} ${b.label(x.ref)} · ${x.state}`, json: { label: `A${x.no}`, role: x.role, state: x.state } });
     for (const l of b.leads.values()) rows.push({ line: `L${l.no} lead ${l.situation} · ${l.state}`, json: { label: `L${l.no}`, situation: l.situation, state: l.state } });
@@ -1401,7 +1413,7 @@ function broughtByChange(b) {
 export function ownerIdeas(b) {
   const brought = broughtByChange(b);
   return b.cardsIn('ideas').filter((c) => {
-    if (!c.plain || brought.has(c.id) || b.namesAgreed(c)) return false;
+    if (!c.plain || brought.has(c.id) || b.namesAgreed(c) || unreadWords(b, c)) return false;
     const matter = filedMatter(b, c);
     // a card from a remark on a pull request is a finding that waits on him or the session that leads the board, not on the list read at the release
     if (c.finding && !matter) return !!c.remark;
@@ -1500,7 +1512,7 @@ function ownerWaits(ctx, off = false) {
   const withheld = [];
   const acc = { items, withheld };
   const ticks = new Map(b.ownerTicksWaiting().filter((t) => t.card).map((t) => [t.card.id, t.card]));
-  const questions = off ? b.questionsOpen().filter((q) => q.to === 'owner' && onList(b, `q:${q.id}`, off)) : b.ownerQuestions();
+  const questions = off ? b.questionsOpen().filter((q) => q.to === 'owner' && !unreadWords(b, q) && onList(b, `q:${q.id}`, off)) : b.ownerQuestions();
   const hard = hardFirst(b, questions);
   for (const q of questions) {
     const held = cardsHeld(b, q).map((c) => c.no);
@@ -1508,7 +1520,7 @@ function ownerWaits(ctx, off = false) {
     const on = (what) => (q.acts ?? []).some((a) => a?.do === what && a.cards?.includes(q.card));
     const tick = q.card && !q.series && on('tick') && on('return') ? ticks.get(q.card) ?? null : null;
     const name = questionName(b, q);
-    items.push({ kind: 'question', item: `Q${q.no}`, label: `Q${q.no}`, name, say: tick ? tickSay(name) : questionSay(name, q.options), tick: tick ? tick.no : null, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete || q.asked ? partsLines(ctx, q) : q.scope ? [scopeLine(b, q)] : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `${name === `Q${q.no}` ? `Q${q.no}: ${tick ? `your tick on card ${tick.no}: ` : ''}` : `${name} · ${tick ? 'your tick, ' : ''}asked as Q${q.no}: `}${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${held.length || (parts.waits?.refs ?? []).length ? ` · holds ${holdsText(parts.waits?.refs ?? [], held)}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: ctx.cmd(`${answerArgs(b, q, pickOwed(b, q) || !q.options.length ? {} : { pick: '<n>' })} --words "…"`), remark: q.remark?.url ?? null, ...(hard.has(q.id) ? { hard: true } : {}), ...(q.unclear ? { unclear: q.unclear } : {}) });
+    items.push({ kind: 'question', item: `Q${q.no}`, label: `Q${q.no}`, name, say: tick ? tickSay(name) : questionSay(name, q.options), tick: tick ? tick.no : null, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete || q.asked ? partsLines(ctx, q) : q.scope ? [scopeLine(b, q)] : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `${name === `Q${q.no}` ? `Q${q.no}: ${tick ? `your tick on card ${tick.no}: ` : ''}` : `${name} · ${tick ? 'your tick, ' : ''}asked as Q${q.no}: `}${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${held.length || (parts.waits?.refs ?? []).length ? ` · holds ${holdsText(parts.waits?.refs ?? [], held)}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: ctx.cmd(q.options.length ? `${answerArgs(b, q, { pick: '<n>' })} --words "…"` : `answer Q${q.no} --read rule${pickOwed(b, q) ? ' --pick <n>|none' : ''} --words "…"`), remark: q.remark?.url ?? null, ...(hard.has(q.id) ? { hard: true } : {}), ...(q.unclear ? { unclear: q.unclear } : {}) });
   }
   for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y) && onList(b, `merge:${y.id}`, off))) {
     const cards = b.cardsOf(x.active).map((c) => c.no);
@@ -1535,7 +1547,7 @@ function ownerWaits(ctx, off = false) {
   }
   for (const c of off ? [] : ownerIdeas(b)) tell(b, acc, ideaWaiting(ctx, c));
   for (const t of ownTasks(b, off)) items.push(ownWaiting(ctx, t));
-  for (const d of off ? [] : openItems(b).filter((x) => !x.agreed)) items.push(textWaiting(ctx, d));
+  for (const d of off ? [] : openItems(b).filter((x) => !x.agreed && !unreadWords(b, x))) items.push(textWaiting(ctx, d));
   items.sort((x, y) => !!y.hard - !!x.hard || y.holds - x.holds || OWNER_KIND_ORDER[x.kind] - OWNER_KIND_ORDER[y.kind] || Date.parse(x.since) - Date.parse(y.since));
   const out = { m: ctx.m, items, withheld };
   b.memo.set(kept, out);
@@ -1544,7 +1556,7 @@ function ownerWaits(ctx, off = false) {
 
 const COUNTED = {
   config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.priority': ['priority set', 'priorities set'], 'card.edit': ['card edit'], 'card.form': ['form mark', 'form marks'],
-  'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], later: ['item put off', 'items put off'], 'later.back': ['item brought back', 'items brought back'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
+  'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], 'answer.words': ['answer in his own words', 'answers in his own words'], 'answer.read': ['reading of his words', 'readings of his words'], later: ['item put off', 'items put off'], 'later.back': ['item brought back', 'items brought back'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
   tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'duty.agree': ['item agreed to go out', 'items agreed to go out'], 'probe.add': ['probe'], 'criterion.tests': ['naming of tests', 'namings of tests'], 'probe.retire': ['retired probe'], 'probe.unretire':['probe back on guard', 'probes back on guard'], 'probe.attach': ['card joined a probe', 'cards joined a probe'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 
   init: ['board set up', 'boards set up'], 'batch.cancel': ['batch cancelled', 'batches cancelled'], 'batch.fail': ['batch failed', 'batches failed'], 'change.apply': ['change applied', 'changes applied'], run: ['check run', 'check runs'], prune: ['pruning', 'prunings'], 'prune.accept': ['pruning put in force', 'prunings put in force'], 'source.override': ['override of one source by another', 'overrides of one source by another'], 'source.under': ['source put under another', 'sources put under another'], release: ['release', 'releases'],
 };
@@ -1585,7 +1597,7 @@ export function textWaiting(ctx, d) {
   const b = ctx.board();
   const name = `O${d.no}`;
   const card = b.cards.get(d.card)?.no ?? null;
-  return { kind: 'text', item: name, label: name, name, say: textSay(name), title: `to ${d.to}: ${cut(d.text.replace(/\s+/g, ' '), 80)}`, default: null, options: [], since: d.at, holds: 0, exhibits: [], ref: d.id, cards: [card], by: d.by, card, line: `${name} · a text to go out from card ${card}, to ${d.to}, at ${d.place}`, partLines: [...d.text.split('\n'), ...partsLinesOf(d.asked), `or it does not go out: ${ctx.m} duty skip ${name} --why "…"`], cmd: itemMove(ctx, d) };
+  return { kind: 'text', item: name, label: name, name, say: textSay(name), title: `to ${d.to}: ${cut(d.text.replace(/\s+/g, ' '), 80)}`, default: null, options: [], since: d.at, holds: 0, exhibits: [], ref: d.id, cards: [card], by: d.by, card, line: `${name} · a text to go out from card ${card}, to ${d.to}, at ${d.place}`, partLines: [...d.text.split('\n'), ...partsLinesOf(d.asked), `or it does not go out: ${ctx.m} duty skip ${name} --why "…"`], cmd: agreeMove(ctx, d) };
 }
 
 const NAME_KIND = { question: 'question', tick: 'tick', merge: 'pull request to merge', look: 'shown result', idea: 'idea', change: 'change above', task: 'own task', text: 'text to go out' };
