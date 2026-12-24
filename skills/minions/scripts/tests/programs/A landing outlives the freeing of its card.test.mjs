@@ -97,10 +97,11 @@ test('a card dropped with his words after its work reached the target stays drop
 
 test('a card freed while the push of its landing had got no answer is finished by that landing once the branch of the remote is seen to hold it', POSIX, withEnv(ON_TRIAL, (e) => {
   const { one, two, code, card, target, now } = reported(e);
-  hook(code, 'post-receive', `mv ${quoted([code])} ${quoted([`${code}.away`])}\nkill -9 $PPID`);
+  // the branch has moved and git was not told of it yet
+  hook(code, 'reference-transaction', `[ "$1" = committed ] || exit 0\nmv ${quoted([code])} ${quoted([`${code}.away`])}\nkill -9 $PPID`);
   one.refused('land', 'B1');
   fs.renameSync(`${code}.away`, code);
-  unhook(code, 'post-receive');
+  unhook(code, 'reference-transaction');
   assert.notEqual(tipOf(code), target, 'the push went in');
   two.ok('sync');
   two.ok('cancel', String(card), ...HIS);

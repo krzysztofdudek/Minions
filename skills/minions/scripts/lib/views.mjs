@@ -53,7 +53,7 @@ import { waitingByBranch, waitingJson, waitingCount } from './requirements.mjs';
 import { placesOf } from './places.mjs';
 import { unreadText } from './history.mjs';
 import { holds, holdLines } from './holds.mjs';
-import { deliversPr, freshTarget, recordReached } from './batches.mjs';
+import { freshTarget, recordReached } from './batches.mjs';
 import { isAncestor } from './git.mjs';
 import { lookText, lookParts, ageText, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod, clockSilent } from './care.mjs';
 import { entryLabel } from './flags.mjs';
