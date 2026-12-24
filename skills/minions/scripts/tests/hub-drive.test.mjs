@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, makeRepo, script, explainFailure } from './helpers.mjs';
+import { withEnv, explainFailure } from './helpers.mjs';
 import { engineDriver, engineLockDir } from '../lib/engine.mjs';
-import { WORKER, WAITS, statusOf, startHub, stopHub, until, home, board, column, eventsOf, agentsDone, hubsText } from './hub-drive-kit.mjs';
+import { WAITS, statusOf, startHub, stopHub, until, home, board, column, eventsOf, agentsDone, hubsText } from './hub-drive-kit.mjs';
 
 test('hub drives every board whose engine is on, each in an engine process of its own; a second hub refuses and names it; a stop leaves the engines on and a restart goes on', withEnv({ git: false }, explainFailure(async (e) => {
   const h1 = home(e, 'home1', { hub: { find: [path.join(e.base, 'boards', '*')] } });

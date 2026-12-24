@@ -7,7 +7,7 @@ import { rootCtx } from '../lib/server.mjs';
 import { standsOn } from '../lib/live.mjs';
 import { machineStands, boardSummary } from '../lib/hub.mjs';
 import { PRESETS } from '../lib/presets.mjs';
-import { LIMITED, home, board, eventsOf, agentsDone } from './hub-drive-kit.mjs';
+import { LIMITED, board, agentsDone } from './hub-drive-kit.mjs';
 
 // how many things stand on the owner's list of a board
 const listed = (e, dir) => e.owner({ cwd: dir }).waiting.length;
