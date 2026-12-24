@@ -41,7 +41,7 @@ function lookups(e, cwd, args) {
   const trace = path.join(e.base, 'trace');
   fs.rmSync(trace, { force: true });
   e.run(args, { cwd, env: { GIT_TRACE: trace } });
-  const calls = fs.readFileSync(trace, 'utf8').split('\n').filter((l) => /built-in: git rev-parse/.test(l));
+  const calls = (fs.existsSync(trace) ? fs.readFileSync(trace, 'utf8') : '').split('\n').filter((l) => /built-in: git rev-parse/.test(l));
   return {
     together: calls.filter((l) => /--absolute-git-dir --git-common-dir --show-toplevel/.test(l)).length,
     alone: calls.filter((l) => /--absolute-git-dir|--git-common-dir|--show-toplevel/.test(l) && !/--absolute-git-dir --git-common-dir --show-toplevel/.test(l)).length,
@@ -130,14 +130,15 @@ test('init in a working copy whose main checkout has the board at the same place
   assert.ok(again.err.includes(`a record exists at ${path.join(root, '.minions')}`), again.err);
 }));
 
-test('a command finds its place with one git call in a checkout and in a linked checkout', withEnv({ name: 'repo z ą' }, (e) => {
+test('a command finds its place with no start of git in a checkout and in a linked checkout, and with one where only git can tell', withEnv({ name: 'repo z ą' }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const linked = path.join(e.base, 'linked ż');
   git(e.dir, 'worktree', 'add', '-q', linked, '-b', 'side');
   fs.mkdirSync(path.join(e.dir, 'sub dir'));
   for (const cwd of [e.dir, path.join(e.dir, 'sub dir'), linked]) {
-    assert.deepEqual(lookups(e, cwd, ['list']), { together: 1, alone: 0 }, cwd);
+    assert.deepEqual(lookups(e, cwd, ['list']), { together: 0, alone: 0 }, cwd);
   }
+  assert.deepEqual(lookups(e, path.join(e.dir, '.git'), ['list']), { together: 1, alone: 0 });
 }));
 
 test('a checkout made in a folder, by this process or another, is seen at once', withEnv({}, (e) => {

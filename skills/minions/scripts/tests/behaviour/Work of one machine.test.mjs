@@ -89,10 +89,11 @@ test('every act the tool knows can be said by the owner, and whatever field of i
     for (const [kind, ofWork] of ACTS) {
       const said = numberedApart(saidByHim(line, kind, ofWork));
       const { board, files } = namesNothing(said, said.length);
-      const his = board.ownerActs.at(-1);
+      const alone = ['engine', 'config'].includes(kind) && board.ownerActsHere.at(-1)?.do === kind;
+      const his = (alone ? board.ownerActsHere : board.ownerActs).at(-1);
       assert.equal(his.do, kind);
       assert.deepEqual(differences(readFiles(files), board).found, [], kind);
-      if (!ofWork && line === small) told.push(structuredClone(his));
+      if (!ofWork && !alone && line === small) told.push(structuredClone(his));
     }
   }
   const board = boardOf(numberedApart(small));
