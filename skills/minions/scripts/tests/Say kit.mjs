@@ -16,12 +16,12 @@ export const boardOn = (e) => ({ dir: e.dir, run: (args) => e.run(args), ok: (ar
 const filed = (m, title) => Number(m.ok(['add', title, '--result', 'record', '--c', '[see] ok', '--plain', PLAIN, '--words', 'do it']).match(/^(\d+) /m)[1]);
 
 // a question that holds one card and whose first option drops another
-export function asked(m, text = 'Should the export leave out old orders?') {
+export function asked(m, text = 'Should the export leave out old orders?', parts = {}) {
   const page = filed(m, `the page: ${text}`);
   const slow = filed(m, `the slow part: ${text}`);
   fs.writeFileSync(path.join(m.dir, 'q.json'), JSON.stringify({
     short: 'Old orders', text, context: 'The export reads every order.',
-    options: [{ choice: 'Leave them out', leads: 'The export is quick.', recommended: 'Nobody asked for them.' }, { choice: 'Keep them', leads: 'The export stays slow.' }], weight: 0,
+    options: [{ choice: 'Leave them out', leads: 'The export is quick.', recommended: 'Nobody asked for them.' }, { choice: 'Keep them', leads: 'The export stays slow.' }], weight: 0, ...parts,
   }));
   m.ok(['ask', '--file', 'q.json', '--blocks', String(page), '--act', `1 drop ${slow}`]);
   fs.rmSync(path.join(m.dir, 'q.json'));

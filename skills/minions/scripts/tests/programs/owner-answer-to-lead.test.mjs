@@ -81,7 +81,7 @@ test('An answer of the owner is sent to the lead at once, also when the lead did
   assert.match(t3.got()[2].text, /border/);
   assert.doesNotMatch(t3.got()[2].text, /the gold one/);
 
-  e.ok(['answer', 'Q2', 'neither of them', '--words', 'neither of them']);
+  e.ok(['answer', 'Q2', 'neither of them', '--read', 'rule', '--words', 'neither of them']);
   h.restart();
   await h.pass();
   assert.equal(t3.got().length, 4, 'an hour after the last message is not needed');

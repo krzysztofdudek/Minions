@@ -99,7 +99,7 @@ test('engine: a batch that waits on an answer gives up its slot; after the answe
   tick(e);
   await settle(e);
   assert.match(tick(e), /B2 dispatched: 1 card/);
-  for (const q of openQuestions(e)) e.ok(['answer', q, 'use sqlite', '--words', 'use sqlite']);
+  for (const q of openQuestions(e)) e.ok(['answer', q, 'use sqlite', '--read', 'rule', '--words', 'use sqlite']);
   const held = tick(e);
   assert.doesNotMatch(held, /dispatched|started on B1/);
   assert.equal(e.thing(c4).column, 'ready');

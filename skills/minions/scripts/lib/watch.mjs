@@ -6,6 +6,7 @@ import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
 import { cardsAbout, isAbout, leftToDo } from './about.mjs';
+import { readingCmd, saidLine } from './spoken.mjs';
 import { threadInfo } from './t3flow.mjs';
 import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36, localDay, personAt } from './util.mjs';
 
@@ -84,7 +85,7 @@ async function waitFor(ctx, { name, gather, forMs = null }) {
 // The events every lead of a board watches, one list for every board. Each names the waits it covers, keyed by the kind that raises one.
 export const WATCH_EVENTS = [
   { name: 'owner', waits: { owner: 'a question or anything else waiting for the owner' } },
-  { name: 'answer', waits: { answer: 'an answer of the owner that the lead has not taken' } },
+  { name: 'answer', waits: { answer: 'an answer of the owner that the lead has not taken, or his own words that no lead has read' } },
   { name: 'stuck', waits: {
     card: 'work that stands still: a card its worker reported stuck',
     stale: 'a batch with no agent, commit or event for too long',
@@ -187,9 +188,17 @@ export function heardBy(ctx, acts = null) {
   return left.filter((q) => !(elsewhere && b.waits.get(q.id)?.asks) && (!acts || met(q))).map((q) => ({ do: 'answer.taken', by: 'minions', question: q.id, answer: q.answer.id }));
 }
 
+// words of his that nobody has read are told once, and stay among the moves of `next` until a lead records how they read
+function unreadEvents(ctx, b) {
+  return [...b.spoken].filter(([, words]) => words.take).flatMap(([id, words]) => {
+    const x = b.entity(id);
+    return x ? [{ event: 'answer', key: `words:${id}:${words.id}`, ...(x.kind_ === 'question' ? { question: id } : {}), answer: words.id, line: `${saidLine(b, x, words).replace(/\s*\n\s*/g, ' ')} · nothing it decides goes on before that`, cmd: readingCmd(ctx, x, words) }] : [];
+  });
+}
+
 export function answerEvents(ctx) {
   const b = ctx.board();
-  return untaken(b).map((q) => {
+  return [...unreadEvents(ctx, b), ...untaken(b).map((q) => {
     const a = q.answer;
     const picked = a.pick ? q.options[a.pick - 1] : null;
     const free = cardsAbout(b, q).filter((c) => c.mark !== 'dropped' && !b.isDone(c) && !b.blockers(c).length).map((c) => c.no);
@@ -201,7 +210,7 @@ export function answerEvents(ctx) {
     ].filter(Boolean).join(', ').replace(/\s*\n\s*/g, ' ');
     const line = `Q${q.no} "${q.asked?.short ?? cut(q.text, 80)}" answered by ${personAt(a)?.name ?? a.who ?? 'the owner'} at ${personAt(a)?.at ?? a.at}: ${said} · ${free.length ? `free now: card${free.length > 1 ? 's' : ''} ${free.join(' ')}` : 'no card of it is free now'}`;
     return { event: 'answer', key: `answer:${q.id}:${a.id}`, question: q.id, answer: a.id, line, cmd: ctx.cmd(`show Q${q.no}`) };
-  });
+  })];
 }
 
 export function watchEvents(ctx) {

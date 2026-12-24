@@ -8,6 +8,8 @@ import { NEXT, readBoard } from './store.mjs';
 import { isMatter } from './door.mjs';
 import { clockMs } from './clock.mjs';
 import { refuseDropped } from './input.mjs';
+import { unreadWords } from './about.mjs';
+import { readingCmd, refuseUnread } from './spoken.mjs';
 
 const OWED_COLUMNS = ['ideas', 'ready', 'doing', 'checking', 'done', 'parked', 'dropped'];
 const BY = { by: 'minions' };
@@ -242,8 +244,9 @@ function itemStage(d) {
   return d.agreed ? 'agreed' : 'waits';
 }
 
-export function itemStageText(d) {
+export function itemStageText(d, b = null) {
   const stage = itemStage(d);
+  if (stage === 'waits' && b && unreadWords(b, d)) return 'answered in his own words, which no lead has read';
   if (stage === 'out') return `out on ${d.out.at} at ${d.out.where}`;
   if (stage === 'dropped') return `does not go out, by ${d.closed.by}: ${d.closed.note}`;
   return stage === 'agreed' ? `agreed by the owner on ${d.agreed.at} and not out` : "waits for the owner's yes";
@@ -255,9 +258,14 @@ export function itemMark(d) {
   return createHash('sha256').update(JSON.stringify([...ITEM_PARTS.map((k) => d[k]), ...(goes.length ? [goes] : [])])).digest('hex').slice(0, 8);
 }
 
-export function itemMove(ctx, d) {
+// what records his yes to a text as it reads now
+export const agreeMove = (ctx, d) => ctx.cmd(`duty agree O${d.no} --read ${itemMark(d)} --words "…"`);
+
+function itemMove(ctx, d) {
   const stage = itemStage(d);
-  if (stage === 'waits') return ctx.cmd(`duty agree O${d.no} --read ${itemMark(d)} --words "…"`);
+  const words = stage === 'waits' ? unreadWords(ctx.board(), d) : null;
+  if (words) return readingCmd(ctx, d, words);
+  if (stage === 'waits') return agreeMove(ctx, d);
   return stage === 'agreed' ? ctx.cmd(`duty done O${d.no} --where "<its link or place>"`) : null;
 }
 
@@ -272,7 +280,7 @@ export function itemJson(b, d) {
 const onOneLine = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
 
 export function itemLine(b, d) {
-  return `O${d.no} of card ${b.cards.get(d.card)?.no}, to ${cut(onOneLine(d.to), 60)}, ${cut(onOneLine(d.place), 60)}: "${cut(onOneLine(d.text), 90)}" · ${itemStageText(d)}`;
+  return `O${d.no} of card ${b.cards.get(d.card)?.no}, to ${cut(onOneLine(d.to), 60)}, ${cut(onOneLine(d.place), 60)}: "${cut(onOneLine(d.text), 90)}" · ${itemStageText(d, b)}`;
 }
 
 function dutyLine(b, d) {
@@ -319,7 +327,7 @@ export function itemLines(ctx, d) {
   const b = ctx.board();
   const c = b.cards.get(d.card);
   return [
-    `O${d.no} · goes out from card ${c?.no}: ${c?.title} · ${itemStageText(d)}`,
+    `O${d.no} · goes out from card ${c?.no}: ${c?.title} · ${itemStageText(d, b)}`,
     `place: ${d.place}`,
     `to: ${d.to}`,
     'exact text:', ...d.text.split('\n').map((l) => `  ${l}`),
@@ -405,11 +413,12 @@ const readsNow = (d) => `it reads now, to ${d.to}, ${d.place}:\n${d.text}\nnothi
 const readAsNow = (ctx, d) => String(ctx.args.get('read')).trim() === itemMark(d);
 
 function agreeItem(ctx, d) {
+  refuseUnread(ctx, d);
   ctx.requireOwner('out', `agreeing what goes out in O${d.no}`);
   matterOf(ctx, String(ctx.board().cards.get(d.card).no));
   const read = ctx.args.get('read');
   const now = readsNow(d);
-  const how = `do: show him this text, and record his yes to it: ${itemMove(ctx, { ...d, agreed: null })}`;
+  const how = `do: show him this text, and record his yes to it: ${agreeMove(ctx, d)}`;
   if (read == null) throw new Refusal(`his yes to O${d.no} names the text he read, by its mark: ${now}`, how);
   if (!readAsNow(ctx, d)) throw new Refusal(`O${d.no} does not read as he read it: ${now}`, how);
   if (d.agreed) {
@@ -475,7 +484,9 @@ export function cmdDuty(ctx) {
       const why = saidFor(ctx, d, how, 'why');
       if (d.agreed) ctx.requireOwner('out', `taking back O${d.no}, which the owner agreed`);
       if (ctx.args.has('read') && !readAsNow(ctx, d)) throw new Refusal(`O${d.no} does not read as it was read: ${readsNow(d)}`, ctx.cmd(`duty skip O${d.no} --read ${itemMark(d)} --why "…"`));
+      const words = unreadWords(ctx.board(), d);
       write(ctx, d, { do: 'duty.skip', duty: d.id, why });
+      if (words) ctx.out(`O${d.no} does not go out, and his words on it wait for no reading any more: "${words.words}"`);
     }
     return told(ctx, d);
   }

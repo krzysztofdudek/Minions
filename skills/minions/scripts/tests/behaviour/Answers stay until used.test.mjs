@@ -49,7 +49,7 @@ test('what he said to a tick in his own words stays until a card is filed for wh
   e.ok(['done', page, '--note', 'made', ...YES]);
   const answered = (no, words) => {
     e.ok(['ask', 'Does the spring page look right?', ...TWO_WAYS, '--tag', 'spring']);
-    e.ok(['answer', no, words, '--words', words], AT_LEAD);
+    e.ok(['answer', no, words, '--read', 'rule', '--words', words], AT_LEAD);
   };
   answered('Q1', 'the title is too small');
   assert.match(e.ok(['next']), /the owner answered Q1 "the title is too small"; when that does not tick it, file a card .* --from Q1/);
@@ -77,7 +77,7 @@ test('the tick he answered in his own words waits for every card filed from that
   e.ok(['done', page, '--note', 'made', ...YES]);
   e.ok(['ask', 'Does the spring page look right?', ...TWO_WAYS, '--tag', 'spring']);
   const said = 'the title is too small and the colour is wrong';
-  e.ok(['answer', 'Q1', said, '--words', said], AT_LEAD);
+  e.ok(['answer', 'Q1', '--read', 'rule', '--words', said], AT_LEAD);
   const filed = (what) => e.ok(['add', what, '--result', 'record', '--plain', 'It is.', '--why', 'he said so', '--from', 'Q1', ...YES]).match(/^(\d+) /m)[1];
   const waiting = [filed('a bigger title'), filed('another colour'), filed('a wider page')];
   for (const card of waiting) {
@@ -267,7 +267,7 @@ test('an answer about a tick is nothing left to do once the tick is given throug
   for (const [i, end] of ends.entries()) {
     e.ok(['tag', 'spring', '--c', `[owner] it looks right, ${i}`, '--c', '[see] ok', ...YES]);
     e.ok(['ask', 'Does the spring page look right?', ...TWO_WAYS, '--tag', 'spring', '--act', '1 tick tag:spring']);
-    e.ok(['answer', `Q${i + 1}`, 'do not ask me about looks', '--words', 'do not ask me about looks'], AT_LEAD);
+    e.ok(['answer', `Q${i + 1}`, 'do not ask me about looks', '--read', 'rule', '--words', 'do not ask me about looks'], AT_LEAD);
     assert.deepEqual(questions(e), [`questions/0/${i + 1}.json`]);
     assert.match(e.ok(['next']), new RegExp(`--from Q${i + 1}`));
     e.ok(end ? ['tag', 'spring', ...end, ...YES] : ['tick', 'tag:spring', ...YES]);

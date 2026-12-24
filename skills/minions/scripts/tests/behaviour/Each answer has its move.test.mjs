@@ -23,15 +23,15 @@ function untold(board, moves) {
   const named = new Set(moves.flatMap(({ text, cmd }) => [...`${text} ${cmd}`.matchAll(/\bQ(\d+)\b/g)].map((m) => Number(m[1]))));
   const there = new Set([...board.questions.values()].map((q) => q.no));
   const briefs = new Set(ruleless(board, [...board.cards.values()].filter((c) => !['done', 'delivered', 'dropped'].includes(board.column(c)))));
-  const waits = (q) => !!q.answer.points && !board.questions.get(q.answer.points)?.answer;
+  const waits = (q) => !!q.answer?.points && !board.questions.get(q.answer.points)?.answer;
   return [
-    ...[...board.questions.values()].filter((q) => q.answer && !named.has(q.no) && !briefs.has(q) && !waits(q)).map((q) => `Q${q.no} stays and has no move`),
+    ...[...board.questions.values()].filter((q) => (q.answer || board.spoken.has(q.id)) && !named.has(q.no) && !briefs.has(q) && !waits(q)).map((q) => `Q${q.no} stays and has no move`),
     ...[...named].filter((no) => !there.has(no)).map((no) => `a move names Q${no}, which has gone`),
   ];
 }
 
 // orders that leave each thing to do that a question without a remark can have
-for (const seed of [22, 35]) {
+for (const seed of [23, 29]) {
   test(`after any act of a random order each question that was answered and is on the board has a move in next, and each move that names a question names one that is there (seed ${seed})`, withEnv({}, (e) => {
     const { order, events } = play(e, dice(seed), 40, { spoken: true, owed: true });
     lead(e.dir);
@@ -45,9 +45,9 @@ for (const seed of [22, 35]) {
       const board = read();
       ctx.board = () => board;
       assert.deepEqual(untold(board, computeMoves(ctx)), [], `after ${i + 1} acts of ${order.join(', ')}`);
-      for (const q of board.questions.values()) if (q.answer) for (const one of board.leftToDo(q)) reasons.add(one);
+      for (const q of board.questions.values()) for (const one of board.leftToDo(q)) reasons.add(one);
     }
-    assert.deepEqual([...reasons].sort(), ['act', 'hear', 'tick', 'undo']);
+    assert.deepEqual([...reasons].sort(), ['act', 'hear', 'read', 'tick', 'undo']);
   }));
 }
 

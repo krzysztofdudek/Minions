@@ -38,8 +38,8 @@ test('an open question holds the cards, references and tag it is about, goes on 
   for (const no of [named, ref, tagged]) assert.equal(blocked(e, no), true, `card ${no} waits`);
   assert.equal(blocked(e, free), false);
   assert.equal(column(e, free), 'ready');
-  e.ok(['answer', 'Q2', 'go on as planned', '--words', 'go on']);
-  e.ok(['answer', 'Q3', 'go on as planned', '--words', 'go on']);
+  e.ok(['answer', 'Q2', '--read', 'rule', '--words', 'go on as planned']);
+  e.ok(['answer', 'Q3', '--read', 'rule', '--words', 'go on as planned']);
   for (const no of [named, ref, tagged]) assert.equal(blocked(e, no), false, `card ${no} is free once answered`);
 }));
 
@@ -47,13 +47,13 @@ test('an answer to a question whose work went on names the option picked or none
   e.board('the goal', ['--words', 'go']);
   const no = e.matter('a card', ['--words', 'w']);
   for (const q of ['Which way?', 'Which order?', 'Which line?']) e.ok(['ask', q, ...parts({ meanwhile: 'go on as planned', blocks: String(no) })]);
-  const unsaid = e.run(['answer', 'Q1', 'as planned', '--words', 'as planned']);
+  const unsaid = e.run(['answer', 'Q1', 'as planned', '--read', 'rule', '--words', 'as planned']);
   assert.equal(unsaid.code, 1);
   assert.match(unsaid.all, /names the option picked.*in --pick; nothing is recorded/);
-  assert.equal(e.wrote(() => e.run(['answer', 'Q1', 'as planned', '--words', 'as planned'])), false);
+  assert.equal(e.wrote(() => e.run(['answer', 'Q1', 'as planned', '--read', 'rule', '--words', 'as planned'])), false);
   assert.doesNotMatch(e.ok(['answer', 'Q1', '--pick', '1', '--words', 'yes']), /must be undone/);
   assert.match(e.ok(['answer', 'Q2', '--pick', '2', '--words', 'change']), /file what must be undone .*--from Q2/);
-  assert.match(e.ok(['answer', 'Q3', 'neither of them', '--pick', 'none', '--words', 'neither']), /file what must be undone .*--from Q3/);
+  assert.match(e.ok(['answer', 'Q3', '--read', 'rule', '--pick', 'none', '--words', 'neither']), /file what must be undone .*--from Q3/);
 }));
 
 const tagBoard = (e) => {
@@ -74,7 +74,7 @@ test('a question on a tag or a reference that is passed to the owner keeps their
   e.ok(['tick', 'tag:rel', '--words', 'w']);
   assert.match(e.ok(['owner']), /Which way for him\?/);
   assert.equal(blocked(e, tagged), true);
-  e.ok(['answer', 'Q2', 'one', '--words', 'one']);
+  e.ok(['answer', 'Q2', 'one', '--read', 'rule', '--words', 'one']);
   for (const no of [tagged, ref]) assert.equal(blocked(e, no), false);
 }));
 
