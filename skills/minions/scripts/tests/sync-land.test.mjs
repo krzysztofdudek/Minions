@@ -27,7 +27,7 @@ test('a reported batch of another machine is not offered to land here, show of i
   assert.match(land.all, /there is no batch B1/);
   const again = bob.run(['dispatch', '1']);
   assert.notEqual(again.code, 0);
-  assert.match(again.all, /card 1 is doing, not ready/);
+  assert.match(again.all, /card 1 is held by Test on Mac since \S+: no batch here takes it/);
   assert.match(mac.ok(['next']), /land B1/);
   assert.match(mac.ok(['land', 'B1']), /^B1 landed/m);
 }));
