@@ -1,3 +1,4 @@
+import { labelEver } from './ending.mjs';
 import { countCards } from './pace.mjs';
 import { cardsHeld, runsOnDefault } from './about.mjs';
 import fs from 'node:fs';
@@ -537,7 +538,7 @@ export function healthDetail(ctx, key) {
   } else if (key === 'let_in') {
     items = [...b.cards.values()].filter((c) => c.batch && c.accepted && c.accepted.rule !== 'owner').map((c) => {
       const d = c.accepted.rule === 'decision' ? b.decisions.get(c.accepted.decision) : null;
-      return { ...cardRef(c), rule: c.accepted.rule, decision: d ? b.label(d) : null, words: d?.words ?? null, via: d?.via ?? null, from: c.from ? b.label(c.from) : null };
+      return { ...cardRef(c), rule: c.accepted.rule, decision: d ? b.label(d) : null, words: d?.words ?? null, via: d?.via ?? null, from: c.from ? labelEver(b, c.from) : null };
     });
   } else if (key === 'protection') {
     items = protectionItems(ctx);

@@ -23,7 +23,7 @@ function untold(board, moves) {
   const named = new Set(moves.flatMap(({ text, cmd }) => [...`${text} ${cmd}`.matchAll(/\bQ(\d+)\b/g)].map((m) => Number(m[1]))));
   const there = new Set([...board.questions.values()].map((q) => q.no));
   const briefs = new Set(ruleless(board, [...board.cards.values()].filter((c) => !['done', 'delivered', 'dropped'].includes(board.column(c)))));
-  const waits = (q) => !!q.answer.points && !board.questions.get(q.answer.points)?.answer;
+  const waits = (q) => board.questions.has(q.answer.points ?? q.answer.relayed);
   return [
     ...[...board.questions.values()].filter((q) => q.answer && !named.has(q.no) && !briefs.has(q) && !waits(q)).map((q) => `Q${q.no} stays and has no move`),
     ...[...named].filter((no) => !there.has(no)).map((no) => `a move names Q${no}, which has gone`),

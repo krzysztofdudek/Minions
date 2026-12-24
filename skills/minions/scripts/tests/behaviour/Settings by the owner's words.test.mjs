@@ -61,5 +61,5 @@ test('a setting given in the words of a rule names the rule, and review.clears p
   const words = 'a reviewer may clear a changed test';
   const rule = e.ok(['decide', 'reviewers clear changed tests', '--scope', 'all', '--words', words]).match(/\bD\d+\b/)[0];
   assert.match(e.ok(['set', 'review.clears', 'true', '--words', words]), new RegExp(`^on his words of rule ${rule}$`, 'm'));
-  assert.match(e.ok(['config']), new RegExp(`^review\\.clears = true   \\(on his words "${words}" \\(rule ${rule}\\)\\)$`, 'm'));
+  assert.match(e.ok(['config']), new RegExp(`^review\\.clears = true   \\(on his words "${words}" \\(rule ${rule}\\)\\)   · the board$`, 'm'));
 }));

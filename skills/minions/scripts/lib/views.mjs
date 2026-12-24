@@ -61,7 +61,7 @@ import { countCards, paceJson } from './pace.mjs';
 import { untilText } from './later.mjs';
 import { pruningLines, pruningJson, pruningRow, stageText, hangsText, proposalWait, proposalTitle } from './requirements.mjs';
 import { changeLines, changeJson, changeRow, touchOf, touchLines, countsText, partText, lackText, replacedText } from './changes.mjs';
-import { endOf, endOfTag, endedByText, namedOn } from './ending.mjs';
+import { endOf, endOfTag, endedByText, labelEver, namedOn } from './ending.mjs';
 import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, textSay, mergeSay, changeSay, laterSay, lookSay, sayLine } from './foryou.mjs';
@@ -939,7 +939,7 @@ export function cmdShow(ctx) {
       if (c.stuck && !b.inOpenBatch(c)) out.push(`came back from ${b.label(c.stuck.batch)}: ${c.stuck.state}${c.stuck.note ? `: ${c.stuck.note}` : ''}`);
       out.push(...sentBackLines(b, c), ...b.endedOf(({ finding }) => finding.about === c.id).map((y) => `finding ${endedLine(b, y)}`));
       if (c.proof) out.push(`proof: ${c.proof}`);
-      if (c.from) out.push(`from: ${b.label(c.from)}`);
+      if (c.from) out.push(`from: ${labelEver(b, c.from)}`);
       if (c.remark) out.push(`from the remark ${c.remark.url} on the pull request of ${b.label(c.remark.batch)}`);
       if (c.caused_by.length) out.push(`caused by: ${b.cardsOf(c.caused_by).map((x) => x.no).join(' ')}`);
       if (c.after.length) out.push(`after: ${b.cardsOf(c.after).map((x) => x.no).join(' ')}`);

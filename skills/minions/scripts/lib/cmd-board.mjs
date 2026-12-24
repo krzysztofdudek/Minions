@@ -37,7 +37,7 @@ import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
 import { aboutFinished, aboutOf, answerArgs, cardsAbout, cardsHeld, leftToDo, namesNothing, ruleGrounds, saidOrShown, thingsOf, thingsText, wentOnWith } from './about.mjs';
-import { namedOn } from './ending.mjs';
+import { labelEver, namedOn } from './ending.mjs';
 import { decisionLine, laterTarget, showTag, untaggedNote, endedRuleLines } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
@@ -594,7 +594,7 @@ export function acceptReason(ctx, card) {
   if (!a) return null;
   if (a.rule === 'owner') return 'owner';
   if (a.rule === 'defect') {
-    if (card.from) return `defect from ${b.label(card.from)}`;
+    if (card.from) return `defect from ${labelEver(b, card.from)}`;
     return `defect caused by ${b.cardsOf(card.caused_by).map((c) => c.no).join(' ')}`;
   }
   if (a.rule === 'decision') return `rule ${b.label(a.decision)}`;

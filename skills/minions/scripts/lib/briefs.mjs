@@ -1,7 +1,7 @@
 import { isAbout } from './about.mjs';
 import { notedBack } from './tally.mjs';
 import fs from 'node:fs';
-import { ruleless, rulelessLines } from './news.mjs';
+import { ruleless, rulelessLines, stoppedOn } from './news.mjs';
 import { git, dirtyFiles, revParse, isAncestor, topLevel, deadlineOf } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { breaksText } from './breaks.mjs';
@@ -410,13 +410,15 @@ function leftLines(b, batch) {
 
 function answeredLines(b, batch, f) {
   const cards = b.cardsOf(batch.active);
-  const first = Math.min(...(f.questions ?? []).map((id) => b.questions.get(id)?.n ?? f.n), f.n);
-  const qs = [...b.questions.values()].filter((q) => q.n >= first && cards.some((c) => isAbout(b, q, c))).sort((x, y) => x.n - y.n);
-  const lines = qs.map((q) => `- card ${cards.filter((c) => isAbout(b, q, c)).map((c) => c.no).join(' ')} stopped on Q${q.no}: "${cut(q.text, 300)}" ${q.answer ? `Answer${personAt(q.answer) ? ` from ${personAt(q.answer).name}` : ''}: "${q.answer.text}"` : 'Not answered yet.'}`);
+  const asked = stoppedOn(b, f.questions ?? []);
+  const first = Math.min(...asked.map(({ q }) => q.n), f.n);
+  const later = [...b.questions.values()].filter((q) => q.n >= first && !asked.some((x) => x.q === q)).map((q) => ({ on: b, q }));
+  const qs = [...asked, ...later].map(({ on, q }) => ({ q, about: cards.filter((c) => isAbout(on, q, c)) })).filter((x) => x.about.length).sort((x, y) => x.q.n - y.q.n);
+  const lines = qs.map(({ q, about }) => `- card ${about.map((c) => c.no).join(' ')} stopped on Q${q.no}: "${cut(q.text, 300)}" ${q.answer ? `Answer${personAt(q.answer) ? ` from ${personAt(q.answer).name}` : ''}: "${q.answer.text}"` : 'Not answered yet.'}`);
   for (const c of cards) {
-    if (c.kind === 'defect' && qs.some((q) => q.answer && isAbout(b, q, c))) lines.push(`- card ${c.no} is a defect: if the answer rules to land its work with the card back in Ready, report it stuck with "reproduced": false and say in its note what the answer ruled; the commits made before the question then land, and the card waits in Ready`);
+    if (c.kind === 'defect' && qs.some(({ q, about }) => q.answer && about.includes(c))) lines.push(`- card ${c.no} is a defect: if the answer rules to land its work with the card back in Ready, report it stuck with "reproduced": false and say in its note what the answer ruled; the commits made before the question then land, and the card waits in Ready`);
   }
-  lines.push(...landedWaitLines(b, batch, cards.filter((c) => qs.some((q) => isAbout(b, q, c)))));
+  lines.push(...landedWaitLines(b, batch, cards.filter((c) => qs.some(({ about }) => about.includes(c)))));
   if (committedBeyondTarget(b, batch)) lines.push('- the work committed before the question is on your branch: continue from it, commit, report every card again');
   return lines;
 }

@@ -72,9 +72,10 @@ function questionLeaves(board, open, question) {
   } else {
     if (answer.rewritten) return [];
     // it waits with the question it was passed on to
-    if (answer.points) {
-      const other = board.questions.get(answer.points);
-      return other && !other.answer ? questionLeaves(board, open, other) : [];
+    const onto = answer.points ?? answer.relayed;
+    if (onto) {
+      const other = board.questions.get(onto);
+      return other ? questionLeaves(board, open, other) : [];
     }
     if (answer.ruled || !board.briefTells(question)) return [];
   }

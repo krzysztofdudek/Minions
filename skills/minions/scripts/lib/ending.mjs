@@ -43,8 +43,15 @@ export function namedOn(b, name) {
   const label = parseLabel(b.label(name));
   const thing = b.findLabel(label);
   if (thing) return { on: b, thing };
-  const on = label && b.past.withGone(b.label({ kind_: label.kind, no: label.no }));
-  return on ? { on, thing: on.findLabel(label) } : null;
+  const on = label ? b.past.withGone(b.label({ kind_: label.kind, no: label.no })) : b.past.withNamed([name]);
+  const gone = label ? on?.findLabel(label) : on?.entity(name);
+  return gone ? { on, thing: gone } : null;
+}
+
+// the label of the thing with this id, also of one that has gone
+export function labelEver(b, id) {
+  const named = b.entity(id) ? null : namedOn(b, id);
+  return named ? named.on.label(named.thing) : b.label(id);
 }
 
 export function endOfTag(b, tag) {
