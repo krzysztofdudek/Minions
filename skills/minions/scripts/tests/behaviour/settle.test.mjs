@@ -200,7 +200,8 @@ test('without a lead runner, words that do not tick a card or a tag offer the co
 test('a no to a matter\'s tick in a plain folder prints the command that files what is missing: run as printed, the card it files is linked to the matter and to the question', withEnv({ git: false }, (e) => {
   setup(e);
   const ticks = () => moves(e).filter((x) => x.settle === 'tick');
-  const screen = Number(e.ok(['add', 'the new screen', '--tag', 'feature:work', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']).match(/^(\d+) /m)[1]);
+  const screen = Number(e.ok(['add', 'the new screen', '--tag', 'feature:work', '--c', '[owner] it looks right on the phone', '--words', 'w']).match(/^(\d+) /m)[1]);
+  e.ok(['done', String(screen), '--note', 'drawn']);
   e.ok(['ask', 'Does the new screen look right on your phone?', ...parts({ blocks: String(screen) })]);
   e.ok(['answer', 'Q1', NO, '--words', NO]);
   const [file] = ticks();

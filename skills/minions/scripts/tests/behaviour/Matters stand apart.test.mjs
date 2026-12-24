@@ -6,7 +6,7 @@ import { withEnv, wtOf } from '../board.mjs';
 
 const PLAIN = 'The prices of the three suppliers stand side by side.';
 const AGENT = ['--by', 'w9'];
-const CONSOLE = /a matter with no criterion( as it is filed)? is the console's/;
+const CONSOLE = /a matter with no criterion is the console's/;
 
 const refused = (e, args, what, opts) => {
   let r;
@@ -26,7 +26,7 @@ const closing = (e) => {
   const shown = e.matter('a mock of the till', ['--result', 'show']);
   const his = e.matter('call the bank', ['--for', 'owner']);
   refused(e, ['done', String(bare), '--note', 'read', ...AGENT], CONSOLE);
-  refused(e, ['add', 'ask the landlord', '--plain', PLAIN, '--result', 'record', '--done', ...AGENT], CONSOLE);
+  refused(e, ['add', 'ask the landlord', '--plain', PLAIN, '--result', 'record', '--done', ...AGENT], /filing a card as done is the console's/);
   refused(e, ['tick', String(bare), ...AGENT], /a tick is the owner's/);
   refused(e, ['done', String(his), '--note', 'called'], /the owner's own task is the owner's/);
 
