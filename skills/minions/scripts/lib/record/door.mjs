@@ -37,6 +37,23 @@ const LOOK_HOLDS = 10_000;
 // how far back the writes of a file are read to say who was first
 const PAST = 50;
 
+// A write of what this machine keeps of its own may leave the tip where it was, so it has a mark of its own: whoever asks whether anything changed asks for both
+const markFile = (root) => local(root, 'own', 'mark');
+
+export function ownMark(root) {
+  try {
+    return Number(fs.readFileSync(markFile(root), 'utf8')) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+// parts: what each of these states keeps of its own, by its tip
+export function writeOwn(root, parts) {
+  for (const [tip, own] of parts) writeJson(ownFile(root, tip), Object.fromEntries(own));
+  fs.writeFileSync(markFile(root), String(ownMark(root) + 1));
+}
+
 const looks = processCache();
 const carriers = processCache();
 // the writes this process made on each other, so that a command is not told that its own act came between
@@ -121,7 +138,7 @@ export function sharedRecord(root, hands) {
   }
 
   const keepOwn = (state) => {
-    if (state.tip !== null && !fs.existsSync(ownFile(root, state.tip))) writeJson(ownFile(root, state.tip), Object.fromEntries(state.own));
+    if (state.tip !== null && !fs.existsSync(ownFile(root, state.tip))) writeOwn(root, [[state.tip, state.own]]);
   };
 
   const store = {
@@ -334,11 +351,8 @@ export function sharedRecord(root, hands) {
     const { own } = writeBoard(goOn(boardOf(state), events, null));
     const changed = [...own].filter(([name, text]) => state.own.get(name) !== text);
     const after = new Map([...state.own, ...changed]);
-    writeJson(ownFile(root, tip), Object.fromEntries(after));
-    for (const name of namesIn(local(root, 'own'))) {
-      const file = local(root, 'own', name);
-      writeJson(file, { ...readJson(file, {}), ...Object.fromEntries(changed) });
-    }
+    const older = namesIn(local(root, 'own')).map((name) => name.slice(0, -5)).filter((name) => name !== tip);
+    writeOwn(root, [[tip, after], ...older.map((name) => [name, Object.entries({ ...readJson(ownFile(root, name), {}), ...Object.fromEntries(changed) })])]);
     hands.keep({ ...state, own: after });
   }
 
