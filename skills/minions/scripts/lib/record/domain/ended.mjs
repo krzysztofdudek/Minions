@@ -49,7 +49,7 @@ export function leavingLines({ kind, fields: all, here = {}, teller, line, endOf
     shape: {
       folder: true,
       takes,
-      write({ part, place }, map, { fields, spell, stands }, { board, unknown, wholes, homes }) {
+      write({ part, place }, map, { fields, whole: spelled, stands }, { board, unknown, wholes, homes }) {
         const named = fileNames();
         return inOrder({ part }, map).flatMap(([id, thing]) => {
           const odd = [...teller.odd(thing), ...(thing.over ? lostBy(thing) : [])];
@@ -61,7 +61,7 @@ export function leavingLines({ kind, fields: all, here = {}, teller, line, endOf
           if (!thing.over) homes?.set(id, { part, file: name, ends: !!over });
           const whole = () => {
             const pieces = fields(plain(byLabel(teller.tell(thing, board), board)), [...place, id, 'told']).map(([key, text]) => [name, key, text]);
-            for (const [key, text] of more?.write(thing, { spell, place: [...place, id] }, board) ?? []) pieces.push([name, key, text]);
+            for (const [key, text] of more?.write(thing, { spell: spelled, place: [...place, id] }, board) ?? []) pieces.push([name, key, text]);
             return pieces;
           };
           if (!over) return whole();

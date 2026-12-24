@@ -231,7 +231,7 @@ A field the tool's list does not name is kept under `more` and told to whoever w
   - the question came from a remark on a pull request, and that pull request is open.
 
   An act that holds by now is nothing left to do, whoever did it: a card he wanted dropped was dropped later, a tag was ticked through another question. Neither is a tick that nobody waits for any more, because its criterion is gone or is not the owner's any more, its tag is closed, its card was sent back, or he was asked anew. The question goes with the act after which that is so, and nothing that happens later brings it back.
-  A card filed from an answer (`--from <Q>`) carries what was left to do from then on. The card keeps which tick was asked for, and that tick waits until the card has ended.
+  A card filed from an answer (`--from <Q>`) carries what was left to do from then on. Several cards may be filed from one answer. Each keeps which tick was asked for, and that tick waits until the last of them has ended.
   Whoever leads the board ends the third and the fourth by saying that nothing is left (`answer <Q> --pick none`, 7.2).
   Only the machine that has the batch sees whether a pull request is open. Any other machine leaves the question of a remark as it stands, until a card of it has landed with that batch.
   The thread that asked is the one to hear the answer. `clones.json` keeps the title of the lead's thread of each machine that has one. When no other machine has one, `next` tells the answer to whoever leads the board, and it is heard there.
@@ -295,7 +295,8 @@ A field the tool's list does not name is kept under `more` and told to whoever w
 | `answer.in_place` | that the options had an act that changes a thing in place, and none was picked |
 | `answer.over` | that an act which was refused or still open held at some moment since, so nothing is left to do about it. `answer.act` and `said.refused` go on saying what became of the act itself |
 | `answer.take` | that the lead has to be told |
-| `answer.owes` | what the answer left to do beside its act: `tick`, `undo`. Empty once a card is filed from it, once nobody waits for the tick, or once somebody said that nothing is left |
+| `answer.owes` | what the answer left to do beside its act: `tick`, `undo`. Empty once nobody waits for the tick, or once somebody said that nothing is left. After a card was filed from it, it stays as it was then |
+| `answer.filed` | that a card was filed from it: the cards filed from it do what it left, and the tick waits until each of them is done |
 | `answer.ruled` | that a rule was made of it, also when that rule has ended since |
 | `answer.settled` | that somebody settled it by saying the change is fine |
 | `answer.elsewhere` | that it came with `say` |
@@ -436,7 +437,7 @@ This is the form of these kinds in the record that holds only what stands now. O
 | File | What it holds |
 |---|---|
 | `cards/<hundred>/<number>.json` | a card that has not ended, a matter too |
-| `requirements/<hundred>/<number>.json` | a requirement, also a dropped one while a card that brings the code to it has not ended |
+| `requirements/<hundred>/<number>.json` | a requirement, also a dropped one while a card that brings the code to it has not ended, or a change that is about it is on its way |
 | `finished/<hundred>.jsonl` | a line for each card and requirement that ended |
 | `changes/<number>.json` | a change that has not ended |
 | `finished/changes/<hundred>.jsonl` | a line for each change that ended |
@@ -533,7 +534,7 @@ A command that names an ended card or change reads it whole from the history. An
 | `shelved` | the same of an acceptance laid aside |
 | `demoted` | who took it out of work, with what let it in as `was` |
 | `parked` | who put it away and `why`, a block of words |
-| `dropped` | who dropped a requirement and `why`, while a card that brings the code to it has not ended |
+| `dropped` | who dropped a requirement and `why`, while a card that brings the code to it has not ended, or a change that is about it is on its way |
 | `broughtBack` | who brought it back after either |
 | `linked` | who joined it to a card it came from, where that was not whoever filed it |
 | `held` | who holds it: the batch by facts, `clone`, `machine` and `since`, or `carried` for work outside a batch |
@@ -568,6 +569,7 @@ A command that names an ended card or change reads it whole from the history. An
 | `tags` | as in its file |
 | `refs` | as in its file: an outside system may still be owed a text |
 | `caused_by` | as in its file: health counts the defects that got past a check by it |
+| `textN` | as in its file: what was agreed under a requirement whose text changed later is read again, also once that requirement is dropped |
 | `repo` | as in its file |
 | `repoGiven` | as in its file |
 | `for` | as in its file |
@@ -586,7 +588,7 @@ A command that names an ended card or change reads it whole from the history. An
 | `ended` | `how` (`landed`, `done` or `dropped`), `n` and `at`; for a dropped one also `why`, `under` which pruning, and whose words |
 | `worked` | of a dropped requirement: from when and where the product did it, and since when no more. A version asks this |
 | `accepted` | what let it into work, as in its file, with no name of an agent: health counts it, and a rule lists the cards it let in |
-| `serves` | the cards and requirements it came `of`, each with the `criteria` it met there; `only` when it named one and did not come from it |
+| `serves` | the cards and requirements it came `of`, each with the `criteria` it met there, an empty list when it named the requirement and none of its criteria; `only` when it named one and did not come from it |
 | `ticks` | the owner's ticks on criteria a repair brought back; of any other card his last one |
 
 A line says `by` only when a person filed the card, and it holds no agent. What stands behind the colon says who asks for the field after the card has ended.
