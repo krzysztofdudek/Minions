@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, makeRepo, commitFile, wtOf } from '../board.mjs';
 import { commit, letPush, world } from '../sync-kit.mjs';
-import { boardOn, say } from '../Say kit.mjs';
+import { asked, boardOn, callOf, inProcess, say, told } from '../Say kit.mjs';
 
 const PLAIN = 'Without it you lose an afternoon.';
 
@@ -119,7 +119,7 @@ test('the document and the criteria stand in what he is shown and in the list in
   fs.writeFileSync(path.join(e.dir, 'd.md'), 'Only to people who asked for it.');
   const news = filed(e, ['it sends news', '--kind', 'requirement', '--from', String(top), '--c', '[see] it holds', '--plain', PLAIN, '--doc', 'd.md']);
   const seen = item(e, news);
-  assert.deepEqual(seen.shown.agreed, { title: 'it sends news', plain: PLAIN, criteria: [{ by: 'see', check: null, text: 'it holds' }], doc: 'Only to people who asked for it.' });
+  assert.deepEqual(seen.shown.approves, { title: 'it sends news', plain: PLAIN, criteria: [{ by: 'see', check: null, text: 'it holds' }], doc: 'Only to people who asked for it.' });
   const list = e.ok(['owner']);
   assert.ok(list.includes('done when: it holds') && list.includes('Only to people who asked for it.'), list);
   fs.writeFileSync(path.join(e.dir, 'd.md'), 'To everybody, asked or not.');
@@ -152,6 +152,37 @@ test('a requirement edited on a computer that is away and approved in the earlie
   for (const m of [one, two]) {
     assert.match(m.ok(['show', q]), /for the owner: Everybody hears of new things\.[\s\S]*its text changed while he said yes to an earlier one/);
     assert.ok(m.ok(['next']).includes(`requirement ${q} waits for him again`));
-    assert.equal(m.json(['owner']).waits.find((x) => x.item === q)?.shown.agreed.plain, 'Everybody hears of new things.');
+    assert.equal(m.json(['owner']).waits.find((x) => x.item === q)?.shown.approves.plain, 'Everybody hears of new things.');
   }
+}));
+
+test('a yes to a matter or a requirement made at the same moment as an edit of it on one computer is seen by both', withEnv({}, async (e) => {
+  e.board('g');
+  const m = boardOn(e);
+  const top = e.leaf('it sends mail', '[see] ok');
+  for (const n of [1, 2, 3, 4, 5, 6]) {
+    const thing = n % 2 ? matter(e, `tidy shelf ${n}`) : proposed(e, `it sends news of kind ${n}`, top);
+    const call = callOf({ item: String(thing), print: item(e, thing).print }, 1);
+    const [answer, edit] = await Promise.all([inProcess(e, m, call), inProcess(e, m, ['edit', String(thing), '--plain', `Without it you lose day ${n}.`])]);
+    const said = told(answer);
+    assert.equal(edit.code, 0, edit.all);
+    if (said.code) {
+      assert.equal(said.code, 'changed', answer.all);
+      assert.equal(show(e, thing).column, 'ideas', answer.all);
+    } else assert.equal(said.said.pick, 1, answer.all);
+  }
+}));
+
+test('every kind that waits shows both the text that goes out and what his yes approves, null where one does not apply, and an answer to a question says that it ends it', withEnv({}, (e) => {
+  e.board('g');
+  const m = boardOn(e);
+  const top = e.leaf('it sends mail', '[see] ok');
+  const tidy = matter(e, 'tidy the shelf');
+  const news = proposed(e, 'it sends news', top);
+  const q = asked(m, 'Should the export leave out old orders?');
+  const text = m.ok(['duty', 'add', String(tidy), 'Dear Anna, the price is 12.', '--place', 'e-mail', '--to', 'Anna Nowak']).match(/O\d+/)[0];
+  const of = (name) => item(e, name).shown;
+  assert.deepEqual([of(q.item).agree, of(q.item).approves, of(text).approves, of(tidy).agree, of(news).agree], [null, null, null, null, null]);
+  assert.deepEqual(of(tidy).approves, { title: 'tidy the shelf', plain: PLAIN, criteria: [{ by: 'see', check: null, text: 'ok' }], doc: null });
+  assert.equal(say(m, item(e, q.item), 1).said.ends, true);
 }));

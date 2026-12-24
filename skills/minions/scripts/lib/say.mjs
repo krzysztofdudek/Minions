@@ -1,3 +1,4 @@
+import { newestWording } from './about.mjs';
 import { cmdAccept, cmdAnswer, cmdMark, cmdTick } from './cmd-board.mjs';
 import { cmdDuty, itemMark } from './owed.mjs';
 import { ideaWaiting, ownerIdeas, ownTasks, ownWaiting, textWaiting } from './views.mjs';
@@ -8,7 +9,7 @@ import { parseLabel } from './ids.mjs';
 import { git } from './git.mjs';
 import { momentOf } from './question-form.mjs';
 import { asksOf, cardMark, questionItem, waitOf } from './shown.mjs';
-import { appendDraft, boardBefore } from './store.mjs';
+import { appendDraft, boardBefore, withRecordLock } from './store.mjs';
 import { writeAtRemote } from './sync.mjs';
 import { leadOf } from './watch.mjs';
 import { LockHeld, nowIso, UsageError } from './util.mjs';
@@ -52,7 +53,7 @@ function saidOf(q, print) {
   const open = a.act === 'open' || a.act === 'refused' || !!q.asked?.permanent;
   return {
     person: a.said?.person ?? null, at: a.said?.at ?? a.at, print, pick: a.pick ?? null, words: a.said ? null : a.words ?? a.text,
-    files: [], signed: null, read: null, refused: a.refused ?? null, taken: a.taken?.at ?? null, used: null, done: open ? null : a.at,
+    files: [], signed: null, read: null, refused: a.refused ?? null, taken: a.taken?.at ?? null, used: null, done: open ? null : a.at, ends: true,
   };
 }
 
@@ -75,7 +76,7 @@ function refusalOf(ctx, call) {
   const said = answered(ctx, call);
   if (said) return { code: 'answered', said, why: `Q${q.no} has an answer already` };
   if (q.answer?.rewritten) {
-    const instead = b.label(b.lastOf(q));
+    const instead = newestWording(ctx.board(), q);
     return no('gone', `Q${q.no} was asked anew as ${instead}`, { instead });
   }
   if (q.answer) return no('gone', `Q${q.no} was answered while it read otherwise than in this print`, { instead: null });
@@ -228,7 +229,8 @@ function draftOf(ctx, call) {
   return sub.draft;
 }
 
-function writeHere(ctx, draft) {
+// judged and written under the lock of the record, so no act of this computer comes between the two
+const writeHere = (ctx, draft) => withRecordLock(ctx.root, () => {
   for (;;) {
     ctx.invalidate();
     const events = draft();
@@ -238,7 +240,7 @@ function writeHere(ctx, draft) {
     ctx.invalidate();
     return { came: 'written' };
   }
-}
+});
 
 // what became of a call that made no answer; one that lies here already is told before all else
 function refusedAs(ctx, call, code, why) {

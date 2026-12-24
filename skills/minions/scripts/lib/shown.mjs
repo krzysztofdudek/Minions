@@ -113,7 +113,7 @@ const exhibitOf = (b, file) => [...b.cards.values()].flatMap((c) => c.exhibits).
 
 // every part is there each time, so that the print has one form
 const whole = (parts) => ({
-  short: null, text: null, context: null, details: null, options: [], reach: null, agree: null, steps: null, files: [], links: [],
+  short: null, text: null, context: null, details: null, options: [], reach: null, agree: null, approves: null, steps: null, files: [], links: [],
   weight: 0, stands: null, stands_short: null, meanwhile: null, without: null, permanent: false, by: null, ...parts,
 });
 
@@ -184,8 +184,8 @@ function shownOf(b, it) {
   }
   const c = b.cards.get(it.ref);
   if (c) {
-    const agreed = it.kind === 'look' ? {} : { agreed: agreedShown(c) };
-    return withAsked(whole({ ...cardWords(c), options: cardOptions(b, it, c), files: filesOf([c]), links: it.links ?? [], ...agreed }), it.kind === 'task' ? c.asked : null);
+    const approves = it.kind === 'look' ? null : agreedShown(c);
+    return withAsked(whole({ ...cardWords(c), options: cardOptions(b, it, c), files: filesOf([c]), links: it.links ?? [], approves }), it.kind === 'task' ? c.asked : null);
   }
   const words = { short: cutTo(it.gist, LIMITS.short), text: cutTo(it.gist, LIMITS.text), context: it.fixed.join(' ') };
   if (it.kind === 'merge') {

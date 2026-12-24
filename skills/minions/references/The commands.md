@@ -551,9 +551,11 @@ A bigger matter has more parts than a command line holds. They come as one JSON 
 minions ask "<question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>"… --recommend <n> --because "<why>" (--blocks <cards or references> | --tag <tag> | --nothing-waits | --meanwhile <n> --allowed-by "<the owner's sentence>" [--blocks <cards or references>]) [--look <card>/<exhibit>|<http address>]… [--not-before <a date, a card or a tag>] [--act "<option> <act> <what it acts on>"]… [--scope <scope>]… [--remark <address> --from <B>]
 minions ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<what happens meanwhile>" | --meanwhile <n> --allowed-by "<the owner's sentence>"] [--option "<a choice>"]… [--blocks <cards or references>]
 minions ask --file <question.json> | -   (to the owner with every part, the flags of what waits beside it)
+minions ask --instead <Q> …   (in place of a question to the owner that waits, only with what changes)
 ```
 
 - `"<question>?"`: ends with one question mark and holds no other.
+- `--instead <Q>`: puts a new wording in the place of a question to the owner that waits; give only the parts that change. The new one holds the rest of the old: its cards, the questions joined to it, the work built on its default, his put-off and its scope. An option kept word for word keeps its act and the advice for it; if the advised one is gone, say `--recommend` and `--because` anew. The old one ends in the same act, and `answer` and `say` on it name the new one. Use it when he asks back, when an option is missing or when the question was written badly; a different matter is a new question. Only whoever asked may, and not once it is answered, unless he answered in words no lead has read yet, which you then read as a question back to him.
 - `--context`: what he needs to know to answer.
 - `--file <question.json>`, or `-` for standard input: a question to the owner with every part, in the form shown above; only the flags of what waits stand beside it.
 - `--option "<choice> => <what it leads to>"`: one choice and where it leads. Give two to four.
@@ -597,7 +599,7 @@ Whoever runs the program that shows the owner his list (`owner --json`) and brin
 - `--print <print>`: the `print` the thing had in `owner --json` when he saw it. When it reads otherwise now, nothing is recorded.
 - `--pick <n>`: the option, counted from 1. His own words, files and a signature are not taken yet.
 - `--person "<who answered>"` and `--at <moment>`: who answered and when, both or neither, such as `--at 2030-01-31T10:00:00Z`. Without them it is the git name of this clone and this moment. A moment that has not come yet is refused.
-- Prints one line of JSON, whatever happens. Exit code 0 and `said`, the whole answer, when it is recorded. On a text or a card `said.ends` is false when the thing still waits after it: a task he took, a card put away. Else `code`, `said` and `why`: `answered` (the answer that stands is in `said`, also when the shared record cannot travel now), `gone` (`instead`: the question that took its place), `changed` (`waits`: how it reads now), `no-network` (nothing is recorded, call again later), `unsure` (call again: it says what stands), `stopped` (nothing is recorded and calling again does not help, as when the host lets this clone read and not push: read `why`) or `bad-call`.
+- Prints one line of JSON, whatever happens. Exit code 0 and `said`, the whole answer, when it is recorded. `said.ends`, on every kind of answer, is false when the thing still waits after it: a task he took, a card put away. Else `code`, `said` and `why`: `answered` (the answer that stands is in `said`, also when the shared record cannot travel now), `gone` (`instead`: the question that took its place), `changed` (`waits`: how it reads now), `no-network` (nothing is recorded, call again later), `unsure` (call again: it says what stands), `stopped` (nothing is recorded and calling again does not help, as when the host lets this clone read and not push: read `why`) or `bad-call`.
 
 #### `people`
 
