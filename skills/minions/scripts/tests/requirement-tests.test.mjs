@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { listsResults, withEnv, script, commitFile, git } from './helpers.mjs';
-import { changeActs } from './record.mjs';
 
 function cutAndFinish(e, req, card) {
   e.ok(['add', `a card of requirement ${req}`, '--from', String(req), '--c', '[see] ok', '--words', 'w']);
@@ -27,14 +26,14 @@ test("a requirement's [run] criterion is proven only by the results named on it:
   e.ok(['run', 'fast']);
   const show = e.json(['show', '1']);
   assert.equal(show.column, 'agreed', 'a green run of the whole suite alone does not deliver it');
-  assert.deepEqual(show.delivery.tests.map((t) => [t.criterion, t.named.tests, t.proven, t.wholeSuiteOnly]), [[1, ['tax'], false, false]]);
+  assert.deepEqual(show.delivery.tests.map((t) => [t.criterion, t.named.tests, t.proven]), [[1, ['tax'], false]]);
   assert.match(e.ok(['show', '1']), /^ {2}1\. pending: \[run\] the tax test passes: its tests "tax" of fast: no run of fast has listed them yet$/m);
 
   commitFile(e.dir, 'results.txt', 'passed tax\n', 'the tax line');
   e.run(['gate']);
   const after = e.json(['show', '1']);
   assert.equal(after.column, 'delivered', 'the result named on it, passed on the target, delivers it');
-  assert.deepEqual(after.delivery.tests.map((t) => [t.criterion, t.named.tests, t.proven, t.wholeSuiteOnly]), [[1, ['tax'], true, false]]);
+  assert.deepEqual(after.delivery.tests.map((t) => [t.criterion, t.named.tests, t.proven]), [[1, ['tax'], true]]);
   assert.match(e.ok(['show', '1']), /^ {2}1\. seen: \[run\] the tax test passes: its tests "tax" of fast passed in R\d+ on the target at [0-9a-f]{7}$/m);
   assert.doesNotMatch(e.ok(['show', '1']), /no test of its own/);
 }));
@@ -76,32 +75,4 @@ test('requirements and show name each [run] criterion with no test of its own, a
   assert.match(gate.out, /^not ready: 1 requirement built and not proven$/m, 'the one with no test has no work in the product, so it holds nothing');
   assert.match(gate.out, /^no longer proven at [0-9a-f]{7}: 1, a test or check of their own red there$/m);
   assert.match(gate.out, /^ {2}1 · invoices show the tax · \[run\] 1: "tax" failed \(R\d+\)$/m);
-}));
-
-test('a requirement delivered by a green run of the whole suite before tests of their own is still delivered, and shows it is proven by the whole suite only until a test of its own is attached', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'suite.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax tests pass', '--words', 'agreed']);
-  cutAndFinish(e, 1, 2);
-  e.ok(['run', 'fast']);
-  assert.equal(e.json(['show', '1']).column, 'agreed');
-
-  changeActs(e.dir, ({ tests, ...act }) => act);
-
-  const show = e.json(['show', '1']);
-  assert.equal(show.column, 'delivered', 'a requirement proven by the whole suite before the change is not taken back');
-  assert.equal(show.delivery.by, 'proof');
-  assert.deepEqual(show.delivery.tests, [{ criterion: 1, tests: [], proven: true, wholeSuiteOnly: true }]);
-  const text = e.ok(['show', '1']);
-  assert.match(text, /^requirement: delivered · its own criteria proven on the target .* · no test of its own: \[run\] 1 · proven by the whole suite only: \[run\] 1$/m);
-  assert.match(text, /^ {2}1\. seen: \[run\] the tax tests pass: R\d+ fast green on the target at [0-9a-f]{7}, proven by the whole suite only: no test of its own \(minions probe 1 --test "<test name>" --criterion 1\)$/m);
-  assert.match(e.ok(['requirements']), /^1 · invoices show the tax · requirement, delivered on .* · no test of its own: \[run\] 1 \(proven by the whole suite only: \[run\] 1\)$/m);
-  assert.match(e.run(['gate']).out, /^ {2}1 · invoices show the tax · \[run\] 1 · proven by the whole suite only: \[run\] 1$/m);
-
-  commitFile(e.dir, 'tax.txt', 'ok\n', 'the tax line');
-  e.ok(['probe', '1', '--test', 'fast']);
-  e.ok(['run', 'fast']);
-  const tested = e.json(['show', '1']);
-  assert.equal(tested.column, 'delivered');
-  assert.deepEqual(tested.delivery.tests.map((t) => [t.criterion, t.named.tests, t.proven, t.wholeSuiteOnly]), [[1, ['fast'], true, false]]);
-  assert.doesNotMatch(e.ok(['show', '1']), /whole suite only|no test of its own/);
 }));

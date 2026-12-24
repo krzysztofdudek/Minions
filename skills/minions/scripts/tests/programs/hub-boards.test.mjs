@@ -10,8 +10,7 @@ import { driven } from '../hub-programs-kit.mjs';
 test('hub --status gives the address and one line for each board found, an unreadable one with its reason; a second hub names the running one; a record made later is found and driven', withEnv({ git: false }, async (e) => {
   const alpha = driven(e, 'alpha');
   e.ok(['ask', 'Which colour?', '--scope', 'once', '--default', 'gold', '--words', 'w'], alpha.at);
-  const events = path.join(e.base, 'boards', 'broken', '.minions', ['ev', 'ents'].join(''));
-  fs.mkdirSync(path.join(events, 'x.jsonl'), { recursive: true });
+  fs.mkdirSync(path.join(e.base, 'boards', 'broken', '.minions', 'record', 'HEAD'), { recursive: true });
   const h = home(e, 'machine', { machine: 'box', hub: { find: [path.join(e.base, 'boards', '*')] } });
   const at = { cwd: e.base, env: { MINIONS_HOME: h } };
   const hub = await startHub(e, h);

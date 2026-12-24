@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { git, withEnv } from '../board.mjs';
 import { POSIX, gitOf, hook, inProcess, quoted, unhook } from '../Say kit.mjs';
-import { ON_TRIAL, WORDS } from '../Shared present kit.mjs';
+import { NO_REPO, WORDS } from '../Shared board kit.mjs';
 import { checkoutOf, heldBy, leftOn, shopsWithCard } from '../Two shops kit.mjs';
 
-test('a dispatch cut off at any step after the card was taken goes on in the next round of the engine, with one checkout and one worker', POSIX, withEnv(ON_TRIAL, async (e) => {
+test('a dispatch cut off at any step after the card was taken goes on in the next round of the engine, with one checkout and one worker', POSIX, withEnv(NO_REPO, async (e) => {
   const { one, two, card } = shopsWithCard(e);
   for (const [name, value] of [['engine.tags', 'feature:work'], ['runner.worker.cmd', 'node -e 0 {prompt}']]) one.ok('set', name, value, ...WORDS);
   one.ok('edit', String(card), '--tag', 'feature:work', ...WORDS);
@@ -41,7 +41,7 @@ test('a dispatch cut off at any step after the card was taken goes on in the nex
   }
 }));
 
-test('when the checkout of a dispatched card cannot be made the card is back in Ready with the reason and nothing is left, another machine can take it, and the engine rests before it tries again', POSIX, withEnv(ON_TRIAL, (e) => {
+test('when the checkout of a dispatched card cannot be made the card is back in Ready with the reason and nothing is left, another machine can take it, and the engine rests before it tries again', POSIX, withEnv(NO_REPO, (e) => {
   const { one, two, there, card } = shopsWithCard(e);
   for (const [name, value] of [['engine.tags', 'feature:work'], ['runner.worker.cmd', 'node -e 0 {prompt}']]) one.ok('set', name, value, ...WORDS);
   one.ok('edit', String(card), '--tag', 'feature:work', ...WORDS);

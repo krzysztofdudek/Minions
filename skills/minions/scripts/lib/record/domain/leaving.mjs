@@ -82,9 +82,10 @@ function questionLeaves(board, open, question) {
   } else {
     if (answer.rewritten) return [];
     // it waits with the question it was passed on to
-    if (answer.points) {
-      const other = board.questions.get(answer.points);
-      return other && !other.answer ? questionLeaves(board, open, other) : [];
+    const onto = answer.points ?? answer.relayed;
+    if (onto) {
+      const other = board.questions.get(onto);
+      return other ? questionLeaves(board, open, other) : [];
     }
     if (answer.ruled || !board.briefTells(question)) return [];
   }
@@ -158,7 +159,8 @@ export function fileOfLabel(label) {
   return letter ? `${FOLDER[PART[letter]]}/${Math.floor(no / HUNDRED)}/${no}.json` : null;
 }
 
-export const isRule = (label) => /^D\d+$/.test(label);
+// the part of the board a thing with this label is of
+export const partOf = (label) => PART[label[0]];
 
 // whether a file is of a kind that leaves the record when it ends
 export const mayGo = (file) => Object.values(FOLDER).some((folder) => file.startsWith(`${folder}/`));

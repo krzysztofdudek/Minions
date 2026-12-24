@@ -27,7 +27,7 @@ export function parseUntil(ctx, raw, flag) {
   }
   if (!text) throw refuse('it names no date, card or tag');
   const p = parseLabel(text);
-  if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
+  if (p?.kind === 'card') {
     const card = ctx.resolve(text, ['card']);
     if (card.mark === 'dropped' || b.isDone(card)) throw refuse(`card ${card.no} is ${card.mark === 'dropped' ? 'dropped' : 'done'} already`);
     return { card: card.id };

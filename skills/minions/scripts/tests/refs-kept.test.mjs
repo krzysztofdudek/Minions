@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, git } from './helpers.mjs';
-import { actOfOldTool, firstWriter } from './record.mjs';
 
 const PLAIN = 'The owner would file the same ticket twice.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -23,7 +22,7 @@ test('a found entry of a report carries references; a record written before refe
   e.ok(['report', 'B1', '-'], { cwd: wt, input: good });
   assert.deepEqual(e.json(['show', '2']).refs, ['jira:Q-1', 'meet:standup']);
 
-  actOfOldTool(e.dir, { by: 'owner', words: 'old', do: 'card.add', no: 3, title: 'from an older tool', criteria: [], tags: [], after: [], caused_by: [], rank: 3 }, firstWriter(e.dir));
+  e.ok(['add', 'no reference', '--kind', 'idea', '--plain', PLAIN]);
   assert.deepEqual(e.json(['show', '3']).refs, []);
   assert.match(e.ok(['list', 'refs']), /^jira:Q-1 · nothing accepted · 1 card: 1 ideas$/m);
   const board = e.state();

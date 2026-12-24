@@ -5,16 +5,15 @@ import path from 'node:path';
 import { commitFile, git, readSpec, withEnv } from '../board.mjs';
 import { dice } from '../Random orders kit.mjs';
 import { play } from '../Random orders of the board kit.mjs';
-import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
+import { NO_REPO, WORDS, sharedBoard } from '../Shared board kit.mjs';
 import { actsIn, afterEach, boardOf, goneOnFrom, heardByLead, keptBy, settledAfterEach, withEveryField, writeBoard } from '../Board on files kit.mjs';
 
-const onTrial = { env: { MINIONS_TEST_PRESENT: '1' } };
 const LEAD = 'Shop • Lead';
 const led = (e, kept) => fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'lead-thread.json'), JSON.stringify(kept));
 const TWO_WAYS = ['--context', 'There are two ways.', '--option', 'left => they go left', '--option', 'right => they go right', '--recommend', '1', '--because', 'it is shorter'];
 const folder = (files, name) => Object.keys(files).filter((file) => file.startsWith(`${name}/`));
 
-test('an answered question leaves no file: the rule it made names it with what was shown, and the line that takes it away says so', withEnv(onTrial, (e) => {
+test('an answered question leaves no file: the rule it made names it with what was shown, and the line that takes it away says so', withEnv({}, (e) => {
   e.board('a shop');
   const page = String(e.matter('the export page'));
   led(e, { thread: 't1', title: LEAD });
@@ -37,7 +36,7 @@ test('an answered question leaves no file: the rule it made names it with what w
   assert.equal(keptBy(e).files['questions/0/2.json'].said.taken, null, 'it waits until the lead has heard the answer');
 }));
 
-test('a rule leaves no file once it is replaced, and one that reaches only cards goes in the act that ends the last of them and is back as it was when one is open again', withEnv(onTrial, (e) => {
+test('a rule leaves no file once it is replaced, and one that reaches only cards goes in the act that ends the last of them and is back as it was when one is open again', withEnv({}, (e) => {
   e.board('a shop');
   const [page, till] = ['the export page', 'the till'].map((title) => String(e.matter(title)));
   e.ok(['decide', 'prices are whole', '--scope', 'all', '--words', 'whole prices']);
@@ -57,34 +56,32 @@ test('a rule leaves no file once it is replaced, and one that reaches only cards
   assert.ok(keptBy(e).files['rules/0/4.json'], 'no number is given twice');
 }));
 
-for (const [form, given] of [['new', onTrial], ['old', {}]]) {
-  test(`a rule that lasts until a requirement is met ends then, and holds again after a revert of the landing that met it, a return of its card, and an edit that rewords its criterion (the ${form} form of the record)`, withEnv(given, (e) => {
-    e.board();
-    const page = String(e.leaf('the page', ['[see] it opens']));
-    const [card] = e.ok(['add', '--under', `${page}.1`]).match(/\d+/);
-    e.ok(['decide', 'it stays so', '--scope', 'all', '--until', page, ...WORDS]);
-    const holds = () => /D1 /.test(e.ok(['list', 'decisions']));
-    const built = (name) => {
-      const start = git(e.dir, 'rev-parse', 'HEAD');
-      commitFile(e.dir, `${name}.txt`, 'x\n', name);
-      e.ok(['land', '--here', card, '--since', start]);
-      e.ok(['see', page, '--note', 'there', '--by', 'tester']);
-      assert.equal(holds(), false, `the requirement is met after the ${name} landing`);
-    };
-    assert.equal(holds(), true);
-    built('first');
-    e.ok(['revert', 'B1', '--why', 'so', ...WORDS]);
-    assert.equal(holds(), true, 'after a revert');
-    built('second');
-    e.ok(['return', card, ...WORDS]);
-    assert.equal(holds(), true, 'after a return');
-    built('third');
-    e.ok(['edit', page, '--replace-c', '[see] it opens wide', ...WORDS]);
-    assert.equal(holds(), true, 'after its text changed');
-  }));
-}
+test('a rule that lasts until a requirement is met ends then, and holds again after a revert of the landing that met it, a return of its card, and an edit that rewords its criterion', withEnv({}, (e) => {
+  e.board();
+  const page = String(e.leaf('the page', ['[see] it opens']));
+  const [card] = e.ok(['add', '--under', `${page}.1`]).match(/\d+/);
+  e.ok(['decide', 'it stays so', '--scope', 'all', '--until', page, ...WORDS]);
+  const holds = () => /D1 /.test(e.ok(['list', 'decisions']));
+  const built = (name) => {
+    const start = git(e.dir, 'rev-parse', 'HEAD');
+    commitFile(e.dir, `${name}.txt`, 'x\n', name);
+    e.ok(['land', '--here', card, '--since', start]);
+    e.ok(['see', page, '--note', 'there', '--by', 'tester']);
+    assert.equal(holds(), false, `the requirement is met after the ${name} landing`);
+  };
+  assert.equal(holds(), true);
+  built('first');
+  e.ok(['revert', 'B1', '--why', 'so', ...WORDS]);
+  assert.equal(holds(), true, 'after a revert');
+  built('second');
+  e.ok(['return', card, ...WORDS]);
+  assert.equal(holds(), true, 'after a return');
+  built('third');
+  e.ok(['edit', page, '--replace-c', '[see] it opens wide', ...WORDS]);
+  assert.equal(holds(), true, 'after its text changed');
+}));
 
-test('on a shared board what ended leaves every machine with the act that ended it, which counts there as one act; its number is given to nothing else, and an act that waited and still needs it is told how it ended and by whom', withEnv(ON_TRIAL, (e) => {
+test('on a shared board what ended leaves every machine with the act that ended it, which counts there as one act; its number is given to nothing else, and an act that waited and still needs it is told how it ended and by whom', withEnv(NO_REPO, (e) => {
   const { machines: [one, two] } = sharedBoard(e, undefined, (m) => m.ok('decide', 'doors are red', '--scope', 'all', ...WORDS));
   two.goesAway();
   two.ok('decide', 'locks are brass', '--scope', 'all', ...WORDS);
@@ -162,7 +159,7 @@ test('each file of a question, a rule, a text that goes out, a tag and of the bo
   assert.deepEqual([...named].flatMap(([kind, rows]) => rows.filter((row) => !seen.get(kind).has(row)).map((row) => `${kind}: ${row}`)), [], 'no board has these');
 }));
 
-test('a question that was withdrawn leaves no file, and one the answer of which made no rule stays until the card it was asked about has ended', withEnv(onTrial, (e) => {
+test('a question that was withdrawn leaves no file, and one the answer of which made no rule stays until the card it was asked about has ended', withEnv({}, (e) => {
   e.board('a shop');
   const page = String(e.matter('the export page'));
   e.ok(['ask', 'Which way does the page go?', ...TWO_WAYS, '--blocks', page]);
@@ -175,12 +172,12 @@ test('a question that was withdrawn leaves no file, and one the answer of which 
   assert.deepEqual(folder(keptBy(e).files, 'questions'), []);
 }));
 
-test('a setting of the board goes to every machine, one of this machine stays here, and one the form does not have is in no file', withEnv({ env: { MINIONS_TEST_PRESENT: '' } }, (e) => {
+test('a setting of the board goes to every machine and one of this machine stays here', withEnv({}, (e) => {
   e.board('a shop');
-  for (const [key, value] of [['land.auto', 'false'], ['wip', '3'], ['sync.push', 'true'], ['sync.keep', '7']]) e.ok(['set', key, value, '--words', 'yes']);
+  for (const [key, value] of [['land.auto', 'false'], ['wip', '3']]) e.ok(['set', key, value, '--words', 'yes']);
   const { shared, own } = writeBoard(boardOf(actsIn(e)));
   const [board, machine] = [shared, own].map((files) => JSON.parse(files.get('settings.json')).settings);
   assert.deepEqual([board['land.auto'].value, board['land.auto'].words, machine.wip.value], [false, 'yes', 3]);
-  assert.deepEqual(['wip', 'intake', 'sync.push', 'sync.keep'].filter((key) => key in board), []);
-  assert.deepEqual(['land.auto', 'intake', 'sync.push', 'sync.keep'].filter((key) => key in machine), []);
+  assert.deepEqual('wip' in board, false);
+  assert.deepEqual('land.auto' in machine, false);
 }));

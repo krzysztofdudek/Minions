@@ -170,7 +170,7 @@ test('a revert that only changes the record first records a landing a stop cut o
   assert.equal(e.json(['show', String(greet)]).column, 'done');
 }));
 
-test('the commits a cancelled batch leaves are kept under a reference that names neither the tool, the loop nor a label, and a reference an older version kept goes when its batch lands', withEnv({}, (e) => {
+test('the commits a cancelled batch leaves are kept under a reference that names neither the tool, the loop nor a label', withEnv({}, (e) => {
   const loop = setup(e);
   const greet = e.card('greet the visitor', '[run] it greets', ['--area', 'a', '--words', 'w']);
   const bye = e.card('say goodbye', '[run] it says goodbye', ['--area', 'a', '--words', 'w']);
@@ -178,8 +178,6 @@ test('the commits a cancelled batch leaves are kept under a reference that names
   const started = commitFile(wt, 'hello.txt', 'hel\n', 'Start the greeting');
   e.ok(['cancel', 'B1', '--why', 'not now']);
   const wt2 = wtOf(e.ok(['dispatch', String(bye)]));
-  const start = git(e.dir, 'rev-parse', 'main');
-  git(e.dir, 'update-ref', `refs/minions/${loop}/B2`, start);
   commitFile(wt2, 'bye.txt', 'bye\n', 'Say goodbye');
   assert.match(e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { [bye]: 'done' }, landing_message: 'Say goodbye' }) }), /^B2 landed at/m);
   const refs = git(e.dir, 'for-each-ref', '--format=%(refname) %(objectname)');

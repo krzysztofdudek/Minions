@@ -47,7 +47,7 @@ const STANDING = {
   }),
 };
 // the kinds that are never put away, dropped or brought back: each ends by a command of its own
-const ENDS_ITS_OWN_WAY = ['batch', 'run', 'probe', 'review', 'decision', 'question', 'agent', 'lead', 'duty'];
+const ENDS_ITS_OWN_WAY = ['batch', 'run', 'probe', 'review', 'decision', 'question', 'agent', 'duty'];
 for (const kind of Object.keys(KINDS)) if (!(kind in STANDING) && !ENDS_ITS_OWN_WAY.includes(kind)) throw new Error(`nobody says who may put away, drop or bring back a ${kind}: name it in closing.mjs`);
 
 const standings = (b) => new Map(Object.entries(STANDING).flatMap(([kind, of]) => of(b).map((x) => [`${kind} ${x.id}`, x])));
@@ -75,7 +75,7 @@ const isFiler = (ctx, filer) => ctx.who.by === filer && (filer !== 'lead' || ctx
 export function judgeClosing(ctx, b, written) {
   const before = standings(b);
   // an entry is written after it is judged, so the board works on a copy of it
-  ctx.take(b.more(written.map((e) => Object.freeze({ ...e }))));
+  ctx.take(b.more(structuredClone(written)));
   // a repair that gains the tag of work that came to wait for it comes back by that, which is nobody's act
   const gained = new Set(written.filter((e) => e.gained).map((e) => e.card));
   const all = changes(before, standings(b)).filter((x) => !(x.act === 'bring back' && gained.has(x.id))).filter((x) => !(['filer', 'own'].includes(x.rule) && isFiler(ctx, x.filer)));

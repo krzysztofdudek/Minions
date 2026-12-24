@@ -7,7 +7,7 @@
 //
 // A part that two kinds hold is written by the first of them here, and the other names it (spelling.mjs). What is SHARED is written before what is OWN, and what a
 // machine still works on before its log, so nothing names a place that may go while it stays. A thing that only this machine has, a batch, a run, a review, an
-// agent or a call of a lead, is named in the SHARED files by facts and never by its number or its id (names.mjs).
+// agent, is named in the SHARED files by facts and never by its number or its id (names.mjs).
 //
 // A thing that goes to every machine and holds something only this one has, its runs, reviews and batches, has a second line for that: the first writes the
 // thing without it, the second writes it into a file of this machine.
@@ -18,7 +18,7 @@ import { GREEN_RUN, LAST_RUN } from './criteria.mjs';
 import { GIVEN, THINGS } from './machine.mjs';
 import { DEBT, FLAGS, LET_OUT } from './owed.mjs';
 import { QUESTIONS } from './questions.mjs';
-import { GATES, GATES_BROKEN_BY, GREEN_RUNS, LAST_RUNS, NAMED_RESULTS, OTHER_RESULTS } from './results.mjs';
+import { GATES, GATES_BROKEN_BY, LAST_RUNS, NAMED_RESULTS, OTHER_RESULTS } from './results.mjs';
 import { RULES } from './rules.mjs';
 import { SETTINGS } from './settings.mjs';
 import { FIELD, LIST, byRepository, field, named, numbered, ownFields, toldBy } from './shapes.mjs';
@@ -57,8 +57,8 @@ export const KINDS = Object.freeze([
   // the words on a question and on a text stand in the file of the question and of the text
   kind('spoken', 'cards', SAID('cards', CARDS), SHARED),
   kind('agents', 'work', THINGS.agents, OWN),
-  kind('leads', 'work', THINGS.leads, OWN),
   kind('ownerActs', 'said', LIST, SHARED),
+  kind('ownerActsHere', 'said', LIST, OWN),
   kind('sifts', 'log/sifts', LIST, OWN),
 
   kind('init', 'board.json', START, SHARED),
@@ -79,21 +79,14 @@ export const KINDS = Object.freeze([
   kind('cfgRaw', 'settings.json', SETTINGS(true), OWN),
   kind('engine', 'work/engine.json', FIELD, OWN),
 
-  kind('dups', 'numbers.json', FIELD, SHARED),
-  kind('numbers', 'numbers.json', FIELD, SHARED),
   kind('nos.batch', 'work/numbers.json', GIVEN('batches'), OWN),
   kind('nos.review', 'work/numbers.json', GIVEN('reviews'), OWN),
   kind('nos.run', 'work/numbers.json', GIVEN('runs'), OWN),
   kind('nos.agent', 'work/numbers.json', GIVEN('agents'), OWN),
-  kind('nos.lead', 'work/numbers.json', GIVEN('leads'), OWN),
 
-  kind('writers', 'clones.json', FIELD, SHARED),
-  kind('machinesOf', 'clones.json', FIELD, SHARED),
   kind('leadThreads', 'clones.json', FIELD, SHARED),
-  kind('landedBy', 'work/batches.json', FIELD, OWN),
   // it names the agents that wrote, and every act changes it
   kind('actsBy', 'work/counts.json', FIELD, OWN),
-  kind('dutyAt', 'duties.json', FIELD, SHARED),
 
   kind('laters', 'later.json', LATER_OF_NOTHING, SHARED),
   kind('laters', 'cards', LATER('cards', CARDS), SHARED),
@@ -105,11 +98,7 @@ export const KINDS = Object.freeze([
   kind('repointed', 'refs.json', FIELD, SHARED),
   kind('sources', 'sources', named((ref) => [ref], ([ref]) => ref), SHARED),
   kind('series', 'tags', TAGS, SHARED),
-  kind('outsideOpen', 'outside.json', FIELD, SHARED),
-  kind('outsideRepo', 'outside.json', FIELD, SHARED),
   kind('outsideHeld', 'outside.json', FIELD, SHARED),
-  kind('outsideTaken', 'outside.json', FIELD, SHARED),
-  kind('outsideBranches', 'outside.json', FIELD, SHARED),
 
   kind('cardFindings', 'work/findings.json', FIELD, OWN),
   // what was said to a flag names the batch and the review it was said of; what is left to judge goes to every machine by its commit
@@ -125,7 +114,6 @@ export const KINDS = Object.freeze([
   kind('commitsLetOut', 'released-over.json', FIELD, SHARED),
 
   kind('proofs.last', 'checks', LAST_RUNS, SHARED),
-  kind('proofs.whole', 'checks', GREEN_RUNS, SHARED),
   kind('proofs.tests', 'checks', NAMED_RESULTS, SHARED),
   kind('proofs.tests', 'work/results.json', OTHER_RESULTS, OWN),
   kind('gateRuns', 'checks', GATES, SHARED),
@@ -164,9 +152,6 @@ export const NOT_WRITTEN = Object.freeze({
   byId: 'the past entries by their name',
   past: 'what answers for the past entries',
   config: 'worked out again from the settings',
-  cfgHistory: 'the past settings, which only tell apart what an older version wrote',
-  trace: 'that a board once switched its tree on, which nobody asks for any more',
-  loopedParents: 'which of the past entries gave a tag no parent',
   siftIdx: 'worked out again from the sifts',
   travelling: 'worked out again from the changes',
   bringing: 'worked out again from the cards',
@@ -196,7 +181,7 @@ export const NOT_WRITTEN = Object.freeze({
 
 // what a board that was read works out again from the parts that were written
 export function workOut(board) {
-  Object.assign(board.config, { raw: board.cfgRaw, history: board.cfgHistory });
+  board.config.read(board.cfgRaw);
   for (const change of board.changes.values()) if (change.travels && (!change.dropped || change.inForce)) board.travelling.add(change.id);
   for (const card of board.cards.values()) if (card.brings) board.bringing.add(card.id);
   closedCards(board);

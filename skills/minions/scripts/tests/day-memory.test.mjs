@@ -7,9 +7,9 @@ import { engineDriver } from '../lib/engine.mjs';
 import { append, NEXT } from '../lib/store.mjs';
 import { startHub, stopHub, until, home, board, column, hubsText } from './hub-drive-kit.mjs';
 
-// the ceiling the specification sets for the engine and the hub (13 Tests)
-const CEILING_MB = 500;
-// the record of the busiest day this tool's own board has seen, about 28,000 events and 18 MB, with a landing through the engine every half hour
+// the ceilings the specification sets for the engine and the hub (13 Tests): the engine holds the board twice while a lane works, the hub once
+const CEILING_MB = { hub: 500, engine: 900 };
+// the acts of the busiest day this tool's own board has seen, about 28,000 of 18 MB, with a landing through the engine every half hour
 const HOURS = 12;
 const EVENTS_AN_HOUR = 2400;
 const LANDINGS_AN_HOUR = 2;
@@ -125,6 +125,6 @@ test('the engine and the hub, run through a day\'s worth of work on a test board
   const said = `the hub peaked at ${mb(s.peak.hub)} over ${s.seen.hub} samples, the engine at ${mb(s.peak.engine)} over ${s.seen.engine} samples of ${s.seen.engines.size} process(es)`;
   console.log(said);
   assert.ok(s.seen.hub > HOURS && s.seen.engine > HOURS, `too few samples: ${said}`);
-  assert.ok(s.peak.hub < CEILING_MB * 1024 * 1024, said);
-  assert.ok(s.peak.engine < CEILING_MB * 1024 * 1024, said);
+  assert.ok(s.peak.hub < CEILING_MB.hub * 1024 * 1024, said);
+  assert.ok(s.peak.engine < CEILING_MB.engine * 1024 * 1024, said);
 })));

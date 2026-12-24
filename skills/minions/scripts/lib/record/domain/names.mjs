@@ -1,11 +1,11 @@
-// How a file that other machines get speaks of a thing that only one machine has: a batch, a run, a review, an agent, a call of a lead. Their numbers and ids
+// How a file that other machines get speaks of a thing that only one machine has: a batch, a run, a review, an agent. Their numbers and ids
 // mean nothing elsewhere, so such a file says what the thing was in facts everybody can read: when it was made, by which act of the board, and its commit.
 //
 //   batch of 2026-12-23T10:00:00Z, act 1432, commit 3fa91c2…      worker of … and reviewer of … stand for the names the tool gives its agents
 //
 // On the machine that has the thing the fact finds it again, by all but the commit, which comes later. Where nobody has it the fact itself stands on the board,
 // and is written back as it came. A second thing of one moment and one act is told by its place among them, and so is a second worker of a batch.
-const ROLES = 'batch|run|review|agent|lead|worker|reviewer|agent name|lead name';
+const ROLES = 'batch|run|review|agent|worker|reviewer|agent name';
 const ONE = `((?:${ROLES}) of [^\\s,"]+, act \\d+(?:, \\d+)?)(?:, commit \\w+)?`;
 const FACT = new RegExp(`^${ONE}$`);
 const FACTS = new RegExp(ONE, 'g');
@@ -36,14 +36,13 @@ const isJson = (text) => {
 export const isMade = (text) => !/\s/.test(text) || text.includes('\0') || (/^[[{]/.test(text) && isJson(text));
 const MAY_NAME = /\.\d/;
 const WORD = /[^\s"':;,|\\/()[\]{}<>=@#&\0]+/g;
-const NAMED = { batches: 'batch', runs: 'run', reviews: 'review', agents: 'agent', leads: 'lead' };
+const NAMED = { batches: 'batch', runs: 'run', reviews: 'review', agents: 'agent' };
 // the names the tool gives to those who work: a name that somebody chose is no number of this machine
 const toolNamed = (name) => (TOOL_NAMED.test(name) ? name : null);
 const PEOPLE = {
   batches: (x) => x.workers.map((name) => ['worker', toolNamed(name)]),
   reviews: (x) => [['reviewer', toolNamed(x.reviewer)]],
   agents: (x) => [['agent name', `A${x.no}`]],
-  leads: (x) => [['lead name', `L${x.no}`]],
 };
 const COMMIT = { batches: (x) => x.landed?.commit, runs: (x) => x.commit, reviews: (x) => x.to };
 

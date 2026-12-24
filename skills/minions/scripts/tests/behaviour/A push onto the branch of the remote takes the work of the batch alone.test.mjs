@@ -2,14 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { commitFile, git, withEnv } from '../board.mjs';
 import { POSIX, hook, unhook } from '../Say kit.mjs';
-import { ON_TRIAL, WORDS } from '../Shared present kit.mjs';
+import { NO_REPO, WORDS } from '../Shared board kit.mjs';
 import { builds, gitCalls, holds, lands, reports, shopsWithTwoCards, tipOf, twoShops } from '../Two shops kit.mjs';
 
 const own = (m, file = 'mine.txt') => commitFile(m.shop, file, 'mine\n', `my own ${file}`);
 // the git commands of a refusal, as they are printed, with a name put in for the branch that keeps the commits
 const does = (all) => gitCalls(all).forEach((args) => git('.', ...args.map((a) => (a === '<name>' ? 'kept' : a))));
 
-test('dispatch --here is refused while the target checkout holds commits the remote lacks, names them, and starts once they are on a branch apart', withEnv(ON_TRIAL, (e) => {
+test('dispatch --here is refused while the target checkout holds commits the remote lacks, names them, and starts once they are on a branch apart', withEnv(NO_REPO, (e) => {
   const { one, code, cards: [opens] } = shopsWithTwoCards(e);
   const before = tipOf(code);
   own(one);
@@ -23,7 +23,7 @@ test('dispatch --here is refused while the target checkout holds commits the rem
   assert.ok(holds(one.shop, 'mine.txt', 'kept'));
 }));
 
-test('land --here pushes nothing while nobody said which commits are the work, nor over a commit below the work, and lands the work alone', withEnv(ON_TRIAL, (e) => {
+test('land --here pushes nothing while nobody said which commits are the work, nor over a commit below the work, and lands the work alone', withEnv(NO_REPO, (e) => {
   const { one, code, cards: [opens] } = shopsWithTwoCards(e);
   const before = tipOf(code);
   const mine = own(one);
@@ -42,7 +42,7 @@ test('land --here pushes nothing while nobody said which commits are the work, n
   assert.ok(!holds(code, 'mine.txt', 'main'));
 }));
 
-test('a commit made in the target checkout after the report stops the landing before the push', POSIX, withEnv(ON_TRIAL, (e) => {
+test('a commit made in the target checkout after the report stops the landing before the push', POSIX, withEnv(NO_REPO, (e) => {
   const { one, code, cards: [opens] } = shopsWithTwoCards(e);
   one.ok('dispatch', '--here', String(opens));
   commitFile(one.shop, 'opens.txt', 'it does\n', 'the door opens');
@@ -59,7 +59,7 @@ test('a commit made in the target checkout after the report stops the landing be
   assert.deepEqual([holds(code, 'opens.txt', 'main'), holds(code, 'mine.txt', 'main')], [true, false]);
 }));
 
-test('a batch started from the branch of this machine before its work went to the remote does not take the commits below it along', withEnv(ON_TRIAL, (e) => {
+test('a batch started from the branch of this machine before its work went to the remote does not take the commits below it along', withEnv(NO_REPO, (e) => {
   let wt;
   const { one, code } = twoShops(e, {
     deliver: 'local',
@@ -77,7 +77,7 @@ test('a batch started from the branch of this machine before its work went to th
   assert.deepEqual([holds(code, 'opens.txt', 'main'), holds(code, 'mine.txt', 'main')], [true, false]);
 }));
 
-test('the command that brings earlier landings to the remote names the commits no card brought that would go along', withEnv(ON_TRIAL, (e) => {
+test('the command that brings earlier landings to the remote names the commits no card brought that would go along', withEnv(NO_REPO, (e) => {
   const { one } = twoShops(e, {
     deliver: 'local',
     before: (m) => {

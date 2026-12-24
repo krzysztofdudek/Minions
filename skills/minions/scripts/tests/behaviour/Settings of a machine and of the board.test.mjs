@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { git, withEnv } from '../board.mjs';
-import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
+import { WORDS, sharedBoard } from '../Shared board kit.mjs';
 
 const MACHINE = [
   ['runner.worker.cmd', 'claude -p {prompt}'],
@@ -18,7 +18,7 @@ const BOARD = [
 // everything the remote was ever sent, so a value that left the machine shows even when a later write took it back
 const sent = (origin) => git(origin, 'log', '-p', '--all', '--format=%B');
 
-test('a runner, a model and a limit set on one clone hold there, are sent nowhere and change nothing on another; a check and a review setting hold on both', withEnv(ON_TRIAL, (e) => {
+test('a runner, a model and a limit set on one clone hold there, are sent nowhere and change nothing on another; a check and a review setting hold on both', withEnv({}, (e) => {
   const { origin, machines: [one, two], there } = sharedBoard(e);
   const before = { tip: there(), wip: two.json('config').wip };
   for (const [key, value] of MACHINE) assert.match(one.ok('set', key, value, ...WORDS), /kept by this machine$/m);
@@ -61,7 +61,7 @@ test('a runner, a model and a limit set on one clone hold there, are sent nowher
   assert.equal(one.json('config').wip, 4);
 }));
 
-test('a key of the machine set before the board is shared is not sent with it, neither its value nor the words', withEnv(ON_TRIAL, (e) => {
+test('a key of the machine set before the board is shared is not sent with it, neither its value nor the words', withEnv({}, (e) => {
   const { origin, machines: [one] } = sharedBoard(e, undefined, (m) => m.ok('set', 'runner.worker.cmd', 'my-own-runner -p {prompt}', '--words', 'this computer runs my own runner'));
   assert.doesNotMatch(sent(origin), /my-own-runner|runs my own runner/);
   assert.equal(one.json('config')['runner.worker.cmd'], 'my-own-runner -p {prompt}');

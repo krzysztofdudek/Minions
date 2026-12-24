@@ -21,7 +21,6 @@ function rawThings(ctx) {
     }
   }
   for (const x of markersHeld(b)) {
-    if (ctx.awayBatch(x)) continue;
     const cards = b.cardsOf(x.active);
     out.push({ kind: 'markers', key: `markers:${x.id}`, ref: x.id, batch: x, cards, about: cards, since: x.lastBack.n });
   }

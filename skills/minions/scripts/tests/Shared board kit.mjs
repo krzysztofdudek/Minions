@@ -1,12 +1,13 @@
-// Clones of one shared board whose record holds only what stands now, each in a folder of its own with a remote between them.
+// Clones of one shared board, each in a folder of its own with a remote between them.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { SCRIPT, git, makeRepo } from './board.mjs';
 import { hook, quoted, unhook } from './Say kit.mjs';
 import { clone } from './sync-kit.mjs';
+import { actsOf } from './record.mjs';
 
-export const ON_TRIAL = { env: { MINIONS_TEST_PRESENT: '1' }, git: false };
+export const NO_REPO = { git: false };
 export const WORDS = ['--words', 'do it'];
 const TOPIC = path.join('Topics', 'Shop');
 const recordOf = (dir) => path.join(dir, '.minions', 'record');
@@ -33,6 +34,8 @@ function machineIn(e, base, name) {
     card: (no) => m.json('show', String(no)),
     titles: () => m.json('list', 'cards').cards.map((c) => `${c.no} ${c.title}`),
     tip: () => git(recordOf(dir), 'rev-parse', 'refs/heads/board'),
+    // the ids of the acts this machine was told
+    told: () => actsOf(dir).map(({ id }) => id),
     writes: () => Number(git(recordOf(dir), 'rev-list', '--count', 'refs/heads/board')),
     goesAway: () => git(top, 'remote', 'set-url', 'origin', path.join(base, 'nowhere.git')),
     comesBack: () => git(top, 'remote', 'set-url', 'origin', origin),

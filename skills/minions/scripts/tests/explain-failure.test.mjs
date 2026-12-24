@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { actsFile } from './Acts heard.mjs';
 import { withEnv, explainFailure, Env } from './helpers.mjs';
 import { stopsFile } from '../lib/runners.mjs';
 import { logPath } from '../lib/logs.mjs';
@@ -54,11 +55,9 @@ test('a failing test names the stops its run made while it ran, and not the ones
 
 test('a folder that cannot be removed ends the check with the logs of its runs and the end of its record', async () => {
   const e = new Env({ git: false });
-  const events = path.join(e.dir, '.minions', 'events');
   fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'runs'), { recursive: true });
   fs.writeFileSync(logPath(e.dir, 'R8.log'), 'the check was held\n');
-  fs.mkdirSync(events, { recursive: true });
-  fs.writeFileSync(path.join(events, 'a.jsonl'), '{"do":"run.end"}\n');
+  fs.writeFileSync(actsFile(e.dir), '{"do":"run.end"}\n');
   const removal = fs.rmSync;
   fs.rmSync = () => {
     throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });

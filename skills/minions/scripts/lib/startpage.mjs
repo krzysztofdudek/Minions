@@ -1,13 +1,14 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { localDir, eventFileStats, actsAfter } from './store.mjs';
+import { localDir } from './store.mjs';
+import { actsBetween, markOf } from './record/door.mjs';
 import { thisCopy } from './copies.mjs';
 import { ageText } from './care.mjs';
 import { realMs } from './clock.mjs';
 import { ensureDir, nowIso, pidAlive, plural, readJson, writeJson } from './util.mjs';
 
-// A board of a hundred thousand events takes many seconds to fold, and a session start that keeps the session waiting that long
+// A board that holds a great many things takes seconds to read, and a session start that keeps the session waiting that long
 // is cut off by the platform: the start prints the page it kept beside the record and has it made again in a process of its own.
 const KEPT = 16;
 const BUILD_STALE_MS = 10 * 60 * 1000;
@@ -25,23 +26,26 @@ export function pageKey(env, cwd) {
 const pageFile = (root, key) => path.join(pagesDir(root), `${key}.json`);
 const buildFile = (root, key) => path.join(pagesDir(root), `${key}.building`);
 
-export function recordMark(root) {
-  return eventFileStats(root).map((s) => ({ file: path.relative(root, s.file), ino: s.ino, size: s.size, mtimeMs: s.mtimeMs }));
-}
-
 export function codeStamp() {
   return thisCopy().code ?? 'unknown';
 }
 
 export function readPage(root, key) {
   const page = readJson(pageFile(root, key), null);
-  return page && typeof page.text === 'string' && Array.isArray(page.mark) && typeof page.at === 'string' ? page : null;
+  return page && typeof page.text === 'string' && typeof page.mark === 'string' && typeof page.at === 'string' ? page : null;
 }
 
-// a page is up to date when this copy of the tool made it from every event the record held at `mark`, or from more
-export function upToDate(page, mark, code) {
-  if (!page || page.code !== code || page.mark.length !== mark.length) return false;
-  return mark.every((m) => page.mark.some((k) => k.file === m.file && k.ino === m.ino && (k.size > m.size || (k.size === m.size && k.mtimeMs === m.mtimeMs))));
+// a mark in its two parts: the newest write of the record, and the count of the writes of what this machine keeps of its own
+function partsOf(mark) {
+  const [tip, own] = mark.split(' ');
+  return { tip: tip === 'null' ? null : tip, own: Number(own) };
+}
+
+// a page is up to date when this copy of the tool made it from the board as it stood at `mark`, or after it
+export function upToDate(root, page, mark, code) {
+  if (!page || page.code !== code) return false;
+  const [of, at] = [page.mark, mark].map(partsOf);
+  return of.own >= at.own && (of.tip === at.tip || actsBetween(root, at.tip, of.tip) !== null);
 }
 
 export function keepPage(root, key, { text, mark, code }) {
@@ -57,19 +61,11 @@ export function keepPage(root, key, { text, mark, code }) {
   for (const { f } of aged.slice(KEPT)) fs.rmSync(path.join(pagesDir(root), f), { force: true });
 }
 
-// the events written after the page was made: the lines appended to each file since, all of a file that is new or was replaced
-function eventsAfter(root, page) {
-  let count = 0;
-  for (const s of eventFileStats(root)) {
-    const kept = page.mark.find((k) => k.file === path.relative(root, s.file));
-    count += actsAfter(s, kept && kept.ino === s.ino && s.size >= kept.size ? kept.size : 0);
-  }
-  return count;
-}
-
 export function staleNote(root, page, code, tool) {
-  const after = eventsAfter(root, page);
-  const why = page.code !== code ? `another version of the tool made it${after ? `, and ${plural(after, 'event')} came after it` : ''}` : `${plural(after, 'event')} came after it`;
+  // a page of a line that was written anew stands on none of its acts
+  const { tip } = partsOf(markOf(root));
+  const after = actsBetween(root, partsOf(page.mark).tip, tip) ?? actsBetween(root, null, tip);
+  const why = page.code !== code ? `another version of the tool made it${after ? `, and ${plural(after, 'event')} came after it` : ''}` : after ? `${plural(after, 'event')} came after it` : 'what this machine keeps of its own changed after it';
   return `This is the page kept ${ageText(page.at)} (${page.at}), not the board as it stands: ${why}. It is being made again for the next start; ${tool} next prints the board as it stands now.`;
 }
 

@@ -9,7 +9,7 @@ const OTHER = {
   mode: 'fast', 'review.routine': 'none', 'review.standard': 'before', 'review.critical': 'none', 'review.clears': 'true',
   target: 'next', 'land.check': 'full', 'probes.container': 'false', 'land.auto': 'false', 'land.size': '2048', 'protect.paths': 'spec/**',
   'protect.skips': '.skip(', 'land.join': 'squash', branches: 'work/{name}', deliver: 'pr', 'deliver.remote': 'up',
-  'sync.push': 'true', 'sync.keep': '10', 'sync.timeout': '100', 'push.branch': 'next', 'pr.depth': '3', 'pr.status': 'node status.mjs',
+  'sync.timeout': '100', 'push.branch': 'next', 'pr.depth': '3', 'pr.status': 'node status.mjs',
   'push.ci': 'node ci.mjs', 'merge.by': 'worker', 'checkpoint.cards': '3', 'checkpoint.lines': '100', 'checkpoint.look': '60',
   'checkpoint.check': 'full', takeovers: '4', 'wait.limit': '40', 'agent.silent': '50', 'lead.silent': '50', worktrees: 'wt/{name}',
   'dispatch.bring': 'true', shell: 'bash', 'budget.agents.day': '500', 'credit.pause': '10', 'remote.timeout': '30', 'engine.tags': 'rel',
@@ -61,5 +61,5 @@ test('a setting given in the words of a rule names the rule, and review.clears p
   const words = 'a reviewer may clear a changed test';
   const rule = e.ok(['decide', 'reviewers clear changed tests', '--scope', 'all', '--words', words]).match(/\bD\d+\b/)[0];
   assert.match(e.ok(['set', 'review.clears', 'true', '--words', words]), new RegExp(`^on his words of rule ${rule}$`, 'm'));
-  assert.match(e.ok(['config']), new RegExp(`^review\\.clears = true   \\(on his words "${words}" \\(rule ${rule}\\)\\)$`, 'm'));
+  assert.match(e.ok(['config']), new RegExp(`^review\\.clears = true   \\(on his words "${words}" \\(rule ${rule}\\)\\)   · the board$`, 'm'));
 }));

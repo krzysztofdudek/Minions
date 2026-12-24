@@ -200,7 +200,7 @@ function impactOf(ctx, raw, { repo = null } = {}) {
     if (sha) return ofCommit(ctx, sha, repo, read);
   }
   if (p?.kind === 'change') return ofChange(ctx, ctx.resolve(text, ['change']), read);
-  if (p?.kind === 'card' && (!p.alias || b.find('card', p.no))) return ofCard(ctx, ctx.resolve(text, ['card']), read);
+  if (p?.kind === 'card') return ofCard(ctx, ctx.resolve(text, ['card']), read);
   if (p && p.kind !== 'card') throw new Refusal(`${text} is no requirement, card, commit, change or file: impact answers for those; ${NONE}`, ctx.cmd('impact <requirement | card | commit | C<n> | file>'));
   if (SHA.test(text)) {
     const sha = resolveSha(ctx, text, repo, true);

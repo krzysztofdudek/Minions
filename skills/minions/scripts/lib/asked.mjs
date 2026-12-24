@@ -135,7 +135,7 @@ export function scopeLine(b, q) {
   return q.scope ? `the answer will hold for: ${b.scopeCardNumbers(q.scope).join(' ')}` : null;
 }
 
-// where the file of an exhibit lies on this machine: its own copy, or the one a sync brought
+// where the file of an exhibit lies: on the machine that attached it, which another one does not know
 export function exhibitAt(ctx, x) {
   const file = exhibitFile(ctx.root, x);
   return file ? `at ${file}` : 'not on this machine';

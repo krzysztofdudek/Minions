@@ -7,13 +7,13 @@
 //   withGone(label)     this board with a question, a rule or a text that has gone, and with every rule that ended it or was ended by it, each as it stood last;
 //                       null when there was none of that number
 //   withNamed(ids)      this board with whatever these acts wrote and has gone since
-//   withEveryRule()     this board with every rule that has gone, each as it stood last
+//   withEvery(part)     this board with every one that has gone of its decisions or its duties, each as it stood last
 //   endedBy({ id, n, at, label })   the line of the act of this id, or of this number, at this moment when it is given; of a thing that no act ended by itself, the line of the act
 //                       it left with, and with: the names of what it hung on. null when the history has neither
 //   isGone(label)       whether the newest write that changed the file of a question, a rule or a text took it away
 //   tagTurned(tag, state)   the line of the act since which the tag is in this state
 //   gone()              the texts of the lines that say what went, and textOf(file), the last text of such a file, null when there is none
-import { fileOfLabel, goneOf, isRule, mayGo } from '../domain/leaving.mjs';
+import { fileOfLabel, goneOf, mayGo, partOf } from '../domain/leaving.mjs';
 import { fileOfTag } from '../domain/tags.mjs';
 import { goneIn } from './act.mjs';
 
@@ -48,14 +48,14 @@ export function goneFrom({ store, tip, lines, files, boardWith }) {
     return back.length ? boardWith(new Map([...files, ...back])) : null;
   }
 
-  function withEveryRule() {
+  function withEvery(part) {
     const stood = new Map();
     const tips = tipsOf();
     const under = new Map(tips.map((one, i) => [one, tips[i - 1]]));
     for (const line of lines()) {
       for (const { label } of goneIn([line]).flatMap(goneOf)) {
         const file = fileOfLabel(label);
-        if (isRule(label) && !files.has(file)) stood.set(file, under.get(line.tip));
+        if (partOf(label) === part && !files.has(file)) stood.set(file, under.get(line.tip));
       }
     }
     const places = [...stood].map(([path, at]) => ({ tip: at, path }));
@@ -87,5 +87,5 @@ export function goneFrom({ store, tip, lines, files, boardWith }) {
     return first ? { ...first.lines.findLast((line) => !line.second), with: [] } : null;
   }
 
-  return { withGone, withNamed, withEveryRule, endedBy, isGone, tagTurned, gone: () => goneIn(lines()), textOf };
+  return { withGone, withNamed, withEvery, endedBy, isGone, tagTurned, gone: () => goneIn(lines()), textOf };
 }

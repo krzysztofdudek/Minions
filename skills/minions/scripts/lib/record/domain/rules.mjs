@@ -8,7 +8,7 @@ import { idOf, idsOf, labelOf, labelsOf, scopeMeant, scopeSaid } from './labels.
 import { told } from './shapes.mjs';
 import { asUsual, headOf, madeOf, tellOdd, unusual } from './usual.mjs';
 
-const USUAL = { accepts: null, boundary: false, meets: null, imported: null, inForceN: undefined, quotes: undefined };
+const USUAL = { accepts: null, boundary: false, inForceN: undefined, quotes: undefined };
 const NAMED = ['about', 'overturns', 'change', 'pending'];
 const ELSEWHERE = ['text', 'scope', 'replaces', 'until', 'answers', 'over', 'ended', 'said', ...NAMED];
 

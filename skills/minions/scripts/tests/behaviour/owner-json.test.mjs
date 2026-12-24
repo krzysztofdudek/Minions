@@ -5,7 +5,6 @@ import path from 'node:path';
 import { withEnv, commitFile, git, wtOf } from '../board.mjs';
 import { jargonProblem } from '../../lib/plain.mjs';
 import { printOf } from '../../lib/print.mjs';
-import { PRESENT } from '../sync-kit.mjs';
 
 const PLAIN = 'Without it you lose an afternoon.';
 const NEW = 'The mail goes out at night, so nobody waits for it.';
@@ -208,8 +207,8 @@ test('a board keeps its key when it is shared, and owner --json says when this c
   assert.match(before.at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
   git(top, 'remote', 'add', 'origin', origin);
   e.ok(['share', '--words', 'share it'], at);
-  // a board of the new form is sent as it is shared, and then this computer has seen it there
-  assert.deepEqual([board().at === null, board().board], [!PRESENT, before.board]);
+  // a board is sent as it is shared, and then this computer has seen it there
+  assert.deepEqual([board().at === null, board().board], [false, before.board]);
   git(top, 'add', '--', 'Topics');
   git(top, 'commit', '-q', '-m', 'the board');
   e.ok(['sync'], at);
@@ -221,19 +220,21 @@ test('a board keeps its key when it is shared, and owner --json says when this c
   assert.equal(board().at, seen);
 }));
 
-test("owner --json names the lead to tell of the answer by the title of its thread that this computer keeps, null while none is known, and another title leaves every print as it was", withEnv({ git: false }, (e) => {
+test('owner --json names the lead to tell of the answer by the title its thread had when the thing began to wait, null when none was known, and another title later changes neither that nor any print', withEnv({ git: false }, (e) => {
   e.board('g');
-  const page = matter(e, 'the export page');
-  asking(e, whole(), ['--blocks', String(page)]);
-  task(e, 'pay the bill');
   const lead = (kept) => fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'lead-thread.json'), JSON.stringify(kept));
-  const before = waits(e);
-  const prints = before.map((w) => w.print);
-  assert.deepEqual(before.map((w) => w.asks), [null, null, null]);
-  for (const [kept, title] of [[{ thread: 't1' }, null], [{ thread: 't1', title: 'Shop • Lead' }, 'Shop • Lead'], [{ thread: 't2', title: 'Shop • New lead' }, 'Shop • New lead'], [{ thread: null }, null]]) {
-    lead(kept);
-    const now = waits(e);
-    assert.deepEqual(now.map((w) => w.asks), [title, title, title]);
-    assert.deepEqual(now.map((w) => w.print), prints);
-  }
+  const page = matter(e, 'the export page');
+  lead({ thread: 't1' });
+  asking(e, whole(), ['--blocks', String(page)]);
+  lead({ thread: 't1', title: 'Shop • Lead' });
+  task(e, 'pay the bill');
+  const prints = new Map(waits(e).map((w) => [w.item, w.print]));
+  lead({ thread: 't2', title: 'Shop • New lead' });
+  task(e, 'sign the paper');
+  const asks = () => Object.fromEntries(waits(e).map((w) => [w.item, w.asks]));
+  const all = { Q1: null, [page]: null, [page + 1]: 'Shop • Lead', [page + 2]: 'Shop • New lead' };
+  assert.deepEqual(asks(), all);
+  lead({ thread: null });
+  assert.deepEqual(asks(), all);
+  for (const w of waits(e)) if (prints.has(w.item)) assert.equal(w.print, prints.get(w.item));
 }));

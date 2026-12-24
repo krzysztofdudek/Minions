@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isRecord, locateRoot } from './root.mjs';
-import { readBoard as boardOfRecord } from './store.mjs';
+import { readBoard as boardOfRecord } from './record/door.mjs';
 import { parseLabel } from './ids.mjs';
 import { readSettings } from './machine.mjs';
 import { realpath } from './util.mjs';
@@ -121,9 +121,9 @@ export function boardKey(root) {
 }
 
 export function farParts(token) {
-  const m = String(token).trim().match(/^([^#]*[^#\s])#(\d+|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+)$/i);
-  if (!m || m[1].split(/\s+/).some((w) => parseLabel(w) && !parseLabel(w).alias)) return null;
-  return { name: m[1], no: /^\d+$/.test(m[2]) ? Number(m[2]) : m[2].toLowerCase() };
+  const m = String(token).trim().match(/^([^#]*[^#\s])#(\d+)$/);
+  if (!m || m[1].split(/\s+/).some((w) => parseLabel(w))) return null;
+  return { name: m[1], no: Number(m[2]) };
 }
 
 export function readBoard(root) {

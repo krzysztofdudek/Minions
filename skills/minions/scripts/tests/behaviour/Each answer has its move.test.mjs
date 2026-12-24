@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { cloneRepo, commitFile, git, makeRepo, withEnv, wtOf } from '../board.mjs';
-import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
+import { WORDS, sharedBoard } from '../Shared board kit.mjs';
 import { dice } from '../Random orders kit.mjs';
 import { play } from '../Random orders of the board kit.mjs';
 import { heardByLead, keptBy, standingAfterEach } from '../Board on files kit.mjs';
@@ -23,7 +23,7 @@ function untold(board, moves) {
   const named = new Set(moves.flatMap(({ text, cmd }) => [...`${text} ${cmd}`.matchAll(/\bQ(\d+)\b/g)].map((m) => Number(m[1]))));
   const there = new Set([...board.questions.values()].map((q) => q.no));
   const briefs = new Set(ruleless(board, [...board.cards.values()].filter((c) => !['done', 'delivered', 'dropped'].includes(board.column(c)))));
-  const waits = (q) => !!q.answer?.points && !board.questions.get(q.answer.points)?.answer;
+  const waits = (q) => !!q.answer && board.questions.has(q.answer.points ?? q.answer.relayed);
   return [
     ...[...board.questions.values()].filter((q) => (q.answer || board.spoken.has(q.id)) && !named.has(q.no) && !briefs.has(q) && !waits(q)).map((q) => `Q${q.no} stays and has no move`),
     ...[...named].filter((no) => !there.has(no)).map((no) => `a move names Q${no}, which has gone`),
@@ -51,7 +51,7 @@ for (const seed of [23, 29]) {
   }));
 }
 
-test('a machine that does not have the batch leaves the question of a remark as it stands, and the remark is not asked about again', withEnv(ON_TRIAL, (e) => {
+test('a machine that does not have the batch leaves the question of a remark as it stands, and the remark is not asked about again', withEnv({}, (e) => {
   const { machines: [one, two] } = sharedBoard(e);
   const code = path.join(e.base, 'code.git');
   git(e.base, 'clone', '-q', '--bare', makeRepo(path.join(e.base, 'code')), code);
@@ -78,7 +78,7 @@ test('a machine that does not have the batch leaves the question of a remark as 
   assert.deepEqual(questions(two), []);
 }));
 
-test('when the thread that asked leads the board on no machine any more, next tells the answer to whoever leads the board, and it counts as heard there', withEnv(ON_TRIAL, (e) => {
+test('when the thread that asked leads the board on no machine any more, next tells the answer to whoever leads the board, and it counts as heard there', withEnv({}, (e) => {
   const { machines: [one, two] } = sharedBoard(e);
   one.files('the window');
   lead(one.dir);

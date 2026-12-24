@@ -16,16 +16,16 @@ import { askedTo } from './cmd-board.mjs';
 import { liveAgent } from './moves.mjs';
 import { PEOPLE } from './ownfolder.mjs';
 import { entryLabel } from './flags.mjs';
-import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, writeAgentMark } from './git.mjs';
-import { writerId, localDir, damagedLines } from './store.mjs';
+import { currentBranch, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, writeAgentMark } from './git.mjs';
+import { writerId, localDir } from './store.mjs';
+import { unknownIn } from './record/door.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, short, pidAlive, readJson, readText, samePath, hasWords, runLabel } from './util.mjs';
 import { runLogFile } from './carried.mjs';
-import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, askToStop } from './runners.mjs';
+import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, askToStop } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
-import { splitId } from './ids.mjs';
 import { limitIn, knownLimits, creditOut, creditLine } from './credit.mjs';
 import { twoCarriers, twoCarriersText, agreedRequirement } from './state.mjs';
 
@@ -221,13 +221,13 @@ export function cmdLog(ctx) {
   const a = ctx.args;
   const ent = ctx.resolve(a.pos[0] ?? '', ['run', 'agent']);
   const file = ent.kind_ === 'run' ? runLogFile(ctx.root, ent) : agentLogPath(ctx.root, ent);
-  const at = logOf(ctx, ent, `${ent.kind_ === 'run' ? 'R' : 'A'}${ent.first}.log`);
+  const at = logOf(ctx, ent, `${ent.kind_ === 'run' ? 'R' : 'A'}${ent.no}.log`);
   let text;
   try {
     if (!at.gone) text = readText(file);
   } catch {}
   if (text === undefined) {
-    throw new Refusal(`no log for ${ctx.board().label(ent)} on this machine${at.gone ? `: ${goneText(at.days)}` : at.there ? `: it is on ${at.there} until ${at.goes}` : ''}`, ctx.cmd(`show ${ctx.board().label(ent)}`));
+    throw new Refusal(`no log for ${ctx.board().label(ent)} on this machine${at.gone ? `: ${goneText(at.days)}` : ''}`, ctx.cmd(`show ${ctx.board().label(ent)}`));
   }
   const narrow = (list, textOf) => {
     let out = list;
@@ -263,7 +263,7 @@ export function cmdReport(ctx) {
     data = { cards: {} };
     for (const c of ctx.board().cardsOf(batch.active)) data.cards[c.no] = { state: 'done', proof: a.get('note') };
   } else {
-    ({ data, inbox } = readJsonInput(ctx, `B${batch.first}`));
+    ({ data, inbox } = readJsonInput(ctx, `B${batch.no}`));
   }
   const r = report(ctx, batch, data ?? {});
   removeInbox(inbox);
@@ -319,8 +319,7 @@ function noteVisitCheckout(ctx, batch) {
   if (!agent || !top || !repoDir || !batch.worktree || samePath(top, batch.worktree)) return;
   if (!samePath(commonDir(top) ?? '', commonDir(repoDir) ?? '') || samePath(top, worktreeList(repoDir)[0]?.path ?? repoDir)) return;
   if ([...b.batches.values()].some((x) => x.worktree && samePath(x.worktree, top))) return;
-  const branch = git(top, ['symbolic-ref', '--short', '-q', 'HEAD'], { allowFail: true }).out || null;
-  ctx.append([{ do: 'visit.checkout', agent: agent.id, batch: batch.id, path: top, branch: branch ?? undefined }]);
+  ctx.append([{ do: 'visit.checkout', agent: agent.id, batch: batch.id, path: top, branch: currentBranch(top) ?? undefined }]);
 }
 
 export function cmdVisit(ctx) {
@@ -359,7 +358,7 @@ export function cmdVerdict(ctx) {
   const review = ctx.resolve(t, ['review']);
   const code = reviewCode(ctx);
   checkCode(ctx, review, code);
-  const { data, inbox, text } = readJsonInput(ctx, `V${review.first}`);
+  const { data, inbox, text } = readJsonInput(ctx, `V${review.no}`);
   const r = verdict(ctx, review, data, code, text);
   removeInbox(inbox);
   r.lines.forEach((l) => ctx.out(l));
@@ -505,7 +504,7 @@ export function cmdDoctor(ctx) {
   } else lines.push('no git repository: plain folder');
   const lock = localDir(ctx.root, 'lock');
   if (fs.existsSync(lock)) lines.push(`stale record lock ${lock}`);
-  for (const d of damagedLines(ctx.root)) lines.push(`a damaged line in ${d.file}, line ${d.line}: the fold skips it`);
+  for (const what of unknownIn(ctx.root)) lines.push(`what every machine of the board gets may say too much, for the record does not know this: ${what}`);
   if (repoDir) {
     const branches = new Set([...b.batches.values()].map((x) => x.branch).filter(Boolean));
     for (const w of worktreeList(repoDir)) {
@@ -527,10 +526,6 @@ export function cmdStop(ctx) {
   const a = ctx.resolve(ctx.args.pos[0] ?? '', ['agent']);
   ctx.requireConsole(`stopping A${a.no}`);
   if (a.state !== 'running') throw new Refusal(`A${a.no} is not running (${a.state})`, ctx.cmd(`show A${a.no}`));
-  if (startedElsewhere(ctx, a)) {
-    const where = machineOfAgent(ctx, a) ?? 'another machine';
-    throw new Refusal(`A${a.no} runs on ${where}, so this machine cannot stop it`, `do: run ${ctx.cmd(`stop A${a.no}`)} on ${where}`);
-  }
   if (lingeringThreadOf(ctx, a)) throw new Refusal(`A${a.no} is not stopped: its run in T3 has ended, but its thread still works, and Minions cannot stop a T3 thread`, `do: stop its thread in T3; A${a.no} ends when the thread does`);
   stopAgentTree(ctx, a, 'minions stop was run for it');
   reconcileAgents(ctx);
@@ -560,10 +555,6 @@ function softStop(ctx) {
   const lines = [];
   for (const a of running) {
     const on = a.ref ? ` on ${b.label(a.ref)}` : '';
-    if (startedElsewhere(ctx, a)) {
-      lines.push(`${b.label(a)}${on} runs on ${machineOfAgent(ctx, a) ?? 'another machine'}: run ${ctx.cmd('stop --soft')} there to ask it`);
-      continue;
-    }
     const r = askToStop(ctx, a);
     asked.push(a);
     if (r.thread && !r.sent) lines.push(`${b.label(a)}${on}: T3 did not take the request for its thread ${r.thread}: ${cut(r.said ?? '', 160)}`);
@@ -598,8 +589,7 @@ export function cmdStart(ctx) {
     ctx.out('the board is not stopped');
     return;
   }
-  const writer = writerId(ctx.root);
-  const stopped = [...b.agents.values()].filter((a) => a.state === 'paused' && a.endN > b.paused.n && splitId(a.id)[0] === writer);
+  const stopped = [...b.agents.values()].filter((a) => a.state === 'paused' && a.endN > b.paused.n);
   const { resumed, replaced } = resumeAgents(ctx, stopped, [{ do: 'pause', on: false }]);
   forgetBoardStop(ctx);
   const nb = ctx.board();

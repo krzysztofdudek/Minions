@@ -5,8 +5,8 @@ import path from 'node:path';
 import { withEnv, script, git, makeRepo, commitFile, jsonWhenWhole, SCRIPT, wtOf, parts } from '../board.mjs';
 
 const ADD = ['add', 'menu', '--result', 'record', '--c', '[run] green', '--area', 'ui', '--words', 'The menu shows.'];
-// his words as the board lists them, with the way each came in
-const spoken = (e, words) => e.state().words.filter((x) => x.words === words).map((x) => x.via).sort();
+// the acts recorded with these words of his, with the way each came in
+const spoken = (e, words) => e.state().record.filter((x) => x.by === 'owner' && x.words === words).map((x) => x.via).sort();
 const column = (e, no) => e.json(['show', no]).column;
 // this machine's name in the record, as an answer's own entry carries it
 function writerOf(e) {
@@ -163,7 +163,7 @@ test('the owner\'s pick on a question about his tick ticks the card or the tag, 
   e.ok(['tag', 'rel', '--title', 'Release', '--c', '[owner] it ships', '--words', 'w']);
   ask(flagsFor('--tag rel'));
   e.ok(['answer', 'Q3', '--pick', '1', '--words', 'ship it']);
-  assert.deepEqual(spoken(e, 'ship it').length, 1);
+  assert.equal(e.owner().words.filter((w) => w.words === 'ship it').length, 1);
   assert.ok(e.json(['filed', '--all']).sentences.some((w) => w.words === 'ship it' && /tick/.test(JSON.stringify(w))));
   assert.doesNotMatch(e.ok(['next']), /waits for the owner's tick/);
 }));

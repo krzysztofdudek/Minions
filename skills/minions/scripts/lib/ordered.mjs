@@ -1,9 +1,8 @@
 import { asOne } from './about.mjs';
 import { cut, localDay } from './util.mjs';
 
-const ORIGIN_TEXT = { source: 'a line of a source', owner: "the owner's own words", exists: 'written from what exists' };
+const ORIGIN_TEXT = { source: 'a line of a source', owner: "the owner's own words" };
 export const NO_REASON = 'no reason recorded';
-const EXISTS_TEXT = 'written from what the product already does';
 
 // "1", "Tak" or "ok" agree without saying why: such a yes needs the question it answered beside it
 function shortYes(words) {
@@ -48,17 +47,16 @@ function agreedOf(c) {
   return { by: a.by, at, day: at ? localDay(at) : null };
 }
 
-// What ordered a requirement and who: the lines of a source it quotes, the owner's sentence, the question he answered when his yes was short,
-// or the session writing from what the product already does; one agreed with nothing of these behind its yes has no reason recorded.
+// What ordered a requirement and who: the lines of a source it quotes, the owner's sentence, or the question he answered when his yes was
+// short; one agreed with nothing of these behind its yes has no reason recorded.
 export function orderedOf(b, c) {
   if (c.kind !== 'requirement' || !c.accepted) return null;
   const a = c.accepted;
   const agreed = agreedOf(c);
   const quotes = c.quotes ?? [];
-  const origin = quotes.length ? 'source' : a.rule === 'session' ? 'exists' : a.rule === 'owner' ? 'owner' : null;
+  const origin = quotes.length ? 'source' : a.rule === 'owner' ? 'owner' : null;
   let reason;
   if (quotes.length) reason = { kind: 'source', quotes: quotes.map((q) => ({ ref: q.ref, day: q.day, lines: q.lines, text: q.text })) };
-  else if (a.rule === 'session') reason = { kind: 'exists' };
   else if (a.rule === 'owner' && a.words && !shortYes(a.words)) reason = { kind: 'words', words: a.words };
   else {
     const q = a.rule === 'owner' && a.words ? questionBehind(b, c) : null;
@@ -82,7 +80,6 @@ export function orderedLines(b, c) {
     const q = r.question;
     out.push(`comes from: the question the owner answered on ${q.day} (${q.label}): "${cut(q.text, 200)}" · ${q.picked != null ? `he picked: "${cut(q.picked, 120)}"` : `his answer: "${cut(q.answer ?? '', 120)}"`} · his words: "${cut(r.words, 60)}"`);
   }
-  if (r.kind === 'exists') out.push(`comes from: ${EXISTS_TEXT}`);
   if (r.kind === 'none') out.push(`comes from: ${NO_REASON}${r.words ? `: his yes was "${cut(r.words, 60)}", and the record holds no question, sentence or source line behind it` : ''}; listed for the lead`);
   out.push(`ordered by: ${o.origin ? ORIGIN_TEXT[o.origin] : 'nobody the record names'} · agreed by ${whoText(o.agreed)}`);
   return out;
@@ -92,7 +89,7 @@ export function orderedJson(b, c) {
   const o = orderedOf(b, c);
   if (!o) return null;
   const r = o.reason;
-  const reason = r.kind === 'exists' ? { kind: 'exists', text: EXISTS_TEXT } : r.kind === 'none' ? { kind: 'none', text: NO_REASON, words: r.words } : r;
+  const reason = r.kind === 'none' ? { kind: 'none', text: NO_REASON, words: r.words } : r;
   return { origin: o.origin, reason, agreed: { by: o.agreed.by, day: o.agreed.day } };
 }
 

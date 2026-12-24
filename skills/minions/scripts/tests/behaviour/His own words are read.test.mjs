@@ -7,7 +7,7 @@ import { parseArgs } from '../../lib/args.mjs';
 import { Ctx } from '../../lib/context.mjs';
 import { makeLeadSender } from '../../lib/leadthread.mjs';
 import { watchEvents } from '../../lib/watch.mjs';
-import { ON_TRIAL, sharedBoard } from '../Shared present kit.mjs';
+import { NO_REPO, sharedBoard } from '../Shared board kit.mjs';
 import { AT, PERSON, asked, boardOn, inProcess, rulesOf, say, shared, told } from '../Say kit.mjs';
 
 const WORDS = 'leave them out, but keep the last month';
@@ -180,7 +180,7 @@ test('of two leads who read the same words at once one reading stands, on one co
   assert.equal(rulesOf(one, { text: 'Should the mail' }).length, 1);
 }));
 
-test('on a record that holds only what stands the first reading of two computers stands, and the second is refused with nothing recorded', withEnv(ON_TRIAL, (e) => {
+test('the first reading of two computers stands, and the second is refused with nothing recorded', withEnv(NO_REPO, (e) => {
   const { machines: [one, two] } = sharedBoard(e);
   one.ok('ask', 'Should the export leave out old orders?', '--context', 'Some orders are five years old.', '--option', 'Leave them out => the export is quick', '--option', 'Keep them => the export is whole', '--recommend', '1', '--because', 'nobody reads them', '--nothing-waits', '--scope', 'all');
   const at = one.ok('answer', 'Q1', WORDS, '--words', WORDS).match(/--at (\S+)/)[1];

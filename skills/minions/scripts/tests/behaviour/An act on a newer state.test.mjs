@@ -5,8 +5,6 @@ import { twoWriters } from '../Newer state kit.mjs';
 import { isOnce, listOnNewest } from '../../lib/record/domain/clash.mjs';
 
 const W = ['--words', 'do it'];
-// the event files give each act whole, as a person's command writes it
-const ASIDE = { env: { MINIONS_TEST_PRESENT: '' } };
 
 // a board with a card in Ready (door) and one for each of two criteria, two questions, a rule and a setting
 function start(e) {
@@ -39,7 +37,7 @@ const CASES = {
   'a rule that ended': () => [[['decide', 'doors are green', '--scope', 'all', '--replaces', 'D1', ...W]], [['decide', 'doors are blue', '--scope', 'all', '--replaces', 'D1', ...W]], /^D1 \(doors are red\) is ended since you read it/],
 };
 
-test('an act made on an older state fits the newest one when what it writes and stands on reads as its writer saw it, and otherwise the clash names both texts, or what ended the thing, and who was first', withEnv(ASIDE, (e) => {
+test('an act made on an older state fits the newest one when what it writes and stands on reads as its writer saw it, and otherwise the clash names both texts, or what ended the thing, and who was first', withEnv({}, (e) => {
   const names = start(e);
   const writers = twoWriters(e);
   for (const [name, calls] of Object.entries(CASES)) {

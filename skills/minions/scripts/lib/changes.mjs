@@ -2,7 +2,7 @@ import { NEXT } from './store.mjs';
 import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
 import { criterionText, parseCards, parseCriteria } from './input.mjs';
-import { agreedText, OWN_TESTS, changeCards, changeAgreed, changeParts, changeWaits, partOn, partBase, readsAgain, readAgainText } from './state.mjs';
+import { agreedText, changeCards, changeAgreed, changeParts, changeWaits, partOn, partBase, readsAgain, readAgainText } from './state.mjs';
 import { textOf, leaves, sameText, sameWords, meets } from './rebase.mjs';
 import { Refusal, UsageError, hasWords, cut, plural, localDay, lineDiff } from './util.mjs';
 import { namedOn } from './ending.mjs';
@@ -802,7 +802,7 @@ function applyEdit(ctx, ch) {
   const staleBefore = new Set(below(b, card).filter((c) => b.suspended(c)).map((c) => c.id));
   const carriedBelow = b.dropsCarriedCriteria(card, ch.set);
   const untouched = untouchedUnder(b, b.changes.get(ch.id) ?? ch, card);
-  ctx.append([{ do: 'card.edit', card: card.id, set: ch.set, change: ch.id, tests: OWN_TESTS, ...(carriedBelow ? { carriedBelow: true } : {}), ...(untouched.length ? { untouched } : {}) }]);
+  ctx.append([{ do: 'card.edit', card: card.id, set: ch.set, change: ch.id, ...(carriedBelow ? { carriedBelow: true } : {}), ...(untouched.length ? { untouched } : {}) }]);
   const follow = 'title' in ch.set ? B.followTitle(ctx, card.title, card.id) : null;
   const nb = ctx.board();
   const now = nb.cards.get(card.id);

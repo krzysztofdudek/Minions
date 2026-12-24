@@ -78,18 +78,17 @@ export function inOrder({ part }, map) {
 
 const folderOf = (no) => String(Math.floor(no / HUNDRED));
 export const byNumber = ({ no }) => `${folderOf(no)}/${no}`;
-export const byId = ({ id }) => `unnumbered/${encodeURIComponent(id)}`;
 
-// Where the file of each thing of a map lies, asked in their order: in folders of a hundred numbers. One whose number another has too, or that waits for its
-// number, is named with its id.
+// where the file of each thing of a map lies: in folders of a hundred numbers, each thing under a number of its own
 export function fileNames() {
-  const taken = new Set();
+  const taken = new Map();
   return (thing) => {
-    const own = Number.isInteger(thing.no) && !taken.has(thing.no);
-    taken.add(thing.no);
-    return own ? byNumber(thing) : byId(thing);
+    if (!Number.isInteger(thing.no) || taken.has(thing.no)) throw new Error(`the board cannot be written: ${thing.id} has the number ${thing.no}${taken.has(thing.no) ? `, which ${taken.get(thing.no)} has too` : ''}`);
+    taken.set(thing.no, thing.id);
+    return byNumber(thing);
   };
 }
+
 // the file of each thing of a map, by its id
 export function filesOf(file, map) {
   const named = fileNames();

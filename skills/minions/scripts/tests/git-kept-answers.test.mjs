@@ -8,7 +8,7 @@ import { revParse, head, currentBranch, isAncestor, worktreeList, git as toolGit
 // how many times git was asked for the ref, from the trace git writes for each of its calls
 function asked(trace, ref) {
   if (!fs.existsSync(trace)) return 0;
-  return fs.readFileSync(trace, 'utf8').split('\n').filter((l) => l.includes('built-in: git rev-parse') && l.includes(ref)).length;
+  return fs.readFileSync(trace, 'utf8').split('\n').filter((l) => l.includes('built-in: git ') && l.includes(ref)).length;
 }
 
 test('a command that moves a branch and then reads it sees the new tip', withEnv({ name: 'kept answers' }, (e) => {
@@ -20,7 +20,9 @@ test('a command that moves a branch and then reads it sees the new tip', withEnv
   process.env.GIT_TRACE = trace;
   try {
     assert.equal(revParse(repo, 'refs/heads/side'), first);
-    assert.equal(revParse(repo, 'refs/heads/side'), first);
+    assert.equal(asked(trace, 'refs/heads/side'), 0, 'the commit of a branch is read from the files of the repository');
+    assert.equal(isAncestor(repo, second, 'refs/heads/side'), false);
+    assert.equal(isAncestor(repo, second, 'refs/heads/side'), false);
     assert.equal(asked(trace, 'refs/heads/side'), 1, 'a second read of a ref in the same command is kept, not asked of git again');
 
     toolGit(repo, ['update-ref', 'refs/heads/side', second]);

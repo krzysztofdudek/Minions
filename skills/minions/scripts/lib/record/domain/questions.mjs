@@ -17,7 +17,7 @@ import { told } from './shapes.mjs';
 import { spokenMeant, spokenText } from './words.mjs';
 import { alike, asUsual, headOf, madeOf, tellOdd, unusual } from './usual.mjs';
 
-const USUAL = { to: 'owner', who: null, finished: false, lead: null, review: null, about: null, detail: null, remark: null, read: null, refused: 0, unclear: null, withdrawn: undefined };
+const USUAL = { to: 'owner', who: null, finished: false, review: null, about: null, detail: null, remark: null, read: null, refused: 0, unclear: null, withdrawn: undefined };
 const PARTS = ['text', 'context', 'default', 'options', 'leads', 'previews', 'asked', 'acts', 'recommend', 'because', 'waits', 'meanwhile', 'allowed', 'look', 'blocks', 'refs', 'scope', 'card', 'series', 'tags', 'passed', 'rewrites', 'answer'];
 // what the asker of a question to the owner wrote beside its five parts
 const ASKED = ['short', 'details', 'weight', 'stands', 'stands_short', 'meanwhile', 'without', 'permanent', 'by'];
@@ -76,7 +76,7 @@ function saidOf(q, waits, board) {
 
 const PASSED = ['rewritten', 'points', 'relayed'];
 const answerOf = (a, board) => ({
-  id: a.id, n: a.n, at: a.at, by: a.by, via: given(a.via), who: given(a.who), text: a.text, reach: list(a.scope.map((one) => scopeSaid(board, one))), act: given(a.act), in_place: a.heldThen || undefined, over: a.over,
+  id: a.id, n: a.n, at: a.at, by: a.by, via: given(a.via), who: given(a.who), text: a.text, reach: list(a.scope.map((one) => scopeSaid(board, one))), act: given(a.act), over: a.over,
   ...(a.spoken ? { option: given(a.pick), words: given(a.words), carried: a.taken ? true : undefined } : {}), take: a.take, owes: a.owes, filed: a.filed, ruled: a.ruled, settled: a.settled, elsewhere: a.said ? true : undefined, ...Object.fromEntries(PASSED.filter((key) => a[key]).map((key) => [key, labelOf(board, a[key])])),
 });
 
@@ -84,7 +84,7 @@ function answerMeant(held, board) {
   const { said, answer: a } = held;
   return {
     text: a.text, scope: (a.reach ?? []).map((one) => scopeMeant(board, one)), by: a.by, words: (said.heard ? a.words : said.words) ?? undefined, via: a.via, who: a.who ?? null, n: a.n, at: a.at, id: a.id,
-    ...(a.settled ? { settled: true } : { pick: said.heard ? a.option ?? null : said.pick, act: a.act ?? null, heldThen: !!a.in_place, refused: said.refused }),
+    ...(a.settled ? { settled: true } : { pick: said.heard ? a.option ?? null : said.pick, act: a.act ?? null, refused: said.refused }),
     ...(a.over ? { over: true } : {}),
     ...(said.heard ? { spoken: spokenMeant(said) } : {}), ...(readMeant(said, a, board)),
     ...(a.elsewhere ? { said: { person: said.person, print: said.print, at: said.at } } : {}), ...(a.take ? { take: true } : {}), ...(a.owes ? { owes: a.owes } : {}), ...(a.filed ? { filed: true } : {}), ...(a.ruled ? { ruled: true } : {}),

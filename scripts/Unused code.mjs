@@ -12,9 +12,6 @@ const CODE = /\.(mjs|cjs)$/;
 const TEXT = /\.(mjs|cjs|js|sh|cmd|yml|yaml|json|html|md|csv)$|(^|\/)(Dockerfile|minions)$/;
 const SKIPPED = new Set(['.git', 'node_modules', '.minions', 'test-results']);
 
-// until the board of this repository turns to the new record, nothing it holds stops being read, though nothing writes these kinds any more
-const HELD_KINDS = new Set(['card.consider', 'card.demote', 'series', 'probe.attach', 'lead.open', 'lead.close', 'outside.taken', 'trace']);
-
 const RESULTS = {
   declaration: 'every top-level declaration is used',
   export: 'every export is taken by another file',
@@ -471,7 +468,7 @@ async function unusedCode(root) {
         if (!given) for (const t of T) if (t.type === 'str' && !readHere.has(t)) written.add(t.value);
       }
     }
-    for (const [kind, at] of read) if (!written.has(kind) && !HELD_KINDS.has(kind)) add('entry', at.file, at.line, kind);
+    for (const [kind, at] of read) if (!written.has(kind)) add('entry', at.file, at.line, kind);
   }
 
   function files() {

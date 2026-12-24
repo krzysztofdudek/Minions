@@ -1,8 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { withEnv, git, cloneRepo } from '../board.mjs';
+import { withEnv } from '../board.mjs';
 
 const lastOf = (e, tag) => {
   const { by, words, what } = e.json(['show', `tag:${tag}`]).history.at(-1);
@@ -77,53 +75,6 @@ test('a tag that would become its own ancestor is refused and nothing is recorde
   assert.match(loop.err, /ecom-template:1\.0\.0 stands under release:2\.2\.0 already \(release:2\.2\.0 › feature:x › ecom-template:1\.0\.0\), so release:2\.2\.0 would be its own ancestor; nothing is recorded/);
   assert.equal(mixed.code, 1);
   assert.equal(parentOf(e, 'release:2.2.0'), null);
-}));
-
-test('two copies of the record that each set one half of a loop merge into a tree: the later half is not taken and its history says so', withEnv({}, (e) => {
-  const remote = path.join(e.base, 'remote.git');
-  git(e.base, 'init', '-q', '--bare', remote);
-  git(e.dir, 'remote', 'add', 'origin', remote);
-  const a = { cwd: path.join(e.dir, 'topic') };
-  fs.mkdirSync(a.cwd);
-  e.board('shared goal', ['--shared'], a);
-  e.ok(['set', 'product', 'shop'], a);
-  e.card('a', '[see] ok', ['--tag', 'one', '--tag', 'two'], a);
-  git(e.dir, 'add', '-A');
-  git(e.dir, 'commit', '-q', '-m', 'record');
-  git(e.dir, 'push', '-q', 'origin', 'HEAD');
-  e.ok(['set', 'sync.push', 'true', '--words', 'w'], a);
-  e.ok(['sync'], a);
-  const clone = path.join(e.base, 'clone');
-  cloneRepo(remote, clone);
-  git(clone, 'config', 'user.name', 'B');
-  git(clone, 'config', 'user.email', 'b@example.com');
-  const b = { cwd: path.join(clone, 'topic') };
-  e.ok(['sync'], b);
-  e.ok(['tag', 'one', '--parent', 'two', '--words', 'one under two'], a);
-  e.ok(['tag', 'two', '--parent', 'one', '--words', 'two under one'], b);
-  e.ok(['sync'], b);
-  e.ok(['sync'], a);
-  e.ok(['sync'], b);
-  const halves = ['one', 'two'].flatMap((tag) => e.json(['show', `tag:${tag}`], a).history).filter((h) => /^(not )?put under /.test(h.what));
-  assert.equal(halves.length, 2);
-
-  for (const at of [a, b]) {
-    const parents = Object.fromEntries(e.json(['list', 'tags'], at).tags.map((t) => [t.tag, t.parent]));
-    const taken = Object.entries(parents).filter(([, p]) => p);
-    assert.equal(taken.length, 1, `${at.cwd}: one half of the loop stands`);
-    const [child, parent] = taken[0];
-    const refused = e.json(['show', `tag:${parent}`], at).history.at(-1);
-    assert.equal(refused.what, `not put under ${child}: ${child} stood under it, and a tag is never its own ancestor`);
-    assert.deepEqual(e.json(['show', `tag:${parent}`], at).ancestors, []);
-    assert.deepEqual(e.json(['show', `tag:${child}`], at).ancestors, [parent]);
-  }
-  assert.deepEqual(e.json(['list', 'tags'], a).tags.map((t) => [t.tag, t.parent]), e.json(['list', 'tags'], b).tags.map((t) => [t.tag, t.parent]));
-
-  const [child, parent] = Object.entries(Object.fromEntries(e.json(['list', 'tags'], a).tags.map((t) => [t.tag, t.parent]))).find(([, p]) => p);
-  const refused = `tag ${parent} not put under ${child}: ${child} stood under it, and a tag is never its own ancestor`;
-  const filed = e.ok(['filed', '--words', parent === 'two' ? 'two under one' : 'one under two'], a);
-  assert.match(filed, new RegExp(`^  ${refused.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
-  assert.doesNotMatch(filed, new RegExp(`tag ${parent} put under ${child}`));
 }));
 
 test('a tag holds the cards of the tags under it: its progress, its closing question, putting it away, a later until it and its gate', withEnv({}, (e) => {

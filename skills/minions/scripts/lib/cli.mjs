@@ -1,5 +1,4 @@
 import { findCommand, parseArgs } from './args.mjs';
-import { isPresent, refuseTrial } from './trial.mjs';
 import { COMMANDS, commandHelp, droppedFlags, isRead, records, loadModule, loadedModule, unknownFlag } from './commands.mjs';
 import { Ctx, ownName } from './context.mjs';
 import { inOwnRun, refuseInRun } from './ofrun.mjs';
@@ -63,7 +62,6 @@ export function cli(argv, { cwd, env, stdin }) {
   // what follows -- is the command use runs, with its own flags, so use reads its arguments itself
   if (command === 'use') return loadModule(spec.run.mod).then((m) => m.useMain(argv.slice(index + 1), { cwd, env }));
   let ctx;
-  let warning = null;
   let copyWarning = null;
   // a program reads the answer on standard output, whatever went wrong; the command itself says what it knows of its own failures
   const failProgram = (e) => {
@@ -94,7 +92,6 @@ export function cli(argv, { cwd, env, stdin }) {
         if (stop) process.stderr.write(stop + '\n');
       }
       if (!ctx.quiet) {
-        if (warning && !ctx.json) process.stdout.write(warning + '\n');
         if (ctx.json) process.stdout.write(JSON.stringify(result ?? { ok: true, said: ctx.said ?? null }) + '\n');
         else if (ctx.lines.length) process.stdout.write(ctx.lines.join('\n') + '\n');
       }
@@ -129,7 +126,6 @@ export function cli(argv, { cwd, env, stdin }) {
     }
     if (spec.root !== false) {
       const root = ctx.root;
-      refuseTrial(root, env);
       if (records(command, spec, args)) refuseInRun(env, root, command);
       if (command !== 'sync') {
         const { awaitsFirstSync, unsyncedClone } = loadedModule('./store.mjs');
@@ -142,10 +138,9 @@ export function cli(argv, { cwd, env, stdin }) {
       // a read tidies the record on the way, which a run of this board leaves to others
       const quiet = inOwnRun(env, root);
       // an act of the tidying would send what waits before sync could count it and say what became of it
-      const tidies = !quiet && !(command === 'sync' && isPresent(root));
+      const tidies = !quiet && !(command === 'sync');
       if (tidies) loadedModule('./runs.mjs').reconcileRuns(ctx);
       if (tidies) loadedModule('./owed.mjs').sweepOwed(ctx);
-      warning = loadedModule('./moves.mjs').dupWarning(ctx.board(), ctx.m);
       if (!quiet) loadedModule('./watch.mjs').noteLook(ctx, command);
       // an answer is not heard by the command that records it
       if (!quiet && command !== 'answer' && !spec.forProgram) ctx.heardWith = (acts) => loadedModule('./watch.mjs').heardBy(ctx, acts);

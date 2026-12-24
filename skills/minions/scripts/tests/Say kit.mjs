@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { SCRIPT, track } from './board.mjs';
-import { PRESENT, letPush, sameBoard, world } from './sync-kit.mjs';
+import { sameBoard, world } from './sync-kit.mjs';
 
 export const PERSON = 'Anna Nowak';
 export const AT = '2026-01-02T10:31:07Z';
@@ -45,7 +45,6 @@ export const rulesOf = (m, q) => m.json(['list', 'decisions', '--all']).decision
 export function shared(e, names = ['one', 'two']) {
   const w = world(e, names);
   const [one, ...rest] = names.map((n) => w[n].m);
-  letPush(one);
   const q = asked(one);
   for (const m of [one, ...rest, one]) m.ok(['sync']);
   return { ...w, ...Object.fromEntries(names.map((n) => [n, w[n].m])), clones: Object.fromEntries(names.map((n) => [n, w[n].dir])), q };
@@ -56,13 +55,13 @@ export const quoted = (args) => args.map((a) => `'${String(a).replaceAll("'", "'
 export const hook = (dir, name, lines) => fs.writeFileSync(path.join(dir, 'hooks', name), `#!/bin/sh\n${lines}\n`, { mode: 0o755 });
 export const unhook = (dir, name) => fs.rmSync(path.join(dir, 'hooks', name));
 export const gitOf = (dir) => path.join(dir, '.git');
-// lines that run when a clone hands its writes over, before the remote takes them. A push of the new form runs no hook of the clone, so the remote runs them
-const handing = (origin, dir) => (PRESENT ? [origin, 'pre-receive'] : [gitOf(dir), 'pre-push']);
-export const beforeTaken = (origin, dir, lines) => hook(...handing(origin, dir), lines);
-export const nothingBefore = (origin, dir) => unhook(...handing(origin, dir));
-// `pid`: a file that gets the id of the process, for a hook that ends it; `room`: how many blocks of 512 bytes a file it writes may hold
+// lines the remote runs before it takes the writes a clone hands over: a push of the record runs no hook of the clone
+export const beforeTaken = (origin, lines) => hook(origin, 'pre-receive', lines);
+export const nothingBefore = (origin) => unhook(origin, 'pre-receive');
+// `pid`: a file that gets the id of the process, for a hook that ends it; `room`: how many blocks of 512 bytes a file it writes may hold;
+// git is then the machine's own, since the one that counts its starts (scripts/test.sh) writes a file that is longer than that
 export const inProcess = (e, m, args, { pid, room } = {}) => new Promise((resolve) => {
-  const [program, ...rest] = [...(room ? ['sh', '-c', `trap '' XFSZ; ulimit -c 0; ulimit -f ${room}; exec "$@"`, 'sh'] : []), process.execPath, SCRIPT, ...args];
+  const [program, ...rest] = [...(room ? ['sh', '-c', `trap '' XFSZ; ulimit -c 0; ulimit -f ${room}; PATH="/usr/bin:$PATH"; exec "$@"`, 'sh'] : []), process.execPath, SCRIPT, ...args];
   const child = track(spawn(program, rest, { cwd: m.dir, env: e.env({ MINIONS_WORKTREES: undefined }), stdio: ['ignore', 'pipe', 'pipe'] }));
   if (pid) fs.writeFileSync(pid, String(child.pid));
   let out = '';

@@ -3,7 +3,7 @@ import { parseArgs } from './args.mjs';
 import { spawn } from './spawns.mjs';
 import { launchSpec } from './runners.mjs';
 import { SEND_LIMIT_MS, carryLetter, letterEnd } from './letters.mjs';
-import { eventsMark } from './store.mjs';
+import { markOf } from './record/door.mjs';
 import { realMs } from './clock.mjs';
 import { watchEvents, answerEvents, leadThread, leadOf, setLeadThread, endedTitle, lookOf, silentSince, SENT_FILE } from './watch.mjs';
 import { GONE } from './t3flow.mjs';
@@ -199,7 +199,7 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
       if (await learnTitle(ctx, env)) shut.set(root, { record, at });
     }
     const look = lookOf(ctx);
-    const mark = `${eventsMark(root)}\n${look ?? ''}`;
+    const mark = `${markOf(root)}\n${look ?? ''}`;
     const last = looks.get(root);
     if (last && last.thread === thread && at < last.retry) return 0;
     const file = ctx.local(SENT_FILE);
@@ -217,7 +217,7 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
     }
     if (last && last.thread === thread && at - last.at < (soon ? LEAD_SEND.lookMs : LEAD_SEND.idleLookMs)) return 0;
     looks.set(root, { at, mark, thread, look, retry: 0, waits: false });
-    const read = eventsMark(root);
+    const read = markOf(root);
     const state = readJson(file, {});
     const same = state.thread === thread;
     const before = state.sent ?? {};
@@ -237,7 +237,7 @@ export function makeLeadSender({ env = process.env, send = null, say = () => {},
     };
     let { sent, fresh, sends, keep } = weigh();
     // gathering takes a while on a large board: what was answered meanwhile is not sent
-    if (sends && eventsMark(root) !== read) {
+    if (sends && markOf(root) !== read) {
       ctx.invalidate();
       ({ sent, fresh, sends, keep } = weigh());
     }

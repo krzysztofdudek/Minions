@@ -1,8 +1,8 @@
-// What the acts of a shared board of the new form of the record leave to say beside the answer of a command: what waits on this machine, what was set aside,
+// What the acts of a shared board leave to say beside the answer of a command: what waits on this machine, what was set aside,
 // and what took another number.
 import { KINDS } from './ids.mjs';
 import { takeHeard } from './store.mjs';
-import { isPresent, presentKeeper } from './trial.mjs';
+import { asideOf } from './record/door.mjs';
 
 const asideText = ({ acts, why }) => `set aside, not on the board: ${acts.map(({ act, at }) => `${act} of ${at}`).join(', ')} · ${why}`;
 export const renumberedText = (list) => list.map(({ kind, from, to }) => `${KINDS[kind].prefix}${from} → ${KINDS[kind].prefix}${to}`).join(', ');
@@ -19,9 +19,7 @@ export function heardLines(ctx) {
 
 // the acts made here while the remote was away that did not fit what others had written
 export function asideLines(ctx) {
-  if (!isPresent(ctx.root)) return [];
-  const { aside } = presentKeeper(ctx.root);
-  const all = aside(ctx.root);
+  const all = asideOf(ctx.root);
   if (!all.length) return [];
   return [...all.map(asideText), `do: make again what still holds, as the board reads now, then take it out of ${ctx.local('aside.json')}`];
 }

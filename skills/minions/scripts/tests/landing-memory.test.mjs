@@ -6,7 +6,6 @@ import { commitFile, withEnv } from './board.mjs';
 import { board, sentBack, mend, PASSES } from './Mended findings kit.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { land } from '../lib/batches.mjs';
-import { forgetEvents } from '../lib/store.mjs';
 import { forgetProcessCaches } from '../lib/util.mjs';
 import { Board } from '../lib/state.mjs';
 
@@ -42,22 +41,22 @@ function ready(e, batches) {
 }
 
 // the board and its record are counted as live objects, not measured in heap bytes: on Node 20 a heap reading came out at zero or below for a board that holds tens of megabytes
-// the record freezes its events as it reads them, so they are marked as they are parsed
-class Read {}
+// what was read of the record is held as a map of its files by their names, so such a map is marked as it is filled
+class Read extends Map {}
+const ofCards = /^cards\/.+\.json$/;
 const live = (ctor) => v8.queryObjects(ctor, { format: 'count' });
 // the first search raises Node's experimental warning, whose stack keeps what was on it until the warning is printed: it is raised here, before any board exists
 live(Read);
 function marking(act) {
-  const parse = JSON.parse;
-  JSON.parse = (...a) => {
-    const v = parse(...a);
-    if (v && typeof v === 'object' && v.id && typeof v.n === 'number' && v.do) Object.setPrototypeOf(v, Read.prototype);
-    return v;
+  const { set } = Map.prototype;
+  Map.prototype.set = function (key, value) {
+    if (typeof key === 'string' && ofCards.test(key)) Object.setPrototypeOf(this, Read.prototype);
+    return set.call(this, key, value);
   };
   try {
     return act();
   } finally {
-    JSON.parse = parse;
+    Map.prototype.set = set;
   }
 }
 
@@ -65,13 +64,11 @@ function landingWaits(e, act) {
   // a test that ran before in this process leaves its record in the process's caches; in process mode (MINIONS_TEST_PROCESSES) no command clears them, so this test starts without them
   forgetProcessCaches();
   const ctx = engineCtx(e.dir, e.env());
-  forgetEvents(e.dir);
   marking(() => ctx.board());
   heapAfterGc();
   const held = { boards: live(Board), reads: live(Read) };
-  assert.ok(held.boards > 0 && held.reads > 0, `the board and its read of the record are not counted while held (${held.boards} boards, ${held.reads} events)`);
+  assert.ok(held.boards > 0 && held.reads > 0, `the board and its read of the record are not counted while held (${held.boards} boards, ${held.reads} readings)`);
   ctx.invalidate();
-  forgetEvents(e.dir);
   ctx.freeWhileWaiting = true;
   const waited = [];
   const before = ctx.beforeWait.bind(ctx);

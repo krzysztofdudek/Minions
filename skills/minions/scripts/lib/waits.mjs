@@ -38,7 +38,7 @@ function unlanded(ctx, b, nowMs) {
   const holders = new Holders(ctx, { nowMs });
   const out = [];
   for (const x of b.openBatches()) {
-    if (b.deliversPr(x.repo ?? null) || x.state !== 'reported' || ctx.awayBatch(x) || b.needsReview(x) || b.batchHold(x) || liveAgent(b, x.id) || reportInFlight(ctx.root, x.id) || landsAfter(ctx, x)) continue;
+    if (b.deliversPr(x.repo ?? null) || x.state !== 'reported' || b.needsReview(x) || b.batchHold(x) || liveAgent(b, x.id) || reportInFlight(ctx.root, x.id) || landsAfter(ctx, x)) continue;
     if (landingRuns(ctx.repoDir(x.repo ?? null, { quiet: true }))) continue;
     if (b.engine.on && (b.config.get('land.auto') || x.own) && holders.batch(x).held) continue;
     const at = x.reports[x.reports.length - 1]?.at ?? x.at;

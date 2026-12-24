@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { cloneRepo, git, withEnv, wtOf } from '../board.mjs';
-import { ON_TRIAL, WORDS } from '../Shared present kit.mjs';
+import { NO_REPO, WORDS } from '../Shared board kit.mjs';
 import { brings, builds, holds, lands, reports, shopsWithTwoCards, tipOf } from '../Two shops kit.mjs';
 
-test('with deliver push a batch dispatched on one clone after a card landed on another starts from code that holds that card, and each landing is on the branch of the remote', withEnv(ON_TRIAL, (e) => {
+test('with deliver push a batch dispatched on one clone after a card landed on another starts from code that holds that card, and each landing is on the branch of the remote', withEnv(NO_REPO, (e) => {
   const { one, two, code, cards: [opens, shuts] } = shopsWithTwoCards(e);
   const before = tipOf(two.shop);
   brings(one, 'by hand.txt');
@@ -24,7 +24,7 @@ test('with deliver push a batch dispatched on one clone after a card landed on a
   assert.equal(tipOf(two.shop), tipOf(code));
 }));
 
-test('with deliver pr a batch dispatched on one clone after a card landed on another starts from code that holds that card', withEnv(ON_TRIAL, (e) => {
+test('with deliver pr a batch dispatched on one clone after a card landed on another starts from code that holds that card', withEnv(NO_REPO, (e) => {
   const { one, two, code, cards: [opens, shuts] } = shopsWithTwoCards(e, 'pr');
   const before = tipOf(two.shop);
   const wt = builds(one, opens, 'opens.txt');
@@ -41,7 +41,7 @@ test('with deliver pr a batch dispatched on one clone after a card landed on ano
   assert.ok(holds(wtOf(two.ok('dispatch', String(shuts))), 'opens.txt'));
 }));
 
-test('on a shared board a card of a repository that keeps its landings on one machine is not dispatched, and the refusal prints the commands that take the owner\'s words for push and for pr', withEnv(ON_TRIAL, (e) => {
+test('on a shared board a card of a repository that keeps its landings on one machine is not dispatched, and the refusal prints the commands that take the owner\'s words for push and for pr', withEnv(NO_REPO, (e) => {
   const { one, there, cards: [opens] } = shopsWithTwoCards(e, 'local');
   const was = there();
   const said = one.refused('dispatch', String(opens));
@@ -65,7 +65,7 @@ test('on a shared board a card of a repository that keeps its landings on one ma
   assert.match(one.ok('dispatch', String(opens)), /^B1 open/m);
 }));
 
-test('no card of a shared board starts while the remote of its code cannot be fetched', withEnv(ON_TRIAL, (e) => {
+test('no card of a shared board starts while the remote of its code cannot be fetched', withEnv(NO_REPO, (e) => {
   const { one, code, cards: [opens] } = shopsWithTwoCards(e);
   fs.renameSync(code, `${code}.away`);
   assert.match(one.refused('dispatch', String(opens)), new RegExp(`git could not fetch main from origin \\(.*\\), so nobody can tell what other machines landed: card ${opens} stays in Ready`));

@@ -39,12 +39,12 @@ function namesNothing(apart, upTo) {
   const after = `after ${upTo} acts, the last ${apart[upTo - 1].do}`;
   assert.deepEqual(namesInShared(board, files), [], after);
   const there = onAnotherMachine(files);
-  assert.equal(there.batches.size + there.runs.size + there.reviews.size + there.agents.size + there.leads.size, 0);
+  assert.equal(there.batches.size + there.runs.size + there.reviews.size + there.agents.size, 0);
   assert.deepEqual(writeBoard(there).shared, files.shared, after);
   return { board, files, there };
 }
 
-test('what every machine of a board gets names no batch, run, review, agent or call of a lead of another machine, no process and no thread, after any act, and another machine writes it back as it came', withEnv({}, (e) => {
+test('what every machine of a board gets names no batch, run, review or agent of another machine, no process and no thread, after any act, and another machine writes it back as it came', withEnv({}, (e) => {
   const { acts, back } = worked(e);
   const batch = acts.filter((x) => x.do === 'batch.open').at(-1).id;
   for (const line of [acts, withAgents(acts.slice(0, back), batch), lookedAtInReview()]) {
@@ -89,15 +89,16 @@ test('every act the tool knows can be said by the owner, and whatever field of i
     for (const [kind, ofWork] of ACTS) {
       const said = numberedApart(saidByHim(line, kind, ofWork));
       const { board, files } = namesNothing(said, said.length);
-      const his = board.ownerActs.at(-1);
+      const alone = ['engine', 'config'].includes(kind) && board.ownerActsHere.at(-1)?.do === kind;
+      const his = (alone ? board.ownerActsHere : board.ownerActs).at(-1);
       assert.equal(his.do, kind);
       assert.deepEqual(differences(readFiles(files), board).found, [], kind);
-      if (!ofWork && line === small) told.push(structuredClone(his));
+      if (!ofWork && !alone && line === small) told.push(structuredClone(his));
     }
   }
   const board = boardOf(numberedApart(small));
-  const things = ['batches', 'runs', 'reviews', 'agents', 'leads'].flatMap((part) => [...board[part].keys()].slice(-1));
-  assert.equal(things.length, 5);
+  const things = ['batches', 'runs', 'reviews', 'agents'].flatMap((part) => [...board[part].keys()].slice(-1));
+  assert.equal(things.length, 4);
   // every field of each act but its own name, moment and author, and one that nobody has written yet
   const HIS = ['id', 'n', 'at', 'do', 'by', 'via', 'words'];
   for (const his of told) for (const field of [...Object.keys(his).filter((key) => !HIS.includes(key)), 'newField']) his[field] = things.map(everyWay);
@@ -259,7 +260,7 @@ test('a board planted with thousands of acts is looked at through the acts its c
 
 test('a text of a shared file that was written round the speller is told by the gate: a name or an id at a place of the tool, a process, a thread or a number of one machine', () => {
   const board = boardOf(lookedAtInReview());
-  const names = namesOf(Object.fromEntries(['batches', 'runs', 'reviews', 'agents', 'leads'].map((part) => [part, board[part]])));
+  const names = namesOf(Object.fromEntries(['batches', 'runs', 'reviews', 'agents'].map((part) => [part, board[part]])));
   const toldOf = (text) => {
     const told = [];
     passText('cards/0/2.json', text, names, (what) => told.push(what));
@@ -349,7 +350,7 @@ test('each open batch is one file with its reviews and agents, and what is only 
   assert.deepEqual(file['its agents'].map((a) => [a.no, a.state]), [[1, 'limit'], [2, 'running']]);
   const log = names.filter((name) => name.startsWith('log/2')).map((name) => name.replace(/^log\/\d{4}-\d\d-\d\d\//, ''));
   assert.deepEqual(log.filter((name) => name.startsWith('R')).length, board.runs.size);
-  assert.deepEqual(log.filter((name) => /^[BL]\d+\.json$/.test(name)), ['B1.json', 'L1.json']);
+  assert.deepEqual(log.filter((name) => /^B\d+\.json$/.test(name)), ['B1.json']);
   const ended = writeBoard(boardOf(acts)).own;
   assert.deepEqual([...ended.keys()].filter((name) => /^work\/([BVAL ]|\d)/.test(name)), []);
   assert.ok([...ended.keys()].some((name) => /^log\/[^/]+\/B2\.json$/.test(name)));

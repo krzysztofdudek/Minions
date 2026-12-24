@@ -1,7 +1,7 @@
 import { isAbout } from './about.mjs';
 import { notedBack } from './tally.mjs';
 import fs from 'node:fs';
-import { ruleless, rulelessLines } from './news.mjs';
+import { ruleless, rulelessLines, stoppedOn } from './news.mjs';
 import { git, dirtyFiles, revParse, isAncestor, topLevel, deadlineOf } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { breaksText } from './breaks.mjs';
@@ -410,13 +410,15 @@ function leftLines(b, batch) {
 
 function answeredLines(b, batch, f) {
   const cards = b.cardsOf(batch.active);
-  const first = Math.min(...(f.questions ?? []).map((id) => b.questions.get(id)?.n ?? f.n), f.n);
-  const qs = [...b.questions.values()].filter((q) => q.n >= first && cards.some((c) => isAbout(b, q, c))).sort((x, y) => x.n - y.n);
-  const lines = qs.map((q) => `- card ${cards.filter((c) => isAbout(b, q, c)).map((c) => c.no).join(' ')} stopped on Q${q.no}: "${cut(q.text, 300)}" ${q.answer ? `Answer${personAt(q.answer) ? ` from ${personAt(q.answer).name}` : ''}: "${q.answer.text}"` : 'Not answered yet.'}`);
+  const asked = stoppedOn(b, f.questions ?? []);
+  const first = Math.min(...asked.map(({ q }) => q.n), f.n);
+  const later = [...b.questions.values()].filter((q) => q.n >= first && !asked.some((x) => x.q === q)).map((q) => ({ on: b, q }));
+  const qs = [...asked, ...later].map(({ on, q }) => ({ q, about: cards.filter((c) => isAbout(on, q, c)) })).filter((x) => x.about.length).sort((x, y) => x.q.n - y.q.n);
+  const lines = qs.map(({ q, about }) => `- card ${about.map((c) => c.no).join(' ')} stopped on Q${q.no}: "${cut(q.text, 300)}" ${q.answer ? `Answer${personAt(q.answer) ? ` from ${personAt(q.answer).name}` : ''}: "${q.answer.text}"` : 'Not answered yet.'}`);
   for (const c of cards) {
-    if (c.kind === 'defect' && qs.some((q) => q.answer && isAbout(b, q, c))) lines.push(`- card ${c.no} is a defect: if the answer rules to land its work with the card back in Ready, report it stuck with "reproduced": false and say in its note what the answer ruled; the commits made before the question then land, and the card waits in Ready`);
+    if (c.kind === 'defect' && qs.some(({ q, about }) => q.answer && about.includes(c))) lines.push(`- card ${c.no} is a defect: if the answer rules to land its work with the card back in Ready, report it stuck with "reproduced": false and say in its note what the answer ruled; the commits made before the question then land, and the card waits in Ready`);
   }
-  lines.push(...landedWaitLines(b, batch, cards.filter((c) => qs.some((q) => isAbout(b, q, c)))));
+  lines.push(...landedWaitLines(b, batch, cards.filter((c) => qs.some(({ about }) => about.includes(c)))));
   if (committedBeyondTarget(b, batch)) lines.push('- the work committed before the question is on your branch: continue from it, commit, report every card again');
   return lines;
 }
@@ -529,7 +531,6 @@ export function workerBrief(ctx, batch) {
     if (c.unreproduced) cl.push(`   not reproduced by the worker of ${b.label(c.unreproduced.batch)}: ${c.unreproduced.note ?? 'it left no note'}`);
     if (c.seen) cl.push(`   seen broken: ${c.seen}`);
     cl.push(...returnedLines(b, c));
-    if (c.unshownWork) cl.push(`   no command shows its fault: the lead took it into work on "${c.unshownWork.note}"`);
     cl.push(...docLines(ctx, c, budget));
     cl.push(...(c.brings ? leafLines(ctx, c, budget, reqShown) : requirementLines(ctx, c, budget, reqShown)));
     cl.push(...exhibitLines(ctx, c));
@@ -636,7 +637,7 @@ export function workerBrief(ctx, batch) {
     `${k++}. A criterion that needs the owner's act waits on him and stops nothing else: report that card done and name the criterion in its proof. A card reported stuck is {"state": "stuck", "note": "<the question>"}.` + (cards.some((c) => c.kind === 'defect') ? ' A defect no command shows: work it by its criteria, and say in the proof what you tried.' : ''),
     ...waitingItems(b, batch, cards).map((text) => `${k++}. ${text}`),
     `${k++}. ${plainOwn ? 'Done' : 'Everything committed'}: write your report as JSON into this file, with your file tool, not the shell:`,
-    inboxFile(ctx, `B${batch.first}`),
+    inboxFile(ctx, `B${batch.no}`),
     '',
     `{"cards": ${example},`,
     ...(landsCommit ? [' "landing_message": "the landing commit\'s message, by the repository\'s rules",'] : []),
@@ -835,7 +836,7 @@ function findingBrief(ctx, review, { code, fromEnv }) {
   const from = b.reviews.get(review.finding.slice(0, at));
   const f = from.verdict.findings[Number(review.finding.slice(at + 1))];
   const cards = b.cardsOf(f.about ? [f.about] : batch.active);
-  const lbl = `V${review.first}`;
+  const lbl = `V${review.no}`;
   const out = [`# Reviewer brief · review V${review.no} of finding ${label} on batch B${batch.no}`];
   out.push(`Another reviewer confirmed this finding, and it keeps the batch from landing. Judge the finding itself, not the rest of the work. The work stands at ${short(review.to)} in ${reviewCheckout(ctx, review)}. Change no file there.`, NO_USER, DECIDE_FINDING);
   const dec = decisions(b, 'reviewer', cards);
@@ -918,7 +919,7 @@ function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const green = runs.filter((r) => r.exit === 0).pop() ?? runs.pop();
   const logRef = green ? `\`${ctx.cmd(`log R${green.no}`)}\` shows its output.` : `\`${ctx.cmd('runs')}\` lists what ran.`;
   const critical = !debt && cards.some((c) => c.class === 'critical');
-  const lbl = `V${review.first}`;
+  const lbl = `V${review.no}`;
   let rule4 = debt ? '4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a result or a command that fails now shows it.' : '4. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and a result or a command that fails now shows it.';
   if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no result and no command can show (a design or security argument) may come with neither; say exactly what breaks and for whom.';
   if (swaps.length) rule4 += ' This batch replaces a probe of its own card: a finding that the replacement is wrong may block with neither; say what the old probe guarded and the new one does not.';

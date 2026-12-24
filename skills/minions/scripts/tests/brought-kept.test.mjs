@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv } from './helpers.mjs';
-import { actOfOldTool } from './record.mjs';
+import { plantedAct } from './record.mjs';
 import { fold } from '../lib/state.mjs';
 
 const words = ['--words', 'tak'];
 const owner = (e, args, opts) => e.ok([...args, ...words], opts);
-// a record holds a file for each writer: what the test adds as an older one is read where its number puts it
+// a record holds a file for each writer: what the test plants is read where its number puts it
 const read = (e) => fold(e.events().sort((x, y) => x.n - y.n));
 const card = (e, no) => read(e).find('card', no);
 const said = (e, no) => card(e, no).criteria.map((c) => c.text);
@@ -44,9 +44,9 @@ test('an edit changes what a card names and gives it no text, an older card take
   refused(e, ['edit', '4', '--result', 'record', ...words], /brings the code to a requirement and holds no text: a matter has words of its own/);
   refused(e, ['edit', '4', '--kind', 'defect', ...words], /card 4 has neither a failing test nor a command/);
 
-  // a record of a card filed with its own words, as older boards hold them
-  actOfOldTool(e.dir, { do: 'card.add', no: 5, title: 'print the footer', plain: 'A footer.', criteria: [{ text: 'the footer prints', by: 'see' }], kind: 'task', from_cards: [card(e, 3).id], rank: 5 });
-  assert.deepEqual([card(e, 5).title, said(e, 5)], ['print the footer', ['the footer prints']], 'an older card keeps its words');
+  // a card filed with its own words, as the tool files some itself
+  plantedAct(e.dir, { do: 'card.add', no: 5, title: 'print the footer', plain: 'A footer.', criteria: [{ text: 'the footer prints', by: 'see' }], kind: 'task', from_cards: [card(e, 3).id], rank: 5 });
+  assert.deepEqual([card(e, 5).title, said(e, 5)], ['print the footer', ['the footer prints']], 'it keeps its words');
   refused(e, ['edit', '5', '--title', 'print a footer', ...words], /card 5 changes the product, so it holds no text of its own: .* so it takes no title; nothing is recorded/);
   e.ok(['edit', '5', '--under', '2.1']);
   assert.deepEqual([card(e, 5).title, card(e, 5).plain, said(e, 5)], ['invoices add up (criterion 1)', 'Every invoice adds up.', ['every total adds up']]);

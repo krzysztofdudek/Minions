@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cloneRepo, commitFile, git, withEnv } from '../board.mjs';
 import { PAGE, endBy, entryOf, pageOn, passkey, shownFor, vouchedBy } from '../Keys kit.mjs';
-import { ON_TRIAL, sharedBoard } from '../Shared present kit.mjs';
+import { NO_REPO, sharedBoard } from '../Shared board kit.mjs';
 
 const LIST = '.minions/people.json';
 const refused = (r, code) => assert.deepEqual([r.exit, r.code], [1, code], r.why);
@@ -249,7 +249,7 @@ test('where work lands straight onto the branch of the remote, a key counts at o
   assert.equal(git(origin, 'rev-parse', 'refs/heads/main'), added.commit);
 }));
 
-test('the list of a shared board goes to the other computers at once, and two keys that end each other never both go', withEnv(ON_TRIAL, (e) => {
+test('the list of a shared board goes to the other computers at once, and two keys that end each other never both go', withEnv(NO_REPO, (e) => {
   const { origin, machines: [one, two], there } = sharedBoard(e);
   const pageOf = (m) => pageOn((args) => m.runAs(args), e.base);
   for (const m of [one, two]) m.runAs = (args) => e.run(args, { cwd: m.dir, env: { MINIONS_WORKTREES: undefined, MINIONS_HOME: path.join(e.base, `home of ${m.name}`) } });
@@ -295,18 +295,6 @@ test('a board in no repository has no place for keys and says so', withEnv({ git
   e.board();
   const page = pageOn((args) => e.run(args), e.base);
   refused(page.add('Alice', entryOf(passkey())), 'stopped');
-}));
-
-test('a shared board kept as entries sends its list only where pushing is allowed, and a key ends there with the newest entry', withEnv({ git: false }, (e) => {
-  const { origin, machines: [one] } = sharedBoard(e, ['one']);
-  const page = pageOn((args) => one.run(...args), e.base);
-  const key = passkey();
-  refused(page.add('Alice', entryOf(key)), 'stopped');
-  one.ok('set', 'sync.push', 'true', '--words', 'push it');
-  const added = page.add('Alice', entryOf(key));
-  assert.deepEqual([added.way, added.commit], ['direct', git(origin, 'rev-parse', 'refs/heads/main')]);
-  good(page.endOn(key, 'take it away'));
-  assert.equal(typeof page.list().people[0].keys[0].entry.until, 'string');
 }));
 
 test('an agent of the board looks at the keys and changes none', withEnv({}, (e) => {

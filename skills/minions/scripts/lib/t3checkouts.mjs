@@ -5,7 +5,7 @@ import path from 'node:path';
 import { git, worktreeList, dirtyFiles } from './git.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { threadInfo, threadAlive, runThreadInfo, usesWorkflows } from './t3flow.mjs';
-import { threadEnd, startedElsewhere } from './runners.mjs';
+import { threadEnd } from './runners.mjs';
 import { realpath, plural } from './util.mjs';
 import { realMs } from './clock.mjs';
 
@@ -40,7 +40,7 @@ function runHere(text) {
 }
 
 function writeLine(ctx, a, o) {
-  const line = `${JSON.stringify({ minions: 'checkout', agent: `A${a.first}`, ...o, at: new Date(realMs()).toISOString() })}\n`;
+  const line = `${JSON.stringify({ minions: 'checkout', agent: `A${a.no}`, ...o, at: new Date(realMs()).toISOString() })}\n`;
   try {
     fs.appendFileSync(agentLogPath(ctx.root, a), line);
   } catch {}
@@ -83,7 +83,7 @@ function dropT3Checkout(ctx, a, threadId, seen = null) {
 // a checkout that an open batch or review names is theirs: they remove it when they end
 function dropCheckout(ctx, a, wt) {
   const b = ctx.board();
-  const ent = b.batches.get(a.ref) ?? b.reviews.get(a.ref) ?? b.leads.get(a.ref) ?? null;
+  const ent = b.batches.get(a.ref) ?? b.reviews.get(a.ref) ?? null;
   const repoDir = ctx.repoDir(ent?.repo ?? null, { quiet: true });
   if (!repoDir) return { state: 'unknown' };
   if (!wt || !T3_CHECKOUT.test(path.basename(wt)) || !fs.existsSync(wt)) return { state: 'none' };
@@ -138,7 +138,7 @@ export function sweepT3Checkouts(ctx) {
   let removed = 0;
   let stays = 0;
   for (const a of b.agents.values()) {
-    if (a.state === 'running' || a.checkout || startedElsewhere(ctx, a)) continue;
+    if (a.state === 'running' || a.checkout) continue;
     const text = agentText(ctx.root, a, LOG_LIMIT);
     if (!text || finalHere(text)) continue;
     const r = dropEnded(ctx, a, text);

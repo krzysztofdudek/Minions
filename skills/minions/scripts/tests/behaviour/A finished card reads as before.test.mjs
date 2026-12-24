@@ -28,28 +28,61 @@ function finished(e) {
     e.ok(['report', label, '--done', 'all'], { cwd: wtOf(out) });
   }
   for (const no of [ruled, byHim]) e.ok(['done', String(no), '--note', 'painted']);
-  return { leaf, own, under, ruled, byHim, gone, found };
+  return { own, under, ruled, byHim, gone, found };
 }
 
-const read = (e, { leaf, own, under, ruled, byHim, gone, found }) => {
-  const asked = [
-    ['list'], ['list', 'cards', '--area', 'a'], ['list', 'cards', '--area', 'b'], ['list', 'cards', '--tag', 'door'], ['list', 'cards', '--column', 'done'],
-    ['list', 'areas'], ['list', 'tags'], ['list', 'decisions'], ['health'], ['health', 'let_in'], ['stats'], ['show', 'D1'], ['show', 'door'], ['show', 'release:1.0.0'],
-    ['show', String(leaf)], ['release', '1.0.0'],
-  ];
-  const said = Object.fromEntries(asked.map((args) => [args.join(' '), e.ok(args)]));
-  for (const no of [own, under, ruled, byHim, gone, found]) { const c = e.json(['show', String(no)]); assert.equal(['done', 'dropped'].includes(c.column), true, `${no} is ${c.column}\n${e.ok(['show', String(no)])}`); }
-  assert.match(said['health let_in'], /: 2 \(/);
-  assert.match(said['show D1'], /let in 2 cards:/);
-  return said;
-};
+// what each command says of the finished cards, by the numbers they got
+const SAID = [
+  [['list', 'cards'], `6 · paint the gate   [priority 2 · routine · area c] · done
+1 · the product   [standard (default) · requirement] · delivered: by the requirements under it on DATE at HASH · holds 1 agreed requirement: 1 delivered
+2 · the product works   [standard (default) · requirement] · delivered: its own criteria proven on the target on DATE at HASH · 3 cards came from it, all done
+8 · the product works (criterion 4)   [standard (default) · area b] · done
+3 · the product works (criterion 1)   [routine · area a · release:1.0.0] · done
+4 · the product works (criterion 2)   [standard (default) · area b] · done
+5 · paint the door   [standard (default) · hard · area b · door] · done
+7 · the product works (criterion 3)   [standard (default) · area d] · dropped`],
+  [['list', 'cards', '--area', 'b'], `8 · the product works (criterion 4)   [standard (default) · area b] · done
+4 · the product works (criterion 2)   [standard (default) · area b] · done
+5 · paint the door   [standard (default) · hard · area b · door] · done`],
+  [['list', 'cards', '--tag', 'door'], '5 · paint the door   [standard (default) · hard · area b · door] · done'],
+  [['list', 'cards', '--column', 'done'], `6 · paint the gate   [priority 2 · routine · area c] · done
+8 · the product works (criterion 4)   [standard (default) · area b] · done
+3 · the product works (criterion 1)   [routine · area a · release:1.0.0] · done
+4 · the product works (criterion 2)   [standard (default) · area b] · done
+5 · paint the door   [standard (default) · hard · area b · door] · done`],
+  [['list', 'areas'], `a · 1 done · no batch open
+b · 3 done · no batch open
+c · 1 done · no batch open
+d · 1 dropped · no batch open`],
+  [['list', 'tags'], `release:
+  release:1.0.0 · open · 1 done
+no family:
+  door · open · 1 done`],
+  [['show', 'D1'], `D1 (owner: "go") [area b]: matters in area b go in by themselves
+in force · reaches every brief holding area b or an area under it · accepts area:b
+built under it: B2 (landed) B3 (landed)
+let in 2 cards:
+  5 · paint the door   [hard · area b · door] (done)
+  8 · the product works (criterion 4)   [area b] (done)`],
+  [['show', 'door'], `door 1/1 · open
+cards:
+  5 · paint the door   [hard · area b · door] (done)`],
+  [['show', 'release:1.0.0'], `release:1.0.0 1/1 · open
+cards:
+  3 · the product works (criterion 1)   [routine · area a · release:1.0.0] (done)`],
+];
+const LINES = [
+  [['health', 'let_in'], 'cards let in without the owner: 2 (under 1, decision 1)'],
+  [['stats'], 'cards: delivered 2 · done 5 · dropped 1 | requirement 2 · task 6'],
+  [['show', '2'], 'came from it: 3 the product works (criterion 1) (done) · 4 the product works (criterion 2) (done) · 7 the product works (criterion 3) (dropped) · 8 the product works (criterion 4) (done)'],
+  [['release', '1.0.0'], '  2 · added · the product works · by 3 4 8'],
+];
 
-// times, commits and folders differ between any two boards
-const bare = (text) => text.replace(/minions-(suite|test)-[\w-]+/g, 'FOLDER').replace(/\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?/g, 'DATE').replace(/\b[0-9a-f]{7,40}\b/g, 'HASH').replace(/\b\d+(\.\d+)? ?(ms|s|min|h)\b/g, 'TIME');
+const bare = (text) => text.trim().replace(/\d{4}-\d{2}-\d{2}/g, 'DATE').replace(/\b[0-9a-f]{7,40}\b/g, 'HASH');
 
-test('a card that ended reads in every list, in health, in the statistics, in a rule, a tag and a requirement as it does on a board of event files', async (t) => {
-  const said = [];
-  for (const env of [{}, { MINIONS_TEST_PRESENT: '1' }]) await withEnv({ env }, (e) => said.push(read(e, finished(e))))(t);
-  const [events, record] = said;
-  for (const key of Object.keys(events)) assert.equal(bare(record[key]), bare(events[key]), `minions ${key}`);
-});
+test('a card that ended reads in every list, in health, in the statistics, in a rule, a tag and a requirement with its number, its title, its labels and how it ended', withEnv({}, (e) => {
+  const { own, under, ruled, byHim, gone, found } = finished(e);
+  assert.deepEqual([own, under, ruled, byHim, gone, found], [3, 4, 5, 6, 7, 8]);
+  for (const [args, text] of SAID) assert.equal(bare(e.ok(args)), text, `minions ${args.join(' ')}`);
+  for (const [args, line] of LINES) assert.ok(e.ok(args).split("\n").includes(line), `minions ${args.join(" ")}\n${e.ok(args)}`);
+}));

@@ -3,8 +3,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fold } from '../lib/state.mjs';
-import { readEvents, sharedEventsDir } from '../lib/store.mjs';
-import { isPresent } from '../lib/trial.mjs';
 import { idsIn, mayBeIds } from '../lib/record/domain/gate.mjs';
 import { namesOn, writeBoard } from '../lib/record/domain/board.mjs';
 import { actsOf } from './record.mjs';
@@ -86,10 +84,6 @@ export function firstUnwritten(acts, { last = LAST, same = Infinity } = {}) {
   return wrong;
 }
 
-const eventLines = (dir) => [path.join(dir, '.minions', 'events'), sharedEventsDir(dir)].filter((folder) => folder && fs.existsSync(folder))
-  .flatMap((folder) => fs.readdirSync(folder).filter((name) => name.endsWith('.jsonl')).map((name) => path.join(folder, name)))
-  .flatMap((file) => fs.readFileSync(file, 'utf8').split('\n').filter((line) => line.trim()));
-
 // The acts of the small board that stands for a planted one, with how firstUnwritten looks at them; lines: the acts of the planted one as JSON. They are read
 // only where they are wanted: there may be a hundred thousand.
 export function standingFor(lines) {
@@ -106,9 +100,8 @@ export function standingFor(lines) {
 }
 
 function actsToLookAt(dir) {
-  if (isPresent(dir)) return { acts: actsOf(dir) };
-  const lines = eventLines(dir);
-  return lines.length > PLANTED ? standingFor(lines) : { acts: readEvents(dir) };
+  const acts = actsOf(dir);
+  return acts.length > PLANTED ? standingFor(acts.map((act) => JSON.stringify(act))) : { acts };
 }
 
 export function everyActWritten(base) {

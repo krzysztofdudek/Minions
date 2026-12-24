@@ -63,7 +63,7 @@ test('the first sweep of an engine process removes the T3 checkout of an ended a
   const threads = { 'thread-1': first, 'thread-2': second };
   const agents = [endedAgent(e, 1, 'thread-1'), endedAgent(e, 2, 'thread-2')];
   const ctx = engineCtx(e.dir);
-  const board = { agents: new Map([[agents[0].id, agents[0]]]), batches: new Map(), reviews: new Map(), leads: new Map(), events: [], openBatches: () => [], openReviews: () => [], isOpenBatch: () => false };
+  const board = { agents: new Map([[agents[0].id, agents[0]]]), batches: new Map(), reviews: new Map(), events: [], openBatches: () => [], openReviews: () => [], isOpenBatch: () => false };
   ctx.board = () => board;
   const t0 = 1_900_000_000_000;
 

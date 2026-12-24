@@ -2,9 +2,7 @@
 // and at its next sync or round elsewhere.
 import fs from 'node:fs';
 import { haltRuns } from './runs.mjs';
-import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, startedElsewhere, markPaused, askToStop, agentThread, resumeStopped, isT3Runner } from './runners.mjs';
-import { writerId } from './store.mjs';
-import { splitId } from './ids.mjs';
+import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, markPaused, askToStop, agentThread, resumeStopped, isT3Runner } from './runners.mjs';
 import { cut, dirLock, readJson, writeJson } from './util.mjs';
 
 // { n, agents }: the stop this clone has said it carried out, and its agents that the stop ended, which its start resumes
@@ -19,7 +17,7 @@ export function stopOwnAgents(ctx) {
   const lines = [];
   const stopped = [];
   for (const a of b.agents.values()) {
-    if (a.state !== 'running' || startedElsewhere(ctx, a)) continue;
+    if (a.state !== 'running') continue;
     const on = a.ref ? ` on ${b.label(a.ref)}` : '';
     // T3's command line can cancel a workflow run but not interrupt a thread: a thread that works on past its run, or a plain thread, is asked to stop as well
     const lingering = lingeringThreadOf(ctx, a);
@@ -59,7 +57,7 @@ export function obeyBoardStop(ctx) {
     const paused = ctx.board().paused;
     const was = readJson(stopFile(ctx), null);
     // whatever still runs on a stopped board is stopped, however it came to run
-    const works = () => [...ctx.board().agents.values()].some((a) => a.state === 'running' && !startedElsewhere(ctx, a));
+    const works = () => [...ctx.board().agents.values()].some((a) => a.state === 'running');
     if (paused && !paused.soft) return was?.n === paused.n && !works() ? null : 'stop';
     return !paused && was ? 'start' : null;
   };
@@ -80,9 +78,8 @@ export function obeyBoardStop(ctx) {
     if (due !== 'start') return [];
     reconcileAgents(ctx);
     const b = ctx.board();
-    const writer = writerId(ctx.root);
     const ids = new Set(readJson(stopFile(ctx), {}).agents ?? []);
-    const { resumed } = resumeAgents(ctx, [...b.agents.values()].filter((a) => ids.has(a.id) && a.state === 'paused' && splitId(a.id)[0] === writer));
+    const { resumed } = resumeAgents(ctx, [...b.agents.values()].filter((a) => ids.has(a.id) && a.state === 'paused'));
     if (ctx.board().paused) return [];
     forgetBoardStop(ctx);
     return resumed.length ? [`the board is started again: ${resumed.map(([a]) => b.label(a)).join(', ')} ${resumed.length === 1 ? 'goes' : 'go'} on here`] : [];

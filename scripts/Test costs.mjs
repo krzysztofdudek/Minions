@@ -13,6 +13,7 @@ const COMMON = { git: 2_500, node: 200, docker: 20 };
 // only fall. Set on 23 December 2026 from a run of the whole set.
 const COSTLY = {
   'CI command.test.mjs': { node: 300 },
+  'day-memory.test.mjs': { git: 4000 },
   'Findings outlive their card.test.mjs': { git: 6800, node: 450 },
   'git.test.mjs': { git: 2500 },
   'Homes of findings put away.test.mjs': { git: 7700, node: 500 },
@@ -32,14 +33,13 @@ const COSTLY = {
   'push-ci-runs.test.mjs': { git: 5100, node: 1000 },
   'push-defects.test.mjs': { node: 300 },
   'push-groups.test.mjs': { git: 5500, node: 1000 },
-  'question-about.test.mjs': { git: 5800 },
+  'question-about.test.mjs': { git: 6400 },
   'question-waits.test.mjs': { git: 2700 },
   'remote.test.mjs': { git: 2600 },
   'shared-box.test.mjs': { node: 1500 },
   'shared-record-acts.test.mjs': { git: 8400 },
   'spawns.test.mjs': { node: 600 },
   'stacked-pr.test.mjs': { git: 2800 },
-  'sync-labels.test.mjs': { git: 4600 },
   'sync.test.mjs': { git: 2600 },
   't3-workflow-checkouts.test.mjs': { node: 600 },
   't3-workflow-runs.test.mjs': { node: 300 },

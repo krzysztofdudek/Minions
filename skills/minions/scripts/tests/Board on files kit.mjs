@@ -12,7 +12,7 @@ import { cardKept } from '../lib/record/domain/cards.mjs';
 import { changeKept, pruningKept } from '../lib/record/domain/changes.mjs';
 import { NOT_WRITTEN } from '../lib/record/domain/kinds.mjs';
 import { cardOfMerge } from '../lib/record/domain/put-offs.mjs';
-import { GONE_SETTINGS, isOfMachine } from '../lib/record/domain/settings.mjs';
+import { isOfMachine } from '../lib/record/domain/settings.mjs';
 import { changesBetween, readBoard, readThing, writeBoard as writeAsItStands } from '../lib/record/domain/board.mjs';
 
 const byKey = (map) => new Map([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -33,7 +33,7 @@ const BY_NAME = {
   sources: byKey,
   cis: byKey,
   lasts: (lasts) => ({ ...lasts, redCi: byKey(lasts.redCi), known: byKey(lasts.known) }),
-  proofs: (p, board) => ({ ...p, last: byKey(p.last), whole: byKey(p.whole), tests: nested(p.tests), waiting: filled(new Map([...p.waiting].map(([id, slots]) => [id, standing(slots, board)]))), hears: new Map([...filled(p.hears)].map(([check, ids]) => [check, inOrder(ids)])), defects: byKey(p.defects), parents: inOrder([...p.parents].filter((id) => p.requirements.some((req) => req.from_cards.includes(id)))), requirements: p.requirements.map((req) => req.id).sort() }),
+  proofs: (p, board) => ({ ...p, last: byKey(p.last), tests: nested(p.tests), waiting: filled(new Map([...p.waiting].map(([id, slots]) => [id, standing(slots, board)]))), hears: new Map([...filled(p.hears)].map(([check, ids]) => [check, inOrder(ids)])), defects: byKey(p.defects), parents: inOrder([...p.parents].filter((id) => p.requirements.some((req) => req.from_cards.includes(id)))), requirements: p.requirements.map((req) => req.id).sort() }),
 };
 
 // What a file says in fields of the record's own comes back as the same thing in new objects: a field that holds nothing is one that is missing, and nobody asks
@@ -45,8 +45,8 @@ function bare(x) {
   return Object.fromEntries(Object.entries(x).filter(([, value]) => value != null).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, value]) => [key, bare(value)]));
 }
 // the settings of the board stand before those of the machine; among each their order says which check is the first
-const byHome = (raw) => new Map(Object.entries(raw).filter(([key]) => !GONE_SETTINGS.includes(key)).sort(([a], [b]) => isOfMachine(a) - isOfMachine(b)).map(([key, one]) => [key, bare(one)]));
-const TOLD = { decisions: bare, questions: bare, duties: bare, dups: bare, series: bare, init: bare, cfgRaw: byHome, laters: (map) => bare(byKey(map)), waits: (map) => bare(byKey(map)) };
+const byHome = (raw) => new Map(Object.entries(raw).sort(([a], [b]) => isOfMachine(a) - isOfMachine(b)).map(([key, one]) => [key, bare(one)]));
+const TOLD = { decisions: bare, questions: bare, duties: bare, series: bare, init: bare, cfgRaw: byHome, laters: (map) => bare(byKey(map)), waits: (map) => bare(byKey(map)) };
 
 const ended = (keptOf) => (map, board) => new Map([...map].map(([id, thing]) => [id, keptOf(thing, board)]));
 // what stood beside a thing that ended went with its file: the texts of a matter, and that it was put off
@@ -112,7 +112,7 @@ export function differences(got, want, most = 5) {
     compare(a, b, part, { pairs, found: here, most, told: part === 'cards' || part === 'changes' });
     return here;
   });
-  if (got.config.raw !== got.cfgRaw || got.config.history !== got.cfgHistory) found.push('config: its settings are not those of the board');
+  if (got.config.raw !== got.cfgRaw) found.push('config: its settings are not those of the board');
   return { parts: parts.length, found };
 }
 
@@ -203,7 +203,7 @@ export function goneOnFrom(events, cuts) {
   return [];
 }
 
-// what lies in the store of a trial board: { file: what it holds }, but for the lists, of its newest state, or of the state before its last write, and what its last writes say
+// what lies in the store of a board: { file: what it holds }, but for the lists, of its newest state, or of the state before its last write, and what its last writes say
 export function keptBy(e) {
   const store = gitStore(path.join(e.dir, '.minions', 'record'));
   const lines = store.lines(null);
@@ -224,45 +224,33 @@ export const afterEach = (acts) => acts.map((_, i) => i + 1);
 // the record of a board of a test made longer, to so many acts
 export const longer = (e, total) => lengthenRecord(e.dir, total, { tree: true });
 
-// What the commands of one machine cannot write, after the acts of a board: two clones that wrote at one moment, so that two cards hold one number and one waits
-// for its number under a label; the readings of the decision model; and the numbers put right.
-export function metAnotherClone(acts) {
+// the acts of a board and after them what the decision model read, which no command of a test asks for
+export function readByTheModel(acts) {
   const { n, at } = acts.at(-1);
-  const card = acts.find((x) => x.do === 'card.add');
-  const other = (seq, more) => ({ id: `garret.${seq}`, n: n + seq, at, by: 'lead', ...more });
-  const filed = (seq, no) => other(seq, { ...structuredClone(card), id: `garret.${seq}`, n: n + seq, at, no, title: `from garret ${seq}` });
+  const [card, other] = acts.filter((x) => x.do === 'card.add');
+  const act = (seq, more) => ({ id: `garret.${seq}`, n: n + seq, at, by: 'lead', ...more });
   return [
     ...acts,
-    { ...filed(1, card.no), id: 'attic.1' },
-    filed(1, 'garret-3'),
-    ...[2, 3, 4].map((seq) => other(seq, { do: 'sift', on: seq === 3 ? 'garret.1' : card.id, task: 'place', model: 'small', answers: [] })),
-    other(5, { do: 'number', target: 'garret.1', no: 70 }),
-    other(6, { do: 'renumber', target: 'attic.1', no: 71 }),
-    other(7, { do: 'card.edit', card: 'attic.1', set: { why: 'both are here' } }),
+    ...[card, other, card].map(({ id }, i) => act(i + 1, { do: 'sift', on: id, task: 'place', model: 'small', answers: [] })),
+    act(4, { do: 'card.edit', card: card.id, set: { why: 'it was read' } }),
   ];
 }
 
-// The acts of a board with those of two other clones laid between them at random places, each clone's in their order: the board is shared, the clones name their
-// machines, one of them moves to another machine, the numbering is handed over and taken, and the checks they started end or are lost.
+// The acts of a board with those of two other clones laid between them at random places, each clone's in their order: the board is shared, one of them
+// drives it, and the checks they started end or are lost.
 export function amongOtherClones(events, roll) {
   const [first] = events[0].id.split('.');
   const seqs = {};
   const act = (writer, more) => ({ id: `${writer}.${writer === first ? 'share' : ''}${seqs[writer] = (seqs[writer] ?? 0) + 1}`, at: events[0].at, by: 'lead', ...more });
   const run = (writer, no) => act(writer, { do: 'run', no, check: 'slow', cmd: 'exit 0', where: 'other', state: 'running', by: 'w9' });
   const [ran, lost] = [run('garret', 901), run('attic', 902)];
-  const on = act('garret', { do: 'engine', on: true, machine: 'loft' });
   const theirs = [
     act(first, { do: 'share', loop: 'shop', by: 'owner', words: 'yes' }),
-    act('garret', { do: 'clone', machine: 'den' }),
-    act('attic', { do: 'clone', machine: 'barn' }),
     ran,
-    act('garret', { do: 'clone', machine: 'loft' }),
-    on,
+    act('garret', { do: 'engine', on: true, machine: 'loft' }),
     lost,
     act('garret', { do: 'run.end', run: ran.id, state: 'done', exit: 0, secs: 1, tail: '', by: 'w9' }),
-    act(first, { do: 'numbers.hand', engine: on.id, to: 'loft' }),
     act('attic', { do: 'run.end', run: lost.id, state: 'lost', exit: null, secs: null, tail: '', by: 'w9' }),
-    act('attic', { do: 'numbers.take', machine: 'barn', from: 'loft' }),
   ];
   const places = theirs.map(() => 1 + roll(events.length)).sort((a, b) => a - b);
   return events.flatMap((e, i) => [e, ...theirs.filter((_, j) => places[j] === i + 1)]).map((e, i) => ({ ...e, n: i + 1 }));
@@ -292,14 +280,14 @@ export function throughStore(hands, board, own = new Map()) {
   return { own, back: () => readFiles({ shared: hands.store.read().files, own }) };
 }
 
-const MAKES_OWN = { 'batch.open': 'w', run: 'R', 'review.open': 'r', 'agent.start': 'A', 'lead.open': 'L' };
+const MAKES_OWN = { 'batch.open': 'w', run: 'R', 'review.open': 'r', 'agent.start': 'A' };
 const APART = 7_000_000;
 // the names the tool gives after such a number, whole or in what a rule accepts
-const GIVEN_NAME = /^(by:)?([wrAL])(\d+)((?:-\d+)?)$/;
+const GIVEN_NAME = /^(by:)?([wrA])(\d+)((?:-\d+)?)$/;
 const NAMES_IN = ['by', 'worker', 'reviewer', 'carrier', 'agent', 'accepts'];
 const PLACES_IN = ['pid', 'thread', 'log', 'worktree', 'path'];
 
-// The same acts, where whatever only one machine knows can be told by its text: the number of each batch, run, review, agent and call of a lead, the names
+// The same acts, where whatever only one machine knows can be told by its text: the number of each batch, run, review and agent, the names
 // made from them, and each process, thread, log and folder hold a number 7000xxx or 7500xxx, which nothing else on the board has.
 export function numberedApart(acts) {
   let places = 0;
@@ -319,7 +307,7 @@ export function numberedApart(acts) {
 
 // The places in the files every machine gets that hold something only one machine has, wherever it stands in a text; board: folded from numberedApart
 export function namesInShared(board, { shared }) {
-  const ids = ['batches', 'runs', 'reviews', 'agents', 'leads'].flatMap((part) => [...board[part].keys()]);
+  const ids = ['batches', 'runs', 'reviews', 'agents'].flatMap((part) => [...board[part].keys()]);
   const looked = new RegExp(`.{0,40}(?:(?<!\\d)7[05]00\\d{3}(?!\\d)${ids.map((id) => `|(?<![\\w-])${id.replaceAll('.', '\\.')}(?!\\d)`).join('')})`, 'g');
   // the hash of a commit may hold such digits too
   return [...shared].flatMap(([name, text]) => [...text.replace(/\b[0-9a-f]{40}\b/g, 'commit').matchAll(looked)].map((m) => `${name}: ${m[0]}`));
@@ -329,17 +317,17 @@ export function namesInShared(board, { shared }) {
 export const unlistedActs = () => HANDLED.filter((kind) => !ACTS.has(kind));
 
 // The acts of a board and after them one more, of the owner's: the last one of this kind said again by him, or for a kind that is not among them one that names
-// everything such an act may name; ofWork: whether the kind is about the work of one machine
+// everything such an act may name; what it files gets a number of its own; ofWork: whether the kind is about the work of one machine
 export function saidByHim(acts, kind, ofWork) {
   const said = acts.findLast((e) => e.do === kind);
   const one = (part) => acts.findLast((e) => e.do === part)?.id ?? null;
-  const [batch, review, run, agent, lead, card, question] = ['batch.open', 'review.open', 'run', 'agent.start', 'lead.open', 'card.add', 'question'].map(one);
-  const names = { batch, review, run, agent, lead, card, cards: [card], question, items: [`merge:${batch}`], until: { day: '2999-01-01' }, ref: batch, finding: `${review}:0`, machine: 'attic', tests: [], rank: 1, set: {}, text: 'so', title: 'so', what: 'so', tag: 'spring', key: 'checks.slow.cmd', value: 'exit 0', priority: 1, index: 0, criterion: 0, no: 90, commit: 'd'.repeat(40), goal: 'a shop', runner: 'cmd', repo: 'shop', role: 'worker', answer: 'none', gate: 'nightly', version: '1.0.0', on: question, of: 'none', read: 1, pick: 1 };
+  const [batch, review, run, agent, card, question] = ['batch.open', 'review.open', 'run', 'agent.start', 'card.add', 'question'].map(one);
+  const names = { batch, review, run, agent, card, cards: [card], question, items: [`merge:${batch}`], until: { day: '2999-01-01' }, ref: batch, finding: `${review}:0`, machine: 'attic', tests: [], rank: 1, set: {}, text: 'so', title: 'so', what: 'so', tag: 'spring', key: 'checks.slow.cmd', value: 'exit 0', priority: 1, index: 0, criterion: 0, no: 90, commit: 'd'.repeat(40), goal: 'a shop', runner: 'cmd', repo: 'shop', role: 'worker', answer: 'none', gate: 'nightly', version: '1.0.0', on: question, of: 'none', read: 1, pick: 1 };
   const places = { pid: 51, thread: 'told', log: 'kept', worktree: '/w', path: '/w' };
   // the only ref that names a card of a tracker and no thing of the board
   if (kind === 'ref.state') names.ref = 'SHOP-1';
   const { n, at } = acts.at(-1);
-  return [...acts, { ...(said ?? { ...names, ...(ofWork ? places : {}) }), do: kind, id: 'attic.said.1', n: n + 1, at, by: 'owner', via: 'lead', words: 'yes' }];
+  return [...acts, { ...(said ?? { ...names, ...(ofWork ? places : {}) }), ...(Number.isInteger(said?.no) ? { no: said.no + 100 } : {}), do: kind, id: 'attic.said.1', n: n + 1, at, by: 'owner', via: 'lead', words: 'yes' }];
 }
 
 // A board where the review of what landed looks at a page that a requirement asks somebody to see, a pull request was put off by the owner, he started an agent
@@ -351,7 +339,7 @@ export function lookedAtInReview() {
   const card = { do: 'card.add', tags: [], after: [], caused_by: [] };
   const page = { requirements: [{ requirement: 'm.3', text: 3, tense: 'builds' }], changes: [], commits: [tip], tests: [] };
   return [
-    { ...owner, do: 'init', goal: 'a shop', target: 'main', mode: 'local', loop: 'shop', commit: from, standing: true },
+    { ...owner, do: 'init', goal: 'a shop', target: 'main', mode: 'local', loop: 'shop', commit: from },
     { ...owner, ...card, no: 1, title: 'the shop', plain: 'It sells.', criteria: [], kind: 'requirement', rank: 1 },
     { ...owner, ...card, no: 2, title: 'the page', plain: 'It shows the shop.', criteria: [{ text: 'reads well', by: 'see' }], kind: 'requirement', from_cards: ['m.2'], rank: 2 },
     { ...owner, ...card, no: 3, brings: [{ ref: 'm.3', criteria: [1] }], kind: 'task', from_cards: ['m.3'], rank: 3 },
@@ -367,7 +355,7 @@ export function lookedAtInReview() {
     { by: 'w1', do: 'batch.landing', batch: 'm.5', commit: to, from },
     { by: 'w1', do: 'batch.land', batch: 'm.5', commit: to, depth: 3, auto: true, protect: [], lines: 1, req: 'checkpoint', from, commits: { 'm.4': [tip] }, stood: {}, served: { 'm.4': page }, files: ['page.txt'] },
     { by: 'lead', do: 'review.open', no: 1, kind: 'debt', repo: 'shop', from, to, reviewer: 'r1', worktree: '/w/review', round: 1 },
-    { by: 'r1', do: 'review.verdict', review: 'm.16', verdict: 'approve', findings: [], drift: [], entries: true },
+    { by: 'r1', do: 'review.verdict', review: 'm.16', verdict: 'approve', findings: [], drift: [] },
     { by: 'lead', do: 'run', no: 1, check: 'fast', cmd: 'exit 0', repo: 'shop', where: 'batch', batch: 'm.5', commit: to, state: 'running', pid: 43, log: 'kept' },
   ].map((e, i) => ({ id: `m.${i + 1}`, n: i + 1, at, ...e }));
 }
@@ -398,15 +386,14 @@ export function withEveryField() {
   ].map((e, i) => ({ id: `m.${i + 19}`, n: i + 19, at, ...e }));
   const board = taken(fold([]), [...lookedAtInReview(), ...more]);
   const [question, answered] = [board.questions.get('m.11'), board.questions.get('m.26')];
-  const clone = { no: 7, first: 1, alias: 'garret-1', dup: true, numbered: { n: 30, at } };
-  Object.assign(question, clone, {
-    refs: ['SHOP-1'], tags: ['spring'], series: 'spring', to: 'outside', who: 'alice', finished: true, lead: 'm.8', review: 'm.16', about: 'm.5', detail: 'it is red', remark: { batch: 'm.5', url: 'https://example.ts.net/1' }, read: 'm.4',
+  Object.assign(question, {
+    refs: ['SHOP-1'], tags: ['spring'], series: 'spring', to: 'outside', who: 'alice', finished: true, review: 'm.16', about: 'm.5', detail: 'it is red', remark: { batch: 'm.5', url: 'https://example.ts.net/1' }, read: 'm.4',
     refused: 1, unclear: ['wide'], withdrawn: { why: 'settled', by: 'lead', n: 30, at }, rewrites: 'm.26', passed: [{ id: 'm.26', same: 1 }], waits: 'option', meanwhile: 1, default: 'wide', allowed: 'go on',
   });
-  Object.assign(answered.answer, { who: 'alice', heldThen: true, points: 'm.11', rewritten: 'm.11', relayed: 'm.11', refused: 'it is done', spoken: { ...board.spoken.get('m.33'), said: { person: 'alice', at, print: '1:02' } }, read: 1, pick: 1, taken: { at } });
+  Object.assign(answered.answer, { who: 'alice', act: 'refused', points: 'm.11', rewritten: 'm.11', relayed: 'm.11', refused: 'it is done', spoken: { ...board.spoken.get('m.33'), said: { person: 'alice', at, print: '1:02' } }, read: 1, pick: 1, taken: { at } });
   Object.assign(question.answer, { settled: true, over: true, owes: ['tick', 'undo'], filed: true, spoken: board.spoken.get('m.33'), read: ['m.10'] });
-  Object.assign(board.decisions.get('m.10'), { ...clone, until: 'm.4', over: ['m.10'], replaces: ['m.10'], about: 'm.4', overturns: 'm.10', change: 'm.10', pending: 'm.10', boundary: true, meets: 'card', imported: 'R1', inForceN: 31, quotes: [{ ref: 'SHOP-1', lines: [1], text: ['wide'] }], ended: { by: 'm.10', n: 31 } });
-  Object.assign(board.duties.get('m.21'), { ...clone, agreed: { by: 'owner', words: 'yes', n: 32, at }, out: { at, where: 'the chat' }, edited: at, anew: at });
+  Object.assign(board.decisions.get('m.10'), { until: 'm.4', over: ['m.10'], replaces: ['m.10'], about: 'm.4', overturns: 'm.10', change: 'm.10', pending: 'm.10', boundary: true, inForceN: 31, quotes: [{ ref: 'SHOP-1', lines: [1], text: ['wide'] }], ended: { by: 'm.10', n: 31 } });
+  Object.assign(board.duties.get('m.21'), { agreed: { by: 'owner', words: 'yes', n: 32, at }, out: { at, where: 'the chat' }, edited: at, anew: at });
   board.cards.get('m.31').anew = at;
   board.spoken.set('m.21', board.spoken.get('m.31'));
   // the card has landed, so what stands beside it is in the write before its file goes
@@ -419,17 +406,15 @@ export const onAnotherMachine = ({ shared }) => readFiles({ shared, own: writeBo
 // the files as they stand once every day of this machine's log is gone
 export const withoutLog = ({ shared, own }) => ({ shared, own: new Map([...own].filter(([name]) => !/^log\/[^/]+\/[^/]+\.json$/.test(name))) });
 
-// agents that no command of a test starts: a worker that ran into its limit, one that works now, and a call of the lead that was answered
+// agents that no command of a test starts: a worker that ran into its limit and one that works now
 export function withAgents(acts, ref) {
   const { n, at } = acts.at(-1);
   const act = (seq, more) => ({ id: `attic.a${seq}.${seq}`, n: n + seq, at, by: 'engine', ...more });
   const first = act(1, { do: 'agent.start', no: 1, role: 'worker', ref, runner: 'cmd', model: 'small', pid: 41, attempt: 1 });
-  const lead = act(4, { do: 'lead.open', no: 1, situation: 'question', ref: null });
   return [
     ...acts, first,
     act(2, { do: 'agent.end', agent: first.id, state: 'limit', exit: 1, secs: 9, limit: 'the limit of the day is reached' }),
     act(3, { do: 'agent.start', no: 2, role: 'worker', ref, runner: 'cmd', model: 'small', pid: 42, attempt: 2 }),
-    lead, act(5, { do: 'lead.close', lead: lead.id, note: 'so be it' }),
   ];
 }
 

@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { Ctx } from './context.mjs';
 import { parseArgs } from './args.mjs';
 import { pidAlive, readJson, Refusal, sleepSync } from './util.mjs';
-import { eventStamps } from './store.mjs';
+import { markOf } from './record/door.mjs';
 
 export function send(res, status, body, type = 'text/plain; charset=utf-8') {
   res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
@@ -36,16 +36,21 @@ export function rootCtx(root) {
   return ctx;
 }
 
-// The record a board is read from: its runs folder, its events and the list of its repositories.
+// The record a board is read from: its runs folder, its newest write, what this machine keeps of its own and the list of its repositories.
 export function recordSignature(root) {
   const parts = [];
   // A board keeps every run's log for good, tens of thousands of them; listing them on each tick stalls the hub.
-  // A run that ends writes an event, so the directory's own stamp is enough to see a run start.
+  // A run that ends writes an act, so the directory's own stamp is enough to see a run start.
   try {
     const st = fs.statSync(path.join(root, '.minions', 'local', 'runs'));
     parts.push(`runs:${st.mtimeMs}`);
   } catch {}
-  parts.push(...eventStamps(root));
+  // one board that cannot be read must not keep the others from being looked at
+  try {
+    parts.push(`record:${markOf(root)}`);
+  } catch {
+    parts.push('record:unreadable');
+  }
   try {
     const st = fs.statSync(path.join(root, '.minions', 'local', 'repos.json'));
     parts.push(`repos:${st.size}:${st.mtimeMs}`);

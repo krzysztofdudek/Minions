@@ -1,10 +1,10 @@
-// Two machines of one shared board on trial, each with a clone of the repository its cards land in, whose landings go straight onto its branch at the remote.
+// Two machines of one shared board, each with a clone of the repository its cards land in, whose landings go straight onto its branch at the remote.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { commitFile, git, makeRepo, script, wtOf } from './board.mjs';
 import { cloneRepo } from './helpers.mjs';
-import { WORDS, sharedBoard } from './Shared present kit.mjs';
+import { WORDS, sharedBoard } from './Shared board kit.mjs';
 
 // the repository of the shop at its remote, which each machine clones and lands on
 export function codeAtRemote(e) {

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { SCRIPT, git, track, withEnv } from '../board.mjs';
 import { entryOf, pageOn, passkey, shownFor } from '../Keys kit.mjs';
-import { ON_TRIAL, beaten, sharedBoard } from '../Shared present kit.mjs';
+import { NO_REPO, beaten, sharedBoard } from '../Shared board kit.mjs';
 import { POSIX, hook } from '../Say kit.mjs';
 
 // a host of git repositories: each as a folder of files, with a password asked for the private one
@@ -61,7 +61,7 @@ test('no key is written, compared or ended where anybody can read the repository
   assert.equal((await runApart(e, digits)).exit, 0);
 }));
 
-test('a key that another computer adds at the same moment stays, and the later one is written beside it', { ...POSIX }, withEnv(ON_TRIAL, (e) => {
+test('a key that another computer adds at the same moment stays, and the later one is written beside it', { ...POSIX }, withEnv(NO_REPO, (e) => {
   const { origin, machines: [one, two] } = sharedBoard(e);
   const page = pageOn((args) => one.run(...args), e.base);
   const [mine, theirs] = [passkey(), passkey()];
@@ -71,7 +71,7 @@ test('a key that another computer adds at the same moment stays, and the later o
   assert.deepEqual(page.list().people.map(({ name, keys }) => [name, keys.map(({ entry }) => entry.id)]), [['Bob', [theirs.id]], ['Alice', [mine.id]]]);
 }));
 
-test('a host that lets nobody push to the branch gets the change as a branch for a pull request', { ...POSIX }, withEnv(ON_TRIAL, (e) => {
+test('a host that lets nobody push to the branch gets the change as a branch for a pull request', { ...POSIX }, withEnv(NO_REPO, (e) => {
   const { origin, machines: [one] } = sharedBoard(e, ['one']);
   const page = pageOn((args) => one.run(...args), e.base);
   hook(origin, 'pre-receive', 'while read -r old new ref; do [ "$ref" = refs/heads/main ] && { echo "main takes pull requests only" >&2; exit 1; }; done\nexit 0');

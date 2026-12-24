@@ -119,7 +119,7 @@ if [ -n "$3" ]; then
   chmod +x "$1/git"
 fi' sh "$wrappers" "$run" "${MINIONS_CALLS:-}" || { echo "cannot make the folder $suite in the dev container" >&2; exit 1; }
 if [ -n "$program" ]; then set -- node "$program" "$@"; else set -- node --test "$@"; fi
-in_container --workspace-folder . sh -c 'PATH="$0:$PATH"; export PATH; [ -z "$1" ] || { SUITE_CALLS=$1; NODE_OPTIONS="${NODE_OPTIONS:-} --import=\"$PWD/scripts/count-starts.mjs\""; export SUITE_CALLS NODE_OPTIONS; }; shift; exec "$@"' "$wrappers" "${MINIONS_CALLS:-}" env SUITE_RUN="$run" TMPDIR="$suite" MACHINE_TMP_FILE="$machine" MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" MINIONS_TEST_PRESENT="${MINIONS_TEST_PRESENT:-}" "$@" || status=$?
+in_container --workspace-folder . sh -c 'PATH="$0:$PATH"; export PATH; [ -z "$1" ] || { SUITE_CALLS=$1; NODE_OPTIONS="${NODE_OPTIONS:-} --import=\"$PWD/scripts/count-starts.mjs\""; export SUITE_CALLS NODE_OPTIONS; }; shift; exec "$@"' "$wrappers" "${MINIONS_CALLS:-}" env SUITE_RUN="$run" TMPDIR="$suite" MACHINE_TMP_FILE="$machine" MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" "$@" || status=$?
 in_container --workspace-folder . node -e 'require("fs").rmSync(process.argv[1], { recursive: true, force: true })' "$suite" || { echo "cannot remove the folder $suite of this run in the dev container" >&2; status=1; }
 if [ -z "${MINIONS_DEV_CONTAINER:-}" ] && [ -z "$(docker ps -q --filter "id=$box")" ]; then
   echo "the dev container of this checkout no longer runs, so its engines, hubs and agents cannot be checked" >&2

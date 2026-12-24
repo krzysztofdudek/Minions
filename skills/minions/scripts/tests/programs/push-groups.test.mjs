@@ -385,9 +385,9 @@ test('push groups: a red run files a card that lists the landings of its group a
   const no = out.match(new RegExp(`CI of ${group.slice(0, 7)} on origin/next is red: filed card (\\d+)`))?.[1];
   assert.ok(no, out);
   const filedCard = e.json(['show', no]);
-  assert.match(filedCard.why, new RegExp(`the landings this push carried: B2 \\(card ${cardOf(e, 2)}\\), B3 \\(card ${cardOf(e, 3)}\\)`));
+  assert.match(filedCard.why, new RegExp(`the landings this push carried: [0-9a-f]{7,} \\(card ${cardOf(e, 2)}\\), [0-9a-f]{7,} \\(card ${cardOf(e, 3)}\\)`));
   assert.doesNotMatch(filedCard.why, new RegExp(`B1 \\(card ${cardOf(e, 1)}\\)`), 'the landing of the earlier push is not in the group');
-  assert.match(filedCard.why, new RegExp(`the failing tests reach what B3 \\(card ${cardOf(e, 3)}\\) changed: lib/work-B3\\.mjs`));
+  assert.match(filedCard.why, new RegExp(`the failing tests reach what [0-9a-f]{7,} \\(card ${cardOf(e, 3)}\\) changed: lib/work-B3\\.mjs`));
   assert.match(e.ok(['show', no]), new RegExp(`^caused by: ${cardOf(e, 3)}$`, 'm'));
 }));
 
@@ -409,7 +409,7 @@ test('push groups: when the failing tests reach what no single landing of the gr
   const no = e.ok(['_engine', '--once'], { env: gh.env }).match(/is red: filed card (\d+)/)?.[1];
   assert.ok(no);
   const filedCard = e.json(['show', no]);
-  assert.match(filedCard.why, new RegExp(`the landings this push carried: B2 \\(card ${cardOf(e, 2)}\\), B3 \\(card ${cardOf(e, 3)}\\)`));
+  assert.match(filedCard.why, new RegExp(`the landings this push carried: [0-9a-f]{7,} \\(card ${cardOf(e, 2)}\\), [0-9a-f]{7,} \\(card ${cardOf(e, 3)}\\)`));
   assert.doesNotMatch(filedCard.why, /the failing tests reach/);
 }));
 

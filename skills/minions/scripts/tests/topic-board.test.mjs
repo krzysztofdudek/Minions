@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents, cloneRepo, parts, oneLocalDay, withoutWindowStarts } from './helpers.mjs';
+import { withEnv, makeRepo, commitFile, git, codeOf, oneLocalDay } from './helpers.mjs';
 import { quote } from '../lib/util.mjs';
 
 const TOPIC = ['Topics', '2026.12.05 - Board per topic'];
@@ -41,14 +41,6 @@ function topicIn(workspace) {
 
 const trees = (repo) => path.join(path.dirname(repo), `${path.basename(repo)}.trees`);
 
-function strip(state) {
-  const s = JSON.parse(JSON.stringify(state));
-  delete s.at;
-  for (const b of s.columns.doing) delete b.secs;
-  for (const a of s.agents) delete a.secs;
-  return withoutWindowStarts(s);
-}
-
 test('a record in a folder under a repository\'s top works whole: add, dispatch, report, land and review, each card in its own repository', oneLocalDay(withEnv({ git: false }, async (e) => {
   const workspace = checked(e, path.join(e.base, 'Workspace'), 'workspace');
   const api = checked(e, path.join(e.base, 'code', 'api'), 'api');
@@ -56,7 +48,7 @@ test('a record in a folder under a repository\'s top works whole: add, dispatch,
   const topic = topicIn(workspace);
   const m = at(e, topic);
   assert.match(m.ok(['init', 'one board per topic', '--words', 'go', '--check', 'fast=node verify.mjs']), /^target main /m);
-  assert.ok(fs.existsSync(path.join(topic, '.minions', 'events')));
+  assert.ok(fs.existsSync(path.join(topic, '.minions', 'record')));
   assert.ok(!fs.existsSync(path.join(workspace, '.minions')));
   m.ok(['set', 'worktrees', PATTERN, '--words', 'there']);
   m.ok(['repo', 'add', 'api', api]);
@@ -231,92 +223,4 @@ test('a record in a folder outside any repository: cards of named repositories a
   assert.equal(m.json(['show', '1']).column, 'done');
   const debt = m.ok(['review', '--debt', '--repo', 'api']);
   assert.equal(path.dirname(debt.match(/Go to (.*) and run: /)[1]), trees(api));
-}));
-
-function identify(dir) {
-  git(dir, 'config', 'user.name', 'Test');
-  git(dir, 'config', 'user.email', 'test@example.com');
-  git(dir, 'config', 'core.autocrlf', 'false');
-  git(dir, 'config', 'commit.gpgsign', 'false');
-}
-
-function clone(from, to) {
-  cloneRepo(from, to);
-  identify(to);
-  return to;
-}
-
-function save(workspace, msg) {
-  git(workspace, 'add', '-A');
-  git(workspace, 'commit', '-q', '-m', msg);
-}
-
-function pull(workspace) {
-  git(workspace, 'pull', '-q', '--no-rebase', '--no-edit');
-}
-
-const eventFiles = (topic) => fs.readdirSync(path.join(topic, '.minions', 'events')).sort();
-
-function sameBoard(a, b) {
-  const [x, y] = [a, b].map((m) => {
-    const s = strip(m.state());
-    delete s.board.root;
-    return s;
-  });
-  assert.deepEqual(y, x);
-}
-
-test('a shared record in a topic folder is committed and pulled between two clones while one of them works', withEnv({ git: false }, (e) => {
-  const origin = path.join(e.base, 'origin.git');
-  const seed = checked(e, path.join(e.base, 'seed'), 'workspace');
-  git(e.base, 'clone', '-q', '--bare', seed, origin);
-  const one = clone(origin, path.join(e.base, 'one', 'Workspace'));
-  const two = clone(origin, path.join(e.base, 'two', 'Workspace'));
-  const code = checked(e, path.join(e.base, 'code'), 'api');
-  const apiOne = clone(code, path.join(e.base, 'one', 'api'));
-  const apiTwo = clone(code, path.join(e.base, 'two', 'api'));
-  const topicOne = topicIn(one);
-  const topicTwo = path.join(two, ...TOPIC);
-  const a = at(e, topicOne);
-  const b = at(e, topicTwo);
-
-  a.ok(['init', 'shared topic', '--shared', '--words', 'go', '--check', 'fast=node verify.mjs']);
-  a.ok(['set', 'worktrees', PATTERN, '--words', 'there']);
-  a.ok(['repo', 'add', 'api', apiOne]);
-  a.ok(['add', 'api page', '--c', '[run] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
-  trackEvents(one, topicOne);
-  save(one, 'board');
-  git(one, 'push', '-q');
-  pull(two);
-  b.ok(['repo', 'add', 'api', apiTwo]);
-
-  const wt = wtOf(a.ok(['dispatch', '1']));
-  b.ok(['add', 'second page', '--c', '[run] there', '--area', 'b', '--repo', 'api', '--words', 'w']);
-  a.ok(['add', 'third page', '--c', '[run] there', '--area', 'c', '--repo', 'api', '--words', 'w']);
-  save(two, 'a card from two');
-  git(two, 'push', '-q');
-  assert.notEqual(git(one, 'status', '--porcelain'), '');
-  commitFile(wt, 'page.txt', 'page\n', '1: page');
-  git(one, 'fetch', '-q');
-  git(one, 'merge', '-q', '--ff-only', 'origin/main');
-  assert.match(a.ok(['next']), /renumber/);
-  a.ok(['renumber']);
-  assert.match(a.ok(['report', 'B1', '--done', 'all'], wt), /^B1 landed at [0-9a-f]{7} · fast green/m);
-  save(one, 'work from one');
-  git(one, 'push', '-q');
-  b.ok(['ask', '--scope', 'once', 'which colour?', ...parts({ meanwhile: 'gold' })]);
-  save(two, 'a question from two');
-  pull(two);
-  git(two, 'push', '-q');
-  pull(one);
-  git(apiTwo, 'pull', '-q', '--no-rebase', apiOne, 'main');
-
-  assert.equal(git(one, 'rev-parse', 'HEAD'), git(two, 'rev-parse', 'HEAD'));
-  assert.equal(eventFiles(topicOne).length, 2);
-  assert.deepEqual(eventFiles(topicTwo), eventFiles(topicOne));
-  assert.deepEqual(git(one, 'ls-files', '--', TOPIC.join('/')).split('\n').filter((f) => f.includes('/local/')), []);
-  sameBoard(a, b);
-  assert.equal(b.json(['show', '1']).column, 'done');
-  assert.equal(b.state().columns.ready.length, 2);
-  assert.doesNotMatch(b.ok(['next']), /renumber/);
 }));

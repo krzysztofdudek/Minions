@@ -9,7 +9,7 @@ import { parseLabel } from './ids.mjs';
 import { git } from './git.mjs';
 import { momentOf } from './question-form.mjs';
 import { asksOf, cardMark, questionItem, waitOf } from './shown.mjs';
-import { appendDraft, boardBefore, withRecordLock } from './store.mjs';
+import { appendDraft, withRecordLock } from './store.mjs';
 import { writeAtRemote } from './sync.mjs';
 import { recordWords } from './spoken.mjs';
 import { leadOf } from './watch.mjs';
@@ -40,16 +40,15 @@ function callOf(a) {
 // the board with this question on it: one that was answered and has gone from the record is read from its past
 function boardWith(ctx, label) {
   const b = ctx.board();
-  return b.findLabel(label) ? b : b.past?.withGone(`Q${label.no}`) ?? b;
+  return b.findLabel(label) ? b : b.past.withGone(`Q${label.no}`) ?? b;
 }
 
 // the question as it stood when it was answered; what an answer from another program was given to is written with it
-function printAtAnswer(ctx, q, now) {
+function printAtAnswer(q, now) {
   const words = unreadWords(now, q) ?? q.answer.spoken;
-  if (words?.said ?? q.answer?.said) return (words?.said ?? q.answer.said).print;
-  if (now.past) return now.waits.get(q.id)?.print ?? (words && !q.answer ? waitOf(now, now.loop, questionItem(q)).print : null);
-  const b = boardBefore(ctx.root, words ?? q.answer);
-  return waitOf(b, b.loop, questionItem(b.questions.get(q.id))).print;
+  const said = words?.said ?? q.answer?.said;
+  if (said) return said.print;
+  return now.waits.get(q.id)?.print ?? (words && !q.answer ? waitOf(now, now.loop, questionItem(q)).print : null);
 }
 
 // his words as they wait for a lead to read them: nothing followed from them yet
@@ -78,7 +77,7 @@ function answered(ctx, call) {
   const b = boardWith(ctx, call.label);
   const q = b.findLabel(call.label);
   if (!q || q.to !== 'owner' || !(unreadWords(b, q) || (q.answer && !q.answer.rewritten))) return null;
-  const print = printAtAnswer(ctx, q, b);
+  const print = printAtAnswer(q, b);
   return print === call.print ? saidOf(b, q, print) : null;
 }
 

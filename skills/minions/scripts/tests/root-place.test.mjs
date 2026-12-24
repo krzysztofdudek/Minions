@@ -5,12 +5,12 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { withEnv, git, commitFile } from './helpers.mjs';
 import { locateRoot } from '../lib/root.mjs';
-import { place, git as toolGit, writeRootPointer } from '../lib/git.mjs';
+import { currentBranch, forgetAnswers, head, place, git as toolGit, revParse, writeRootPointer } from '../lib/git.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 
 function record(dir) {
-  fs.mkdirSync(path.join(dir, '.minions', 'events'), { recursive: true });
+  fs.mkdirSync(path.join(dir, '.minions', 'record'), { recursive: true });
   return fs.realpathSync.native(dir);
 }
 
@@ -41,7 +41,7 @@ function lookups(e, cwd, args) {
   const trace = path.join(e.base, 'trace');
   fs.rmSync(trace, { force: true });
   e.run(args, { cwd, env: { GIT_TRACE: trace } });
-  const calls = fs.readFileSync(trace, 'utf8').split('\n').filter((l) => /built-in: git rev-parse/.test(l));
+  const calls = (fs.existsSync(trace) ? fs.readFileSync(trace, 'utf8') : '').split('\n').filter((l) => /built-in: git rev-parse/.test(l));
   return {
     together: calls.filter((l) => /--absolute-git-dir --git-common-dir --show-toplevel/.test(l)).length,
     alone: calls.filter((l) => /--absolute-git-dir|--git-common-dir|--show-toplevel/.test(l) && !/--absolute-git-dir --git-common-dir --show-toplevel/.test(l)).length,
@@ -130,14 +130,41 @@ test('init in a working copy whose main checkout has the board at the same place
   assert.ok(again.err.includes(`a record exists at ${path.join(root, '.minions')}`), again.err);
 }));
 
-test('a command finds its place with one git call in a checkout and in a linked checkout', withEnv({ name: 'repo z ą' }, (e) => {
+test('a command finds its place with no start of git in a checkout, in a linked checkout and in a folder outside git, and with one where only git can tell', withEnv({ name: 'repo z ą' }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const linked = path.join(e.base, 'linked ż');
   git(e.dir, 'worktree', 'add', '-q', linked, '-b', 'side');
   fs.mkdirSync(path.join(e.dir, 'sub dir'));
-  for (const cwd of [e.dir, path.join(e.dir, 'sub dir'), linked]) {
-    assert.deepEqual(lookups(e, cwd, ['list']), { together: 1, alone: 0 }, cwd);
+  const outside = path.join(e.base, 'outside git');
+  fs.mkdirSync(outside);
+  e.ok(['init', 'g', '--words', 'go'], { cwd: outside });
+  for (const cwd of [e.dir, path.join(e.dir, 'sub dir'), linked, outside]) {
+    assert.deepEqual(lookups(e, cwd, ['list']), { together: 0, alone: 0 }, cwd);
   }
+  assert.deepEqual(lookups(e, path.join(e.dir, '.git'), ['list']), { together: 1, alone: 0 });
+}));
+
+test('HEAD, its branch and the commit of a branch are the ones git names, with branches in files of their own, packed, in a linked checkout, detached and not there', withEnv({}, (e) => {
+  const linked = path.join(e.base, 'linked');
+  const more = (dir) => git(dir, 'commit', '-q', '--allow-empty', '-m', 'more');
+  const asGit = (dir) => {
+    forgetAnswers();
+    const named = (ref) => git(dir, 'for-each-ref', '--format=%(objectname)', ref) || null;
+    assert.deepEqual([head(dir), currentBranch(dir) ?? 'HEAD'], git(dir, 'rev-parse', 'HEAD', '--abbrev-ref', 'HEAD').split('\n'));
+    for (const ref of ['refs/heads/main', 'refs/heads/side/a', 'refs/heads/gone']) assert.equal(revParse(dir, ref), named(ref), ref);
+  };
+  more(e.dir);
+  git(e.dir, 'branch', 'gone');
+  git(e.dir, 'worktree', 'add', '-q', linked, '-b', 'side/a', 'HEAD~1');
+  asGit(e.dir);
+  asGit(linked);
+  git(e.dir, 'pack-refs', '--all');
+  more(linked);
+  asGit(e.dir);
+  asGit(linked);
+  git(e.dir, 'checkout', '-q', '--detach', 'HEAD~1');
+  git(e.dir, 'branch', '-q', '-D', 'gone');
+  asGit(e.dir);
 }));
 
 test('a checkout made in a folder, by this process or another, is seen at once', withEnv({}, (e) => {

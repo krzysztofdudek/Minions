@@ -1,23 +1,19 @@
 import fs from 'node:fs';
-import { NEXT, writerId } from './store.mjs';
+import { NEXT } from './store.mjs';
 import { reachProblem } from './faultshown.mjs';
 import { KINDS, CLASSES, normDoc } from './cmd-board.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { parseCriterion } from './input.mjs';
 import { checkOfTest } from './bring.mjs';
-import { OWN_TESTS } from './state.mjs';
 import { Refusal, plural } from './util.mjs';
 
 const NONE = 'nothing is recorded';
 const REQUIREMENT_STAGES = ['proposed', 'agreed', 'delivered', 'stale', 'pruned'];
 const CARD_STAGES = ['ideas', 'ready', 'doing', 'owner'];
 const AGREED = ['agreed', 'delivered', 'stale', 'ready', 'doing'];
-// a file written while boards still had a column for analysis may say "in consideration": its card arrives as an idea, not agreed
-const MORE = ['in consideration', 'parked'];
-
 function stageOf(f) {
   const [base, ...more] = String(f.stage ?? (f.card ? 'ideas' : 'proposed')).split(',').map((s) => s.trim()).filter(Boolean);
-  return { base, analysed: more.includes('in consideration'), parked: more.includes('parked'), unknown: more.filter((m) => !MORE.includes(m)) };
+  return { base, parked: more.includes('parked'), unknown: more.filter((m) => m !== 'parked') };
 }
 
 // a file's quotes as the record holds them: one per source and point, a gone point's lines left behind with the point
@@ -107,7 +103,7 @@ export function cmdMove(ctx, dir, read, from) {
     const waits = !!f.change && AGREED.includes(s.base);
     const edited = !waits && f.changed && AGREED.includes(s.base);
     const pruned = s.base === 'pruned';
-    return { f, agreed: AGREED.includes(s.base) && !waits && !edited && !s.analysed, parked: s.parked, owner: s.base === 'owner', doing: s.base === 'doing', waits, edited, pruned };
+    return { f, agreed: AGREED.includes(s.base) && !waits && !edited, parked: s.parked, owner: s.base === 'owner', doing: s.base === 'doing', waits, edited, pruned };
   });
   const kept = all.length - plan.length;
   const requirements = plan.filter((p) => !p.f.card).length;
@@ -152,18 +148,19 @@ export function cmdMove(ctx, dir, read, from) {
     const brings = refs.map((no) => ({ ref: idOf(written, no), criteria: f.brings.filter((x) => x.no === no && x.n != null).map((x) => x.n) }));
     return { brings, ...(f.seen ? { seen: f.seen } : {}), ...(f.test ? { red_test: { test: f.test, check: checkOfTest(b, f.brings.map((x) => criterionAt(x))) } } : {}) };
   };
-  const numberer = ctx.board().numbering;
-  const mayKeep = !numberer || numberer.writer === writerId(ctx.root);
-  const taken = new Set([...b.cards.values()].map((c) => c.no));
-  const keeps = (f) => mayKeep && !taken.has(f.no);
-  // the numbers are settled before the write: a number given to another stands above all that are kept, and the requirements stay ahead of the cards that name them
-  let top = Math.max(0, ...[...taken, ...plan.filter((p) => keeps(p.f)).map((p) => p.f.no)].filter((n) => typeof n === 'number'));
-  const given = new Map(plan.map(({ f }) => [f, keeps(f) ? f.no : mayKeep ? ++top : NEXT]));
+  let given;
+  // the numbers are settled on the newest state: one given to another card stands above all that are kept, and the requirements stay ahead of the cards that name them
+  const numberOn = (now) => {
+    const taken = new Set([...now.cards.values()].map((c) => c.no));
+    const keeps = ({ f }) => !taken.has(f.no);
+    let top = Math.max(0, ...taken, ...plan.filter(keeps).map((p) => p.f.no));
+    given = new Map(plan.map((p) => [p.f, keeps(p) ? p.f.no : ++top]));
+  };
   const items = plan.map(({ f, owner }, i) => (written) => ({
     do: 'card.add', no: given.get(f), by: actor, breaks: f.breaks?.test != null ? { test: f.breaks.test } : undefined, first_version: f.version ?? undefined, imported: key(f.no), ...(f.brings.length ? namesOf(f, written) : wordsOf(f)),
     kind: f.kind, class: f.class ?? undefined, difficulty: f.difficulty ?? undefined, area: f.area ?? undefined,
     tags: f.tags, refs: f.refs.length ? f.refs : undefined, rank: base + i + 1,
-    ...(owner ? { for: 'owner' } : {}), ...(f.card ? {} : { tests: OWN_TESTS }),
+    ...(owner ? { for: 'owner' } : {}),
   }));
   const links = { parents: 'from_cards', after: 'after', related: 'related', cause: 'caused_by' };
   for (const { f } of plan) {
@@ -181,10 +178,10 @@ export function cmdMove(ctx, dir, read, from) {
   const ids = (written, list) => list.map((p) => idOf(written, p.f.no));
   const saidOf = (written) => Object.fromEntries(plan.filter((p) => p.agreed && p.f.agreed.length).map((p) => [idOf(written, p.f.no), { first: p.f.agreed[0], text: p.f.agreed.at(-1) }]));
   const agreed = plan.filter((p) => p.agreed);
-  if (agreed.length) items.push((written) => ({ do: 'card.accept', by: 'owner', cards: ids(written, agreed), said: saidOf(written), ...(agreed.some((p) => !p.f.card) ? { tests: OWN_TESTS } : {}) }));
+  if (agreed.length) items.push((written) => ({ do: 'card.accept', by: 'owner', cards: ids(written, agreed), said: saidOf(written) }));
   const parked = plan.filter((p) => p.parked);
   if (parked.length) items.push((written) => ({ do: 'card.mark', by: 'owner', cards: ids(written, parked), state: 'deferred', why: `parked on board ${old}, which it moved from` }));
-  const written = ctx.append(items);
+  const written = ctx.append(items, undefined, { check: numberOn });
   const moved = plan.map((p) => ({ file: p.f.name, was: p.f.no, no: written.find((e) => e.do === 'card.add' && e.imported === key(p.f.no)).no }));
   if (ctx.json) return { dir, from: old, moved, kept, notes, recorded: true };
   ctx.out(`moved from board ${old}: ${counts} filed here, with the links between them under this board's numbers${agreed.length ? `; ${agreed.length} of them ${agreed.length === 1 ? 'arrives' : 'arrive'} agreed by the owner's words` : ''}`);

@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { commitFile, git, script, withEnv } from '../board.mjs';
-import { ON_TRIAL, WORDS } from '../Shared present kit.mjs';
+import { NO_REPO, WORDS } from '../Shared board kit.mjs';
 import { holds, lands, shopsWithTwoCards, tipOf } from '../Two shops kit.mjs';
 
-test('the branch of this machine stays, with one line that says why, while its checkout has uncommitted changes or holds commits of its own', withEnv(ON_TRIAL, (e) => {
+test('the branch of this machine stays, with one line that says why, while its checkout has uncommitted changes or holds commits of its own', withEnv(NO_REPO, (e) => {
   const { one, code, cards: [opens, shuts] } = shopsWithTwoCards(e);
   const own = fs.readdirSync(one.shop).find((f) => f !== '.git');
   const text = fs.readFileSync(path.join(one.shop, own), 'utf8');
@@ -20,7 +20,7 @@ test('the branch of this machine stays, with one line that says why, while its c
   assert.ok(!holds(code, 'mine.txt', 'main'), 'they are not pushed along');
 }));
 
-test('work in the target checkout starts from what the remote holds and its landing goes there', withEnv(ON_TRIAL, (e) => {
+test('work in the target checkout starts from what the remote holds and its landing goes there', withEnv(NO_REPO, (e) => {
   const { one, two, code, cards: [opens, shuts] } = shopsWithTwoCards(e);
   lands(e, one, opens, 'opens.txt');
   two.ok('dispatch', '--here', String(shuts));
@@ -30,7 +30,7 @@ test('work in the target checkout starts from what the remote holds and its land
   assert.equal(tipOf(code), tipOf(two.shop));
 }));
 
-test('the CI of the branch a landing went onto is followed after the landing, and nothing is pushed to a CI branch', withEnv(ON_TRIAL, (e) => {
+test('the CI of the branch a landing went onto is followed after the landing, and nothing is pushed to a CI branch', withEnv(NO_REPO, (e) => {
   const { one, code, cards: [opens] } = shopsWithTwoCards(e);
   one.ok('set', 'push.branch', 'next', ...WORDS);
   one.ok('set', 'push.ci', script(e, 'ci.mjs', "process.stdout.write(JSON.stringify({ state: 'passed' }));\n"), ...WORDS);

@@ -127,7 +127,7 @@ export function settleTwins(ctx, batch, commit, runs, twins = twinsOf(batch)) {
     // a requirement's test keeps standing for its criterion in its twin
     const criterion = Number.isInteger(old.criterion) ? old.criterion : null;
     const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: old.card, cmd: t.cmd, run: t.red, at: t.at, green: green?.id ?? undefined, replaces: old.id, batch: batch.id, by: batch.worker, ...(criterion != null ? { criterion } : {}) }]);
-    if (!old.retired) ctx.append([{ do: 'probe.retire', probe: old.id, why: cut(`replaced by its twin P${p.no} in B${batch.no}: ${t.why}`, 600), twin: p.id, by: batch.worker }]);
+    if (!old.retired) ctx.append([{ do: 'probe.retire', probe: old.id, why: cut(`replaced by its twin P${p.no}: ${t.why}`, 600), twin: p.id, by: batch.worker }]);
     lines.push(`P${old.no} ${old.retired ? 'was retired already' : 'retired'}: its twin P${p.no} guards card ${b.cards.get(old.card)?.no} now`);
   }
   return lines;

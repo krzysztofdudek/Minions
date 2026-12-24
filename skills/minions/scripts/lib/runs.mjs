@@ -7,12 +7,11 @@ import { spawn, spawnSync, runToEnd } from './spawns.mjs';
 import { fileURLToPath } from 'node:url';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
-import { git, head, dirtyFiles, topLevel, commonDir, depthOf, isAncestor } from './git.mjs';
+import { currentBranch, head, dirtyFiles, topLevel, commonDir, depthOf, isAncestor } from './git.mjs';
 import { LockHeld, dirLock, lockHolder, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, shq, runName } from './util.mjs';
 import { imageTagsOf, lockImageTags, removeImages } from './containers.mjs';
 import { endRunIn, enterBox } from './shared-box.mjs';
 import { launchSpec } from './runners.mjs';
-import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { fileRed, fileResults, resultBackers, openResultCard, backingCards, resultText, givenTags } from './backing.mjs';
@@ -125,7 +124,7 @@ const CANNOT_FIND = [127, 9009];
 
 // a folder the tool made for a run stands on a commit and on no branch
 const ENDED = 'minions: ended: ';
-const ownFolder = (top) => !!top && !git(top, ['symbolic-ref', '-q', 'HEAD'], { allowFail: true }).ok;
+const ownFolder = (top) => !!top && !currentBranch(top);
 
 export function notRunReason(run) {
   if (probeNotRun(run)) return containerNote(run);
@@ -963,17 +962,22 @@ export function reconcileRuns(ctx) {
   } catch {
     return;
   }
-  sweepLogs(ctx.root, b);
+  // whoever asked for something else gets it, whatever keeps the logs from being cleared; the hub's look says the same of its own sweep
+  try {
+    sweepLogs(ctx.root, b);
+  } catch (e) {
+    process.stderr.write(`the logs were not cleared: ${e.message.split('\n')[0]}\n`);
+  }
   const writer = writerId(ctx.root);
   const ends = [];
   // the record keeps whole seconds: a run started in the second a gap ended would look cut by it
   const cutByGap = (r, spec, green) => !green && !!spec?.cwd && gapDuring(ctx, spec.started ?? Date.parse(r.at), clockMs());
   for (const r of b.runs.values()) {
-    if (r.state !== 'running' || splitId(r.id)[0] !== writer) continue;
-    const resultFile = ctx.local('runs', `R${r.first}.result.json`);
+    if (r.state !== 'running') continue;
+    const resultFile = ctx.local('runs', `R${r.no}.result.json`);
     const res = readJson(resultFile, null);
-    const logFile = logPath(ctx.root, `R${r.first}.log`);
-    const specFile = ctx.local('runs', `R${r.first}.json`);
+    const logFile = logPath(ctx.root, `R${r.no}.log`);
+    const specFile = ctx.local('runs', `R${r.no}.json`);
     const spec = readJson(specFile, null);
     if (res) {
       let out = '';

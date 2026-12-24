@@ -72,7 +72,7 @@ test('what never bends sends the free settings to the settings part, which names
     assert.equal(keyAct(key), 'free', key);
   }
   assert.equal(keyAct('mode'), 'owner');
-  assert.equal(keyAct('sync.push'), 'owner');
+  assert.equal(keyAct('deliver'), 'owner');
 });
 
 test('the spec says there is no default scope, and that a decision without one is refused, with the owner\'s words too', () => {

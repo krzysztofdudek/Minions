@@ -4,7 +4,8 @@ import { ITEM_PARTS, goingOut } from './state.mjs';
 import { parseRef, refSystem, cardsWithRef, refStand } from './refs.mjs';
 import { Refusal, UsageError, cut, plural, nowIso } from './util.mjs';
 import { parseLabel } from './ids.mjs';
-import { NEXT, readBoard } from './store.mjs';
+import { NEXT } from './store.mjs';
+import { readBoard } from './record/door.mjs';
 import { isMatter } from './door.mjs';
 import { clockMs } from './clock.mjs';
 import { refuseDropped } from './input.mjs';
@@ -226,7 +227,7 @@ export function dutyJson(b, d) {
   };
 }
 
-const standing = (b) => [...b.duties.values()].filter((d) => !d.dup).sort((x, y) => x.n - y.n);
+const standing = (b) => [...b.duties.values()].sort((x, y) => x.n - y.n);
 
 export function openDuties(b) {
   return standing(b).filter((d) => d.state === 'open' && !d.card);
@@ -307,8 +308,8 @@ export function owedLines(ctx, { max = 5, agreedOnly = false } = {}) {
 }
 
 export function cmdDuties(ctx) {
-  const b = ctx.board();
   const all = ctx.args.bool('all');
+  const b = all ? ctx.take(ctx.board().past.withEvery('duties')) : ctx.board();
   if (all) for (const card of b.cards.values()) if (card.textNames) b.wholeOf(card);
   const list = all ? standing(b) : [...openDuties(b), ...openItems(b)].sort((x, y) => x.n - y.n);
   if (ctx.json) return { duties: list.map((d) => dutyJson(b, d)) };
@@ -387,10 +388,11 @@ function addItem(ctx, [raw, ...rest]) {
 
 // what another process wrote about the item since it was read refuses the act: his yes and what went out stand for the text that was read
 function write(ctx, d, item) {
-  const { n } = ctx.board();
+  const stood = (b) => JSON.stringify(b.duties.get(d.id));
+  const read = stood(ctx.board());
   ctx.append([item], undefined, {
     check: (now) => {
-      if (now.dutyAt.get(d.id) > n) throw new Refusal(`O${d.no} changed while this was being recorded; nothing is recorded`, ctx.cmd(`show O${d.no}`));
+      if (stood(now) !== read) throw new Refusal(`O${d.no} changed while this was being recorded; nothing is recorded`, ctx.cmd(`show O${d.no}`));
     },
   });
 }

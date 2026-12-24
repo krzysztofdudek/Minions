@@ -228,7 +228,7 @@ export function takeBrings(ctx, inputs, { list = false } = {}) {
   });
 }
 
-// what an edit takes: a card that changes the product gets no text, and on an older one naming requirements takes the text off it
+// what an edit takes: a card that changes the product gets no text
 export function refuseCardText(ctx, card) {
   const a = ctx.args;
   const text = textFlags(a);

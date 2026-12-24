@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git, withEnv } from '../board.mjs';
 import { POSIX, hook, quoted, unhook } from '../Say kit.mjs';
-import { ON_TRIAL, beaten } from '../Shared present kit.mjs';
+import { NO_REPO, beaten } from '../Shared board kit.mjs';
 import { checkoutOf, heldBy, leftOn, shopsWithCard } from '../Two shops kit.mjs';
 
-test('two clones that dispatch one card from the same state of the record open one batch, and the other is told who holds the card on which machine and has no batch, branch or checkout', POSIX, withEnv(ON_TRIAL, (e) => {
+test('two clones that dispatch one card from the same state of the record open one batch, and the other is told who holds the card on which machine and has no batch, branch or checkout', POSIX, withEnv(NO_REPO, (e) => {
   const { origin, one, two, there, card } = shopsWithCard(e);
   assert.equal(one.tip(), two.tip(), 'both start from the same state');
   const before = leftOn(e, one);
@@ -34,7 +34,7 @@ test('two clones that dispatch one card from the same state of the record open o
   assert.ok(fs.existsSync(checkoutOf(two, 1)));
 }));
 
-test('a dispatch the remote took and whose answer never came is settled at the next sync: that clone holds the card in one batch, whose checkout the next step makes, and one the remote never took holds nothing', POSIX, withEnv(ON_TRIAL, (e) => {
+test('a dispatch the remote took and whose answer never came is settled at the next sync: that clone holds the card in one batch, whose checkout the next step makes, and one the remote never took holds nothing', POSIX, withEnv(NO_REPO, (e) => {
   const { origin, one, two, there, card } = shopsWithCard(e);
   const before = leftOn(e, one);
   const was = there();

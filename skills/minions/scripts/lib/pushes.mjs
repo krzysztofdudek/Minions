@@ -4,7 +4,8 @@ import { git, remoteGit, revParse, isAncestor, commitInfo } from './git.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { sortRedTests, fileTestCards, fileResults, checkCardNeeded, checkBackers, backingCards, unnamedLine, openTestCard, openResultCard, resultText, sameTest, testBackers, unfiledText, waitsAsFinding, redTags, gainTags } from './backing.mjs';
 import { clockMs, realMs } from './clock.mjs';
-import { eventsMark, writerId } from './store.mjs';
+import { writerId } from './store.mjs';
+import { markOf } from './record/door.mjs';
 import { cut, short, plural, processCache, dirLock, readJson, writeJson, LockHeld } from './util.mjs';
 import { compareNos } from './ids.mjs';
 import { expandTemplates, readySettings } from './ready.mjs';
@@ -79,8 +80,7 @@ export function keepTries(ctx) {
   if (JSON.stringify(now) !== JSON.stringify(readJson(triesFile(ctx), { tried: {}, said: {} }))) writeJson(triesFile(ctx), now);
 }
 
-// With the engine off the record names no machine that drives a shared board, and a clone that has not seen the newest landing holds an older tip:
-// the machine that recorded the newest landing or push of the repository carries it.
+// a clone that has not seen the newest landing holds an older tip, so on a shared board the machine that recorded the newest landing or push of the repository carries it.
 export function pushesHere(ctx, repo) {
   const b = ctx.board();
   if (b.mode !== 'shared') return true;
@@ -297,9 +297,10 @@ function cardsLandedBy(b, x) {
   return [...b.cards.values()].filter((c) => c.landed?.batch === x.id).sort(compareNos);
 }
 
+// a defect tells it to every machine, so a landing is named by its commit
 function landingName(b, x) {
   const nos = cardsLandedBy(b, x).map((c) => c.no);
-  return `B${x.no}${nos.length ? ` (${nos.length === 1 ? 'card' : 'cards'} ${nos.join(', ')})` : ''}`;
+  return `${short(x.landed.commit)}${nos.length ? ` (${nos.length === 1 ? 'card' : 'cards'} ${nos.join(', ')})` : ''}`;
 }
 
 function landedSinceGreen(b, repo, push) {
@@ -491,7 +492,7 @@ function runDefect(ctx, repo, push, failed, tests) {
   const { named: culprit, reached } = dir ? culpritOf(dir, push.commit, group, [...new Set(failed.flatMap((f) => f.files ?? []))]) : { named: null, reached: [] };
   const groupLines = [
     group.length ? `the landings this push carried: ${cut(group.map((x) => landingName(b, x)).join(', '), 400)}` : null,
-    culprit ? `the failing tests reach what ${landingName(b, culprit.x)} changed: ${cut(culprit.changed.join(', '), 200)}` : reached.length > 1 ? `the failing tests reach what more than one landing changed: ${reached.map((s) => `B${s.x.no}`).join(', ')}` : null,
+    culprit ? `the failing tests reach what ${landingName(b, culprit.x)} changed: ${cut(culprit.changed.join(', '), 200)}` : reached.length > 1 ? `the failing tests reach what more than one landing changed: ${reached.map((s) => landingName(b, s.x)).join(', ')}` : null,
   ].filter(Boolean);
   const blamed = culprit ? cardsLandedBy(b, culprit.x) : [];
   const [res] = fileCards(ctx, [{
@@ -552,7 +553,7 @@ export function followCi(ctx, repo) {
     throw e;
   }
   try {
-    if (ctx.boardMark !== eventsMark(ctx.root)) ctx.invalidate();
+    if (ctx.boardMark !== markOf(ctx.root)) ctx.invalidate();
     return readCi(ctx, repo, branch, dir);
   } finally {
     release();

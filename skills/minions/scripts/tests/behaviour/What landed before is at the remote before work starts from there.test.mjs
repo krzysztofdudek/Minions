@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { commitFile, git, withEnv, wtOf } from '../board.mjs';
-import { ON_TRIAL, WORDS } from '../Shared present kit.mjs';
+import { NO_REPO, WORDS } from '../Shared board kit.mjs';
 import { gitCalls, holds, lands, reports, tipOf, twoShops } from '../Two shops kit.mjs';
 
 const TITLES = ['The door opens', 'The door shuts', 'The door locks'];
@@ -24,7 +24,7 @@ const does = (all) => gitCalls(all).forEach((args) => git('.', ...args));
 const batches = (m) => m.json('list', 'batches').batches.length;
 
 for (const deliver of ['push', 'pr']) {
-  test(`when a repository goes over to ${deliver}, no batch starts on any machine until the cards that landed before are on the branch of the remote`, withEnv(ON_TRIAL, (e) => {
+  test(`when a repository goes over to ${deliver}, no batch starts on any machine until the cards that landed before are on the branch of the remote`, withEnv(NO_REPO, (e) => {
     const { one, two, cards: [opens, shuts] } = landedAlone(e);
     const landed = tipOf(one.shop).slice(0, 7);
     const said = one.ok('set', 'deliver.shop', deliver, ...WORDS);
@@ -47,7 +47,7 @@ for (const deliver of ['push', 'pr']) {
   }));
 }
 
-test('a branch of the remote that somebody moved back stops the next batch, and the engine starts nothing', withEnv(ON_TRIAL, (e) => {
+test('a branch of the remote that somebody moved back stops the next batch, and the engine starts nothing', withEnv(NO_REPO, (e) => {
   const { one, code, cards: [opens, shuts, locks] } = landedAlone(e);
   const start = tipOf(code);
   does(one.ok('set', 'deliver.shop', 'push', ...WORDS));
@@ -67,7 +67,7 @@ test('a branch of the remote that somebody moved back stops the next batch, and 
   assert.ok(holds(code, 'shuts.txt', 'main'));
 }));
 
-test('a branch of the remote that went its own way is merged first, and the command takes both along', withEnv(ON_TRIAL, (e) => {
+test('a branch of the remote that went its own way is merged first, and the command takes both along', withEnv(NO_REPO, (e) => {
   const { one, two, code, cards: [, shuts] } = landedAlone(e);
   commitFile(one.shop, 'mine.txt', 'mine\n', 'my own');
   assert.match(one.ok('set', 'deliver.shop', 'push', ...WORDS), /push origin/);
@@ -82,7 +82,7 @@ test('a branch of the remote that went its own way is merged first, and the comm
   assert.ok(holds(code, 'opens.txt', 'main'));
 }));
 
-test('git is asked once whether the branch holds what landed, and again when the branch moved', withEnv(ON_TRIAL, (e) => {
+test('git is asked once whether the branch holds what landed, and again when the branch moved', withEnv(NO_REPO, (e) => {
   const { one, cards: [, shuts, locks] } = landedAlone(e);
   does(one.ok('set', 'deliver.shop', 'push', ...WORDS));
   const note = path.join(one.dir, '.minions', 'local', 'landed-there.json');

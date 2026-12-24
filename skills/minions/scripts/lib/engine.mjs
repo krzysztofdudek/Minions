@@ -6,12 +6,13 @@ import path from 'node:path';
 import { Ctx } from './context.mjs';
 import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 import { parseArgs } from './args.mjs';
-import { eventsMark, watchedDirs, dropKeptBoard } from './store.mjs';
+import { dropKeptBoard } from './store.mjs';
+import { markOf, watchedFolders } from './record/door.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, removedRunnerLine, resumeTold, AGENT_TOKEN } from './runners.mjs';
 import { waitsNews, toldNews, newsSince, turnStart, waitsUnreproduced } from './news.mjs';
 import { proposals, liveAgent, debtStill, handHeld, handHolder, isStale, workGone } from './moves.mjs';
-import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, findingsNote, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, placedPrompt, checkoutRests, remadeCopy, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
+import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, findingsNote, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, placedPrompt, checkoutRests, remadeCopy, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
@@ -34,7 +35,6 @@ import { inStep, dropDeadSteps } from './steps.mjs';
 import { markDoorStart } from './door.mjs';
 import { engineSweep } from './leftovers.mjs';
 import { takeSeat, fillSeat, freeSeat, leaveLine } from './seats.mjs';
-import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
 import { dirLock, lockHolder, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal, LockHeld, processCache } from './util.mjs';
 import { clockMs, clockNow, realMs } from './clock.mjs';
 
@@ -76,7 +76,7 @@ export function engineCtx(root, env = process.env, { keep = false } = {}) {
   ctx.root = root;
   ctx.keepsBoard = keep;
   ctx.isEngine = true;
-  ctx.beforeFold = () => globalThis.gc?.();
+  ctx.beforeRead = () => globalThis.gc?.();
   return ctx;
 }
 
@@ -189,7 +189,7 @@ export class Tick {
   withdrawOwnAsked() {
     for (const q of this.b.questionsOpen()) {
       const first = this.b.originOf(q);
-      if (first.by !== 'engine' || q.to !== 'owner' || q.lead || q.blocks.length || unreadWords(this.b, q)) continue;
+      if (first.by !== 'engine' || q.to !== 'owner' || q.blocks.length || unreadWords(this.b, q)) continue;
       this.ctx.append([{ do: 'withdraw', question: q.id, why: 'the engine asks the owner nothing: what it waited for is named as a wait' }]);
       this.say(`Q${q.no} withdrawn: the engine asks the owner nothing`);
     }
@@ -344,7 +344,6 @@ export class Tick {
       const seen = `${t.tip}\0${batch.tip}`;
       if (lookedAt.get(key) === seen) continue;
       let named = null;
-      if (this.ctx.awayBatch(batch)) bringTip(this.ctx, batch, repoDir, t);
       if (!isAncestor(repoDir, batch.tip, t.tip)) {
         named = squashFound(repoDir, batch, t);
         if (!named) {
@@ -372,7 +371,7 @@ export class Tick {
     const own = [];
     for (const { id } of this.b.openBatches()) {
       const batch = this.b.batches.get(id);
-      if (batch.state !== 'reported' || deliversPr(this.b, batch.repo ?? null) || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || this.b.batchHold(batch) || liveAgent(this.b, batch.id) || reportInFlight(this.ctx.root, batch.id)) continue;
+      if (batch.state !== 'reported' || deliversPr(this.b, batch.repo ?? null) || this.away(batch.repo) || this.b.needsReview(batch) || this.b.batchHold(batch) || liveAgent(this.b, batch.id) || reportInFlight(this.ctx.root, batch.id)) continue;
       if (batch.own) {
         if (lookedAt.get(this.landKey(batch)) !== batch.lastEventN) own.push(batch);
         continue;
@@ -535,7 +534,7 @@ export class Tick {
     // a pull request merged on the forge is found between two checks: until then a visit to it would be for nothing
     if (this.checking) return;
     for (const batch of b.openBatches()) {
-      if (!deliversPr(b, batch.repo ?? null) || batch.here || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch) || !batch.worktree) continue;
+      if (!deliversPr(b, batch.repo ?? null) || batch.here || this.away(batch.repo) || b.orphanOf(batch) || !batch.worktree) continue;
       if (liveAgent(b, batch.id)) continue;
       const why = visitWhy(this.b, this.b.batches.get(batch.id));
       if (!why) continue;
@@ -563,7 +562,7 @@ export class Tick {
   *reviews() {
     const b = this.b;
     for (const batch of b.openBatches()) {
-      if (batch.state !== 'reported' || !b.needsReview(batch) || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch)) continue;
+      if (batch.state !== 'reported' || !b.needsReview(batch) || this.away(batch.repo) || b.orphanOf(batch)) continue;
       yield;
       let review = b.openReview(batch);
       if (!review) {
@@ -597,7 +596,7 @@ export class Tick {
     const b = this.b;
     const attempts = b.config.get('attempts');
     for (const batch of b.openBatches()) {
-      if (batch.state === 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch)) continue;
+      if (batch.state === 'reported' || this.away(batch.repo) || b.orphanOf(batch)) continue;
       // it works in the target's own checkout, where the check may run
       if (batch.here && this.checking) continue;
       if (this.ctx.lacks(b.cardsOf(batch.active)).length || b.cardsOf(batch.active).some((c) => notToWorker(c))) continue;
@@ -693,7 +692,6 @@ export class Tick {
         if (!(e instanceof Refusal)) throw e;
         if (e.held) {
           e.held.forEach((id) => held.add(id));
-          if (e.unread) silent = true;
           this.say(`held in Ready: ${e.message}`);
           continue;
         }
@@ -731,7 +729,7 @@ export class Tick {
       if (!freshTarget(this.ctx, dir, { repo }).unfetched) this.say(`${down.remote} answers again`);
     }
     for (const batch of this.b.openBatches()) {
-      if (batch.state !== 'reported' || !batch.remote || !this.b.landsAtRemote(batch.repo ?? null) || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || !this.b.config.get('land.auto')) continue;
+      if (batch.state !== 'reported' || !batch.remote || !this.b.landsAtRemote(batch.repo ?? null) || this.away(batch.repo) || this.b.needsReview(batch) || !this.b.config.get('land.auto')) continue;
       yield;
       this.ctx.append([{ do: 'batch.retry', batch: batch.id }]);
       try {
@@ -799,7 +797,7 @@ export class Tick {
       const dir = this.ctx.repoDir(repo, { quiet: true });
       return [repo, dir ? revParse(dir, targetOf(this.b, repo).ref) : null];
     }));
-    return { tips, mark: `${eventsMark(this.ctx.root)}\n${[...tips.values()].join(' ')}` };
+    return { tips, mark: `${markOf(this.ctx.root)}\n${[...tips.values()].join(' ')}` };
   }
 
   // a landing pass has work with a batch the engine may land or a tip not pushed; the probes a sweep runs write the record often, and none of them lands anything
@@ -851,10 +849,6 @@ export class Tick {
   }
 
   *round() {
-    const handed = handNumbers(this.ctx);
-    if (handed) this.say(handedText(handed));
-    const given = giveNumbers(this.ctx);
-    if (given.length) this.say(`numbered: ${given.join(', ')}`);
     this.reconcile();
     for (const line of obeyBoardStop(this.ctx)) this.say(line);
     this.leftovers();
@@ -1143,7 +1137,7 @@ export async function engineLoop(root, { log = () => {}, signal, parent, parentP
   };
   const lander = new Lander(root, { log, ended: () => passEnded(lander) });
   const sweeper = new Lander(root, { log, lane: 'sweep', stopFile: path.join(root, '.minions', 'local', 'sweep.stop'), ended: () => passEnded(sweeper) });
-  for (const d of [...watchedDirs(root), path.join(root, '.minions', 'local', 'agents')]) {
+  for (const d of [...watchedFolders(root), path.join(root, '.minions', 'local', 'agents')]) {
     try {
       fs.mkdirSync(d, { recursive: true });
       watchers.push(fs.watch(d, soon));

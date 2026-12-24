@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { commitFile, git, withEnv } from '../board.mjs';
 import { endBy, entryOf, pageOn, passkey, vouchedBy } from '../Keys kit.mjs';
-import { ON_TRIAL, sharedBoard } from '../Shared present kit.mjs';
+import { NO_REPO, sharedBoard } from '../Shared board kit.mjs';
 
 const good = (r) => assert.equal(r.exit, 0, r.why);
 
@@ -17,7 +17,7 @@ function twoKeys(page) {
   return [first, second];
 }
 
-test('people brings the newest list before it shows it, and shows the last one it knows when it cannot', withEnv(ON_TRIAL, (e) => {
+test('people brings the newest list before it shows it, and shows the last one it knows when it cannot', withEnv(NO_REPO, (e) => {
   const { machines: [one, two] } = sharedBoard(e);
   const run = (m, args) => e.run(args, { cwd: m.dir, env: { MINIONS_WORKTREES: undefined, MINIONS_HOME: path.join(e.base, `home of ${m.name}`) } });
   const [here, away] = [one, two].map((m) => pageOn((args) => run(m, args), e.base));

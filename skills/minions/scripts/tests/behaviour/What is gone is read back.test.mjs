@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile } from '../board.mjs';
-import { ON_TRIAL, sharedBoard } from '../Shared present kit.mjs';
+import { sharedBoard } from '../Shared board kit.mjs';
 import { engineCtx } from '../../lib/engine.mjs';
 import { breaksJson, breaksOf, breaksText } from '../../lib/breaks.mjs';
 import { keptBy } from '../Board on files kit.mjs';
@@ -19,7 +19,7 @@ const WHEN = '\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z';
 const ended = (out) => out.split('\n').filter((line) => line.startsWith('ended by ')).at(-1);
 const endedBy = (person, machine, more) => new RegExp(`^ended by ${person} on ${machine} at ${WHEN} ${more}$`);
 
-test('show of an answered question, an ended rule and a dropped card prints its last text, who ended it, on which machine, when, and his words, also on another machine of the board', withEnv(ON_TRIAL, (e) => {
+test('show of an answered question, an ended rule and a dropped card prints its last text, who ended it, on which machine, when, and his words, also on another machine of the board', withEnv({}, (e) => {
   const { machines: [one, two] } = sharedBoard(e, undefined, (m) => {
     m.files('the export page');
     m.ok('decide', 'prices are whole', '--scope', 'all', '--words', 'whole prices');
@@ -56,7 +56,7 @@ test('show of an answered question, an ended rule and a dropped card prints its 
   assert.match(at, new RegExp(`^${WHEN}$`));
 }));
 
-test('a withdrawn question, a finished matter and a tag that was closed say who ended them; a thing that stands and one that never was do not', withEnv({ env: { MINIONS_TEST_PRESENT: '1' } }, (e) => {
+test('a withdrawn question, a finished matter and a tag that was closed say who ended them; a thing that stands and one that never was do not', withEnv({}, (e) => {
   e.board('a shop');
   const page = String(e.matter('the export page', ['--tag', 'web']));
   assert.doesNotMatch(e.ok(['show', page]) + e.ok(['show', 'tag:web']), /^ended by /m);
@@ -81,7 +81,7 @@ test('a withdrawn question, a finished matter and a tag that was closed say who 
   }
 }));
 
-test('a retired requirement, an applied and a dropped change and a text that went out say who ended them', withEnv({ env: { MINIONS_TEST_PRESENT: '1' } }, (e) => {
+test('a retired requirement, an applied and a dropped change and a text that went out say who ended them', withEnv({}, (e) => {
   e.board('a shop', e.passing(script(e, 'check.mjs', 'process.exit(0)\n')));
   for (const title of ['the page', 'the old page']) e.ok(['add', title, '--kind', 'requirement', '--plain', `${title}.`, '--c', `[see] ${title} works`, '--again', '--words', 'agreed']);
   e.ok(['add', '--under', '1.1', '--again', '--words', 'w']);
@@ -110,7 +110,7 @@ test('a retired requirement, an applied and a dropped change and a text that wen
   assert.match(e.ok(['show', 'O1']), /^owed outside: Select A-1$/m);
 }));
 
-test('what names a question, a rule or a duty that has gone is answered with what became of it, and not that there is none', withEnv({ env: { MINIONS_TEST_PRESENT: '1' } }, (e) => {
+test('what names a question, a rule or a duty that has gone is answered with what became of it, and not that there is none', withEnv({}, (e) => {
   e.board('a shop');
   const page = String(e.matter('the export page'));
   e.ok(['ask', 'Which way does the page go?', ...TWO_WAYS, '--blocks', page]);
@@ -138,7 +138,7 @@ test('what names a question, a rule or a duty that has gone is answered with wha
   assert.match(twice.err, /^minions: O1 is done already, by /m);
 }));
 
-test('filed --all prints his sentences since the start of today with what each made, on a board where all of it has ended, from the lines of the history', withEnv({ env: { MINIONS_TEST_PRESENT: '1' } }, (e) => {
+test('filed --all prints his sentences since the start of today with what each made, on a board where all of it has ended, from the lines of the history', withEnv({}, (e) => {
   e.board('a shop');
   const page = String(e.matter('the export page', ['--words', 'I want an export page']));
   e.ok(['decide', 'the page is blue', '--scope', `card:${page}`, '--words', 'a blue page']);
@@ -160,7 +160,7 @@ test('filed --all prints his sentences since the start of today with what each m
   assert.deepEqual(e.json(['filed', '--all']).sentences, [], 'what he said two days ago is not of today');
 }));
 
-test('what another machine sent today is of the day he said it: filed --all and today keep his acts of this morning and leave out one from before midnight', withEnv(ON_TRIAL, (e) => {
+test('what another machine sent today is of the day he said it: filed --all and today keep his acts of this morning and leave out one from before midnight', withEnv({}, (e) => {
   const { machines: [one, two] } = sharedBoard(e, undefined, (m) => m.files('the export page'));
   const said = (m) => m.json('filed', '--all').sentences.map((s) => s.words);
   const midnight = new Date();
@@ -188,7 +188,7 @@ test('what another machine sent today is of the day he said it: filed --all and 
   assert.doesNotMatch(one.ok('filed'), /late last night/, 'the last thing he said is not what came last');
 }));
 
-test('a rule and a pruning that were parts of a dropped change say who dropped it, and a rule names no later decision', withEnv({ env: { MINIONS_TEST_PRESENT: '1' } }, (e) => {
+test('a rule and a pruning that were parts of a dropped change say who dropped it, and a rule names no later decision', withEnv({}, (e) => {
   e.board('a shop', e.passing('node -e 0'));
   const yes = ['--words', 'yes'];
   e.ok(['add', 'the page', '--kind', 'requirement', '--plain', 'The page.', '--c', '[see] the page works', ...yes]);
@@ -207,7 +207,7 @@ test('a rule and a pruning that were parts of a dropped change say who dropped i
   assert.equal(ended(e.ok(['show', 'D1'])), undefined, 'the rule it was to replace holds');
 }));
 
-test('a rule with a last day that went earlier with its card says so after that day too, and one that came back with the card and reached the day ran out by itself', withEnv({ env: { MINIONS_TEST_PRESENT: '1' } }, (e) => {
+test('a rule with a last day that went earlier with its card says so after that day too, and one that came back with the card and reached the day ran out by itself', withEnv({}, (e) => {
   e.board('a shop');
   const until = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
   const [page, door] = ['the export page', 'the front door'].map((title) => String(e.matter(title)));

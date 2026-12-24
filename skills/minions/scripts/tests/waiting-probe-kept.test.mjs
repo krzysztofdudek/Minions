@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv } from './helpers.mjs';
-import { actOfOldTool, firstWriter } from './record.mjs';
 
 const setup = (e) => e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
 
@@ -9,7 +8,7 @@ const has = (file) => `node -e "process.exit(require('fs').existsSync('${file}')
 
 const column = (e, card) => e.json(['show', String(card)]).column;
 
-test('a probe added to a card whose result was recorded is refused, and one an older record holds never keeps the card from done', withEnv({}, (e) => {
+test('a probe added to a card whose result was recorded is refused, and the card is done without one', withEnv({}, (e) => {
   setup(e);
   const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
   e.ok(['add', 'analyse the flow', '--result', 'record', '--c', '[see] read', '--words', 'w']);
@@ -19,7 +18,6 @@ test('a probe added to a card whose result was recorded is refused, and one an o
   assert.equal(late.code, 1);
   assert.match(late.err, /card 1's result was recorded, not merged: no run could ever count for a probe added now/);
   assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0);
-  actOfOldTool(e.dir, { at: '2026-12-01T10:00:00Z', do: 'probe.add', no: 1, card: e.events().find((x) => x.do === 'card.add').id, cmd: has('never.txt'), files: [] }, firstWriter(e.dir));
   e.ok(['see', '1', '--note', 'read it', '--by', 'tester']);
   assert.equal(column(e, 1), 'done');
 }));

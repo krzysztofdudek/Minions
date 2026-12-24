@@ -3,11 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { withEnv, git, script, commitFile, codeOf, trackEvents, SCRIPT, cloneRepo, inlineScript } from './helpers.mjs';
-import { maxNumbers, parseLabel, label } from '../lib/ids.mjs';
-import { fold } from '../lib/state.mjs';
+import { withEnv, SCRIPT } from './helpers.mjs';
 
-test('appends carry ids, a logical clock and proposed numbers; one file per writer', withEnv({}, (e) => {
+test('acts carry ids, a logical clock and the numbers of what they file', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'first', '--words', 'yes']);
@@ -15,8 +13,10 @@ test('appends carry ids, a logical clock and proposed numbers; one file per writ
   const evs = e.events();
   const writer = fs.readFileSync(path.join(e.dir, '.minions', 'local', 'writer'), 'utf8').trim();
   assert.match(writer, /^[a-z0-9]{8}$/);
-  assert.deepEqual(evs.map((x) => x.id), evs.map((x, i) => `${writer}.${i + 1}`));
-  assert.deepEqual(evs.map((x) => x.n), evs.map((x, i) => i + 1));
+  const seqs = evs.map((x) => Number(x.id.slice(writer.length + 1)));
+  assert.ok(evs.every((x) => x.id.startsWith(`${writer}.`)) && seqs.every((n, i) => !i || n > seqs[i - 1]), String(seqs));
+  // the engine's tags are this machine's own: that act is not counted with those of the board, so the next one takes its place there
+  assert.deepEqual(evs.map((x) => x.n), [1, 2, 2, 3]);
   const adds = evs.filter((x) => x.do === 'card.add');
   assert.deepEqual(adds.map((x) => x.no), [1, 2]);
   assert.equal(adds[0].by, 'owner');
@@ -24,20 +24,6 @@ test('appends carry ids, a logical clock and proposed numbers; one file per writ
   assert.match(adds[0].at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
   assert.equal(fs.readFileSync(path.join(e.dir, '.minions', '.gitignore'), 'utf8'), '*\n!people.json\n');
   assert.equal(fs.readFileSync(path.join(e.dir, '.minions', '.gitattributes'), 'utf8'), '* -text\n');
-}));
-
-test('event files with CRLF endings are read and appended to; unknown events and fields are ignored', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  const dir = path.join(e.dir, '.minions', 'events');
-  const other = { id: 'zzzzzzzz.1', n: 2, at: '2026-01-01T00:00:00Z', by: 'owner', via: 'x', words: 'w', do: 'card.add', no: 1, title: 'from windows', criteria: [], future: 1 };
-  const odd = { id: 'zzzzzzzz.2', n: 3, at: '2026-01-01T00:00:00Z', by: 'lead', do: 'something.new', x: 1 };
-  fs.writeFileSync(path.join(dir, 'zzzzzzzz.jsonl'), JSON.stringify(other) + '\r\n' + JSON.stringify(odd) + '\r\n');
-  e.ok(['add', '--tag', 'feature:work', 'mine', '--words', 'add mine']);
-  const j = e.json(['list', 'cards']);
-  assert.deepEqual(j.cards.map((c) => [c.no, c.title]), [[1, 'from windows'], [2, 'mine']]);
-  const mine = e.events().find((x) => x.title === 'mine');
-  assert.equal(mine.n, 4);
 }));
 
 test('a stale lock is taken over; a held lock is waited for', withEnv({}, async (e) => {
@@ -73,80 +59,6 @@ test('a record lock whose writer was killed is taken over at once, as on Windows
   assert.equal(e.json(['list', 'cards']).cards.length, 1);
 }));
 
-test('two writers: event files merge, a number given twice while the board changed the clone that drives it, as a tool from before the hand-over of numbering wrote it, is reported and renumbered, references resolve', withEnv({}, (e) => {
-  e.ok(['init', 'shared goal', '--shared', '--words', 'go']);
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  e.ok(['add', '--tag', 'feature:work', 'base card', '--words', 'w']);
-  trackEvents(e.dir, e.dir);
-  git(e.dir, 'add', '-A');
-  git(e.dir, 'commit', '-q', '-m', 'record');
-  const b = path.join(e.base, 'clone');
-  cloneRepo(e.dir, b);
-  git(b, 'config', 'user.name', 'B');
-  git(b, 'config', 'user.email', 'b@example.com');
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'w'], { cwd: b });
-  e.ok(['engine', 'on', '--words', 'drive it from B'], { cwd: b });
-  e.ok(['add', '--tag', 'feature:work', 'card of A', '--words', 'w']);
-  const writerB = fs.readFileSync(path.join(b, '.minions', 'local', 'writer'), 'utf8').trim();
-  const fileB = path.join(b, '.minions', 'events', `${writerB}.jsonl`);
-  const n = Math.max(...fs.readFileSync(fileB, 'utf8').trim().split('\n').map((l) => JSON.parse(l).n));
-  const seq = fs.readFileSync(fileB, 'utf8').trim().split('\n').length;
-  const added = (i, no, title, after) => ({ id: `${writerB}.${seq + i}`, n: n + i, at: '2026-12-05T10:00:00Z', by: 'owner', via: 'lead', words: 'w', do: 'card.add', no, title, criteria: [], kind: 'task', tags: [], after, caused_by: [], rank: no });
-  fs.appendFileSync(fileB, [added(1, 2, 'card of B', []), added(2, 3, 'needs B', [`${writerB}.${seq + 1}`])].map((x) => JSON.stringify(x)).join('\n') + '\n');
-  git(e.dir, 'add', '-A');
-  git(e.dir, 'commit', '-q', '-m', 'A cards');
-  git(b, 'add', '-A');
-  git(b, 'commit', '-q', '-m', 'B cards');
-  git(e.dir, 'pull', '-q', '--no-rebase', '--no-edit', b, 'main');
-  const out = e.ok(['next']);
-  assert.match(out, /^warning: duplicate numbers 2 from two writers: minions renumber/);
-  const cards = e.json(['list', 'cards']).cards;
-  assert.equal(cards.filter((c) => c.no === 2).length, 2);
-  const r = e.ok(['renumber']);
-  assert.match(r, /renumbered: 2 → 4/);
-  assert.doesNotMatch(e.ok(['next']), /warning/);
-  const after = e.json(['list', 'cards']).cards.map((c) => [c.no, c.title]).sort((x, y) => x[0] - y[0]);
-  const nB = after.find((x) => x[1] === 'card of B')[0];
-  const dep = after.find((x) => x[1] === 'needs B')[0];
-  assert.match(e.ok(['show', String(dep)]), new RegExp(`after: ${nB}\\b`));
-}));
-
-test("two writers each open a review: the one that does not number takes a label, their probe folders differ and both probes stay intact after the records meet", withEnv({}, (e) => {
-  const check = script(e, 'check.mjs', 'process.exit(0)\n');
-  e.ok(['init', 'shared goal', '--shared', '--words', 'go', '--check', `fast=${check}`]);
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  const start = git(e.dir, 'rev-parse', 'HEAD');
-  e.ok(['add', '--tag', 'feature:work', 'export', '--c', 'works', '--words', 'w']);
-  commitFile(e.dir, 'csv.txt', 'csv\n', '1: csv');
-  e.ok(['land', '--here', '1', '--since', start, '--by', 'w1']);
-  trackEvents(e.dir, e.dir);
-  git(e.dir, 'add', '-A');
-  git(e.dir, 'commit', '-q', '-m', 'record');
-  const b = path.join(e.base, 'clone');
-  cloneRepo(e.dir, b);
-  git(b, 'config', 'user.name', 'B');
-  git(b, 'config', 'user.email', 'b@example.com');
-
-  const review = (cwd, who) => {
-    const opened = e.ok(['review', '--debt'], { cwd });
-    const label = opened.match(/^(V[\w-]+) open: /m)?.[1];
-    assert.match(label, who === 'A' ? /^V1$/ : /^V[a-z][\w-]*-v1$/);
-    const probe = inlineScript(`// ${who}\nprocess.exit(1);\n`);
-    const findings = [{ breaks: { card: 1, quote: 'works' }, plain: 'The owner would lose time.', title: `found by ${who}`, why: 'x', blocks: true, about: 1, probe }];
-    e.ok(['verdict', label, '-', '--code', codeOf(opened)], { cwd, input: JSON.stringify({ findings, covered: 'csv.txt' }) });
-    git(cwd, 'add', '-A');
-    git(cwd, 'commit', '-q', '-m', `review of ${who}`);
-    return probe;
-  };
-
-  const shown = [review(e.dir, 'A'), review(b, 'B')];
-  git(e.dir, 'pull', '-q', '--no-rebase', '--no-edit', b, 'main');
-  assert.doesNotMatch(e.ok(['next']), /duplicate numbers/);
-  const probes = e.events().filter((x) => x.do === 'probe.add');
-  assert.deepEqual(probes.map((p) => p.cmd).sort(), shown.sort());
-  assert.ok(probes.every((p) => !('files' in p)), 'a command stands whole in the record and names no file of the board');
-}));
-
 test('configuration folds over the defaults; owner-only keys and loosening need words', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -v']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
@@ -175,36 +87,3 @@ test('configuration folds over the defaults; owner-only keys and loosening need 
   assert.equal('budget.usd.day' in e.json(['config']), false);
   assert.equal(e.events().some((x) => x.do === 'config' && x.key === 'budget.usd.day'), false);
 }));
-
-test('the next number counts every number a card was ever given: two clones that number one card leave the higher one taken, whichever the record keeps', () => {
-  const ev = (id, n, x) => ({ id, n, at: '2026-12-05T10:00:00Z', by: 'lead', ...x });
-  const events = [
-    ev('mac.1', 1, { do: 'init', goal: 'g', mode: 'shared' }),
-    ev('gaia.1', 2, { do: 'card.add', no: 'gaia-1', title: 'filed on gaia' }),
-    ev('mac.2', 3, { do: 'card.add', no: 1, title: 'mac one' }),
-    ev('mac.3', 4, { do: 'card.add', no: 2, title: 'mac two' }),
-    ev('mac.4', 5, { do: 'number', target: 'gaia.1', no: 3 }),
-    ev('gaia.2', 6, { do: 'number', target: 'gaia.1', no: 1 }),
-  ];
-  const b = fold(events);
-  assert.equal(b.cards.get('gaia.1').no, 3);
-  assert.equal(maxNumbers(events).card, 3);
-  assert.equal(maxNumbers([...events.slice(0, 4), events[5], events[4]]).card, 3);
-});
-
-test('a label of any numbered kind reads the same shown with its letter or bare, never as a card, and a card label stays a card', () => {
-  const kinds = { B: 'batch', V: 'review', Q: 'question', D: 'decision', R: 'run', A: 'agent', P: 'probe', L: 'lead', O: 'duty', X: 'pruning' };
-  for (const [letter, kind] of Object.entries(kinds)) {
-    const no = `gaia-box-${letter.toLowerCase()}3`;
-    assert.equal(label(kind, no), `${letter}${no}`);
-    const read = (t) => { const p = parseLabel(t); return p && { kind: p.kind, no: p.no, alias: p.alias }; };
-    assert.deepEqual(read(`${letter}${no}`), { kind, no, alias: true });
-    assert.deepEqual(read(`${letter}${no}`.toUpperCase()), { kind, no, alias: true });
-    assert.deepEqual(parseLabel(no), { kind, no, alias: true });
-    assert.deepEqual(parseLabel(`${letter}7`), { kind, no: 7 });
-  }
-  assert.deepEqual(parseLabel('gaia-box-3'), { kind: 'card', no: 'gaia-box-3', alias: true });
-  assert.deepEqual(parseLabel('gaia-b3-1'), { kind: 'card', no: 'gaia-b3-1', alias: true });
-  assert.deepEqual(parseLabel('Bbox-b1'), { kind: 'batch', no: 'box-b1', alias: true, alt: 'bbox-b1' });
-  assert.equal(parseLabel('gaia-z1'), null);
-});

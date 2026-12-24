@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git, script, withEnv } from '../board.mjs';
-import { world, letPush } from '../sync-kit.mjs';
+import { world } from '../sync-kit.mjs';
 import { AT, PERSON, asked as askedIn, say, shared } from '../Say kit.mjs';
 import { makeLeadSender, findLeadThread, LEAD_SEND, CLOSED_ASK_MS } from '../../lib/leadthread.mjs';
 
@@ -122,7 +122,6 @@ test('an answer that came by a sync from another computer is told to the lead on
   const t3 = fakeT3(e);
   const { one, two } = w;
   one.m.ok(['watch', 'thread', LEAD]);
-  letPush(one.m);
   one.m.ok(['sync']);
   two.m.ok(['sync']);
   const asked = two.m.ok(ASK('Which colour should the invoice use?'));
@@ -323,7 +322,6 @@ function twoClones(e) {
   const t3 = fakeT3(e);
   const [one, two] = [w.one.m, w.two.m];
   one.ok(['watch', 'thread', LEAD]);
-  letPush(one);
   one.ok(['sync']);
   two.ok(['sync']);
   const asks = (text) => {

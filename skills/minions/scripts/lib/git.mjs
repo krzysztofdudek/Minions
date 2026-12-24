@@ -122,7 +122,39 @@ export function forgetAnswers() {
   kept.clear();
 }
 
+// What git goes by before it looks at the folder, and what makes the folder of a repository another one than its files stand in.
+const NAMES_ANOTHER = ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_CEILING_DIRECTORIES', 'GIT_DISCOVERY_ACROSS_FILESYSTEM'];
+const STANDS_ELSEWHERE = /^\s*(?:bare\s*=\s*true|worktree\s*=|worktreeConfig\s*=\s*true)/im;
+
+// Where the repository around a folder is, or null for none, as the files say it, with no start of git: every command asks it, most of them of two folders.
+// undefined: only git can tell, as of a folder inside a repository's own, or it refuses, as it does with the repository of another user.
+function placeInFiles(dir) {
+  if (NAMES_ANOTHER.some((name) => process.env[name])) return undefined;
+  try {
+    for (let at = fs.realpathSync(dir), up; ; at = up) {
+      const link = path.join(at, '.git');
+      const kind = fs.lstatSync(link, { throwIfNoEntry: false });
+      if (kind) {
+        if (process.getuid && kind.uid !== process.getuid()) return undefined;
+        const own = kind.isDirectory() ? link : fs.realpathSync(path.resolve(at, fs.readFileSync(link, 'utf8').match(/^gitdir: (.+)/)[1].trim()));
+        const common = fs.realpathSync(commonOf(own));
+        const told = fs.existsSync(path.join(own, 'HEAD')) && fs.existsSync(path.join(common, 'objects')) && !STANDS_ELSEWHERE.test(fs.readFileSync(path.join(common, 'config'), 'utf8'));
+        return told ? { gitDir: own, commonDir: common, top: at } : undefined;
+      }
+      if (fs.existsSync(path.join(at, 'HEAD'))) return undefined;
+      up = path.dirname(at);
+      if (up === at) return null;
+      // git goes no further up than the disk the folder is on
+      if (fs.statSync(up).dev !== fs.statSync(at).dev) return null;
+    }
+  } catch {
+    return undefined;
+  }
+}
+
 export function place(dir) {
+  const told = placeInFiles(dir);
+  if (told !== undefined) return told;
   // --show-toplevel last: in a git folder or a bare repository it fails after the other two are printed
   const r = git(dir, ['rev-parse', '--absolute-git-dir', '--git-common-dir', '--show-toplevel'], { allowFail: true });
   const [gd, cd, top] = r.out.split('\n');
@@ -148,17 +180,57 @@ export function mainCheckout(dir) {
   return list.length ? list[0].path : path.dirname(c);
 }
 
+const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const HEADS = 'refs/heads/';
+const BRANCH = /^refs\/heads(?:\/(?!\.)[^\s~^:/]+)+$/;
+
+const fileOf = (...at) => fs.readFileSync(path.join(...at), 'utf8').trim();
+
+// What HEAD and the branches say, read from the files of the repository with no start of git: nearly every command asks it. Each answers undefined for what
+// only git can tell, as of a branch that is not there and of a repository that keeps its branches in tables.
+function inFiles(dir, ask) {
+  const at = placeInFiles(dir);
+  try {
+    return at ? ask(at) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function commitOf(at, branch) {
+  if (!BRANCH.test(branch)) return undefined;
+  // git writes the list of packed branches before it takes the file of one away, so the file is looked at first
+  const commit = fs.existsSync(path.join(at.commonDir, branch)) ? fileOf(at.commonDir, branch) : fileOf(at.commonDir, 'packed-refs').split('\n').find((line) => line.endsWith(` ${branch}`))?.split(' ')[0];
+  return COMMIT.test(commit) ? commit : undefined;
+}
+
+// the commit HEAD is at, and the branch it is on, or none
+function headOf(at) {
+  const said = fileOf(at.gitDir, 'HEAD');
+  if (COMMIT.test(said)) return { commit: said, branch: null };
+  const branch = said.replace(/^ref: /, '');
+  const commit = commitOf(at, branch);
+  return commit && { commit, branch: branch.slice(HEADS.length) };
+}
+
 export function head(dir) {
+  const told = inFiles(dir, headOf);
+  if (told) return told.commit;
   const r = git(dir, ['rev-parse', 'HEAD'], { allowFail: true });
   return r.ok ? r.out : null;
 }
 
 export function revParse(dir, ref) {
+  const told = inFiles(dir, (at) => commitOf(at, ref));
+  if (told) return told;
   const r = git(dir, ['rev-parse', '--verify', '-q', ref + '^{commit}'], { allowFail: true });
   return r.ok ? r.out : null;
 }
 
+// the short name of the branch, null on none
 export function currentBranch(dir) {
+  const told = inFiles(dir, headOf);
+  if (told) return told.branch;
   const r = git(dir, ['symbolic-ref', '--short', '-q', 'HEAD'], { allowFail: true });
   return r.ok ? r.out : null;
 }
@@ -344,9 +416,8 @@ export function keepRef(loop, name) {
   return `refs/keep/${crypto.createHash('sha256').update(`${loop}\0${name}`).digest('hex').slice(0, 16)}`;
 }
 
-// boards made before keepRef kept their commits under these names, and a batch open then may still hold one
 export function dropKeptRef(dir, loop, name) {
-  for (const ref of [keepRef(loop, name), `refs/minions/${loop}/${name}`]) git(dir, ['update-ref', '-d', ref], { allowFail: true });
+  git(dir, ['update-ref', '-d', keepRef(loop, name)], { allowFail: true });
 }
 
 // The git folder of a main checkout belongs to the repository: a pointer there would stay after the board is gone, so only a linked worktree's own folder takes one.

@@ -1,5 +1,4 @@
-// Who ended a thing of the board, on which machine, when and with which words, from the history of the board. A board kept as the entries of its past has no such
-// history, and says of an end what the thing itself holds.
+// Who ended a thing of the board, on which machine, when and with which words, from the history of the board.
 import { parseLabel } from './ids.mjs';
 
 const last = (acts) => acts.filter(Boolean).reduce((a, x) => (!a || x.n > a.n ? x : a), null);
@@ -29,7 +28,7 @@ const told = ({ person, machine, at, act, words = null, with: names }) => ({ per
 
 // { person, machine, at, act, words, with }, with being the names of what it hung on; { ranOut: day } for a rule nobody ended; null for a thing that stands
 export function endOf(b, thing) {
-  const by = b.past ? ENDS[thing.kind_]?.(b, thing) : undefined;
+  const by = ENDS[thing.kind_]?.(b, thing);
   if (by === undefined || (thing.pending && !thing.ended)) return null;
   const label = b.label(thing);
   const line = b.past.endedBy({ ...(by ?? {}), label });
@@ -44,13 +43,20 @@ export function namedOn(b, name) {
   const label = parseLabel(b.label(name));
   const thing = b.findLabel(label);
   if (thing) return { on: b, thing };
-  const on = label && b.past?.withGone(b.label({ kind_: label.kind, no: label.no }));
-  return on ? { on, thing: on.findLabel(label) } : null;
+  const on = label ? b.past.withGone(b.label({ kind_: label.kind, no: label.no })) : b.past.withNamed([name]);
+  const gone = label ? on?.findLabel(label) : on?.entity(name);
+  return gone ? { on, thing: gone } : null;
+}
+
+// the label of the thing with this id, also of one that has gone
+export function labelEver(b, id) {
+  const named = b.entity(id) ? null : namedOn(b, id);
+  return named ? named.on.label(named.thing) : b.label(id);
 }
 
 export function endOfTag(b, tag) {
   const state = b.series.get(tag)?.state;
-  const line = b.past && state && state !== 'open' ? b.past.tagTurned(tag, state) : null;
+  const line = state && state !== 'open' ? b.past.tagTurned(tag, state) : null;
   return line && told(line);
 }
 

@@ -30,6 +30,7 @@ import { devContainersOf, removeDevContainers, removeDevImages } from './contain
 import { siftFindings } from './sift.mjs';
 import { checkMissing, emptyCriterion } from './input.mjs';
 import { verdictProblem } from './verdictform.mjs';
+import { forEveryMachine } from './ids.mjs';
 
 function refuseWorker(ctx, batches) {
   const by = ctx.who.by;
@@ -202,7 +203,7 @@ export function endFindingEvents(ctx, key, how) {
   const b = ctx.board();
   const f = findingOf(b, key);
   const p = b.standingProbe(f.probe);
-  const why = cut(`the finding ${b.findingLabel(key)} it showed has ended: ${how.why}`, 600);
+  const why = cut(`the finding it showed has ended: ${forEveryMachine(how.why)}`, 600);
   const filed = p && p.card === f.about && b.probes.get(f.probe).review === key.slice(0, key.lastIndexOf(':'));
   return [{ do: 'finding.end', finding: key, ...how }, ...(filed ? [{ do: 'probe.retire', probe: p.id, why }] : [])];
 }
@@ -252,7 +253,7 @@ function judgeFinding(ctx, review, data, code) {
     { do: 'review.verdict', review: review.id, verdict: 'judged', findings: [], says: data.says, because, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined },
     ...(data.says === 'stands' || over ? [] : endFindingEvents(ctx, review.finding, { how: 'review', says: data.says, review: review.id, why: because })),
   ], { by: review.reviewer });
-  writeLog(ctx.root, `V${review.first}.log`, JSON.stringify(data, null, 2));
+  writeLog(ctx.root, `V${review.no}.log`, JSON.stringify(data, null, 2));
   const batch = ctx.board().batches.get(review.batch);
   const next = data.says === 'stands' ? `B${batch.no} has it to mend` : `it holds B${batch.no} no more${batch.state === 'back' ? ', and its worker reports again' : ''}`;
   return { lines: [`V${review.no} judged ${label} ${data.says}: ${over ? 'it had ended already' : next}`], verdict: 'judged' };
@@ -645,7 +646,7 @@ function verdictIn(ctx, review, data, code, text, dir) {
   const late = landedMeanwhile(ctx, review);
   const filesBlockers = review.kind === 'debt' || late;
   for (const f of findings) {
-    if (f.shown && filesBlockers) f.why = [f.why, `${shownText(f.shown)} fails (${ctx.board().label(f.shown.run)})`].filter(Boolean).join(' · ');
+    if (f.shown && filesBlockers) f.why = [f.why, `${shownText(f.shown)} fails at ${short(ctx.board().runs.get(f.shown.run).commit)}`].filter(Boolean).join(' · ');
     if (f.confirmed && !filesBlockers) {
       // a finding about no card is the batch's: its command stands on the finding itself, on no card
       if (f.cmd && f.about) f.probe = guardProbe(ctx, review, f, f.about, who);
@@ -688,10 +689,10 @@ function verdictIn(ctx, review, data, code, text, dir) {
   }
   const confirmed = findings.filter((f) => f.confirmed);
   const word = review.kind === 'debt' || (late && confirmed.length) ? 'findings' : confirmed.length ? 'changes' : 'approve';
-  // only findings marked waits stay ideas: a record written before the mark replays as it was, with such cards accepted; one that names what it breaks and that its probe shows goes in as a shown defect
+  // only findings marked waits stay ideas; one that names what it breaks and that its probe shows goes in as a shown defect
   const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, addsTo: added, breaks: named, beyond, argues, stops, failed, cmd, pruned, shown, seen, brings }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, ...(shown ? { shown } : {}), ...(seen ? { seen } : {}), ...(added ? { adds_to: added } : {}), ...(named ? { breaks: named } : {}), ...(beyond ? { beyond } : {}), ...(argues ? { argues } : {}), ...(stops ? { stops } : {}), ...(pruned ? { pruned } : {}), ...(card && !c && (brings || !(named && failed && cmd)) ? { waits: true } : {}) }));
-  ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift: drift.map(driftEntry), flags: judgments.length ? judgments : undefined, entries: true }], who);
-  writeLog(ctx.root, `V${review.first}.log`, JSON.stringify(data, null, 2));
+  ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift: drift.map(driftEntry), flags: judgments.length ? judgments : undefined }], who);
+  writeLog(ctx.root, `V${review.no}.log`, JSON.stringify(data, null, 2));
   lines.push(...siftFindings(ctx, findings.filter((f) => !f.pruned && !(f.confirmed && !filesBlockers) && (f.card || f.addsTo)).map((f) => ({ card: f.card ?? f.addsTo, finding: f })), who));
   b = ctx.board();
   const entries = b.reviewEntries(review.id, 'drift').map((x) => entryLabel(b, x));

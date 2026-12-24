@@ -167,7 +167,7 @@ test('an act on a card asks nothing of the defects that wait beside it, and an a
   const req = e.leaf('the list opens', 'it opens');
   e.card('a wish', 'works');
   const acts = actsIn(e);
-  // a defect as older records hold them: it names no criterion
+  // a defect that names no criterion
   const { brings, ...text } = acts.findLast((act) => act.do === 'card.add');
   const filed = { ...text, kind: 'defect', from_cards: [], criteria: [{ text: 'it is quick', by: 'see' }] };
   // how many cards the board looks up for an edit of a card of each kind, beside this many more defects

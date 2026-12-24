@@ -162,7 +162,7 @@ function lift(ctx, rest) {
 function branchOf(ctx, raw) {
   const b = ctx.board();
   const p = parseLabel(raw);
-  if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
+  if (p?.kind === 'card') {
     const card = ctx.resolve(raw, ['card']);
     if (card.mark === 'dropped') throw new Refusal(`card ${card.no} is dropped: nothing hangs under it to prune; ${NONE}`, ctx.cmd(`show ${card.no}`));
     return card.id;
@@ -184,7 +184,7 @@ function untilOf(ctx, raw) {
     return `date:${text}`;
   }
   const p = parseLabel(text);
-  if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) return ctx.resolve(text, ['card']).id;
+  if (p?.kind === 'card') return ctx.resolve(text, ['card']).id;
   if (!/\s/.test(text)) {
     let tag = null;
     try {
@@ -346,7 +346,7 @@ export function cmdRequirements(ctx) {
     roots = [...tops.map(tagNode), ...reqs.filter((r) => !b.requirementParent(r)).map(cardNode)];
   } else {
     const p = parseLabel(raw);
-    if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
+    if (p?.kind === 'card') {
       const c = ctx.resolve(raw, ['card']);
       if (isMatter(c)) {
         if (ctx.json) return { card: c.no, matter: true, under: [] };
@@ -382,7 +382,6 @@ export function cmdRequirements(ctx) {
   };
   roots.forEach((n) => walk(n, 0));
   if (!lines.length) lines.push('no requirements and no prunings on the board');
-  if (agreed && agreed.session) lines.push(`agreed by the owner's words: ${plural(agreed.words, 'requirement')} · written by the session from what the product does: ${plural(agreed.session, 'requirement')}`);
   if (unbacked) lines.push(`worked with no requirement behind them: ${plural(unbacked.length, 'card')}${unbacked.length ? ` (${cut(unbacked.map((c) => c.no).join(' '), 200)})` : ''}`);
   lines.push(...waitingLines(ctx, waiting));
   lines.forEach((l) => ctx.out(l));
@@ -434,13 +433,12 @@ function waitingLines(ctx, groups) {
   return out;
 }
 
-// who agreed the requirements in force: the owner's words, or the session writing what the product already does
+// how many requirements in force the owner agreed with his words
 function agreedCounts(b) {
-  const out = { words: 0, session: 0 };
+  const out = { words: 0 };
   for (const c of b.cards.values()) {
     if (c.kind !== 'requirement' || c.mark === 'dropped' || !c.accepted) continue;
     if (c.accepted.by === 'owner') out.words++;
-    else if (c.accepted.rule === 'session') out.session++;
   }
   return out;
 }
@@ -464,8 +462,7 @@ function testsWords(d) {
   const untested = (d?.tests ?? []).filter((x) => !x.tests.length && !x.named);
   if (!untested.length) return '';
   const nos = (xs) => xs.map((x) => `[run] ${x.criterion}`).join(', ');
-  const suite = untested.filter((x) => x.wholeSuiteOnly);
-  return ` · no test of its own: ${nos(untested)}${suite.length ? ` (proven by the whole suite only: ${nos(suite)})` : ''}`;
+  return ` · no test of its own: ${nos(untested)}`;
 }
 
 // What is agreed and not delivered: the requirements the session proposes cards for. A card is work already, so none is listed.
@@ -475,7 +472,7 @@ function underArg(ctx, b) {
   let where = '';
   if (raw) {
     const p = parseLabel(raw);
-    if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
+    if (p?.kind === 'card') {
       const c = ctx.resolve(raw, ['card']);
       under = (r) => b.lineage(r).has(c.id);
       where = ` under ${branchText(b, c.id)}`;

@@ -1,11 +1,10 @@
 import { briefTells, decides, isAbout } from './about.mjs';
+import { namedOn } from './ending.mjs';
 import { isAttempt } from './state.mjs';
 import { git } from './git.mjs';
 import { cut, processCache } from './util.mjs';
 import { targetOf } from './batches.mjs';
 import { agentThread } from './runners.mjs';
-import { writerId } from './store.mjs';
-import { splitId } from './ids.mjs';
 
 export const NEWS_WAIT = 'something new: an answer that decides, a landed commit it waits on or that touches its files, an edit of the criteria or why of one of its cards by the owner or the lead, a change of the agreed text of a criterion one of its cards names, or a rule that starts or stops reaching one of its cards';
 
@@ -141,7 +140,7 @@ export function waitsNews(b, batch, ctx = null) {
 
 // a worker's own thread that can still be told something: its runner keeps threads, this machine raised it, and no telling found it gone
 function ownThread(ctx, a) {
-  if (!ctx || a.gone || a.state === 'running' || splitId(a.id)[0] !== writerId(ctx.root)) return null;
+  if (!ctx || a.gone || a.state === 'running') return null;
   return agentThread(ctx, a);
 }
 
@@ -163,9 +162,13 @@ export function toldNews(ctx, batch) {
 // the news a resumed worker is told: the answers to the questions its batch stopped on
 function answersFor(b, batch, since) {
   const cards = b.cardsOf(batch.active);
-  const asked = new Set((batch.lastBack?.questions ?? []));
-  return [...b.questions.values()].filter((q) => decides(q.answer) && q.answer.n > since && (asked.has(q.id) || cards.some((c) => isAbout(b, q, c)))).sort((x, y) => x.no - y.no);
+  const asked = stoppedOn(b, batch.lastBack?.questions ?? []);
+  const about = [...b.questions.values()].filter((q) => !asked.some((x) => x.q === q) && cards.some((c) => isAbout(b, q, c)));
+  return [...asked.map((x) => x.q), ...about].filter((q) => decides(q.answer) && q.answer.n > since).sort((x, y) => x.no - y.no);
 }
+
+// the questions with these ids, each with the board to read it on: his answer takes a question off the board as soon as a rule tells it
+export const stoppedOn = (b, ids) => ids.map((id) => namedOn(b, id)).filter(Boolean).map(({ on, thing }) => ({ on, q: thing }));
 
 // a card its worker could not reproduce waits in Ready: the engine hands it out again only once something new came since that report.
 // The batch that reported it lands the others right after, so that landing is nothing new

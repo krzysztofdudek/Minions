@@ -60,8 +60,8 @@ process.exit(fs.existsSync(${JSON.stringify(release)}) ? 0 : 1);
     assert.equal(lands(e).length, 1, 'the second landing has not ended yet');
     fs.writeFileSync(release, '');
     await until('the second landing ends', () => lands(e).length === 2);
-    const told = e.state().record;
-    assert.ok(told.indexOf(reds(told)[0]) < told.indexOf(told.filter((x) => x.do === 'batch.land')[1]), 'the defect was filed before the check ended');
+    const [, second] = lands(e);
+    assert.ok(reds(e.state().record)[0].n < second.n, 'the defect was filed before the check ended');
   } finally {
     ac.abort();
     await loop;

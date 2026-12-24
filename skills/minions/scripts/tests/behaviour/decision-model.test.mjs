@@ -83,7 +83,7 @@ function work(e) {
 test('with the decision model off, nothing is asked and nothing is recorded or shown of it, and the board says how to turn it on', withEnv({}, (e) => {
   const { reported, change, source } = story(e, null);
   assert.equal(e.json(['config'])['sift.cmd'], null, 'off by default');
-  assert.match(e.ok(['config']), /^sift\.cmd = \(none\)$/m);
+  assert.match(e.ok(['config']), /^sift\.cmd = \(none\) {3}· this machine$/m);
   for (const out of [reported, change, source]) assert.doesNotMatch(out, /sifted|decision model/);
   assert.equal(e.json(['stats']).sift, undefined);
   for (const no of ['2', '5', '6', '7']) {

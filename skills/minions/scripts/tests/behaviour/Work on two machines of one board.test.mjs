@@ -2,13 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { commitFile, git, makeRepo, withEnv, wtOf } from '../board.mjs';
-import { ON_TRIAL, WORDS, workspaces } from '../Shared present kit.mjs';
+import { NO_REPO, WORDS, workspaces } from '../Shared board kit.mjs';
 import { brings, check, lands, pulls, twoShops } from '../Two shops kit.mjs';
 
 const columns = (m) => Object.fromEntries(m.json('list', 'cards').cards.map((c) => [c.no, c.column]));
 const doneWhen = (m, no) => m.ok('show', String(no)).split('\n').filter((line) => /^ +\d\. /.test(line)).map((line) => line.trim());
 
-test('a machine reads the board after a check and a landing of another one, and goes on with a check and a landing of its own', withEnv(ON_TRIAL, (e) => {
+test('a machine reads the board after a check and a landing of another one, and goes on with a check and a landing of its own', withEnv(NO_REPO, (e) => {
   const { one, two, there } = twoShops(e);
   const door = e.leaf('The door works', ['[run:fast] it opens', '[run:fast] it shuts'], [], { cwd: one.dir });
   one.ok('probe', String(door), '--test', 'the door opens', '--criterion', '1');
@@ -42,7 +42,7 @@ test('a machine reads the board after a check and a landing of another one, and 
   assert.equal(two.tip(), there());
 }));
 
-test('a result that a machine keeps for a test no criterion names stays the result of its own run, whatever another machine ran since', withEnv(ON_TRIAL, (e) => {
+test('a result that a machine keeps for a test no criterion names stays the result of its own run, whatever another machine ran since', withEnv(NO_REPO, (e) => {
   const { one, two } = twoShops(e);
   const door = e.leaf('The door works', '[run:fast] it opens', [], { cwd: one.dir });
   brings(one, 'opens.txt');
@@ -63,7 +63,7 @@ test('a result that a machine keeps for a test no criterion names stays the resu
   assert.notEqual(columns(two)[door], 'delivered');
 }));
 
-test('a machine calls a check red on the target no longer once another machine saw it green on newer code', withEnv(ON_TRIAL, (e) => {
+test('a machine calls a check red on the target no longer once another machine saw it green on newer code', withEnv(NO_REPO, (e) => {
   const { one, two } = twoShops(e);
   e.leaf('The door works', '[run:fast] it opens', [], { cwd: one.dir });
   two.ok('sync');
@@ -75,7 +75,7 @@ test('a machine calls a check red on the target no longer once another machine s
   assert.doesNotMatch(two.ok('next'), /fast is red on main/);
 }));
 
-test('a machine that takes back its landing of a card which another machine landed again since hears that the card stays landed, by whom and at which commit', withEnv(ON_TRIAL, (e) => {
+test('a machine that takes back its landing of a card which another machine landed again since hears that the card stays landed, by whom and at which commit', withEnv(NO_REPO, (e) => {
   const { one, two } = twoShops(e);
   brings(one, 'opens.txt');
   pulls(two);
@@ -96,7 +96,7 @@ test('a machine that takes back its landing of a card which another machine land
   assert.equal(one.card(card).column, two.card(card).column);
 }));
 
-test('on a board of one machine a dispatch stays one write, with its checkout made', withEnv(ON_TRIAL, (e) => {
+test('on a board of one machine a dispatch stays one write, with its checkout made', withEnv(NO_REPO, (e) => {
   const { machines: [one] } = workspaces(e, ['one']);
   one.ok('init', 'sell shoes', '--local', ...WORDS);
   one.ok('repo', 'add', 'shop', makeRepo(path.join(e.base, 'shop')));

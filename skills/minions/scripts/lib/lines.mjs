@@ -502,7 +502,7 @@ export function linesOf(ctx, raw, { repo = null } = {}) {
   if (!text) throw new UsageError('the lines are shown for a requirement or a file', `${ctx.m} ${ASK}`);
   const path = text.replace(/^file:/, '');
   const p = path === text ? parseLabel(text) : null;
-  if (p?.kind === 'card' && (!p.alias || ctx.board().find('card', p.no))) {
+  if (p?.kind === 'card') {
     const c = ctx.resolve(text, ['card']);
     if (c.kind !== 'requirement') throw new UsageError(`card ${c.no} is no requirement: the lines are shown for a requirement or a file`, ctx.cmd(`impact ${c.no}`));
     return ofRequirement(ctx, c, repo);

@@ -85,12 +85,7 @@ export const tagProgressText = (b, s) => {
   return `${s.tag} ${p.done}/${p.total}${s.state === 'parked' ? ' (parked)' : ''}`;
 };
 
-// Records written by earlier versions hold the event "series", and a tick of a tag names it in the field "series".
-export const actName = (kind) => (kind === 'series' ? 'tag' : kind);
-export const tickedTag = (e) => e.tag ?? e.series ?? null;
-
-export function tagEventText(e, looped = false) {
-  if (looped) return `not put under ${e.parent}: ${e.parent} stood under it, and a tag is never its own ancestor`;
+export function tagEventText(e) {
   if ('parent' in e && !e.declare && e.title == null && !e.state) return e.parent ? `put under ${e.parent}` : 'taken out of the tree';
   if (e.declare || e.title != null || e.criteria?.length) return `declared${e.title ? `: ${e.title}` : ''}`;
   if (e.state === 'parked') return `put away${e.why ? `: ${e.why}` : ''}`;

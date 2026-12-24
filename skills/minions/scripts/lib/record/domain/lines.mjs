@@ -6,7 +6,6 @@ const TOLD = {
   'card.edit': ['card'],
   'card.accept': ['cards'],
   'card.agree': ['cards'],
-  'card.consider': ['card', 'cards'],
   'card.mark': ['cards'],
   'card.rank': ['card', 'cards'],
   'card.priority': ['card', 'cards'],

@@ -223,15 +223,6 @@ test('a question to the owner is refused for a card number after a word of his l
   e.ok(['ask', '--scope', 'once', 'Czy zatwierdzasz zmianę?', '--context', 'Chodzi o jedną zmianę, która zmienia 3 ekrany.', '--option', 'Tak => praca rusza', '--option', 'Nie => nic się nie zmienia', '--recommend', '1', '--because', 'Tak jest bezpieczniej.', '--meanwhile', '1', '--allowed-by', 'go on with what you recommend']);
 }));
 
-test('the labels a clone that does not drive the board gives are refused as a number is', () => {
-  for (const label of ['Bgaia-b1', 'Vgaia-v1', 'Qgaia-box-q2', 'Rm-r1003', 'Pm-4-p1', 'Dgaia-d7', 'Lgaia-l1', 'Agaia-a12', 'Ogaia-o3']) {
-    assert.match(plainProblem(`It comes back from ${label} every time.`), /^it holds a label such as B12 or V3 /, label);
-  }
-  for (const text of ['Card gaia-3 loses your photos.', 'You lose what batch gaia-box-12 saved.']) assert.match(plainProblem(text), /^it holds a card or batch number /, text);
-  assert.match(plainProblem('Your photos vanish again (#gaia-3).'), /^it holds a card number /);
-  for (const text of ['Your COVID-19 note and the UTF-8 export are lost.', 'The Build-2 screen forgets your list.', 'Your card USB-3 reader is not found.']) assert.equal(plainProblem(text), null, text);
-});
-
 test('short English sentences, also with an accented word or a foreign quote, read as English; words English shares with other languages do not make a sentence English', () => {
   for (const said of ['add dark mode toggle to settings page', 'fix login bug on Safari first', 'looks good, go ahead', 'ship it as soon as possible', 'fix the café page layout', 'don’t touch the billing module', 'we are done for today', 'move “Zażółć gęślą jaźń” to the top', 'I deploy it myself', 'Each invoice gets its own number']) assert.equal(readsEnglish(said), true, said);
   for (const said of ['Bitte macht das schneller fertig', 'das ist gut so, weiter', 'zrob to do jutra', 'dzial IT musi to zatwierdzic', 'my to zrobimy by go nie bylo', 'la page a un bug', 'het is een test of niet', 'vi har brug for at se den', 'Сделай это до завтра', 'zmien napis "Add new card" na polski', 'Zmień napis Add a new card na polski, żeby było jasne']) assert.equal(readsEnglish(said), false, said);

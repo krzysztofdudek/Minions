@@ -38,7 +38,7 @@ export class Holders {
     const b = this.b;
     const batches = [card.batch, card.landed?.batch].map((id) => b.batches.get(id)).filter(Boolean);
     return latest([
-      card.at, card.accepted?.at, card.landed?.at, card.done?.at, card.markAt, card.unshownWork?.at,
+      card.at, card.accepted?.at, card.landed?.at, card.done?.at, card.markAt,
       ...batches.map((x) => this.batchAt(x)),
       ...[...b.questions.values()].filter((q) => q.answer && !q.answer.rewritten && isAbout(b, q, card)).map((q) => q.answer.at),
       ...b.cardsOf(card.after).flatMap((c) => [c.landed?.at, c.done?.at, c.markAt]),
@@ -150,7 +150,6 @@ export class Holders {
     const n = x.index + 1;
     const run = (h) => ({ ...h, move: h.move ?? this.ctx.cmd(`run ${x.check}`) });
     if (x.named) return run(this.runWait(card, x.named.check, x.named.every ? null : x.named.tests));
-    if (x.suite) return run(this.runWait(card, x.check));
     if (x.earlier) return none(`a result named on the text of criterion ${n} as it reads now`, { move: renameMove(this.ctx.m, card, x.index) });
     return none(`a test named on criterion ${n}`, { move: this.ctx.cmd(`probe ${card.no} --test "<test name>" --criterion ${n}`) });
   }
@@ -295,8 +294,6 @@ export class Holders {
     if (on) return on;
     if (reportInFlight(ctx.root, x.id)) return held('its report, which is being taken in');
     const at = this.batchAt(x);
-    const away = ctx.awayBatch(x);
-    if (away) return this.due(`the next step of B${x.no} on ${away}`, [at]);
     const lower = b.orphanOf(x);
     if (lower) return none(`someone to cancel it: B${lower.no}, which it stands on, was ${lower.state}`, { move: ctx.cmd(`cancel B${x.no} --why "…"`) });
     return x.state === 'reported' ? this.reported(x, at) : this.working(x, at);

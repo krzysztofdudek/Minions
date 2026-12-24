@@ -2,12 +2,11 @@ import { offText } from './live.mjs';
 import { cardMark } from './shown.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { NEXT, writerId, loopFile, makeRecord, lookThere } from './store.mjs';
-import { isPresent } from './trial.mjs';
-import { machineName } from './machine.mjs';
+import { NEXT, writerId, lookThere } from './store.mjs';
+import { makeRecord } from './record/door.mjs';
 import { LOCAL_IGNORES } from './ownfolder.mjs';
 import { notMetJson, notMetText, itemsMet, itemsText, namesCheck } from './outcomes.mjs';
-import { REC, isRecord, boardInForce } from './root.mjs';
+import { REC, isRecord, boardInForce, loopFile, refuseEarlier } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { nameLeadThread, leadThread } from './watch.mjs';
 import { rewordable, takenOver, waitsKept, meanwhileKept, keptActs, endOf, stillWaiting, stillOpen, askedAnew } from './instead.mjs';
@@ -16,7 +15,7 @@ import { homeOf } from './record/door.mjs';
 import { keyAct } from './owneracts.mjs';
 import { clearsGround, ruleOfWords } from './flags.mjs';
 import { readySettings } from './ready.mjs';
-import { localText, sendsItself } from './sync.mjs';
+import { SHARED_IGNORES, localText, sendsItself } from './sync.mjs';
 import { readParts } from './parts.mjs';
 import { parseCards, parseCriteria, parseCriterion, emptyCriterion, criterionText, readJsonInput, splitTokens, selectCards, refuseDropped } from './input.mjs';
 import { registerProbe, probeRunOf, unrunText, runWaitingProbes, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook } from './probes.mjs';
@@ -26,7 +25,7 @@ import { lackLines, landedRepos } from './landedthere.mjs';
 import { listStranded } from './reviews.mjs';
 import { workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { CONTAINER_WAITS, probeContainer } from './runs.mjs';
-import { parseLabel, compareNos, KINDS as NUMBERED } from './ids.mjs';
+import { parseLabel, compareNos, forEveryMachine } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
 import { readQuestion, FILE_FORM } from './question-form.mjs';
@@ -40,12 +39,12 @@ import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
 import { aboutFinished, aboutOf, answerArgs, cardsAbout, cardsHeld, leftToDo, namesNothing, ruleGrounds, saidOrShown, thingsOf, thingsText, unreadWords, wentOnWith } from './about.mjs';
-import { namedOn } from './ending.mjs';
+import { labelEver, namedOn } from './ending.mjs';
 import { decisionLine, laterTarget, showTag, untaggedNote, endedRuleLines } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
-import { changedSinceAgreed, agreedRequirement, carriedText, blockerText, byRank, agreedText, OWN_TESTS, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText, newCriteria, partOn, partBase } from './state.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, blockerText, byRank, agreedText, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText, newCriteria, partOn, partBase } from './state.mjs';
 import { earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, forceRule, lackText, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
@@ -74,11 +73,13 @@ export function cmdInit(ctx) {
   const root = realpath(a.get('root') ? path.resolve(ctx.cwd, a.get('root')) : ctx.cwd);
   const inForce = boardInForce(root);
   if (inForce) {
+    refuseEarlier(inForce);
     throw new Refusal(
       `${root} is in a working copy of a repository that has its board already: the board in force here is ${inForce}; nothing is written`,
       `do: work on that board from here as it is; for a throwaway board, make a repository of its own in a temporary folder (git init <folder>) and name that folder in every command: ${ctx.m} init "<goal>" --words "<the owner's exact words>" --root <folder>`,
     );
   }
+  refuseEarlier(root);
   if (isRecord(root)) throw new Refusal(`a record exists at ${path.join(root, REC)}`, ctx.cmd('next'));
   if (a.bool('shared') && a.bool('local')) throw new Refusal('--shared and --local contradict each other; nothing is written', ctx.retry());
   const mode = a.get('mode');
@@ -106,8 +107,8 @@ export function cmdInit(ctx) {
   const commit = top ? head(top) : null;
   const rec = path.join(root, REC);
   ensureDir(path.join(rec, 'local', 'inbox'));
-  const kept = makeRecord(root, ctx.env);
-  fs.writeFileSync(path.join(rec, '.gitignore'), shared ? `local/\n/${kept}/\n` : LOCAL_IGNORES);
+  makeRecord(root);
+  fs.writeFileSync(path.join(rec, '.gitignore'), shared ? SHARED_IGNORES : LOCAL_IGNORES);
   fs.writeFileSync(path.join(rec, '.gitattributes'), '* -text\n');
   ctx.root = root;
   writerId(root);
@@ -115,7 +116,7 @@ export function cmdInit(ctx) {
   // a board at the top of a repository works on that repository; anywhere else the owner names the product himself
   const product = top && samePath(root, top) ? repoNameOf(top) : null;
   if (product) writeJson(ctx.local('repos.json'), { [product]: top });
-  const evs = [{ do: 'init', goal, target, mode: shared ? 'shared' : 'local', loop, commit, standing: true }];
+  const evs = [{ do: 'init', goal, target, mode: shared ? 'shared' : 'local', loop, commit }];
   if (product) evs.push({ do: 'config', key: 'product', value: product });
   if (mode) evs.push({ do: 'config', key: 'mode', value: mode });
   for (const [name, cmd] of checks) evs.push({ do: 'config', key: `checks.${name}.cmd`, value: cmd });
@@ -138,18 +139,14 @@ export function cmdInit(ctx) {
   if (byRemote) ctx.out(`shared because ${top} has the remote ${remote}: a board whose record stays on this machine alone is started with --local; if ${top} is a code repository the board changes, remove ${rec} and start it again with --local, or start it in a workspace`);
   if (ownRepo) ctx.out(`local, though ${top} has the remote ${remote}: a board at the top of a repository works on that repository, and a board never becomes shared inside a code repository; a shared board lies in the Workspace topic of its product (a folder such as Topics/<product> in the workspace repository), started there with ${ctx.m} init and pointed at this repository with ${ctx.m} repo add <name> ${top}`);
   if (!shared) ctx.out(localText(ctx));
-  if (shared) ctx.out(`other clones read this board from its record line after their first sync, which travels through ${top ?? 'the repository this folder is in'}: that is a repository the board does not work on, such as a workspace, never a code repository it changes (point the board at those with ${ctx.m} repo add <name> <folder>); commit ${rec} there once${kept === 'record' ? ' and push it' : `, allow the push (${ctx.m} set sync.push true --words "…") and run ${ctx.m} sync`}`);
-  if (shared && kept === 'record') ctx.out(sendsItself(ctx, top ?? 'the repository this folder is in', lookThere(root)));
+  if (shared) ctx.out(`other clones read this board from its record line after their first sync, which travels through ${top ?? 'the repository this folder is in'}: that is a repository the board does not work on, such as a workspace, never a code repository it changes (point the board at those with ${ctx.m} repo add <name> <folder>); commit ${rec} there once and push it`);
+  if (shared) ctx.out(sendsItself(ctx, top ?? 'the repository this folder is in', lookThere(root)));
   if (!cfg.landCheck()) ctx.out(`no landing check: work will land unverified by a machine (${ctx.m} set checks.fast.cmd "<command>" --words "<the owner\'s exact words>")`);
   ctx.next(ctx.cmd(product ? 'add "<what the product does>" --kind requirement --c "<criterion>" --plain "…"' : 'add "<title>" --c "<criterion>" --plain "…"'));
 }
 
-// the settings of a record of event files, which a board that sends each act at once has no use for
-const GONE_WITH_SHARING = ['sync.push', 'sync.keep'];
-
 export function setConfig(ctx, key, raw, extra = {}) {
   const b = ctx.board();
-  if (GONE_WITH_SHARING.includes(key) && isPresent(ctx.root)) throw new Refusal(`there is no ${key} on this board: ${key === 'sync.push' ? 'the owner\'s words that share a board are the leave to send its record, and every act is sent when it is made' : 'nothing of a run is sent to another machine'}; nothing is recorded`, ctx.cmd('config'));
   const p = parseValue(key, raw);
   if (p.error) throw new Refusal(p.error, ctx.cmd('config'));
   const old = b.config.get(key);
@@ -158,7 +155,7 @@ export function setConfig(ctx, key, raw, extra = {}) {
   const signed = keyAct(key) === 'owner' || unlocks;
   if (signed) ctx.requireOwner('setting', `setting ${key}`);
   const written = ctx.append([{ do: 'config', key, value: p.value, ...extra }]);
-  ctx.out(`${key} = ${Array.isArray(p.value) ? p.value.join(' ') : (p.value ?? '(none)')}${old != null && JSON.stringify(old) !== JSON.stringify(p.value) ? ` (was ${Array.isArray(old) ? old.join(' ') : old})` : ''}${isPresent(ctx.root) ? ` · kept by ${homeOf(key)}` : ''}`);
+  ctx.out(`${key} = ${Array.isArray(p.value) ? p.value.join(' ') : (p.value ?? '(none)')}${old != null && JSON.stringify(old) !== JSON.stringify(p.value) ? ` (was ${Array.isArray(old) ? old.join(' ') : old})` : ''} · kept by ${homeOf(key)}`);
   if (key === 'product' && p.value && !ctx.repoDir(p.value, { quiet: true })) ctx.out(`no folder of ${p.value} is recorded on this machine, so none of its cards is worked here: ${ctx.cmd(`repo add ${p.value} <its folder>`)}`);
   if (signed) sayRule(ctx, ctx.args.get('words'));
   return written;
@@ -201,13 +198,12 @@ export function cmdMode(ctx) {
 export function cmdConfig(ctx) {
   const b = ctx.board();
   const eff = b.config.effective();
-  if (isPresent(ctx.root)) for (const key of GONE_WITH_SHARING) delete eff[key];
   const wt = worktreePattern(ctx);
   eff.worktrees = wt.pattern;
-  const homes = isPresent(ctx.root) ? Object.fromEntries(Object.keys(eff).map((k) => [k, homeOf(k)])) : null;
-  if (ctx.json) return { ...eff, ...(homes ? { homes } : {}), ...(wt.fromEnv ? { 'worktrees.from': 'MINIONS_WORKTREES' } : {}), ...(clearsGround(b) ? { 'review.clears.ground': clearsGround(b) } : {}) };
+  const homes = Object.fromEntries(Object.keys(eff).map((k) => [k, homeOf(k)]));
+  if (ctx.json) return { ...eff, homes, ...(wt.fromEnv ? { 'worktrees.from': 'MINIONS_WORKTREES' } : {}), ...(clearsGround(b) ? { 'review.clears.ground': clearsGround(b) } : {}) };
   const ground = clearsGround(b);
-  for (const [k, v] of Object.entries(eff)) ctx.out(`${k} = ${v ?? '(none)'}${k === 'worktrees' && wt.fromEnv ? '   (set by the environment variable MINIONS_WORKTREES)' : ''}${k === 'review.clears' && ground ? `   (${ground})` : ''}${homes ? `   · ${homes[k]}` : ''}`);
+  for (const [k, v] of Object.entries(eff)) ctx.out(`${k} = ${v ?? '(none)'}${k === 'worktrees' && wt.fromEnv ? '   (set by the environment variable MINIONS_WORKTREES)' : ''}${k === 'review.clears' && ground ? `   (${ground})` : ''}   · ${homes[k]}`);
 }
 
 export function cmdGoal(ctx) {
@@ -400,10 +396,7 @@ export function cmdEngine(ctx) {
     if (removedRunnerLine(ctx)) throw new Refusal(`${removedRunnerLine(ctx)}; the engine stays off`, ctx.cmd(SWITCH));
   }
   if (v === 'off') return engineOff(ctx, b);
-  // a record of entries is one for all its clones and only one of them gives the numbers: there the act names the machine that takes them over
-  const entries = b.mode === 'shared' && !isPresent(ctx.root);
-  const numbers = entries && (b.numbering?.pending?.writer ?? b.numbering?.writer) !== writerId(ctx.root);
-  if (!b.engine.on || numbers) ctx.append([{ do: 'engine', on: true, ...(entries ? { machine: machineName(ctx.env) } : {}) }]);
+  if (!b.engine.on) ctx.append([{ do: 'engine', on: true }]);
   const day = markDoorStart(ctx);
   const swept = sweepT3Checkouts(ctx);
   ctx.out(`engine on${b.mode === 'shared' ? ' on this machine' : ''}: it runs while ${ctx.m} hub runs`);
@@ -539,7 +532,7 @@ export function linkRefs(ctx, from, related, { fix, self } = {}) {
     const other = readBoard(hit[0].root);
     const oc = other?.find('card', far.no);
     if (!oc) throw new Refusal(`the board ${hit[0].name} has no card ${far.no}`, redo([t]));
-    if (!far_list.some((x) => x.board === other.loop && (x.no === oc.no || x.no === oc.alias))) far_list.push({ board: other.loop, name: hit[0].name, no: oc.no });
+    if (!far_list.some((x) => x.board === other.loop && x.no === oc.no)) far_list.push({ board: other.loop, name: hit[0].name, no: oc.no });
   };
   for (const t of linkTokens(from)) {
     const far = farParts(t);
@@ -607,7 +600,7 @@ export function acceptReason(ctx, card) {
   if (!a) return null;
   if (a.rule === 'owner') return 'owner';
   if (a.rule === 'defect') {
-    if (card.from) return `defect from ${b.label(card.from)}`;
+    if (card.from) return `defect from ${labelEver(b, card.from)}`;
     return `defect caused by ${b.cardsOf(card.caused_by).map((c) => c.no).join(' ')}`;
   }
   if (a.rule === 'decision') return `rule ${b.label(a.decision)}`;
@@ -674,9 +667,9 @@ export function deliveryJson(r) {
 
 const runItems = (r) => r.own.items.filter((x) => x.c.by === 'run');
 
-// each [run] criterion of a requirement with the tests of its own, and whether only the whole suite proves it, as it did for a requirement agreed before tests of their own
+// each [run] criterion of a requirement with the tests of its own
 export function testsJson(r) {
-  return runItems(r).map((x) => ({ criterion: x.index + 1, tests: (x.tests ?? []).map((p) => `P${p.no}`), ...(x.named ? { named: namedJson(x.named) } : {}), proven: !!x.ok, wholeSuiteOnly: !!(x.suite && x.ok) }));
+  return runItems(r).map((x) => ({ criterion: x.index + 1, tests: (x.tests ?? []).map((p) => `P${p.no}`), ...(x.named ? { named: namedJson(x.named) } : {}), proven: !!x.ok }));
 }
 
 // the tests a criterion names, the check they are tests of, and how each went in the run that settles them
@@ -689,8 +682,7 @@ export function testsParts(r) {
   const nos = (xs) => xs.map((x) => `[run] ${x.index + 1}`).join(', ');
   const untested = items.filter((x) => !ownTested(x) && !x.earlier);
   const reworded = items.filter((x) => x.earlier);
-  const suite = untested.filter((x) => x.suite && x.ok);
-  return [...(reworded.length ? [`text changed, no result named on it yet: ${nos(reworded)}`] : []), ...(untested.length ? [`no test of its own: ${nos(untested)}`] : []), ...(suite.length ? [`proven by the whole suite only: ${nos(suite)}`] : [])];
+  return [...(reworded.length ? [`text changed, no result named on it yet: ${nos(reworded)}`] : []), ...(untested.length ? [`no test of its own: ${nos(untested)}`] : [])];
 }
 
 // agreeing a requirement asks for the test of each [run] criterion that has none
@@ -906,7 +898,6 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       ...(inp.finding ? { finding: true } : {}),
       ...(inp.cut ? { cut: true } : {}),
       ...(matter ? { matter: true } : {}),
-      ...(inp.kind === 'requirement' ? { tests: OWN_TESTS } : {}),
       ...(inp.inChange ? { in_change: inp.inChange.id } : {}),
     };
     const probe = inp.probe;
@@ -1407,7 +1398,7 @@ function takeBackFarLinks(ctx, card, set, field, flag) {
       const other = boards.find((o) => o.loop === y.board);
       if (!other && y.name.toLowerCase() !== named) return false;
       const c = other?.find('card', far.no);
-      return y.no === far.no || (c != null && (y.no === c.no || y.no === c.alias));
+      return y.no === far.no || (c != null && y.no === c.no);
     });
     if (!matched.length) throw new Refusal(`card ${card.no} holds no such link to ${t}: a link another board holds to this card is taken back on that board`, ctx.cmd(`show ${card.no}`));
     if (new Set(matched.map((y) => y.board)).size > 1) throw new Refusal(`${far.name} names ${matched.length} boards card ${card.no} links to: write the board's key, as in <key>#${far.no}`, ctx.cmd(`show ${card.no}`));
@@ -1627,7 +1618,7 @@ function editCard(ctx, card) {
   const moved = priority !== undefined && (card.priority ?? null) !== priority ? [{ do: 'card.priority', card: card.id, priority, rank: b.maxRank() + 1 }] : [];
   const shown = priority === undefined ? keys : [...keys, 'priority'];
   const { title } = card;
-  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...moved, ...backs.map((x) => x.event)]);
+  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(carriedBelow ? { carriedBelow: true } : {}) }, ...moved, ...backs.map((x) => x.event)]);
   else if (moved.length) ctx.append(moved);
   const follow = 'title' in set ? followTitle(ctx, title, card.id) : null;
   if (probeLine) ctx.out(probeLine);
@@ -1918,8 +1909,8 @@ export function cmdAccept(ctx) {
   // a requirement this act agrees counts as agreed while the act's other cards are judged: one yes takes both in
   const again = cards.filter((c) => c.accepted && (changedSinceAgreed(c) || b.staleAbove(c).length));
   const judged = [
-    ...(agreed.length && agreed.length < fresh.length ? [{ do: 'card.accept', cards: agreed.map((c) => c.id), tests: OWN_TESTS }] : []),
-    ...(again.length && fresh.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []),
+    ...(agreed.length && agreed.length < fresh.length ? [{ do: 'card.accept', cards: agreed.map((c) => c.id) }] : []),
+    ...(again.length && fresh.length ? [{ do: 'card.agree', cards: again.map((c) => c.id) }] : []),
   ];
   if (judged.length) ctx.judgeAfter(judged);
   const { ok, held } = sortAtDoor(ctx, fresh, { words: ctx.isOwner });
@@ -1934,7 +1925,6 @@ export function cmdAccept(ctx) {
     return tags.length ? [{ do: 'card.edit', card: c.id, set: { tags: sortTags([...c.tags, ...tags]) } }] : [];
   });
   if (!todo.length && !again.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
-  const tests = todo.some((c) => c.kind === 'requirement') ? { tests: OWN_TESTS } : {};
   const tasks = todo.filter((c) => c.kind === 'idea').map((c) => c.id);
   const letIn = todo.filter((c) => ruled.has(c.id)).map((c) => [c.id, ruled.get(c.id).id]);
   if (!takeIn) refuseDropped(ctx, ['note'], "the lead's taking in of an idea about work the owner commissioned");
@@ -1942,9 +1932,9 @@ export function cmdAccept(ctx) {
   ctx.ahead = null;
   ctx.append([
     ...brought.changes.map((ch) => ({ do: 'change.agree', change: ch.id })),
-    ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []),
+    ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id) }] : []),
     ...workTags,
-    ...(todo.length ? [{ do: 'card.accept', cards: todo.map((c) => c.id), ...(takeIn ? { note: ctx.args.get('note') } : {}), ...(tasks.length ? { tasks } : {}), ...(letIn.length ? { let_in: Object.fromEntries(letIn) } : {}), ...tests }] : []),
+    ...(todo.length ? [{ do: 'card.accept', cards: todo.map((c) => c.id), ...(takeIn ? { note: ctx.args.get('note') } : {}), ...(tasks.length ? { tasks } : {}), ...(letIn.length ? { let_in: Object.fromEntries(letIn) } : {}) }] : []),
   ]);
   const joined = todo.length ? joinRemarks(ctx, todo) : [];
   const nb = ctx.board();
@@ -2458,9 +2448,9 @@ export function reachText(b, d) {
   if (day && !d.ended && !b.decisionInForce(d)) return `reaches nobody (ended at the start of ${day})`;
   const roles = r.roles.includes('all') ? 'every brief' : r.roles.map((x) => (x === 'lead' ? 'the lead' : x + 's')).join(' and ');
   const one = (f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.startsWith('tag:') ? `tag ${f.slice(4)} or a tag under it` : f.startsWith('area:') ? `area ${f.slice(5)} or an area under it` : f.startsWith('ref:') ? `the reference ${f.slice(4)}` : f.replace(':', ' '));
-  // A card holds a tag and sits in an area; it is never said to hold another card, so each ground of a rule that meets on one card says what the card is.
+  // A card holds a tag and sits in an area; it is never said to hold another card, so each ground of a rule says what the card is.
   const verb = { card: 'that is', tag: 'holding', area: 'in', ref: 'with' };
-  const onOneCard = d.meets && r.filters.length > 1;
+  const onOneCard = r.filters.length > 1;
   const filters = b.clauses(d).map((cl) => {
     const text = cl.map(one).join(', or ');
     return onOneCard ? `${verb[cl[0].slice(0, cl[0].indexOf(':'))] ?? 'holding'} ${text}` : text;
@@ -2532,7 +2522,7 @@ function overArg(ctx, { scope, boundary, replaces }) {
   if (!list.length) return [];
   const none = 'nothing is recorded';
   if (boundary) throw new Refusal(`a boundary holds over every rule already: --over is for a rule; ${none}`, ctx.retry('', { drop: ['over'] }));
-  const probe = { id: '', n: Infinity, scope, boundary: false, meets: 'card' };
+  const probe = { id: '', n: Infinity, scope, boundary: false };
   for (const x of list) {
     if (replaces.some((r) => r.id === x.id)) throw new Refusal(`D${x.no} is replaced by this decision, so it holds over nothing: give it once, as --replaces or --over; ${none}`, ctx.retry('', { drop: ['over'] }));
     if (!b.decisionInForce(x)) throw new Refusal(`D${x.no} is not in force, so nothing gives way to this rule; ${none}`, ctx.cmd('list decisions'));
@@ -2573,7 +2563,7 @@ export function cmdDecide(ctx) {
     const u = a.get('until');
     const p = parseLabel(u);
     if (/^\d{4}-\d{2}-\d{2}$/.test(u)) until = untilDate(ctx, u);
-    else until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + tagArg(ctx, u);
+    else until = p?.kind === 'card' ? ctx.resolve(u, ['card']).id : 'tag:' + tagArg(ctx, u);
     if (until.startsWith('tag:')) {
       const closed = b.closedAbove(until.slice(4));
       if (closed) throw new Refusal(`${closed === until.slice(4) ? `the tag ${closed} is closed` : `the tag ${until.slice(4)} stands under ${closed}, which is closed`}: a rule that lasts until it would end at once and reach nobody, since the rules of ${closed} have ended; nothing is recorded`, 'use an open tag, a date or a card instead');
@@ -2586,7 +2576,7 @@ export function cmdDecide(ctx) {
     proposeChange(ctx, { what: 'rule', rules: replaces.map((x) => x.id), scope, argv: replayArgv(ctx), summary: `replace ${replaces.map((x) => 'D' + x.no).join(' ')} with "${cut(text, 100)}"` });
     return;
   }
-  const ev = { do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), over: over.length ? over.map((x) => x.id) : undefined, accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined, meets: 'card' };
+  const ev = { do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), over: over.length ? over.map((x) => x.id) : undefined, accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined };
   if (part) {
     addPart(ctx, part, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ ...ev, change: part.id }]);
     return;
@@ -2609,11 +2599,11 @@ export function cmdOverturn(ctx) {
     const ch = inChange(ctx);
     refuseReplacedInPart(ctx, ch, [old]);
     const instead = rest.join(' ').trim();
-    addPart(ctx, ch, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ do: 'decision', no: NEXT, text: instead || endingText(old), scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined, meets: old.meets ?? undefined, change: ch.id }]);
+    addPart(ctx, ch, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ do: 'decision', no: NEXT, text: instead || endingText(old), scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined, change: ch.id }]);
     return;
   }
   if (old.ended || ctx.isOwner) refuseReplaced(ctx, [old]);
-  if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force: ${b.endDate(old) ? `it ended at the start of ${b.endDate(old)}` : old.imported ? 'the issue it waited for is closed' : 'what it waited for is done'}`, ctx.cmd('list decisions'));
+  if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force: ${b.endDate(old) ? `it ended at the start of ${b.endDate(old)}` : 'what it waited for is done'}`, ctx.cmd('list decisions'));
   if (!ctx.isOwner) {
     const instead = rest.join(' ').trim();
     proposeChange(ctx, { what: 'rule', rules: [old.id], argv: replayArgv(ctx), summary: `overturn D${old.no}${instead ? `, with "${cut(instead, 100)}" in its place` : ''}` });
@@ -2622,7 +2612,7 @@ export function cmdOverturn(ctx) {
   const instead = rest.join(' ').trim();
   const text = instead || endingText(old);
   const held = heldUnder(ctx, [old.id], `D${old.no}, which it was built under, was overturned`);
-  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined, meets: old.meets ?? undefined }, ...held.events]);
+  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined }, ...held.events]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
   ctx.outRecorded(instead ? `D${old.no} overturned: D${d.no} in its place, ${reachText(nb, nd)}` : `D${old.no} overturned: nothing takes its place; D${d.no} records it and holds no rule`);
@@ -2815,7 +2805,7 @@ export function cmdAsk(ctx) {
     throw strangerRefusal(ctx, b, { parts, extra, unclear: reading.unclear, refused, read });
   }
   const unclear = read && reading.unclear.length ? reading.unclear : null;
-  const carried = old ? { lead: old.lead ?? undefined, review: old.review ?? undefined, about: old.about ?? undefined, detail: old.detail ?? undefined } : {};
+  const carried = old ? { review: old.review ?? undefined, about: old.about ?? undefined, detail: old.detail ?? undefined } : {};
   const words = old ? unreadWords(b, old) : null;
   const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: draft.blocks, refs: draft.refs.length ? draft.refs : undefined, tags: draft.tags.length ? draft.tags : undefined, finished: finished || undefined, scope: scope ?? undefined, to, who, card: about ?? undefined, tag: tag ?? undefined, ...(remark ? { remark } : {}), not_before: notBefore, ...carried, ...(read ? { read, refused: refused || undefined, unclear: unclear ?? undefined } : {}) }, ...(old ? [endOf(old, words)] : [])], undefined, old ? { check: stillWaiting(ctx, old, words) } : undefined);
   const nb = ctx.board();
@@ -3156,12 +3146,12 @@ export function cmdAnswer(ctx) {
   const ruling = how?.rule ? `${picked != null && (!spoken || spoken.pick) ? `${picked}, and in his words: ` : ''}${his}` : text;
   const written = ctx.append([
     { do: 'answer', question: q.id, text, scope, who, pick: option ?? undefined, acting: acting || undefined, undo: against.length > 0 || undefined, said: ctx.saidBy ?? undefined, read, of: spoken?.id, ...(ctx.isOwner && !fromLead(ctx) ? { take: true } : {}) },
-    ...scopes.map((s) => ({ do: 'decision', no: NEXT, text: `${q.text} Answer${from ? ` from ${from}` : ''}: ${ruling}`, scope: s, answers: q.id, meets: 'card' })),
+    ...scopes.map((s) => ({ do: 'decision', no: NEXT, text: `${q.text} Answer${from ? ` from ${from}` : ''}: ${ruling}`, scope: s, answers: q.id })),
     ...held.events,
   ], undefined, { check: spoken ? stillUnread(ctx, q, spoken) : stillOpen(ctx, q) });
   const made = written.slice(1, 1 + scopes.length);
   const r = tryAct(ctx, ctx.board().questions.get(q.id), option);
-  if (r.refused || acting) ctx.append([{ do: 'answer.act', question: q.id, pick: option, refused: r.refused }]);
+  if (r.refused || acting) ctx.append([{ do: 'answer.act', question: q.id, pick: option, refused: r.refused && forEveryMachine(r.refused) }]);
   const freed = ctx.board().cardsOf(heldBefore).filter((c) => c.mark !== 'dropped' && !ctx.board().isDone(c) && !ctx.board().blockers(c).length).map((c) => c.no);
   const reached = ctx.board().cardsOf(about).map((c) => c.no);
   const acted = r.refused ? ` · not done: ${r.doing}, because ${r.refused}` : r.act ? ` · option ${pick} ${r.done}` : '';
@@ -3314,7 +3304,7 @@ export function cmdTick(ctx) {
   ctx.requireOwner('tick', 'a tick');
   const idx = n != null ? Number(n) - 1 : null;
   const p = parseLabel(target);
-  if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
+  if (p?.kind === 'card') {
     const card = ctx.resolve(target, ['card']);
     const owners = card.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'owner');
     if (card.for === 'owner' && !card.done && !card.landed && idx == null) {
@@ -3353,102 +3343,10 @@ export function cmdReturn(ctx) {
   refuseClosedCard(ctx, card, 'be returned');
   ctx.append([
     { do: 'card.return', card: card.id, why: ctx.who.words },
-    { do: 'decision', no: NEXT, text: ctx.who.words, scope: [`card:${card.id}`], meets: 'card' },
+    { do: 'decision', no: NEXT, text: ctx.who.words, scope: [`card:${card.id}`] },
   ]);
   if (card.kind === 'requirement') ctx.out(`${card.no} not delivered: back in agreed, with your words as a rule for it; your ticks on it are taken back, and its own criteria are proven again · ${requirementText(ctx.board(), ctx.board().cards.get(card.id))}`);
   else ctx.out(`${card.no} back in Ready at the top, with your words as a rule for it`);
-}
-
-export function cmdRenumber(ctx) {
-  if (ctx.args.bool('take')) return takeNumbers(ctx);
-  const lines = renumber(ctx);
-  const handed = handNumbers(ctx);
-  const given = giveNumbers(ctx);
-  if (lines.length) ctx.out(`renumbered: ${lines.join(', ')}`);
-  if (handed) ctx.out(handedText(handed));
-  if (given.length) ctx.out(`numbered: ${given.join(', ')}`);
-  if (!lines.length && !given.length) ctx.out(numbersHere(ctx) || !unnumbered(ctx.board()).length ? 'no duplicate numbers' : `no duplicate numbers; ${waitingText(ctx.board())} get their numbers ${waitText(ctx.board().numbering)}`);
-}
-
-function takeNumbers(ctx) {
-  ctx.requireConsole('taking the numbering');
-  const who = ctx.board().numbering;
-  if (!who) throw new Refusal('the record is local: its numbers come from this clone already', ctx.cmd('renumber'));
-  const here = machineName(ctx.env);
-  if (who.writer === writerId(ctx.root)) throw new Refusal(`this clone gives the numbers already (${who.machine ?? here})`, ctx.cmd('renumber'));
-  ctx.append([{ do: 'numbers.take', machine: here, from: who.machine ?? undefined }]);
-  ctx.out(`numbering taken by ${here}${who.machine ? ` from ${who.machine}` : ''}: cards filed here get numbers at once, and labels filed elsewhere get theirs here`);
-  const given = giveNumbers(ctx);
-  if (given.length) ctx.out(`numbered: ${given.join(', ')}`);
-}
-
-export function handedText(machine) {
-  return `numbering handed to ${machine}: what is filed here from now on takes a label until ${machine} numbers it`;
-}
-
-function waitText(who) {
-  return who?.pending ? `on ${who.pending.machine} once ${who.machine ?? 'the clone that drove the board'} has seen the board move and hands the numbering over at its next sync; if it will not sync again, the session that leads the board takes the numbering here: minions renumber --take` : 'from the clone that drives the board';
-}
-
-export function unnumbered(b) {
-  return Object.values(NUMBERED).flatMap((k) => [...b[k.map].values()].filter((x) => typeof x.no === 'string')).sort((x, y) => x.n - y.n);
-}
-
-function waitingText(b) {
-  const waiting = unnumbered(b);
-  const cards = waiting.filter((x) => x.kind_ === 'card');
-  const rest = waiting.filter((x) => x.kind_ !== 'card');
-  return [cards.length ? `cards ${cards.map((c) => c.no).join(' ')}` : null, rest.length ? rest.map((x) => b.label(x)).join(' ') : null].filter(Boolean).join(' and ');
-}
-
-export function renumber(ctx, { cards = true } = {}) {
-  const b = ctx.board();
-  const dups = b.dups.filter((x) => cards || x.kind_ !== 'card');
-  if (!dups.length) return [];
-  const max = {};
-  for (const k of Object.keys(b.nos)) max[k] = Math.max(0, ...[...b.nos[k].keys()].filter((x) => typeof x === 'number'));
-  const evs = [];
-  const lines = [];
-  for (const ent of dups) {
-    const k = ent.kind_;
-    max[k] += 1;
-    evs.push({ do: 'renumber', target: ent.id, no: max[k] });
-    lines.push(`${b.label(ent)} → ${b.label({ kind_: k, no: max[k] })}`);
-  }
-  ctx.append(evs);
-  return lines;
-}
-
-export function numbersHere(ctx) {
-  const who = ctx.board().numbering;
-  return !who || who.writer === writerId(ctx.root);
-}
-
-export function handNumbers(ctx) {
-  // there every number is given on the newest state, whichever machine asks for it
-  if (isPresent(ctx.root)) return null;
-  const who = ctx.board().numbering;
-  if (!who?.pending || who.writer !== writerId(ctx.root)) return null;
-  ctx.append([{ do: 'numbers.hand', engine: who.pending.engine, to: who.pending.machine }]);
-  return who.pending.machine;
-}
-
-export function markClone(ctx) {
-  const b = ctx.board();
-  const writer = writerId(ctx.root);
-  const machine = machineName(ctx.env);
-  if (b.numbering?.writer === writer || b.closed) return;
-  if (b.machinesOf.get(writer)?.all.has(machine)) return;
-  ctx.append([{ do: 'clone', machine }]);
-}
-
-export function giveNumbers(ctx) {
-  if (!numbersHere(ctx)) return [];
-  const b = ctx.board();
-  const waiting = unnumbered(b);
-  if (!waiting.length) return [];
-  const evs = ctx.append(waiting.map((c) => ({ do: 'number', target: c.id, no: NEXT })));
-  return evs.map((e, i) => `${b.label(waiting[i])} → ${b.label({ kind_: waiting[i].kind_, no: e.no })}`);
 }
 
 export function cmdFine(ctx) {

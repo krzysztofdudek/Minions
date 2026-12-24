@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { withEnv, git, runInside, SCRIPT } from './helpers.mjs';
+import { actsOf, firstWriter, standAfter } from './record.mjs';
 import { Config } from '../lib/config.mjs';
 
 const THINGS = 8000;
@@ -27,17 +26,15 @@ function processor(args, cwd) {
 // The mix follows a board worked for three weeks: four checks, one of them with a result for each test and a command for chosen tests,
 // runs that are most of the acts, named tests on many criteria, and cards, requirements, batches, decisions, questions and agents as things.
 function largeBoard(dir, commit) {
-  const events = path.join(dir, '.minions', 'events');
-  const file = path.join(events, fs.readdirSync(events).find((f) => f.endsWith('.jsonl')));
-  const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  const writer = lines[0].id.slice(0, lines[0].id.lastIndexOf('.'));
+  const lines = actsOf(dir);
+  const writer = firstWriter(dir);
   let n = lines.length;
   const start = Date.parse(lines[0].at);
   const out = [];
   const put = (by, body) => {
     n++;
     const id = `${writer}.${n}`;
-    out.push(JSON.stringify({ id, n, at: new Date(start + n * 1000).toISOString().replace(/\.\d+Z$/, 'Z'), by, ...body }));
+    out.push({ id, n, at: new Date(start + n * 1000).toISOString().replace(/\.\d+Z$/, 'Z'), by, ...body });
     return id;
   };
   const owner = { via: 'lead', words: 'go' };
@@ -76,7 +73,7 @@ function largeBoard(dir, commit) {
     const tests = i % 100 === 0 ? TEST_NAMES.map((name) => ({ name, outcome: 'passed' })) : undefined;
     put('lead', { do: 'run', no: ++made.run, check: ['fast', 'full', 'law', 'systems'][i % 4], cmd: 'true', repo: null, where: 'target', commit, dirty: false, state: 'done', exit: 0, secs: 30.9, tail: 'ok', tests });
   }
-  fs.appendFileSync(file, out.join('\n') + '\n');
+  standAfter(dir, [...lines, ...out]);
   return { requirement: 1, card: made.card, batch: made.batch, things: things(), acts: n };
 }
 

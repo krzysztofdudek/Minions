@@ -4,7 +4,7 @@ import { splitId } from './ids.mjs';
 import { keepDone, unreadThings, unreadWords } from './about.mjs';
 import { ownTasks, ownerChanges, ownerIdeas, shownLooks } from './views.mjs';
 
-// What a board that holds only what stands keeps with each thing that waits for a person: which kind of request it is, since when, and the title of the lead's thread
+// What a board keeps with each thing that waits for a person: which kind of request it is, since when, and the title of the lead's thread
 // that asked. The act that begins the waiting writes it, so a lead who takes the board over later does not become the one who asked. An answer adds what the person was
 // shown, with its print, because the thing itself may read otherwise a moment later.
 
@@ -51,11 +51,7 @@ function keepWaits(b, asks) {
 
 // an act that gives a question its answer, by the questions it may give one to
 const ANSWERS = {
-  answer: (b, e) => {
-    const q = b.questions.get(e.question);
-    const lead = q?.lead ? b.leads.get(q.lead) : null;
-    return [q, lead?.situation === 'stuck' ? b.questions.get(lead.ref) : null];
-  },
+  answer: (b, e) => [b.questions.get(e.question)],
   'answer.words': (b, e) => [b.questions.get(e.on)],
   fine: (b, e) => b.flagDoubts(e.ref).map((d) => d.question),
 };

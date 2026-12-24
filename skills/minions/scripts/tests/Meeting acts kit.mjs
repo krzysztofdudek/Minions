@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeRepo } from './board.mjs';
-import { WORDS, playedApart, sharedBoard } from './Shared present kit.mjs';
+import { WORDS, playedApart, sharedBoard } from './Shared board kit.mjs';
 
 const TO = ['--place', 'e-mail', '--to', 'Anna'];
 const BY_TWO = 'since you read it, by two on \\S+ at \\d{4}-\\S+';

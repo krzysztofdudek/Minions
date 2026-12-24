@@ -9,14 +9,13 @@ import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
 import { COMMANDS } from '../lib/commands.mjs';
 import { boardState, ownerState } from './state.mjs';
-import { actOfOldTool, actsOf, changeActs } from './record.mjs';
+import { plantedAct, actsOf, changeActs } from './record.mjs';
 import { addCards } from '../lib/cmd-board.mjs';
 import { takeBrings } from '../lib/bring.mjs';
 import { forgetProcessCaches, pidAlive, stopGroup } from '../lib/util.mjs';
 import { forgetAnswers } from '../lib/git.mjs';
 import { killTree } from '../lib/runs.mjs';
 import { stopsFile } from '../lib/runners.mjs';
-import { TRIAL } from '../lib/trial.mjs';
 import { testClock } from '../lib/clock.mjs';
 import { simulatedDocker, withoutSimulatedDocker } from './sim/docker/docker.mjs';
 import { everyActWritten } from './Every act written kit.mjs';
@@ -60,11 +59,10 @@ export const PATIENCE = 180000;
 
 // MINIONS_TEST_PROCESSES=1 starts the tool as a process for every command: the check full and CI set it
 export const PROCESSES = !!process.env.MINIONS_TEST_PROCESSES;
-// a command that runs as a program of its own knows the new form of the record only when it is handed the module that keeps it
-const KEEPER = `--import=${pathToFileURL(path.join(HERE, 'present.mjs'))}`;
-// and so does one that a test starts with the environment of its own process
-if (process.env[TRIAL]) process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, KEEPER].filter(Boolean).join(' ');
-const RECORDS = ['events', 'record'];
+// a command that runs as a program of its own tells its acts too, also one that a test starts with the environment of its own process
+const HEARS = `--import=${pathToFileURL(path.join(HERE, 'Acts heard.mjs'))}`;
+const hearing = (options) => (options?.includes(HEARS) ? options : [options, HEARS].filter(Boolean).join(' '));
+process.env.NODE_OPTIONS = hearing(process.env.NODE_OPTIONS);
 const KEEPS_RUNNING = new Set(['hub', 'hook', '_exec']);
 // also with processes: older() and olderAdd() run the tool inside the test
 await prepareAll();
@@ -200,19 +198,14 @@ function plainTmpDir(prefix = 'minions-test-') {
 }
 
 // the checkout a batch or a review opened, read from the line that opened it: its path may hold spaces
-const recordOfLead = (e, fields) => actOfOldTool(e.dir, fields);
+const recordOfLead = (e, fields) => plantedAct(e.dir, fields);
 
 const cardId = (e, no) => actsOf(e.dir).find((x) => x.do === 'card.add' && x.no === Number(no)).id;
 
-// no command agrees a requirement for the session any more, but the records of older boards hold such agreements
-export function agreedBySession(e, ...nos) {
-  recordOfLead(e, { do: 'card.accept', cards: nos.map((no) => cardId(e, no)), session: true, tests: 'own' });
-}
-
-// no command records a rule without the owner's words any more, but the lead's answer to a question is a ruling of its own, and the records of older boards hold such rulings
+// no command records a rule without the owner's words any more, but the lead's answer to a question is a ruling of its own
 export function ruledByLead(e, text, scopes, fields = {}) {
   const no = Math.max(0, ...actsOf(e.dir).filter((x) => x.do === 'decision').map((x) => x.no)) + 1;
-  recordOfLead(e, { do: 'decision', no, text, scope: scopes.map((s) => (s.startsWith('card:') ? `card:${cardId(e, s.slice(5))}` : s)), replaces: [], meets: 'card', ...fields });
+  recordOfLead(e, { do: 'decision', no, text, scope: scopes.map((s) => (s.startsWith('card:') ? `card:${cardId(e, s.slice(5))}` : s)), replaces: [], ...fields });
 }
 
 export function wtOf(out) {
@@ -564,7 +557,7 @@ export class Env {
     delete base.T3CODE_THREAD_ID;
     const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), [STARTED_IN]: this.base, ...ownHome(path.join(this.base, 'user')), ...this.fixed, ...extra };
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete e[k];
-    if (e[TRIAL] && !e.NODE_OPTIONS?.includes(KEEPER)) e.NODE_OPTIONS = [e.NODE_OPTIONS, KEEPER].filter(Boolean).join(' ');
+    e.NODE_OPTIONS = hearing(e.NODE_OPTIONS);
     return e;
   }
   run(args, opts = {}) {
@@ -572,7 +565,7 @@ export class Env {
     // a board that init makes stands as one written before a board named its product, unless the test asks for a new one with traces: true
     const at = args.indexOf('--root');
     const dir = at >= 0 && args[at + 1] ? path.resolve(opts.cwd ?? this.dir, args[at + 1]) : (opts.cwd ?? this.dir);
-    if (args[0] === 'init' && r.code === 0 && !this.traces && RECORDS.some((name) => fs.existsSync(path.join(dir, '.minions', name)))) beforeProduct(dir);
+    if (args[0] === 'init' && r.code === 0 && !this.traces && fs.existsSync(path.join(dir, '.minions', 'record'))) beforeProduct(dir);
     return r;
   }
   runCommand(args, { cwd = this.dir, input, env = {}, processes = this.processes } = {}) {
@@ -621,8 +614,7 @@ export class Env {
       COMMANDS.add.run = run;
     }
   }
-  // no command gives a card that changes the product words of its own, but the records of older boards hold such cards
-  // and the tool files some itself: add as it was, always inside this process
+  // no command gives a card that changes the product words of its own, but the tool files such cards itself: add as it was, always inside this process
   older(args, { cwd = this.dir, input, env = {}, fails = false } = {}) {
     const r = this.addWith(undefined, args, { cwd, input, env });
     if (fails) return r;
@@ -850,14 +842,6 @@ export async function stopServer(e, child, ms) {
   await stopByCommand(e, child, ['hub', '--stop'], undefined, ms);
 }
 
-// A shared record started before its folder ignored events/: git still tracks its event files.
-export function trackEvents(repo, recordDir) {
-  const rec = path.join(recordDir, '.minions');
-  fs.writeFileSync(path.join(rec, '.gitignore'), 'local/\n');
-  fs.rmSync(path.join(rec, 'loop'));
-  git(repo, 'add', '--', rec);
-}
-
 // a record written before a board named its product: the setting that init writes is taken out
 const beforeProduct = (dir) => changeActs(dir, (act) => (act.do === 'config' && act.key === 'product' ? null : act));
 
@@ -942,8 +926,6 @@ if (args[0] === 'rmi') {
 // Moves every event recorded so far to the day before, so what is recorded next counts as changed since the start of today (spec 4.1).
 export const yesterday = (e) => changeActs(e.dir, (act) => ({ ...act, at: `${new Date(Date.parse(act.at) - 86400000).toISOString().slice(0, 19)}Z` }));
 
-// no agent files a requirement any more, so a finding's proposal stands only in an older record: this makes the added card <no> the one such a record holds
-export const olderRecordCard = (e, no, fields) => changeActs(e.dir, (act) => (act.do === 'card.add' && act.no === no ? { ...act, ...fields } : act));
 
 // a report that hands in the cards of a batch, with the reason a fix of a defect shown by a command gives when no test can show it
 const NO_TEST = 'no test of the suite can show this fault';

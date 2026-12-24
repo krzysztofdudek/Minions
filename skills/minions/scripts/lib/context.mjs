@@ -2,18 +2,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canClose, judgeClosing } from './closing.mjs';
-import { readKept, dropKeptBoard, eventsMark, forgetEvents, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
+import { readKept, dropKeptBoard, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
+import { forgetRecord, markOf } from './record/door.mjs';
 import { changeAgreed, textMark, MOVES_LEAVES } from './state.mjs';
 import { namedCriteria, namedBacks } from './criteria.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, holdsCommit, checkoutOf, forgetAnswers, readAgentMark } from './git.mjs';
 import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords } from './util.mjs';
-import { parseLabel, KINDS, splitId } from './ids.mjs';
-import { machineName } from './machine.mjs';
+import { parseLabel, KINDS } from './ids.mjs';
 import { resourceNames } from './resources.mjs';
 import { matterBatch, worksInOwnFolder } from './ownfolder.mjs';
+import { forgottenText } from './logs.mjs';
 import { OWNER_ACTS } from './owneracts.mjs';
-import { isOfMachine } from './record/door.mjs';
+import { isOfMachineAlone } from './record/door.mjs';
 import { refuseInRun } from './ofrun.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -89,9 +90,9 @@ export class Ctx {
 
   board() {
     if (!this._board) {
-      this.boardMark = eventsMark(this.root);
+      this.boardMark = markOf(this.root);
       if (this.boardOf) return this.take(this.boardOf(this.root));
-      this.take(readKept(this.root, { keep: this.keepsBoard, ahead: [...(this.draft ?? []), ...(this.ahead ?? [])], beforeFold: this.beforeFold }));
+      this.take(readKept(this.root, { keep: this.keepsBoard, ahead: [...(this.draft ?? []), ...(this.ahead ?? [])], beforeRead: this.beforeRead }));
     }
     return this._board;
   }
@@ -118,7 +119,7 @@ export class Ctx {
   beforeWait() {
     if (!this.freeWhileWaiting) return;
     this.invalidate();
-    forgetEvents(this.root);
+    forgetRecord(this.root);
     // a collection that ends a marking V8 began while the board was still held keeps the board; the second one frees it
     for (let i = 0; i < 2; i++) globalThis.gc?.({ type: 'major', execution: 'sync', flavor: 'last-resort' });
   }
@@ -183,7 +184,7 @@ export class Ctx {
     const b = this.board();
     const mark = String(this.env.MINIONS_AGENT ?? '');
     const writer = mark.slice(0, mark.lastIndexOf('-'));
-    if (writer && (writer === writerId(this.root) || b.writers.has(writer))) return mark.slice(writer.length + 1);
+    if (writer && writer === writerId(this.root)) return mark.slice(writer.length + 1);
     const batches = [...b.batches.values()].filter((x) => !x.here || matterBatch(x));
     const reviews = [...b.reviews.values()];
     const names = this.env.MINIONS_ROOT && !samePath(this.env.MINIONS_ROOT, this.root) ? [] : [this.args.get('by'), this.env.MINIONS_BY].filter((n) => n && !['lead', 'console', 'owner'].includes(n));
@@ -231,7 +232,7 @@ export class Ctx {
     const list = this.withTexts(heard);
     const read = this.readBefore(list);
     const held = this.heldChanges();
-    const ofMachine = list.every((e) => e?.do === 'engine' || (e?.do === 'config' && isOfMachine(e.key)));
+    const ofMachine = list.every(isOfMachineAlone);
     const evs = this.write((latest) => (check?.(latest()), list), who, { here, ofMachine });
     if (evs.length) this.wrote = true;
     else this.invalidate();
@@ -434,13 +435,6 @@ export class Ctx {
     throw new Refusal(`no repository named ${name} on this machine`, `do: tell the record where ${name} is checked out: ${this.cmd(`repo add ${name} <its folder>`)}`);
   }
 
-  awayBatch(batch) {
-    if (this.board().mode !== 'shared' || !batch?.worktree) return null;
-    if (batch.machine && batch.machine !== machineName(this.env)) return batch.machine;
-    if (fs.existsSync(batch.worktree) || splitId(batch.id)[0] === writerId(this.root)) return null;
-    return batch.machine ?? 'another clone';
-  }
-
   // whether these cards change a repository that keeps its landings on one machine, on a board whose machines share their code: no other machine would get the work
   keepsHere(cards) {
     const [card] = [cards].flat();
@@ -489,13 +483,15 @@ export class Ctx {
       throw new Refusal(`${text} is not a ${want}`, this.cmd(`list ${listName(kinds?.[0] ?? 'card')}`));
     }
     const ent = b.findLabel(p) ?? this.goneThing(p);
+    const went = ent ? null : forgottenText(b, p);
+    if (went) throw new Refusal(`${b.label({ kind_: p.kind, no: p.no })} is no longer kept on this machine: ${went}`, this.cmd(`list ${listName(p.kind)}`));
     if (!ent) throw new Refusal(`there is no ${KINDS[p.kind].name} ${b.label({ kind_: p.kind, no: p.no })}`, this.cmd(`list ${listName(p.kind)}`));
     return b.wholeOf(ent);
   }
 
-  // a question, a rule or a text that has left the record, on a board that has it again: the command reads it as it stood, and an act that names it brings it back
+  // a question, a rule or a text that has left the record, on this board with it on it again: the command reads it as it stood, and an act that names it brings it back
   goneThing(p) {
-    const was = this.boardOf ? null : this.board().past?.withGone(this.board().label({ kind_: p.kind, no: p.no }));
+    const was = this.boardOf ? null : this.board().past.withGone(this.board().label({ kind_: p.kind, no: p.no }));
     return was ? this.take(was).findLabel(p) : null;
   }
 

@@ -2,16 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, withEnv } from '../board.mjs';
-import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
+import { WORDS, sharedBoard } from '../Shared board kit.mjs';
 import { Ctx } from '../../lib/context.mjs';
 
-const PRESENT = new URL('../present.mjs', import.meta.url).href;
-
-test('a key of the machine set by a command is read by a process that was running already and holds after its next act', withEnv(ON_TRIAL, (e) => {
+test('a key of the machine set by a command is read by a process that was running already and holds after its next act', withEnv({}, (e) => {
   const { machines: [one] } = sharedBoard(e);
-  const env = e.env({ MINIONS_TEST_PRESENT: '1', MINIONS_WORKTREES: undefined });
+  const env = e.env({ MINIONS_WORKTREES: undefined });
   const beside = (...args) => {
-    const ran = spawnSync(process.execPath, ['--import', PRESENT, SCRIPT, ...args], { cwd: one.dir, env, encoding: 'utf8' });
+    const ran = spawnSync(process.execPath, [SCRIPT, ...args], { cwd: one.dir, env, encoding: 'utf8' });
     assert.equal(ran.status, 0, ran.stderr);
     return ran.stdout;
   };

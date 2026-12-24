@@ -4,12 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cloneRepo, git, script, withEnv } from '../board.mjs';
 import { POSIX, hook, quoted, unhook } from '../Say kit.mjs';
-import { ON_TRIAL, WORDS } from '../Shared present kit.mjs';
+import { NO_REPO, WORDS } from '../Shared board kit.mjs';
 import { builds, holds, lands, reports, shopsWithTwoCards, tipOf } from '../Two shops kit.mjs';
 
 const checkedBy = (e, m, code) => m.ok('set', 'checks.fast.cmd', script(e, 'moves.mjs', `import fs from 'node:fs';\nimport { execFileSync } from 'node:child_process';\n${code}`), ...WORDS);
 
-test('a landing whose branch moved while it was checked is merged and checked again, and the third move leaves the batch for the next round with nobody asked', withEnv(ON_TRIAL, (e) => {
+test('a landing whose branch moved while it was checked is merged and checked again, and the third move leaves the batch for the next round with nobody asked', withEnv(NO_REPO, (e) => {
   const { one, code, cards: [opens, shuts] } = shopsWithTwoCards(e);
   const other = cloneRepo(code, path.join(e.base, 'other'));
   const left = path.join(e.base, 'left');
@@ -41,7 +41,7 @@ if (left) {
   assert.ok(holds(code, 'shuts.txt', 'main'));
 }));
 
-test('a push of a landing that the remote refuses says so in one sentence with the two ways out, and nothing lands', POSIX, withEnv(ON_TRIAL, (e) => {
+test('a push of a landing that the remote refuses says so in one sentence with the two ways out, and nothing lands', POSIX, withEnv(NO_REPO, (e) => {
   const { one, code, cards: [opens] } = shopsWithTwoCards(e);
   hook(code, 'pre-receive', 'echo "error: GH006: Protected branch update failed" >&2\nexit 1');
   const before = [tipOf(code), tipOf(one.shop)];
@@ -54,7 +54,7 @@ test('a push of a landing that the remote refuses says so in one sentence with t
   assert.match(one.ok('land', 'B1'), /^B1 landed at/m);
 }));
 
-test('a landing pushed to the remote and cut off before the record has it is recorded by the next one, once', POSIX, withEnv(ON_TRIAL, (e) => {
+test('a landing pushed to the remote and cut off before the record has it is recorded by the next one, once', POSIX, withEnv(NO_REPO, (e) => {
   const { origin, one, two, code, cards: [opens] } = shopsWithTwoCards(e);
   const wt = builds(one, opens, 'opens.txt');
   hook(code, 'post-receive', `mv ${quoted([origin, `${origin}.away`])}`);

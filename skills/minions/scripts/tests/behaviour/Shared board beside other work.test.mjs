@@ -5,7 +5,7 @@ import path from 'node:path';
 import { commitFile, git, withEnv } from '../board.mjs';
 import { cloneRepo } from '../helpers.mjs';
 import { codeAtRemote } from '../Two shops kit.mjs';
-import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
+import { NO_REPO, WORDS, sharedBoard } from '../Shared board kit.mjs';
 import { snapshot, write } from '../sync-kit.mjs';
 
 const ENV = { MINIONS_WORKTREES: undefined };
@@ -16,7 +16,7 @@ function around(dir) {
 }
 const columns = (m) => m.json('list', 'cards').cards.map((c) => [c.no, c.column]);
 
-test('no act and no look of a shared board touches the files, the index or the branch of the repository around it, and what was written stands when another session stashes its work there', withEnv(ON_TRIAL, (e) => {
+test('no act and no look of a shared board touches the files, the index or the branch of the repository around it, and what was written stands when another session stashes its work there', withEnv(NO_REPO, (e) => {
   const { machines: [one, two] } = sharedBoard(e);
   write(one.top, 'plan.md', 'plan\nstaged line\n');
   git(one.top, 'add', '--', 'plan.md');
@@ -41,7 +41,7 @@ test('no act and no look of a shared board touches the files, the index or the b
   for (const m of [one, two]) assert.deepEqual(m.titles(), all);
 }));
 
-test('a shared board sends nothing more through a repository from the moment it works on that repository, and next says why', withEnv(ON_TRIAL, (e) => {
+test('a shared board sends nothing more through a repository from the moment it works on that repository, and next says why', withEnv(NO_REPO, (e) => {
   const { machines: [one, two], there } = sharedBoard(e);
   const before = there();
   one.ok('repo', 'add', 'workspace', one.top);
@@ -53,7 +53,7 @@ test('a shared board sends nothing more through a repository from the moment it 
   assert.deepEqual(two.titles(), []);
 }));
 
-test('a number names one thing on every machine: a matter, a question, a rule and a duty that two machines write have numbers of their own, also when one of them waited, what names them follows, and either machine closes a duty', withEnv(ON_TRIAL, (e) => {
+test('a number names one thing on every machine: a matter, a question, a rule and a duty that two machines write have numbers of their own, also when one of them waited, what names them follows, and either machine closes a duty', withEnv(NO_REPO, (e) => {
   const { machines: [one, two] } = sharedBoard(e, ['one', 'two'], (m) => m.ok('owed', 'jira', 'enter:dropped', 'Close {key}', ...WORDS));
   const writes = (m, away) => {
     if (away) m.goesAway();
@@ -84,7 +84,7 @@ test('a number names one thing on every machine: a matter, a question, a rule an
   for (const m of [one, two]) assert.deepEqual(owed(m), []);
 }));
 
-test('while one machine works a card of a board in a topic folder to its landing and another finishes a matter by its report, each sees what the other did', withEnv(ON_TRIAL, (e) => {
+test('while one machine works a card of a board in a topic folder to its landing and another finishes a matter by its report, each sees what the other did', withEnv(NO_REPO, (e) => {
   const code = codeAtRemote(e);
   const { machines: [one, two] } = sharedBoard(e);
   for (const m of [one, two]) m.ok('repo', 'add', 'shop', cloneRepo(code, path.join(e.base, `shop of ${m.name}`)));

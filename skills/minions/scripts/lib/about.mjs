@@ -14,7 +14,7 @@ function scopeThings(scope) {
   const grounds = (scope ?? []).filter((s) => s.includes(':'));
   const of = (kind) => grounds.filter((s) => s.startsWith(`${kind}:`)).map((s) => s.slice(kind.length + 1));
   const kinds = new Set(grounds.map((s) => s.slice(0, s.indexOf(':'))));
-  if (kinds.size > 1) return { cards: [], refs: [], tags: [], meets: [{ scope: grounds, meets: 'card' }] };
+  if (kinds.size > 1) return { cards: [], refs: [], tags: [], meets: [{ scope: grounds }] };
   return { cards: of('card').flatMap((s) => s.split(',')), refs: of('ref'), tags: of('tag'), meets: [] };
 }
 
@@ -218,7 +218,7 @@ export function overSince(b, q, { landed = false } = {}) {
 // A rule he was asked to agree the reach of stands first, and only what it does not reach takes another.
 export function ruleGrounds(b, q) {
   const { cards, refs, tags, meets } = join(asOne(b, q).map((x) => namedByParts(b, { ...x, scope: null })));
-  const asked = q.scope && !q.scope.includes('once') ? { id: '', n: Infinity, scope: q.scope, boundary: false, meets: 'card' } : null;
+  const asked = q.scope && !q.scope.includes('once') ? { id: '', n: Infinity, scope: q.scope, boundary: false } : null;
   const reach = asked ? b.decisionReach(asked) : null;
   const toWorkers = !!reach && (reach.roles.includes('all') || reach.roles.includes('worker'));
   // a scope of several kinds reaches only the cards they meet on, so it covers neither a whole tag nor every card of a reference
@@ -267,19 +267,18 @@ function remarkOpen(b, q) {
   return batch ? b.isOpenBatch(batch) : !namedCards(b, q).some((c) => c.landed?.batch === q.remark.batch);
 }
 
-// what the picked option does was not done, or nobody said which option his words mean; an act that holds by now, whoever did it, is nothing left to do
+// what the picked option does was not done; an act that holds by now, whoever did it, is nothing left to do
 function actLeft(b, q) {
-  const { act, pick, heldThen, over, n } = q.answer;
+  const { act, pick, over, n } = q.answer;
   if (over || !['open', 'refused'].includes(act)) return false;
-  if (pick) return !!q.acts[pick - 1] && !actInPlace(b, q.acts[pick - 1], n);
-  return heldThen || q.acts.some((x) => x && !actInPlace(b, x, n));
+  return !!q.acts[pick - 1] && !actInPlace(b, q.acts[pick - 1], n);
 }
 
 // What somebody can be told is left to do about a question. A question that was answered stays on the board as long as this names something, and `next` has one move for
 // each name (leftMoves in moves.mjs), so neither is ever there without the other:
 //   read     he answered in his own words, and no lead has recorded how they read
 //   hear     whoever leads the board has not been told the answer
-//   act      what the picked option does was not done, or nobody said which option his words mean
+//   act      what the picked option does was not done
 //   tick     his words did not tick what he was asked about, he is still waited for, and no card is filed for what is missing
 //   undo     work went on under another option, and no card is filed for what must be undone
 //   remark   the pull request that holds the remark is open

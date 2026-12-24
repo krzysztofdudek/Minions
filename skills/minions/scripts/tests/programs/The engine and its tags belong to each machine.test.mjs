@@ -5,7 +5,7 @@ import path from 'node:path';
 import { SCRIPT, cloneRepo, commitFile, git, script, until, withEnv } from '../board.mjs';
 import { pidAlive } from '../../lib/util.mjs';
 import { POSIX, gitOf, hook, quoted } from '../Say kit.mjs';
-import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
+import { NO_REPO, WORDS, sharedBoard } from '../Shared board kit.mjs';
 import { codeAtRemote } from '../Two shops kit.mjs';
 
 const sent = (origin) => git(origin, 'log', '-p', '--all', '--format=%B');
@@ -34,7 +34,7 @@ const round = (m) => m.ok('_engine', '--once');
 const pidOf = (m, label) => Number(m.ok('show', label).match(/ · pid (\d+)/)[1]);
 const columns = (m) => m.json('list', 'cards').cards.filter((c) => c.kind !== 'requirement').map((c) => [c.title, c.column]);
 
-test('An engine with no tag set takes nothing. Tags set on one clone change nothing on another and stand in no file that is sent.', POSIX, withEnv(ON_TRIAL, (e) => {
+test('An engine with no tag set takes nothing. Tags set on one clone change nothing on another and stand in no file that is sent.', POSIX, withEnv(NO_REPO, (e) => {
   const { origin, one, two } = twoMachines(e);
   two.ok('engine', 'on', ...WORDS);
   assert.doesNotMatch(round(two), /card opened|started on/);
@@ -59,7 +59,7 @@ test('An engine with no tag set takes nothing. Tags set on one clone change noth
   two.ok('stop', '--hard', ...WORDS);
 }));
 
-test('`engine on` and `engine off` change only the clone they run on; `stop --hard` stops the agents and the rounds of every clone at its next sync, and `start` starts them again.', POSIX, withEnv(ON_TRIAL, async (e) => {
+test('`engine on` and `engine off` change only the clone they run on; `stop --hard` stops the agents and the rounds of every clone at its next sync, and `start` starts them again.', POSIX, withEnv(NO_REPO, async (e) => {
   const { origin, one, two } = twoMachines(e);
   one.ok('set', 'engine.tags', 'feature:alpha', ...WORDS);
   two.ok('set', 'engine.tags', 'feature:beta', ...WORDS);
@@ -118,7 +118,7 @@ for (const [given, during] of [
   ['`stop`', (one, two) => [[one.dir, ['stop', ...WORDS]], [two.dir, ['sync']]]],
   ['`engine off`', (one, two) => [[two.dir, ['engine', 'off', '--why', 'a quiet evening']]]],
 ]) {
-  test(`a round that ${given} reaches in its middle starts nobody after it`, POSIX, withEnv(ON_TRIAL, (e) => {
+  test(`a round that ${given} reaches in its middle starts nobody after it`, POSIX, withEnv(NO_REPO, (e) => {
     const { shop, one, two } = twoMachines(e);
     two.ok('set', 'engine.tags', 'feature:beta', ...WORDS);
     two.ok('engine', 'on', ...WORDS);

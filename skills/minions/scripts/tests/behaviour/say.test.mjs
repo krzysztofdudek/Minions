@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, git } from '../board.mjs';
-import { ENV, PRESENT } from '../sync-kit.mjs';
+import { ENV } from '../sync-kit.mjs';
 import { AT, PERSON, asked, boardOn, callOf, rulesOf, say, shared, told } from '../Say kit.mjs';
 
 const column = (m, no) => m.json(['show', String(no)]).column;
@@ -93,17 +93,16 @@ test('an option whose act the board refuses keeps the answer and its rule, and s
 }));
 
 test('say ends in one line of JSON also when the record cannot be written, with nothing recorded', withEnv({ git: false }, (e) => {
-  e.board('g');
-  const m = boardOn(e);
-  const q = asked(m);
-  const inTheWay = path.join(e.dir, '.minions', 'local', 'drafted');
+  const { one, q } = shared(e);
+  // the number of the next act is written there before the act
+  const inTheWay = path.join(one.dir, '.minions', 'local', 'drafted');
   fs.rmSync(inTheWay, { force: true });
   fs.mkdirSync(inTheWay);
-  const r = say(m, q, 1);
+  const r = say(one, q, 1);
   assert.deepEqual([r.exit > 0, r.code, r.said], [true, 'stopped', null]);
   fs.rmdirSync(inTheWay);
-  assert.deepEqual(rulesOf(m, q), []);
-  assert.equal(say(m, q, 1).exit, 0);
+  assert.deepEqual(rulesOf(one, q), []);
+  assert.equal(say(one, q, 1).exit, 0);
 }));
 
 test('an answer through say on a shared board is on the remote when it is done, and one given while the remote is away or takes nothing is recorded nowhere', withEnv({ git: false }, (e) => {
@@ -114,16 +113,6 @@ test('an answer through say on a shared board is on the remote when it is done, 
   assert.deepEqual([r.exit > 0, r.code, r.said], [true, 'no-network', null]);
   assert.equal(two.json(['owner']).waits.length, 1);
   fs.renameSync(`${origin}.away`, origin);
-
-  // the words that share a board of the new form are the leave to push, so there it cannot be taken back
-  if (!PRESENT) {
-    one.ok(['set', 'sync.push', 'false', '--words', 'not now']);
-    one.ok(['sync']);
-    assert.equal(say(one, q, 1).code, 'stopped');
-    assert.equal(one.json(['owner']).waits.length, 1);
-    one.ok(['set', 'sync.push', 'true', '--words', 'push again']);
-    one.ok(['sync']);
-  }
 
   const said = say(two, q, 1);
   assert.equal(said.exit, 0);
@@ -166,9 +155,8 @@ test('show of a question passed back from the one the owner answered prints the 
   assert.match(m.ok(['show', q.item]), /: option 2 "Keep them"$/m);
 }));
 
-test('an answer this clone holds is told whatever keeps the shared record from travelling: no remote any more, or another sync that holds the line', withEnv({ git: false }, (e) => {
+test('an answer this clone holds is told although the shared record has no remote any more', withEnv({ git: false }, (e) => {
   const { one, clones, origin, q } = shared(e);
-  const lock = path.join(one.dir, '.minions', 'local', 'sync.lock');
   const kept = {
     'no remote': (call) => {
       git(clones.one, 'remote', 'remove', 'origin');
@@ -176,17 +164,9 @@ test('an answer this clone holds is told whatever keeps the shared record from t
       git(clones.one, 'remote', 'add', 'origin', origin);
       return r;
     },
-    // on the new form two commands of one computer meet only when they move the line, and git tells them apart there
-    ...(PRESENT ? {} : { 'another sync': (call) => {
-      fs.mkdirSync(lock);
-      fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\n${AT}\nother\n`);
-      const r = call({ MINIONS_SYNC_WITHIN: '0.01' });
-      fs.rmSync(lock, { recursive: true });
-      return r;
-    } }),
   };
   const call = (env) => told(e.run(callOf(q, 1), { cwd: one.dir, env: { ...ENV, ...env } }));
-  assert.deepEqual(Object.values(kept).map((hold) => hold(call)).map((r) => [r.code, r.said]), [['stopped', null], ['no-network', null]].slice(0, Object.keys(kept).length));
+  assert.deepEqual(Object.values(kept).map((hold) => hold(call)).map((r) => [r.code, r.said]), [['stopped', null]]);
   const first = say(one, q, 1);
   assert.equal(first.exit, 0);
   for (const [what, hold] of Object.entries(kept)) {

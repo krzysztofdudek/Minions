@@ -1,9 +1,9 @@
-// What one machine keeps for its own work, and never sends: its batches, runs, reviews and agents, and the calls of a lead.
+// What one machine keeps for its own work, and never sends: its batches, runs, reviews and agents.
 //
 //   work/1322.json              an open batch with everything it needs to go on: its fields, "its reviews" and "its agents"
 //   work/V7.json, work/A3.json  what is still at work with no open batch: a review that was not given or whose finding still stands somewhere, an agent that runs
 //   work/R9.json                a run that still speaks: how a check stands on the target is read from it with its tests
-//   log/2026-12-20/R12.json     what is only history, a file for each run, review, agent, call of a lead and ended batch, under the day it became that
+//   log/2026-12-20/R12.json     what is only history, a file for each run, review, agent and ended batch, under the day it became that
 //   log/2026-12-20/B1322 report 1.json, V7 verdict.json    of a batch or a review: the texts that nothing it still has to do asks for
 //
 // The log may go at any time, a day of it or all: what lies in work/ names nothing there that it cannot do without. So the file of an open batch holds the whole
@@ -14,7 +14,7 @@ import { before, inOneLine, inOrder, plain } from './shapes.mjs';
 
 // Every field a thing may have. One that is not here is written all the same and told to whoever writes the board, which in the tests is an error, so nothing
 // lies in these files for long that nobody described.
-const MADE = ['id', 'kind_', 'no', 'first', 'n', 'at', 'by', 'words', 'via', 'alias', 'dup', 'numbered'];
+const MADE = ['id', 'kind_', 'no', 'n', 'at', 'by', 'words', 'via'];
 const FIELDS = {
   batches: [
     'state', 'cards', 'active', 'joined', 'left', 'brought', 'result', 'area', 'repo', 'branch', 'base', 'on', 'onTip', 'tip', 'worktree', 'machine', 'here', 'own', 'snapshot', 'copyOf', 'bring', 'adopted',
@@ -24,10 +24,9 @@ const FIELDS = {
   reviews: ['kind', 'batch', 'repo', 'from', 'to', 'paths', 'folder', 'area', 'reviewer', 'model', 'worktree', 'borrowed', 'round', 'passed', 'merged', 'verdict', 'covered', 'looks', 'code', 'codeBy', 'opener', 'taken', 'flags', 'machine', 'finding', 'why'],
   runs: [
     'check', 'cmd', 'repo', 'where', 'batch', 'group', 'review', 'probe', 'commit', 'depth', 'lacks', 'dirty', 'state', 'exit', 'secs', 'tail', 'not_covered', 'pid', 'expect', 'flaky', 'refused', 'detached', 'endCommit',
-    'firstNo', 'log', 'failing', 'machine', 'configured', 'asked', 'began', 'tests', 'tests_note', 'ciBranch', 'endN', 'endAt', 'failedLanding',
+    'log', 'failing', 'machine', 'configured', 'asked', 'began', 'tests', 'tests_note', 'ciBranch', 'endN', 'endAt', 'failedLanding',
   ],
   agents: ['role', 'ref', 'runner', 'model', 'pid', 'attempt', 'state', 'exit', 'secs', 'usage', 'key', 'machine', 'seen', 'checkout', 'limit', 'gap', 'endAt', 'endN', 'thread', 'resumes', 'resumedN', 'told', 'gone'],
-  leads: ['situation', 'ref', 'entry', 'key', 'cards', 'sentences', 'state', 'note', 'outcome', 'closedAt', 'closedN'],
 };
 
 // The rules and the questions that a batch was built under and an agent has met are named by their labels, so one that has gone still has the name a person knows.
@@ -41,7 +40,7 @@ const FORMS = {
   agents: { seen: named((seen, names) => mapped(seen, ({ rules, criteria }) => ({ rules: names(rules), criteria }))) },
 };
 
-const LETTER = { batches: 'B', runs: 'R', reviews: 'V', agents: 'A', leads: 'L' };
+const LETTER = { batches: 'B', runs: 'R', reviews: 'V', agents: 'A' };
 const OPEN = new Set(['open', 'reported', 'back']);
 const ITS = { reviews: 'its reviews', agents: 'its agents' };
 
@@ -62,7 +61,6 @@ const endedAt = {
   runs: (x) => x.at,
   reviews: (x) => (x.verdict ?? x).at,
   agents: (x) => x.endAt ?? x.at,
-  leads: (x) => x.closedAt ?? x.at,
 };
 
 // Where each thing of this machine lies, worked out once for a board: { batch } inside the file of that open batch, { file } in one of its own.
@@ -101,14 +99,12 @@ export function placesOf(board) {
     runs: () => null,
     reviews: (x) => board.batches.get(x.batch),
     agents: (x) => board.batches.get(x.ref) ?? board.batches.get(board.reviews.get(x.ref)?.batch),
-    leads: () => null,
   };
   const atWork = {
     batches: () => false,
     runs: (x) => x.state === 'done' && speaks.has(x.id),
     reviews: (x) => !x.verdict || asked.has(x.id),
     agents: (x) => x.state === 'running',
-    leads: (x) => x.state === 'open',
   };
   const workFile = (batch) => (names.get(batch).own ? `work/${batch.no}.json` : `work/${names.get(batch).name}.json`);
   return {
@@ -196,6 +192,21 @@ function things(part) {
 }
 
 export const THINGS = Object.fromEntries(Object.keys(LETTER).map((part) => [part, things(part)]));
+
+// The files of the log, by their names, of the days that isPast(day) says are over. The runs of a batch that is still open stay with it, and so does
+// what stays names by its id.
+export function pastLog(names, board, { isPast, stays }) {
+  const places = placesOf(board);
+  const going = new Set(names.filter((name) => {
+    const day = name.match(/^log\/([^/]+)\//)?.[1];
+    return day !== undefined && DAY.test(day) && isPast(day);
+  }));
+  if (!going.size) return going;
+  for (const part of Object.keys(LETTER)) {
+    for (const thing of board[part].values()) if (stays.has(thing.id) || (part === 'runs' && OPEN.has(board.batches.get(thing.batch)?.state))) going.delete(places.of(part, thing).file);
+  }
+  return going;
+}
 
 // The numbers this machine gave to one part. Almost always they follow from the things, so only the last one is written: the next stands above it, also when
 // the log with the thing it was given to is gone.

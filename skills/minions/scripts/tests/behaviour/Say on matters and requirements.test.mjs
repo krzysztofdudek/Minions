@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, makeRepo, commitFile, wtOf } from '../board.mjs';
-import { commit, letPush, world } from '../sync-kit.mjs';
+import { commit, world } from '../sync-kit.mjs';
 import { asked, boardOn, callOf, inProcess, say, told } from '../Say kit.mjs';
 
 const PLAIN = 'Without it you lose an afternoon.';
@@ -132,7 +132,6 @@ test('the document and the criteria stand in what he is shown and in the list in
 test('a requirement edited on a computer that is away and approved in the earlier text on another waits for his yes again, and next says why', withEnv({ git: false }, (e) => {
   const w = world(e);
   const [one, two] = [w.one.m, w.two.m];
-  letPush(one);
   for (const n of ['one', 'two']) {
     const shop = makeRepo(path.join(e.base, n, 'shop'));
     commit(shop, 'a.txt', 'a', 'a');

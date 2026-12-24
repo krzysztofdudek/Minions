@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { cloneRepo, commitFile, git, makeRepo, script, withEnv, wtOf } from '../board.mjs';
-import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
+import { WORDS, sharedBoard } from '../Shared board kit.mjs';
 import { actsIn, keptBy } from '../Board on files kit.mjs';
-import { standAfter } from '../present.mjs';
+import { standAfter } from '../record.mjs';
 
-const onTrial = { env: { MINIONS_TEST_PRESENT: '1' } };
 const TWO_WAYS = ['--context', 'There are two ways.', '--option', 'left => they go left', '--option', 'right => they go right', '--recommend', '1', '--because', 'it is shorter'];
 const YES = ['--words', 'yes'];
 const lead = (dir, title = 'Shop Lead') => {
@@ -23,7 +22,7 @@ const shop = (e) => {
 const questions = (e) => Object.keys(keptBy(e).files).filter((file) => file.startsWith('questions/'));
 const Q1 = ['questions/0/1.json'];
 
-test('an answer whose act was refused, or was not done before the process ended, stays with a move for it until the act went through or somebody settles it', withEnv(onTrial, (e) => {
+test('an answer whose act was refused, or was not done before the process ended, stays with a move for it until the act went through or somebody settles it', withEnv({}, (e) => {
   const page = shop(e);
   const till = String(e.matter('the till'));
   e.ok(['dispatch', till]);
@@ -31,6 +30,7 @@ test('an answer whose act was refused, or was not done before the process ended,
   assert.match(e.ok(['answer', 'Q1', '--pick', '2', ...YES], AT_LEAD), /not done: /);
   assert.match(e.ok(['next']), /Q1 was answered with option 2, and .* was not done: .* → minions answer Q1 --pick 2\|none --words "yes"/);
   assert.match(e.ok(['show', 'Q1']), /Which way does the page go\?/);
+  assert.equal(keptBy(e).files[Q1[0]].said.refused, `card ${till} is in the open batch`, 'no other machine knows the batch by its number');
   const refused = actsIn(e);
   e.ok(['answer', 'Q1', '--pick', 'none', ...YES], AT_LEAD);
   assert.deepEqual(questions(e), [], 'settled, it has nothing left to do');
@@ -42,7 +42,7 @@ test('an answer whose act was refused, or was not done before the process ended,
   assert.deepEqual(questions(e), []);
 }));
 
-test('what he said to a tick in his own words stays until a card is filed for what is missing, the tick is asked anew, or whoever leads the board says that nothing is missing; the tick waits for that card', withEnv(onTrial, (e) => {
+test('what he said to a tick in his own words stays until a card is filed for what is missing, the tick is asked anew, or whoever leads the board says that nothing is missing; the tick waits for that card', withEnv({}, (e) => {
   const page = shop(e);
   e.ok(['tag', 'spring', '--title', 'Spring', '--c', '[owner] it looks right', ...YES]);
   e.ok(['edit', page, '--tag', 'spring', ...YES]);
@@ -70,7 +70,7 @@ test('what he said to a tick in his own words stays until a card is filed for wh
   assert.deepEqual(questions(e), ['questions/0/4.json']);
 }));
 
-test('the tick he answered in his own words waits for every card filed from that answer, and is asked for again once the last of them is done', withEnv(onTrial, (e) => {
+test('the tick he answered in his own words waits for every card filed from that answer, and is asked for again once the last of them is done', withEnv({}, (e) => {
   const page = shop(e);
   e.ok(['tag', 'spring', '--title', 'Spring', '--c', '[owner] it looks right', ...YES]);
   e.ok(['edit', page, '--tag', 'spring', ...YES]);
@@ -88,7 +88,7 @@ test('the tick he answered in his own words waits for every card filed from that
   assert.deepEqual(questions(e), []);
 }));
 
-test('an answer against the default the work went on with stays, with a move, until a card is filed for what must be undone or whoever leads the board says that nothing is', withEnv(onTrial, (e) => {
+test('an answer against the default the work went on with stays, with a move, until a card is filed for what must be undone or whoever leads the board says that nothing is', withEnv({}, (e) => {
   const page = shop(e);
   const against = (no) => {
     e.ok(['ask', 'Which way does the page go?', ...TWO_WAYS, '--meanwhile', '1', '--allowed-by', 'go on', '--blocks', page]);
@@ -104,7 +104,7 @@ test('an answer against the default the work went on with stays, with a move, un
   assert.doesNotMatch(e.ok(['next']), /against the default/);
 }));
 
-test('a remark on a pull request filed as a question is known by its address until that pull request is closed, also after his answer', withEnv(onTrial, (e) => {
+test('a remark on a pull request filed as a question is known by its address until that pull request is closed, also after his answer', withEnv({}, (e) => {
   const origin = path.join(e.base, 'origin.git');
   git(e.base, 'clone', '-q', '--bare', e.dir, origin);
   git(e.dir, 'remote', 'add', 'origin', origin);
@@ -130,7 +130,7 @@ test('a remark on a pull request filed as a question is known by its address unt
   assert.deepEqual(questions(e), []);
 }));
 
-test('with no lead thread his answer counts as heard once next has shown it to whoever leads the board, or once they act on what it is about', withEnv(onTrial, (e) => {
+test('with no lead thread his answer counts as heard once next has shown it to whoever leads the board, or once they act on what it is about', withEnv({}, (e) => {
   e.board('a shop');
   const page = String(e.matter('the export page'));
   const till = String(e.matter('the till'));
@@ -152,7 +152,7 @@ test('with no lead thread his answer counts as heard once next has shown it to w
   assert.deepEqual(questions(e), ['questions/0/3.json'], 'a board with a lead thread waits until the answer has reached it');
 }));
 
-test('the move that closing a tag prints for a rule is taken as printed, and the tag opened again does not bring the old rule back beside the new one', withEnv(onTrial, (e) => {
+test('the move that closing a tag prints for a rule is taken as printed, and the tag opened again does not bring the old rule back beside the new one', withEnv({}, (e) => {
   e.board('a shop');
   e.ok(['tag', 'spring', '--title', 'Spring', ...YES]);
   e.ok(['decide', 'pages stay light', '--scope', 'tag:spring', ...YES]);
@@ -166,7 +166,7 @@ test('the move that closing a tag prints for a rule is taken as printed, and the
   assert.deepEqual(rules(), ['rules/0/2.json']);
 }));
 
-test('what waits for his look stays written with the title of whoever asked, whichever machine acts next, until he has looked', withEnv(ON_TRIAL, (e) => {
+test('what waits for his look stays written with the title of whoever asked, whichever machine acts next, until he has looked', withEnv({}, (e) => {
   const { machines: [one, two] } = sharedBoard(e);
   lead(one.dir);
   one.ok('add', 'the window', '--result', 'show', '--c', '[see] ok', '--plain', 'The window.', ...WORDS);
@@ -189,7 +189,7 @@ test('what waits for his look stays written with the title of whoever asked, whi
   assert.equal(keptBy(two).files['cards/0/1.json'], undefined, 'the card has ended with his look, and the wait goes with its file');
 }));
 
-test('a pull request that waits for his merge stays written with the title of whoever asked, whichever machine acts next', withEnv(ON_TRIAL, (e) => {
+test('a pull request that waits for his merge stays written with the title of whoever asked, whichever machine acts next', withEnv({}, (e) => {
   const { machines: [one, two] } = sharedBoard(e);
   const code = path.join(e.base, 'code.git');
   git(e.base, 'clone', '-q', '--bare', makeRepo(path.join(e.base, 'code')), code);
@@ -217,7 +217,7 @@ test('a pull request that waits for his merge stays written with the title of wh
   assert.equal(waits(), undefined);
 }));
 
-test('a rule and a text that have gone are read by their numbers as they stood, with what ended them, and neither ends twice', withEnv(onTrial, (e) => {
+test('a rule and a text that have gone are read by their numbers as they stood, with what ended them, and neither ends twice', withEnv({}, (e) => {
   e.board('the goal of the board', ['--check', `fast=${script(e, 'check.mjs', 'process.exit(0);')}`]);
   e.ok(['decide', 'round once', '--scope', 'worker', ...YES]);
   e.ok(['decide', 'round twice', '--scope', 'worker', '--replaces', 'D1', ...YES]);
@@ -234,7 +234,7 @@ test('a rule and a text that have gone are read by their numbers as they stood, 
   assert.match(e.run(['duty', 'done', 'O1', '--note', 'again']).err, /O1 is done already, by /);
 }));
 
-test('an answer whose act ends the only card its rule reaches is told whole, and leaves with that rule', withEnv(onTrial, (e) => {
+test('an answer whose act ends the only card its rule reaches is told whole, and leaves with that rule', withEnv({}, (e) => {
   const page = shop(e);
   e.ok(['ask', 'Do we still want the page?', ...TWO_WAYS, '--act', `2 drop ${page}`, '--blocks', page]);
   assert.match(e.ok(['answer', 'Q1', '--pick', '2', ...YES], AT_LEAD), /recorded as D1 · option 2 drops /);
@@ -242,7 +242,7 @@ test('an answer whose act ends the only card its rule reaches is told whole, and
   assert.match(e.ok(['show', 'D1']), /Do we still want the page\? Answer: right$/m);
 }));
 
-test('an act that was refused is nothing left to do once it holds, whoever did it, and what becomes of it later does not bring the question back', withEnv(onTrial, (e) => {
+test('an act that was refused is nothing left to do once it holds, whoever did it, and what becomes of it later does not bring the question back', withEnv({}, (e) => {
   const page = shop(e);
   const till = String(e.matter('the till'));
   e.ok(['dispatch', till]);
@@ -258,7 +258,7 @@ test('an act that was refused is nothing left to do once it holds, whoever did i
   assert.doesNotMatch(e.ok(['next']), /Q1/);
 }));
 
-test('an answer about a tick is nothing left to do once the tick is given through another question, its criterion is gone or not his any more, or its tag is closed', withEnv(onTrial, (e) => {
+test('an answer about a tick is nothing left to do once the tick is given through another question, its criterion is gone or not his any more, or its tag is closed', withEnv({}, (e) => {
   const page = shop(e);
   const ends = [['--c', '[see] ok'], ['--close'], null];
   e.ok(['tag', 'spring', '--title', 'Spring', ...YES]);

@@ -15,7 +15,6 @@ import { ruleOfWords } from './flags.mjs';
 import { limitInLog, limitOf } from './credit.mjs';
 import { gapEndedAcross } from './rounds.mjs';
 import { freshTarget, releaseBatchEnvironment } from './batches.mjs';
-import { splitId } from './ids.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cut, cutTail, Refusal, UsageError, nowIso, processCache } from './util.mjs';
 import { clockMs, realMs } from './clock.mjs';
@@ -274,7 +273,7 @@ function outlivesLimit(ctx, a, runner) {
   } catch {}
   if (!text.includes(OUTLIVES)) {
     try {
-      fs.appendFileSync(log, `${OUTLIVES} its thread in T3 still works, and Minions cannot stop a T3 thread: A${a.first} stays at work until the thread ends, and no other agent starts on its work meanwhile\n`);
+      fs.appendFileSync(log, `${OUTLIVES} its thread in T3 still works, and Minions cannot stop a T3 thread: A${a.no} stays at work until the thread ends, and no other agent starts on its work meanwhile\n`);
     } catch {}
   }
   return true;
@@ -308,17 +307,7 @@ export function refuseWorkflowsOff(ctx, cmd, what) {
 }
 
 export function agentPidFile(ctx, a) {
-  return ctx.local('agents', `A${a.first}.pid`);
-}
-
-// a process number means something only on the machine that started the agent: another clone's agent is stopped there
-export function startedElsewhere(ctx, a) {
-  return splitId(a.id)[0] !== writerId(ctx.root);
-}
-
-export function machineOfAgent(ctx, a) {
-  const writer = splitId(a.id)[0];
-  return ctx.board().machineOf(writer);
+  return ctx.local('agents', `A${a.no}.pid`);
 }
 
 // a process number is given out again on Windows, so a stop record names what runs under the number when the stop is made
@@ -374,7 +363,7 @@ function startedAfter(seen, files) {
 // recorded before the kill: once the program is killed, its process number may name nothing, or another program
 function recordStop(ctx, a, part, pid, why, under) {
   // the moment of a stop is the real one: a test that moves the tool's clock must not move the stops it writes
-  const line = `${JSON.stringify({ minions: 'stop', agent: `A${a.first}`, part, pid, why, under, at: new Date(realMs()).toISOString() })}\n`;
+  const line = `${JSON.stringify({ minions: 'stop', agent: `A${a.no}`, part, pid, why, under, at: new Date(realMs()).toISOString() })}\n`;
   try {
     fs.appendFileSync(agentLogPath(ctx.root, a), line);
   } catch {}
@@ -401,7 +390,6 @@ function seenUnder(pid) {
 }
 
 export function stopAgentTree(ctx, a, why = 'stopped by Minions', { run = true } = {}) {
-  if (startedElsewhere(ctx, a)) return;
   const pidFile = agentPidFile(ctx, a);
   let child = null;
   try {
@@ -411,7 +399,7 @@ export function stopAgentTree(ctx, a, why = 'stopped by Minions', { run = true }
   // such group, so there the number is the wrapper's only while what runs under it started with the agent
   if (a.pid && (pidAlive(a.pid) || process.platform !== 'win32')) {
     const seen = seenUnder(a.pid);
-    if (process.platform !== 'win32' || !startedAfter(seen, [pidFile, ctx.local('agents', `A${a.first}.json`)])) {
+    if (process.platform !== 'win32' || !startedAfter(seen, [pidFile, ctx.local('agents', `A${a.no}.json`)])) {
       recordStop(ctx, a, 'wrapper', a.pid, why, seen.text);
       killTree(a.pid);
     }
@@ -492,7 +480,7 @@ function leftWork(b, a) {
     const x = b.batches.get(a.ref);
     return !!x && (x.looks.some((l) => l.n > a.n) || x.reports.some((r) => r.n > a.n) || (x.pr?.n ?? 0) > a.n || !b.isOpenBatch(x));
   }
-  return b.leads.get(a.ref)?.state === 'closed';
+  return false;
 }
 
 function remoteGone(ctx, a) {
@@ -523,7 +511,7 @@ function mtime(file) {
 
 // The tool writes a stop into the agent's log before it kills the agent. On Windows a killed process can still hand in exit 1 first, so a stop in the log makes the end lost.
 function stoppedByTool(ctx, a) {
-  return sinceResume(ctx, a).includes(`{"minions":"stop","agent":"A${a.first}",`);
+  return sinceResume(ctx, a).includes(`{"minions":"stop","agent":"A${a.no}",`);
 }
 
 const RESUMED = '{"minions":"resume",';
@@ -575,7 +563,7 @@ export function stopNotice(ctx) {
 function tellThread(ctx, a, thread, message, what) {
   const r = t3(['thread', 'send', thread, '-', '--json'], { ...process.env, ...ctx.env }, message);
   try {
-    fs.appendFileSync(agentLogPath(ctx.root, a), `${JSON.stringify({ minions: what, agent: `A${a.first}`, thread, sent: r.ok, said: r.ok ? undefined : r.said.split('\n')[0], at: new Date(realMs()).toISOString() })}\n`);
+    fs.appendFileSync(agentLogPath(ctx.root, a), `${JSON.stringify({ minions: what, agent: `A${a.no}`, thread, sent: r.ok, said: r.ok ? undefined : r.said.split('\n')[0], at: new Date(realMs()).toISOString() })}\n`);
   } catch {}
   return r;
 }
@@ -608,8 +596,8 @@ function resumeInThread(ctx, a, specFile, { message = RESUME_MESSAGE, stopped = 
     const log = agentLogPath(ctx.root, a);
     writeJson(specFile, { ...spec, log, argv: launch.argv, verbatim: launch.verbatim, input: message, code: false }, { mode: 0o600 });
     fs.rmSync(spec.result, { force: true });
-    fs.appendFileSync(log, `${JSON.stringify({ minions: 'resume', agent: `A${a.first}`, thread, at: new Date(realMs()).toISOString() })}\n`);
-    const child = spawn(process.execPath, [SCRIPT, '_exec', `A${a.first}`], { cwd: spec.cwd, detached: true, stdio: 'ignore', windowsHide: true, env: withoutCode({ ...env, MINIONS_ROOT: ctx.root }) });
+    fs.appendFileSync(log, `${JSON.stringify({ minions: 'resume', agent: `A${a.no}`, thread, at: new Date(realMs()).toISOString() })}\n`);
+    const child = spawn(process.execPath, [SCRIPT, '_exec', `A${a.no}`], { cwd: spec.cwd, detached: true, stdio: 'ignore', windowsHide: true, env: withoutCode({ ...env, MINIONS_ROOT: ctx.root }) });
     child.unref();
     return { do: 'agent.resume', agent: a.id, pid: child.pid, thread, ...(stopped ? { again: true } : {}) };
   };
@@ -635,7 +623,7 @@ function toldMessage(b, batch, { answers, news, back }) {
 export function resumeTold(ctx, a, told, batch) {
   const b = ctx.board();
   const runner = runnerOf(b, a.role);
-  if (!runner || !isT3Runner(runner.cmd) || splitId(a.id)[0] !== writerId(ctx.root)) return null;
+  if (!runner || !isT3Runner(runner.cmd)) return null;
   const env = { ...process.env, ...ctx.env };
   const thread = agentThread(ctx, a);
   if (!thread) return null;
@@ -645,7 +633,7 @@ export function resumeTold(ctx, a, told, batch) {
   }
   return appendStart(ctx, [once(() => {
     const dir = ownerOnlyDir(ctx.local('agents'));
-    const no = a.first;
+    const no = a.no;
     const log = logPath(ctx.root, `A${no}.log`);
     const result = path.join(dir, `A${no}.result.json`);
     const launch = launchSpec(['t3', 'thread', 'send', thread, '-', '--wait', '--json'], env);
@@ -666,7 +654,7 @@ export function resumeTold(ctx, a, told, batch) {
 // an agent the board's stop ended goes on in its own thread when the board starts again; null when its thread is gone, and a new agent then takes its work from its checkout
 export function resumeStopped(ctx, a) {
   const b = ctx.board();
-  const specFile = ctx.local('agents', `A${a.first}.json`);
+  const specFile = ctx.local('agents', `A${a.no}.json`);
   const open = a.role !== 'worker' || (b.batches.has(a.ref) && b.isOpenBatch(b.batches.get(a.ref)));
   const resumed = open && fs.existsSync(specFile) ? resumeInThread(ctx, a, specFile, { message: START_MESSAGE, stopped: true }) : null;
   if (!resumed) fs.rmSync(specFile, { force: true });
@@ -676,12 +664,12 @@ export function resumeStopped(ctx, a) {
 // written into the agent's log before its stop, so its end reads as a pause, which uses up no attempt
 export function markPaused(ctx, a, { soft = false } = {}) {
   try {
-    fs.appendFileSync(agentLogPath(ctx.root, a), `${JSON.stringify({ minions: 'pause', agent: `A${a.first}`, at: new Date(realMs()).toISOString(), ...(soft ? { soft: true } : {}) })}\n`);
+    fs.appendFileSync(agentLogPath(ctx.root, a), `${JSON.stringify({ minions: 'pause', agent: `A${a.no}`, at: new Date(realMs()).toISOString(), ...(soft ? { soft: true } : {}) })}\n`);
   } catch {}
 }
 
 function pausedByTool(ctx, a) {
-  return sinceResume(ctx, a).includes(`{"minions":"pause","agent":"A${a.first}",`);
+  return sinceResume(ctx, a).includes(`{"minions":"pause","agent":"A${a.no}",`);
 }
 
 // a resumed thread that T3 would not take a message for ends as lost, as an agent whose thread is gone does
@@ -695,9 +683,9 @@ export function reconcileAgents(ctx) {
   const ends = [];
   const resumes = [];
   for (const a of b.agents.values()) {
-    if (a.state !== 'running' || splitId(a.id)[0] !== writer) continue;
-    const specFile = ctx.local('agents', `A${a.first}.json`);
-    const resultFile = ctx.local('agents', `A${a.first}.result.json`);
+    if (a.state !== 'running') continue;
+    const specFile = ctx.local('agents', `A${a.no}.json`);
+    const resultFile = ctx.local('agents', `A${a.no}.result.json`);
     const res = readJson(resultFile, null);
     if (res) {
       const runner = runnerOf(b, a.role);

@@ -7,13 +7,13 @@
 //   implied(key, thing) -> whether the file need not say this field, since settle(thing, said) works it out from the others
 //
 // A field that no list names is written all the same and told to whoever writes the board, which in the tests is an error.
-const MADE = ['n', 'at', 'by', 'words', 'via', 'alias', 'dup', 'numbered'];
+const MADE = ['n', 'at', 'by', 'words', 'via'];
 
 export const same = (a, b) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 export function teller({ kind, fields, forms = {}, here = {}, implied = () => false, settle = () => {} }) {
   const instead = new Set(Object.values(forms).flatMap(({ of }) => of));
-  const known = new Set(['id', 'kind_', 'no', 'first', ...MADE, ...Object.keys(here), ...Object.keys(fields)]);
+  const known = new Set(['id', 'kind_', 'no', ...MADE, ...Object.keys(here), ...Object.keys(fields)]);
   const usual = JSON.stringify(fields);
   const isUsual = (value, key) => value === undefined || value === null || same(value, fields[key]);
   const odd = (thing) => Object.keys(thing).filter((key) => !known.has(key));
@@ -25,7 +25,6 @@ export function teller({ kind, fields, forms = {}, here = {}, implied = () => fa
     tell(thing, board) {
       const said = { no: thing.no, id: thing.id };
       for (const key of MADE) if (thing[key] != null && thing[key] !== false) said[key] = thing[key];
-      if (thing.first !== undefined && thing.first !== thing.no) said.first = thing.first;
       for (const key of Object.keys(fields)) if (!instead.has(key) && !isUsual(thing[key], key) && !implied(key, thing)) said[key] = thing[key];
       for (const [name, { write }] of Object.entries(forms)) {
         const value = write(thing, board);
@@ -35,10 +34,10 @@ export function teller({ kind, fields, forms = {}, here = {}, implied = () => fa
       return said;
     },
     read(said, board) {
-      const { no, first = no } = said;
+      const { no } = said;
       const thing = { ...JSON.parse(usual), ...structuredClone(here) };
       for (const [key, value] of Object.entries(said)) if (!Object.hasOwn(forms, key)) thing[key] = value;
-      Object.assign(thing, { no, first, kind_: kind });
+      Object.assign(thing, { no, kind_: kind });
       settle(thing, said, 'fields');
       for (const [name, { read }] of Object.entries(forms)) if (Object.hasOwn(said, name)) Object.assign(thing, read(said[name], thing, board));
       settle(thing, said, 'forms');

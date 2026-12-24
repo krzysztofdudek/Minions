@@ -12,13 +12,12 @@ import { plain, still } from './shapes.mjs';
 
 const EMPTY = Object.freeze({ born: null, back: 0, runs: 0, move: null, mended: 0, judged: 0 });
 const PROBE = 'probe';
-const CHECK = 'check';
 
 const only = (fields, usual) => Object.fromEntries(Object.entries(fields).filter(([key, value]) => value !== usual[key]));
 const listed = (fields) => Object.fromEntries(Object.entries(fields).filter(([, list]) => list.length));
 const frozen = (value) => (value ? Object.freeze(value) : null);
 
-// Which results a mark is of, and the first of those results, which a mark mostly says again: the tests named on the criterion now, a command, a whole check, or
+// Which results a mark is of, and the first of those results, which a mark mostly says again: the tests named on the criterion now, a command, or
 // other tests than it names now, whose results may lie on another machine only.
 function ofMark(board, req, index, key) {
   const named = req.named?.[index];
@@ -26,7 +25,6 @@ function ofMark(board, req, index, key) {
   // the results of a requirement that was dropped are kept by the machine that has them
   if (x?.key === key && req.mark !== 'dropped') return { of: {}, start: x };
   if (board.probes.has(key)) return { of: { [PROBE]: key }, start: board.probes.get(key).greens };
-  if (!key.includes('\0')) return { of: { [CHECK]: key }, start: board.proofs.whole.get(`${board.repoKey(req.repoGiven)}\0${key}`) };
   return { of: { tests: key }, start: null };
 }
 
@@ -38,8 +36,8 @@ function markText(board, req, index, [key, mark]) {
   return { ...of, ...Object.fromEntries(['first', 'once'].filter((which) => mark[which] !== usual[which]).map((which) => [which, mentionOf(board, mark[which])])) };
 }
 
-function readMark(board, req, index, find, { probe, check, tests, first, once }) {
-  const key = probe ?? check ?? tests ?? board.resultsOf(req, req.named[index]).key;
+function readMark(board, req, index, find, { probe, tests, first, once }) {
+  const key = probe ?? tests ?? board.resultsOf(req, req.named[index]).key;
   const usual = startOf(ofMark(board, req, index, key).start);
   return [key, { first: first ? find(first) : usual.first, once: once ? find(once) : usual.once }];
 }

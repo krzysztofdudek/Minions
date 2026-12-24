@@ -200,7 +200,6 @@ skills/minions/scripts/tests/engine-tags.test.mjs,4.4,17.3,37.6
 skills/minions/scripts/tests/engine-waits.test.mjs,18.1,9.0,22.2
 skills/minions/scripts/tests/engine.test.mjs,13.8,90.0,481.1
 skills/minions/scripts/tests/env-removal.test.mjs,3.1,2.7,2.9
-skills/minions/scripts/tests/events-read-once.test.mjs,1.4,2.3,8.1
 skills/minions/scripts/tests/exhibit.test.mjs,0.7,1.1,3.7
 skills/minions/scripts/tests/explain-failure.test.mjs,0.3,0.3,1.0
 skills/minions/scripts/tests/failures.test.mjs,0.0,0.0,0.0
@@ -266,7 +265,6 @@ skills/minions/scripts/tests/matter-kept.test.mjs,0.5,9.0,22.2
 skills/minions/scripts/tests/named-tests.test.mjs,13.1,17.5,78.9
 skills/minions/scripts/tests/next-put-off.test.mjs,0.2,3.2,6.2
 skills/minions/scripts/tests/no-analysis-column.test.mjs,0.9,9.0,22.2
-skills/minions/scripts/tests/old-record.test.mjs,0.2,2.3,6.7
 skills/minions/scripts/tests/once-rulings.test.mjs,0.4,4.7,16.9
 skills/minions/scripts/tests/one-hop.test.mjs,23.2,73.9,196.0
 skills/minions/scripts/tests/option-acts.test.mjs,1.7,14.8,64.9
@@ -378,7 +376,6 @@ skills/minions/scripts/tests/requirement-tree.test.mjs,1.0,9.6,29.6
 skills/minions/scripts/tests/requirement.test.mjs,1.7,7.4,16.0
 skills/minions/scripts/tests/review-platform.test.mjs,0.1,0.2,0.5
 skills/minions/scripts/tests/review-probed.test.mjs,9.3,20.0,62.7
-skills/minions/scripts/tests/review-record.test.mjs,0.1,0.5,0.8
 skills/minions/scripts/tests/review2-code-kept.test.mjs,0.8,9.0,22.2
 skills/minions/scripts/tests/review2-owner.test.mjs,0.3,1.8,8.3
 skills/minions/scripts/tests/review2-record.test.mjs,0.3,0.3,0.3
@@ -410,13 +407,11 @@ skills/minions/scripts/tests/source-overrides.test.mjs,0.5,3.7,20.4
 skills/minions/scripts/tests/spawns.test.mjs,4.4,4.4,4.5
 skills/minions/scripts/tests/standing-probe-gone.test.mjs,0.4,9.0,22.2
 skills/minions/scripts/tests/stop-hold.test.mjs,17.6,11.1,24.1
-skills/minions/scripts/tests/stop-other-machine.test.mjs,2.1,4.2,14.6
 skills/minions/scripts/tests/stop-reused-number.test.mjs,0.7,9.0,22.2
 skills/minions/scripts/tests/stops-folder.test.mjs,0.4,2.1,10.5
 skills/minions/scripts/tests/store.test.mjs,3.1,7.6,19.6
 skills/minions/scripts/tests/sync-files.test.mjs,19.4,32.9,134.8
 skills/minions/scripts/tests/sync-hub.test.mjs,14.3,12.4,44.5
-skills/minions/scripts/tests/sync-labels.test.mjs,29.8,61.7,183.6
 skills/minions/scripts/tests/sync-land.test.mjs,8.1,55.7,122.9
 skills/minions/scripts/tests/sync-remote-choice.test.mjs,1.1,9.0,22.2
 skills/minions/scripts/tests/sync.test.mjs,18.3,27.2,163.8
@@ -430,7 +425,6 @@ skills/minions/scripts/tests/t3-workflow.test.mjs,30.3,278.3,290.2
 skills/minions/scripts/tests/tag-branch-kept.test.mjs,1.0,9.0,22.2
 skills/minions/scripts/tests/tag-criteria-kept.test.mjs,0.3,9.0,22.2
 skills/minions/scripts/tests/tag-families-kept.test.mjs,0.7,9.0,22.2
-skills/minions/scripts/tests/tag-parents-kept.test.mjs,0.1,9.0,22.2
 skills/minions/scripts/tests/tag-question-withdrawn.test.mjs,0.4,5.7,12.0
 skills/minions/scripts/tests/tag-window.test.mjs,0.3,9.0,22.2
 skills/minions/scripts/tests/timeout.test.mjs,12.2,18.1,18.3

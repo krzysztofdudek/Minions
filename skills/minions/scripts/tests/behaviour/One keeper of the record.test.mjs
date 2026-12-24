@@ -6,20 +6,19 @@ import { fileURLToPath } from 'node:url';
 
 const CODE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-// the keeper, and the board it folds
-const KEEPER = 'lib/store.mjs';
+// the keeper, and the board it takes acts into
+const KEEPER = 'lib/record/door.mjs';
 const BOARD = 'lib/state.mjs';
 
 const RULES = [
-  { what: 'reads the entries of the record', allowed: [KEEPER], pattern: /\b(readEvents|followRecord)\b/ },
-  { what: 'folds entries into a board', allowed: [KEEPER, BOARD], pattern: /import\s*\{[^}]*\bfold\b[^}]*\}\s*from/ },
-  { what: 'walks the past entries of a board', allowed: [BOARD], pattern: /\b(b|nb|board|board\(\))\??\.(events|byId)\b/ },
-  { what: 'names the files of the entries', allowed: [KEEPER], pattern: /(join|resolve|readdirSync|watch)\([^\n]*['"]events['"]/ },
+  { what: 'takes acts into a board', allowed: [KEEPER, BOARD], pattern: /import\s*\{[^}]*\bfold\b[^}]*\}\s*from/ },
+  { what: 'reads or writes the files of the record', allowed: [KEEPER], pattern: /\b(gitStore|newRecord)\b/ },
+  { what: 'names the folder of the record', allowed: [KEEPER, 'lib/root.mjs'], pattern: /(join|resolve|readdirSync|watch|localDir)\([^\n]*['"]record['"]/ },
 ];
 
-const sources = () => ['minions.mjs', ...fs.readdirSync(path.join(CODE, 'lib'), { recursive: true }).map((f) => `lib/${f.split(path.sep).join('/')}`)].filter((f) => f.endsWith('.mjs'));
+const sources = () => ['minions.mjs', ...fs.readdirSync(path.join(CODE, 'lib'), { recursive: true }).map((f) => `lib/${f.split(path.sep).join('/')}`)].filter((f) => f.endsWith('.mjs') && !f.startsWith('lib/record/adapters/'));
 
-test('only the module that keeps the record opens its files or walks its past entries', () => {
+test('only the module that keeps the record opens its files or takes acts into a board', () => {
   const found = [];
   for (const file of sources()) {
     const lines = fs.readFileSync(path.join(CODE, file), 'utf8').split('\n');

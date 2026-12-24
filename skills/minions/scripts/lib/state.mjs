@@ -1,12 +1,12 @@
 // The board: what its acts make of it. A new part of it, in the constructor of Board below, needs its line in the list of kinds (record/domain/kinds.mjs), which
 // says how it is written down; without one no board can be written, and tests/behaviour/Board on files.test.mjs is red. Run that test with the change.
-import { KINDS, label, compareNos, parseLabel, splitId, newNumbering, keepNumbering, numberingOf } from './ids.mjs';
+import { KINDS, label, compareNos, parseLabel } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 import { localDay, startOfDay } from './util.mjs';
 import { markOf } from './print.mjs';
-import { tickedTag, tagAncestors, sortTags, familyOf, actName, tagEventText } from './tags.mjs';
+import { isOfMachineAlone } from './record/door.mjs';
+import { tagAncestors, sortTags, familyOf, tagEventText } from './tags.mjs';
 import { splitOption } from './asked.mjs';
-import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
 import * as about from './about.mjs';
 import { selfWaits } from './later.mjs';
@@ -49,16 +49,11 @@ const REMOVED_TEST_LINES = /^(deleted test lines: .+) \(-(\d+) \+\d+\)$/;
 // a [run] criterion of a requirement has a test of its own when a probe stands for it or it names tests of a check
 export const ownTested = (x) => !!(x.tests?.length || x.named);
 
-// only a requirement agreed before tests of its own has a [run] criterion with no test proven by a green run of its check; one nobody agreed has no such proof
-const suiteProves = (req) => !!req.agreed && !req.agreed.ownTests;
-
-const ENTRY_KINDS = ['drift', 'doubt'];
-
 const entryId = (review, kind, entry) => `${review}:${kind}:${entry}`;
 
 function openEntry(b, review, kind, entry, e) {
   const id = entryId(review, kind, entry);
-  if (!b.entries.has(id)) b.entries.set(id, { id, kind, review, entry, state: 'open', note: null, outcome: null, closedAt: null, closedN: null, call: null, n: e.n, at: e.at });
+  if (!b.entries.has(id)) b.entries.set(id, { id, kind, review, entry, state: 'open', note: null, outcome: null, closedAt: null, closedN: null, n: e.n, at: e.at });
   return b.entries.get(id);
 }
 
@@ -98,16 +93,15 @@ function markerFiles(f) {
   return [...new Set(found.map((m) => m.replace(/:\d+$/, '')))];
 }
 
-const SHARED = new Set(['run', 'run.end']);
 // The owner's acts are read on every machine of the board. Of one that is about the work of one machine they say that he did it, when and in which words.
 // The record refuses such an act with more than that (lib/record/domain/gate.mjs), and one that is on neither list.
 const MACHINE_ACTS = new Set([
-  'agent.end', 'agent.gone', 'agent.resume', 'agent.start', 'answer.taken', 'batch.adopt', 'batch.cancel', 'batch.fail', 'batch.green', 'batch.join', 'batch.keep', 'batch.land', 'batch.landing', 'batch.mark', 'batch.open',
-  'batch.pr', 'batch.report', 'batch.retry', 'batch.revert', 'batch.reverting', 'batch.stand', 'batch.sweep', 'batch.takeover', 'batch.unreverting', 'batch.unshown', 'finding.end', 'gate', 'lead.close', 'lead.open',
-  'pr.blind', 'pr.seen', 'pr.wake', 'push', 'push.held', 'remote.down', 'remote.up', 'review.code', 'review.open', 'review.settle', 'review.verdict', 'run', 'run.end', 'runner.fail', 'sift', 'visit.checkout',
+  'agent.end', 'agent.gone', 'agent.resume', 'agent.start', 'answer.taken', 'batch.adopt', 'batch.cancel', 'batch.fail', 'batch.green', 'batch.join', 'batch.keep', 'batch.land', 'batch.landing', 'batch.mark',
+  'batch.open', 'batch.pr', 'batch.report', 'batch.retry', 'batch.revert', 'batch.reverting', 'batch.stand', 'batch.sweep', 'batch.takeover', 'batch.unreverting', 'batch.unshown', 'finding.end', 'gate', 'pr.blind',
+  'pr.seen', 'pr.wake', 'push', 'push.held', 'remote.down', 'remote.up', 'review.code', 'review.open', 'review.settle', 'review.verdict', 'run', 'run.end', 'runner.fail', 'sift', 'visit.checkout',
 ]);
 const actAlone = ({ id, n, at, do: act, by, words, via, batch }) => Object.fromEntries(Object.entries({ id, n, at, do: act, by, words, via, batch }).filter(([, value]) => value !== undefined));
-export const SHAPING = ['card.add', 'card.edit', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.priority', 'card.return', 'card.agree', 'tag'];
+export const SHAPING = ['card.add', 'card.edit', 'card.accept', 'card.mark', 'card.rank', 'card.priority', 'card.return', 'card.agree', 'tag'];
 const ENDS = ['batch.land', 'batch.cancel', 'batch.revert'];
 
 function touched(e) {
@@ -116,25 +110,16 @@ function touched(e) {
   return [e.card, ...(e.cards ?? [])].filter(Boolean);
 }
 
-// what is asked about the writing of the record itself: who wrote, from which machine, and when a thing was last written about
+// what is asked about the writing of the record itself: who wrote, and how much
 function keepWritten(b, e) {
-  keepNumbering(b.numbers, e);
-  const writer = splitId(e.id)[0];
-  b.writers.add(writer);
   b.actsBy.set(e.by, (b.actsBy.get(e.by) ?? 0) + 1);
-  if (e.do === 'clone' && e.machine) {
-    const known = b.machinesOf.get(writer) ?? b.machinesOf.set(writer, { all: new Set(), last: null }).get(writer);
-    known.all.add(e.machine);
-    known.last = e.machine;
-  } else if (e.do === 'run.end') b.endedRuns.add(e.run);
-  else if (e.do === 'batch.land' && !b.landedBy.has(e.batch)) b.landedBy.set(e.batch, writer);
-  if (e.duty !== undefined) b.dutyAt.set(e.duty, e.n);
+  if (e.do === 'run.end') b.endedRuns.add(e.run);
 }
 
 // The acts that change a card or a change of the plan which may have ended, and the fields that name it. Of such a thing the board has only a line, so the whole
 // of it comes back from the history before the act.
-const REACHES = /^(?:card\.(?!add$)|tick$|exhibit$|criterion\.tests$|quote$|probe\.(?:add|attach|detach)$|batch\.(?:open|join|land|report|adopt)$|change|prune\.knock$|duty|number$|renumber$|finding)/;
-const NAMES = ['card', 'cards', 'change', 'on', 'target'];
+const REACHES = /^(?:card\.(?!add$)|tick$|exhibit$|criterion\.tests$|quote$|probe\.(?:add|attach|detach)$|batch\.(?:open|join|land|report|adopt)$|change|prune\.knock$|duty|finding)/;
+const NAMES = ['card', 'cards', 'change', 'on'];
 function makeWhole(b, thing) {
   // the versions that took it with them, and the tags it got, came after its last whole form; what only this machine knows of it is in no history
   const { released, tags, proof, stuck, verdicts } = thing;
@@ -175,7 +160,7 @@ function bringBack(b, e) {
   }
 }
 
-// an event is read from a line of JSON, so it holds nothing but plain values, lists and objects
+// an act is plain JSON, so it holds nothing but plain values, lists and objects
 function ownCopy(v) {
   if (v === null || typeof v !== 'object') return v;
   if (Array.isArray(v)) return v.map(ownCopy);
@@ -197,7 +182,7 @@ export function fold(events) {
   return b;
 }
 
-// the product setting may come after the cards that name none, so every card's repository is settled once the replay is whole. A card a batch has taken keeps that batch's repository unless the batch was cancelled; the other cards fall to the product
+// the product setting may come after the cards that name none, so every card's repository is settled once every act is in. A card a batch has taken keeps that batch's repository unless the batch was cancelled; the other cards fall to the product
 function settleRepos(b) {
   const { product } = b;
   for (const c of b.cards.values()) {
@@ -208,7 +193,6 @@ function settleRepos(b) {
   }
 }
 
-// Records written before this carry the rule's text after a colon too: endsWithNothing reads them as endings.
 export const endingText = (old) => `D${old.no} no longer holds`;
 
 // parts of an answer worked out when they are first read
@@ -234,12 +218,7 @@ export class Board {
   constructor() {
     this.folding = true;
     this.events = [];
-    this.numbers = newNumbering();
-    this.writers = new Set();
-    this.machinesOf = new Map();
     this.endedRuns = new Set();
-    this.landedBy = new Map();
-    this.dutyAt = new Map();
     this.actsBy = new Map();
     this.byId = new Map();
     // a board read from a record that holds only what stands has no past entries: who reads it sets what answers for them
@@ -250,17 +229,15 @@ export class Board {
     this.goal = null;
     this.closed = null;
     this.cfgRaw = {};
-    this.cfgHistory = [];
-    this.config = new Config(this.cfgRaw, this.cfgHistory);
+    this.config = new Config(this.cfgRaw);
     for (const k of Object.values(KINDS)) this[k.map] = new Map();
     this.nos = Object.fromEntries(Object.keys(KINDS).map((k) => [k, new Map()]));
-    this.dups = [];
     this.series = new Map();
-    this.loopedParents = new Set();
     this.engine = { on: false, at: null };
     this.paused = null;
     this.landing = new Set();
     this.ownerActs = [];
+    this.ownerActsHere = [];
     this.fine = new Set();
     this.cleared = new Map();
     this.endedDoubts = new Set();
@@ -280,7 +257,6 @@ export class Board {
     this.refStates = new Map();
     this.repointed = new Map();
     this.remotes = new Map();
-    this.trace = null;
     this.doorStart = null;
     this.pushes = new Map();
     this.pushHolds = new Map();
@@ -301,11 +277,7 @@ export class Board {
     this.travelling = new Set();
     this.commits = null;
     this.bringing = new Set();
-    this.outsideOpen = new Map();
-    this.outsideRepo = new Map();
     this.outsideHeld = new Map();
-    this.outsideTaken = null;
-    this.outsideBranches = new Map();
     // the gaps his words let out, by the change or the requirement they are of, and the commits, each as he was shown it (gaps.mjs)
     this.letOut = new Map();
     this.commitsLetOut = new Map();
@@ -350,17 +322,15 @@ export class Board {
   reposOf(named) { return new Set([null, ...named].map((r) => r ?? this.product)); }
   get mode() { return this.init?.mode ?? 'local'; }
 
-  // A process shares the events it read between all the boards it folds (store.mjs), frozen; the handlers below keep and change
-  // parts of them, so a board works on its own copy of each, but for the check runs: they are most of a long record, and no handler changes one.
+  // the handlers below keep parts of an act and change them, so a board is given an act of its own (more() and fold() take them in)
   apply(e) {
     if (GIVES.test(e.do)) e = fixed(ownCopy(e));
-    else if (Object.isFrozen(e) && !SHARED.has(e.do)) e = ownCopy(e);
     this.events.push(e);
     this.byId.set(e.id, e);
     if (this.past) bringBack(this, e);
     this.n = Math.max(this.n, e.n);
     this.at = e.at;
-    if (e.by === 'owner') this.ownerActs.push(MACHINE_ACTS.has(e.do) ? actAlone(e) : e);
+    if (e.by === 'owner') (isOfMachineAlone(e) ? this.ownerActsHere : this.ownerActs).push(MACHINE_ACTS.has(e.do) ? actAlone(e) : e);
     keepWritten(this, e);
     const h = HANDLERS[e.do];
     const from = e.card === undefined ? undefined : this.cards.get(e.card)?.from_cards;
@@ -386,21 +356,13 @@ export class Board {
     obj.id = e.id;
     obj.kind_ = kind;
     obj.no = e.no;
-    obj.first = e.no;
     obj.n = e.n;
     obj.at = e.at;
     obj.by = e.by;
     if (e.words != null) obj.words = e.words;
     if (e.via != null) obj.via = e.via;
     map.set(e.id, obj);
-    const nos = this.nos[kind];
-    if (typeof e.no === 'string') {
-      obj.alias = e.no;
-      if (!nos.has(e.no)) nos.set(e.no, e.id);
-    } else if (nos.has(e.no)) {
-      obj.dup = true;
-      this.dups.push(obj);
-    } else nos.set(e.no, e.id);
+    this.nos[kind].set(e.no, e.id);
     return obj;
   }
 
@@ -439,7 +401,7 @@ export class Board {
   }
 
   findLabel(p) {
-    return p ? this.find(p.kind, p.no) ?? (p.alt != null ? this.find(p.kind, p.alt) : null) : null;
+    return p ? this.find(p.kind, p.no) : null;
   }
 
   cardOf(text) {
@@ -467,21 +429,13 @@ export class Board {
     return this._since;
   }
 
-  get numbering() {
-    return numberingOf(this.numbers);
-  }
-
   get actCount() {
     return [...this.actsBy.values()].reduce((sum, count) => sum + count, 0);
   }
 
-  machineOf(writer) {
-    return this.machinesOf.get(writer)?.last ?? null;
-  }
-
   // every act of the board, the oldest first: of those before a board that was read only what the history says of them (lib/record/domain/lines.mjs)
   acts() {
-    return this.past ? [...this.past.acts(), ...this.events] : this.events;
+    return [...(this.past?.acts() ?? []), ...this.events];
   }
 
   // an edit of a card by a worker of the batch that has it, as its report makes one: the document it hands in is no change of the plan
@@ -490,10 +444,9 @@ export class Board {
     return !!card && this.inOpenBatch(card) && this.batchOf(card).workers.includes(e.by);
   }
 
-  // the questions below are about the whole past of the board, which it alone walks
+  // a check made on a board read up to act n does not see what another process wrote since: a card carried or given to a batch after that read
   takenSince(n, ids) {
-    if (this.past) return ids.flatMap((id) => this.takenNow(n, id));
-    return takenSince(this.events, n, ids);
+    return ids.flatMap((id) => this.takenNow(n, id));
   }
 
   takenNow(n, id) {
@@ -503,9 +456,9 @@ export class Board {
   }
 
   tagActs(tag) {
-    return this.acts().filter((e) => (actName(e.do) === 'tag' && e.tag === tag) || (e.do === 'tick' && !e.card && tickedTag(e) === tag)).map((e) => ({
+    return this.acts().filter((e) => (e.do === 'tag' && e.tag === tag) || (e.do === 'tick' && !e.card && e.tag === tag)).map((e) => ({
       at: e.at, by: e.by, words: e.words ?? null,
-      what: e.do === 'tick' ? (e.index == null ? 'ticked' : `ticked criterion ${e.index + 1}`) : tagEventText(e, this.loopedParents.has(e.id)),
+      what: e.do === 'tick' ? (e.index == null ? 'ticked' : `ticked criterion ${e.index + 1}`) : tagEventText(e),
     }));
   }
 
@@ -533,15 +486,6 @@ export class Board {
       if (e.do === 'card.agree') for (const id of e.cards ?? []) agreed.add(id);
     }
     return { last, agreed, lastTag, late };
-  }
-
-  // the board as it stood after the act numbered `upTo`: the key stays while the acts up to it do, and `then` folds them
-  pastUpTo(upTo) {
-    if (this.past) return this.past.upTo(upTo);
-    const events = this.events.filter((e) => e.n <= upTo);
-    let h = 0x811c9dc5;
-    for (const e of events) for (let i = 0; i < e.id.length; i++) h = Math.imul(h ^ e.id.charCodeAt(i), 0x01000193);
-    return { key: `${upTo}:${events.length}:${h >>> 0}`, then: () => fold(events) };
   }
 
   // The events that came after those this board was folded from: it is then the board a fold of all of them gives. What a fold leaves for its end, and what
@@ -744,9 +688,9 @@ export class Board {
     return this.config.deliverOf(repo) !== 'local';
   }
 
-  // whether several machines work this board and share their code; a board kept as the entries of its past asks for no gate
+  // whether several machines work this board and share their code
   sharesCode() {
-    return !!this.past && this.mode === 'shared';
+    return this.mode === 'shared';
   }
 
   inPr(batch) {
@@ -867,7 +811,7 @@ export class Board {
     return !!ok && found.every((m) => ok.files.includes(m.replace(/:\d+$/, '')));
   }
 
-  // a check red on the target by itself, with the open defect that fixes it; a record from before kept only the landing check's run
+  // a check red on the target by itself, with the open defect that fixes it
   knownFixes(repo) {
     return this.m(`knownFixes:${repo ?? ''}`, () => {
       const fixing = (id) => {
@@ -1666,7 +1610,7 @@ export class Board {
   // the requirement whose [run] criterion a card names while no test stands on it: no run of a whole check proves it, as it does not prove the requirement
   leafUntested(card, index) {
     const at = this.leafAt(card, index);
-    if (at) return suiteProves(at.req) ? null : at;
+    if (at) return at;
     const req = card.whence?.[index]?.ref ? this.cards.get(card.whence[index].ref) : null;
     return req && this.onItsWay(req).some((w) => w.ch.cards.includes(card.id)) ? { req, index: null } : null;
   }
@@ -1906,9 +1850,8 @@ export class Board {
     return card.probes.map((id) => this.probes.get(id)).filter((p) => p && !p.retired);
   }
 
-  // every card a probe guards, its own first: a probe that several cards share names each of them
   guardedCards(probe) {
-    return guardCards(probe).map((id) => this.cards.get(id)).filter(Boolean);
+    return [this.cards.get(probe.card)].filter(Boolean);
   }
 
   cardsIn(column) {
@@ -1938,10 +1881,10 @@ export class Board {
 
   endsWithNothing(d) {
     const old = d.overturns ? this.decisions.get(d.overturns) : null;
-    return !!old && (d.text === endingText(old) || d.text === `${endingText(old)}: ${old.text}`);
+    return !!old && d.text === endingText(old);
   }
 
-  // While events are replayed, `at` is the event's time: what a rule let in or was built under stays so after its date.
+  // While an act is applied, `at` is the time of the act: what a rule let in or was built under stays so after its date.
   decisionInForce(d, at) {
     if (d.ended || d.pending || this.endsWithNothing(d)) return false;
     if ((d.scope ?? []).some((f) => f.startsWith('tag:') && this.tagInClosedBranch(f.slice(4)))) return false;
@@ -1952,7 +1895,7 @@ export class Board {
         if (this.tagInClosedBranch(d.until.slice(4))) return false;
       } else {
         const c = this.cards.get(d.until);
-        if (c && (this.isDone(c) || (d.imported && this.closedAsIssue(c)))) return false;
+        if (c && this.isDone(c)) return false;
       }
     }
     return true;
@@ -1967,11 +1910,6 @@ export class Board {
     if (had) this.series.set(tag, had);
     else this.series.delete(tag);
     return ended;
-  }
-
-  // Jarl ends 'until issue <n> closes' on any closed status, dropped and deferred too.
-  closedAsIssue(c) {
-    return c.mark === 'dropped' || c.mark === 'deferred' || this.seriesParked(c) || (c.kind === 'requirement' && !!c.done);
   }
 
   flagCleared(ref) {
@@ -2049,11 +1987,9 @@ export class Board {
     const r = this.decisionReach(d);
     if (r.once) return false;
     if (!r.roles.includes('all') && !r.roles.includes(role)) return false;
-    if (!d.meets) return r.filters.every((f) => cards.some((c) => this.filterMatches(f, c)));
     return !r.filters.length || cards.some((c) => this.cardMeets(d, c));
   }
 
-  // A rule recorded before rules met on one card keeps its meaning: each ground on its own, all of them together.
   clauses(d) {
     return reachOf(d).clauses;
   }
@@ -2346,16 +2282,16 @@ export class Board {
       .sort((x, y) => depth(x) - depth(y) || y.no - x.no);
   }
 
-  // Scopes of one kind are alternatives on a rule that meets on one card: it stands where the widest alternative that reached the brief's cards puts it.
+  // Scopes of one kind are alternatives: a rule stands where the widest alternative that reached the brief's cards puts it.
   groundKey(d, cards = []) {
     const { filters } = this.decisionReach(d);
-    const met = d.meets ? cards.filter((c) => this.cardMeets(d, c)) : [];
+    const met = cards.filter((c) => this.cardMeets(d, c));
     const of = (k) => {
       const all = filters.filter((f) => f.startsWith(k + ':'));
       const hit = all.filter((f) => met.some((c) => this.filterMatches(f, c)));
       return (hit.length ? hit : all).map((f) => f.slice(k.length + 1));
     };
-    const pick = (depths) => (!depths.length ? 0 : d.meets ? Math.min(...depths) : Math.max(...depths));
+    const pick = (depths) => (depths.length ? Math.min(...depths) : 0);
     const tag = pick(of('tag').map((t) => this.tagAncestors(t).length + 1));
     const area = pick(of('area').map((a) => a.split('/').length));
     return [of('card').length || of('ref').length ? 1 : 0, tag, area, d.n];
@@ -2502,7 +2438,7 @@ export class Board {
   }
 
   // the rules a worker's brief would print for these cards, asked the same way while the record is read and afterwards:
-  // a rule that ends by a card asks whether that card is done, which a replay otherwise answers from less
+  // a rule that ends by a card asks whether that card is done, which is answered from less while acts are applied
   briefRules(cards, at) {
     const ask = () => this.rulesNear('worker', cards).filter((d) => this.decisionInForce(d, at) && this.reaches(d, 'worker', cards)).map((d) => d.id);
     return this.folding ? this.settled(ask) : ask();
@@ -2917,22 +2853,9 @@ export class Board {
     return { done: cards.filter((c) => this.isDone(c)).length, total: cards.length };
   }
 
-  ownerWords(sinceN = 0) {
-    const out = [];
-    let last = null;
-    for (const e of this.ownerActs) {
-      if (e.n <= sinceN) continue;
-      const did = e.do === 'later' && e.back ? 'later.back' : e.do;
-      if (last && last.words === (e.words ?? null) && last.via === (e.via ?? null) && e.n === last.lastN + 1) {
-        last.what.push(did);
-        last.lastN = e.n;
-        this.actCovers(e).forEach((x) => last.covered.add(x));
-        continue;
-      }
-      last = { words: e.words ?? null, what: [did], via: e.via ?? null, at: e.at, n: e.n, lastN: e.n, covered: new Set(this.actCovers(e)) };
-      out.push(last);
-    }
-    return out;
+  // every act of the owner this machine knows, in the order he made them, with those that changed only what this machine holds
+  get saidActs() {
+    return this.ownerActsHere.length ? [...this.ownerActs, ...this.ownerActsHere].sort((x, y) => Date.parse(x.at) - Date.parse(y.at)) : this.ownerActs;
   }
 
   // each sentence of his since a moment, once however often it was recorded and whatever came between: what was done with its acts, the cards and prunings they covered, and how and when it was last recorded
@@ -2953,12 +2876,12 @@ export class Board {
 
   // the acts of the owner since a moment, each as one act: what the owner's words list and the count of Health count
   ownerActsSince(since) {
-    return this.ownerActs.filter((e) => this.isSince(e, since));
+    return this.saidActs.filter((e) => this.isSince(e, since));
   }
 
   // the cards and prunings one act of the owner covered, by their labels
   actCovers(e) {
-    if (e.do === 'tick' && tickedTag(e)) return [];
+    if (e.do === 'tick' && e.tag) return [];
     const ids = e.do === 'prune.accept' ? e.prunings ?? [e.pruning] : ['tick', 'card.accept', 'card.agree', 'card.done'].includes(e.do) ? e.cards ?? (e.card ? [e.card] : []) : [];
     return ids.map((id) => this.cards.get(id) ?? this.prunings.get(id)).filter(Boolean).map((x) => this.label(x));
   }
@@ -3007,10 +2930,6 @@ const byNo = compareNos;
 // the probes the last report replaces; one that guards a card of the batch counts only while the batch still has that card
 export function twinsOf(batch) {
   return (batch.reports.at(-1)?.probe_twins ?? []).filter((t) => !t.own || batch.active.includes(t.own));
-}
-
-function guardCards(p) {
-  return [p.card, ...(p.attached ?? []).map((a) => a.card)];
 }
 
 // "card 3", or "cards 1 and 3" for the cards one probe guards
@@ -3099,7 +3018,7 @@ function dropTwin(b, card, e) {
   Object.assign(card, { mark: 'dropped', twinOf: first.id, markWhy: `card ${first.no} names the same criteria`, markAt: e.at, markN: e.n });
 }
 
-// the rule that let a finding in is named when it is filed, so a rule of his recorded later does not take in, on a replay, findings that waited
+// the rule that let a finding in is named when it is filed, so a rule of his recorded later does not take in findings that waited
 function findingLetIn(b, card, e) {
   if (!e.let_in || ['idea', 'requirement'].includes(card.kind) || isProposal(card) || card.beyond || card.argues || e.unbacked) return null;
   const d = b.decisions.get(e.let_in);
@@ -3121,7 +3040,6 @@ function underAgreed(b, card, e) {
 function acceptAtAdd(b, card, e) {
   // a requirement brought as a part of a change is agreed by the yes on the change, never by the words it was filed with
   if (e.in_change) return null;
-  // the mark is written when the card is filed, so a record from before it replays with its cards accepted as they were
   if (card.finding || (e.matter && e.by !== 'owner')) return findingLetIn(b, card, e);
   // this check comes before the owner's words: they would accept an idea otherwise
   if (card.kind === 'idea' || isProposal(card) || card.beyond || card.argues) return null;
@@ -3162,18 +3080,6 @@ export function twoCarriersText(b, card) {
   return x ? `card ${card.no} has two carriers: B${x.batch.no} and ${x.carrier} outside a batch` : null;
 }
 
-// a check made on a board read up to event n does not see what another process wrote since: a card carried or given to a batch after that read
-function takenSince(events, n, ids) {
-  const want = new Set(ids);
-  const out = [];
-  for (const e of events) {
-    if (e.n <= n) continue;
-    if (e.do === 'card.carry' && !e.off && want.has(e.card)) out.push({ card: e.card, carrier: e.carrier });
-    else if (e.do === 'batch.open') for (const id of e.cards ?? []) if (want.has(id)) out.push({ card: id, batch: e.no });
-  }
-  return out;
-}
-
 export function blockerText(x) {
   if (x.kind === 'after') return `card ${x.card.no}`;
   if (x.kind === 'requirement') return `requirement ${x.card.no}, changed since agreed`;
@@ -3211,9 +3117,6 @@ export function quotePoint(card, q) {
   return (card.criteria ?? []).findIndex((c) => sameLine(c.text) === want);
 }
 
-// an agreement that carries it holds the requirement's [run] criteria to tests of their own; one recorded before it keeps the whole suite as their proof
-export const OWN_TESTS = 'own';
-
 export function changedSinceAgreed(card) {
   return card.kind === 'requirement' && !!card.agreed && agreedText(card) !== card.agreed.text;
 }
@@ -3225,15 +3128,14 @@ export function agreedRequirement(card) {
 const reaches = new WeakMap();
 function reachOf(d) {
   let known = reaches.get(d);
-  if (!known || known.scope !== d.scope || known.meets !== d.meets || known.boundary !== d.boundary) {
+  if (!known || known.scope !== d.scope || known.boundary !== d.boundary) {
     const reach = splitReach(d);
-    reaches.set(d, known = { scope: d.scope, meets: d.meets, boundary: d.boundary, reach, clauses: splitClauses(d, reach.filters) });
+    reaches.set(d, known = { scope: d.scope, boundary: d.boundary, reach, clauses: splitClauses(reach.filters) });
   }
   return known;
 }
 
-function splitClauses(d, filters) {
-  if (!d.meets) return filters.map((f) => [f]);
+function splitClauses(filters) {
   const kinds = new Map();
   for (const f of filters) {
     const k = f.slice(0, f.indexOf(':'));
@@ -3311,8 +3213,8 @@ export const agreedShown = (card) => Object.fromEntries(AGREED_PARTS.map((k) => 
 export const textMark = (card) => markOf(agreedShown(card));
 
 // a yes that was given to another text than the one that stands agrees nothing: the requirement waits for him again
-function unagree(c, e, was = c.accepted) {
-  c.demoted = { was, by: e.by, n: e.n, at: e.at, text: true };
+function unagree(c, e) {
+  c.demoted = e.at;
   c.accepted = null;
   c.agreed = null;
 }
@@ -3325,7 +3227,8 @@ function pinAgreed(card, e, again = false, keys = AGREED_PARTS) {
   // a tick on the text agreed again unchanged still stands: the text has read so since the agreement that first gave it
   const since = card.agreed && card.agreed.text === text ? card.agreed.since ?? card.agreed.n : e.n;
   const act = before && actText(before.parts) === actText(parts) ? before.act ?? before.n : e.n;
-  card.agreed = fixed({ text, parts, said: saidWhenAgreed(before, parts.criteria, e), act, by: e.by, ...(e.by === 'owner' && e.words ? { words: e.words } : {}), n: e.n, at: e.at, since, ...(again ? { again: true } : {}), ...(e.tests === OWN_TESTS && !(act !== e.n && !before.ownTests) ? { ownTests: true } : {}) });
+  card.agreed = fixed({ text, parts, said: saidWhenAgreed(before, parts.criteria, e), act, by: e.by, ...(e.by === 'owner' && e.words ? { words: e.words } : {}), n: e.n, at: e.at, since, ...(again ? { again: true } : {}) });
+  card.demoted = null;
   followSaid(card);
 }
 
@@ -3774,9 +3677,8 @@ function agreeParts(b, ch, agreed) {
     const req = p.what === 'new' ? b.cards.get(p.on) : null;
     if (!req || req.accepted || req.mark === 'dropped') continue;
     req.accepted = { rule: 'change', change: ch.id, by: agreed.by, n: agreed.n, ...(agreed.by === 'owner' ? { words: agreed.words ?? null, at: agreed.at } : {}) };
-    req.shelved = null;
     req.thing = thingOf(b, req);
-    pinAgreed(req, { by: agreed.by, n: agreed.n, at: agreed.at, tests: OWN_TESTS });
+    pinAgreed(req, { by: agreed.by, n: agreed.n, at: agreed.at });
     asksAgain(b, req.id);
   }
 }
@@ -3880,7 +3782,7 @@ function turnText(b, req, set, ch, agreed, e) {
   req.reread = null;
   if ('doc' in set) req.docN = e.n;
   if (agreedText(req) !== was) {
-    pinAgreed(req, { by: agreed.by, n: e.n, at: e.at, tests: OWN_TESTS, change: ch.id }, true, keys);
+    pinAgreed(req, { by: agreed.by, n: e.n, at: e.at, change: ch.id }, true, keys);
     req.textN = e.n;
   }
 }
@@ -3969,7 +3871,7 @@ function turnBack(b, batch, e) {
           if (r.clean) {
             setCard(b, req, r.set);
             reword(b, req, now.criteria, e);
-            pinAgreed(req, { by: e.by, n: e.n, at: e.at, tests: OWN_TESTS }, true);
+            pinAgreed(req, { by: e.by, n: e.n, at: e.at }, true);
             req.textN = e.n;
           } else req.reread = { change: ch.id, changeNo: ch.no, n: e.n, at: e.at };
           Object.assign(req, { mark: w.mark, markWhy: w.markWhy, markBy: w.markBy, markWords: w.markWords, markAt: w.markAt, markN: w.markN, retired: w.retired });
@@ -4014,13 +3916,6 @@ function turnBack(b, batch, e) {
   }
 }
 
-// the entries of the lists of what is not in the tree, on the board's own repository, that a landing opened before the rule took hold or that stood before the lists were first taken
-function olderOutside(b) {
-  let n = 0;
-  for (const [k, v] of b.outsideOpen) if (b.sameRepo(b.outsideRepo.get(k), null) && (v === null || !b.doorStart || (v.n ?? 0) < b.doorStart.n)) n++;
-  return n;
-}
-
 const sameOptions = (a, b) => a.options.length === b.options.length && a.options.every((o, i) => o === b.options[i]);
 const samePick = (old, next, id) => (sameOptions(old, next) ? old.passed.find((p) => p.id === id)?.same ?? null : null);
 
@@ -4054,7 +3949,7 @@ function keepPlanned(card, set, work) {
 
 const HANDLERS = {
   init(b, e) {
-    b.init = { target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, standing: e.standing === true, at: e.at, n: e.n };
+    b.init = { target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, at: e.at, n: e.n };
     b.goal = e.goal;
   },
   share(b, e) {
@@ -4065,9 +3960,7 @@ const HANDLERS = {
   },
   config(b, e) {
     if (String(e.key).startsWith('runner.')) b.runnerFails.clear();
-    const prev = b.cfgRaw[e.key];
-    b.cfgHistory.push({ key: e.key, value: e.value, old: prev?.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id, preset: e.preset });
-    b.cfgRaw[e.key] = { value: e.value, by: e.by, words: e.words, n: e.n, at: e.at, preset: e.preset };
+    b.config.write(e.key, { value: e.value, by: e.by, words: e.words, n: e.n, at: e.at, preset: e.preset });
   },
   tag(b, e) {
     const s = b.series.get(e.tag) ?? { tag: e.tag, title: null, criteria: [], state: 'open', ticks: new Set(), declared: false, n: e.n, at: e.at };
@@ -4089,17 +3982,16 @@ const HANDLERS = {
     b.series.set(e.tag, s);
     if ('parent' in e) {
       const parent = typeof e.parent === 'string' && e.parent ? e.parent : null;
-      // Two copies of the record can each set one half of a loop; the half that comes later in the merged order is not taken.
-      if (parent && (parent === e.tag || tagAncestors(b.series, parent).includes(e.tag))) b.loopedParents.add(e.id);
-      else s.parent = parent;
+      // two machines can each set one half of a loop; the half that is made second is not taken
+      if (!parent || (parent !== e.tag && !tagAncestors(b.series, parent).includes(e.tag))) s.parent = parent;
       b.treeMoved();
     }
   },
   'card.add'(b, e) {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
-      caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), priority: Number.isInteger(e.priority) ? e.priority : null, window: null, for: null, needs: [], result: null, on: null, pick: null,
-      doc: null, out: null, shelved: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, markN: null, batch: null, landed: null, done: null, items: [], sees: [], ticks: new Set(), probes: [], verdicts: [],
+      caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? e.no, priority: Number.isInteger(e.priority) ? e.priority : null, window: null, for: null, needs: [], result: null, on: null, pick: null,
+      doc: null, out: null, accepted: null, mark: null, markWhy: null, markAt: null, markN: null, batch: null, landed: null, done: null, items: [], sees: [], ticks: new Set(), probes: [], verdicts: [],
       exhibits: [], returns: [], findings: [], proof: null, released: null, stuck: null, resetN: 0, backN: 0, tickN: {}, tickWhen: {},
     };
     setCard(b, card, e);
@@ -4108,7 +4000,6 @@ const HANDLERS = {
     card.remark = remarkOf(e);
     card.imported = e.imported ?? null;
     card.firstVersion = e.first_version ?? null;
-    card.source = e.source ?? null;
     card.classGiven = e.class != null;
     card.breaks = e.breaks ?? null;
     card.redTest = e.red_test ?? null;
@@ -4184,7 +4075,7 @@ const HANDLERS = {
     if (owned && c.for !== 'owner' && e.by !== 'owner') c.handedBack = { n: e.n, at: e.at, by: e.by };
     for (const ref of [...had, ...c.refs]) if (had.includes(ref) !== c.refs.includes(ref)) b.repointed.set(ref, e.n);
     if (e.set.class != null) c.classGiven = true;
-    // read off the edit itself, so that one written by a clone with an older copy of the tool waits for his yes as well
+    // a card taken into work that becomes a requirement without the owner's words waits for his yes
     if (kind !== 'requirement' && c.kind === 'requirement' && e.by !== 'owner' && c.accepted && c.agreed?.text !== agreedText(c)) {
       c.accepted = null;
       c.agreed = null;
@@ -4193,11 +4084,6 @@ const HANDLERS = {
     pinAgreed(c, e);
     if (was != null && c.kind === 'requirement' && agreedText(c) !== was) {
       const keys = AGREED_PARTS.filter((k) => k in e.set);
-      if (e.keeps && c.accepted && c.agreed) {
-        const parts = { ...c.agreed.parts, ...agreedParts(c, keys) };
-        c.agreed = fixed({ ...c.agreed, text: agreedText(parts), parts, said: null, kept: { by: e.by, n: e.n, at: e.at } });
-        return;
-      }
       if (e.by === 'owner' || e.filing) {
         const before = c.agreed.text;
         pinAgreed(c, e, true, keys);
@@ -4216,7 +4102,7 @@ const HANDLERS = {
     }
   },
   release(b, e) {
-    const r = { version: e.version, date: e.date, cards: [...(e.cards ?? [])], batch: e.batch ?? null, repo: e.repo ?? null, words: e.words ?? null, n: e.n, at: e.at, outsideOld: b.sameRepo(e.repo, null) && b.outsideTaken ? olderOutside(b) : null };
+    const r = { version: e.version, date: e.date, cards: [...(e.cards ?? [])], batch: e.batch ?? null, repo: e.repo ?? null, words: e.words ?? null, n: e.n, at: e.at };
     b.releases.set(`${b.repoKey(r.repo)}@${r.version}`, r);
     for (const id of r.cards) {
       const c = b.cards.get(id);
@@ -4237,51 +4123,24 @@ const HANDLERS = {
       const c = b.cards.get(id);
       const waited = c && !c.accepted;
       if (waited && c.kind === 'requirement' && e.texts?.[id] && e.texts[id] !== textMark(c)) {
-        unagree(c, e, { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n });
+        unagree(c, e);
         continue;
       }
-      if (c && !c.accepted && c.shelved) c.accepted = c.shelved;
-      if (c) c.shelved = null;
       const rule = e.by === 'owner' ? null : e.let_in?.[id];
       if (c && !c.accepted && rule) c.accepted = { rule: 'decision', decision: rule, by: e.by, n: e.n };
       if (c && !c.accepted && e.under) c.accepted = { rule: 'under', by: e.by, n: e.n };
       // a requirement moved from another board keeps the words and days of his yes there, not those of the move
       const said = e.said?.[id];
-      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(e.answer ? { answer: e.answer } : {}), ...(said?.first ?? {}) };
+      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(e.answer ? { answer: e.answer } : {}), ...(said?.first ?? {}) };
       if (c && c.kind === 'idea' && (e.tasks ?? []).includes(id)) c.kind = 'task';
       if (waited) c.thing = thingOf(b, c);
-      if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       if (c) pinAgreed(c, said ? { ...e, ...said.text } : e);
-    }
-  },
-  // an agreement that carried no owner's words is taken back: the requirement keeps its place, children, tests and cards, and waits for his yes
-  'card.demote'(b, e) {
-    for (const id of e.cards ?? []) {
-      const c = b.cards.get(id);
-      if (c?.kind !== 'requirement' || !c.accepted) continue;
-      c.demoted = { was: c.accepted, by: e.by, n: e.n, at: e.at };
-      c.accepted = null;
-      c.agreed = null;
     }
   },
   // the criterion of a text in force a defect breaks, named when it is taken into work
   'card.under'(b, e) {
     const c = b.cards.get(e.card);
     if (c && b.cards.has(e.on)) c.breaks = { ref: e.on, criterion: e.criterion, quote: e.quote ?? '' };
-  },
-  // only an older record holds it: the column is gone, so a card taken into consideration is an idea again, and its acceptance waits for its way back
-  'card.consider'(b, e) {
-    for (const id of e.cards ?? []) {
-      const c = b.cards.get(id);
-      if (!c) continue;
-      if (e.back) {
-        if (c.shelved && !c.accepted) c.accepted = c.shelved;
-        c.shelved = null;
-      } else if (c.accepted) {
-        c.shelved = c.accepted;
-        c.accepted = null;
-      }
-    }
   },
   'card.mark'(b, e) {
     for (const id of e.cards ?? []) {
@@ -4380,21 +4239,6 @@ const HANDLERS = {
     p.outside = [...new Set([...(p.outside ?? []), ...e.keys.map(String)])];
     if (typeof e.what === 'string' && e.what) p.what = e.what;
   },
-  // the lists of what is not in the tree, taken at a landing: each entry it opened keeps that landing until it closes
-  'outside.taken'(b, e) {
-    const at = { batch: e.batch ?? null, commit: e.commit ?? null, at: e.at, n: e.n };
-    for (const k of e.opened ?? []) {
-      b.outsideOpen.set(k, e.first ? null : at);
-      b.outsideRepo.set(k, e.repo ?? null);
-    }
-    for (const k of e.closed ?? []) {
-      b.outsideOpen.delete(k);
-      b.outsideRepo.delete(k);
-    }
-    b.outsideTaken = { ...at, counts: e.counts ?? null, repo: e.repo ?? null };
-    if (e.branches && typeof e.branches === 'object') b.outsideBranches.set(e.repo ?? null, e.branches);
-    if (b.doorStart && b.doorStart.outsideOld == null) b.doorStart.outsideOld = olderOutside(b);
-  },
   'outside.take'(b, e) {
     for (const k of e.keys ?? []) b.outsideHeld.set(String(k), { requirement: e.requirement, by: e.by, n: e.n, at: e.at });
   },
@@ -4429,13 +4273,10 @@ const HANDLERS = {
   },
 
   'door.start'(b, e) {
-    b.doorStart ??= { n: e.n, at: e.at, commit: e.commit ?? null, outsideOld: b.outsideTaken ? olderOutside(b) : null };
+    b.doorStart ??= { n: e.n, at: e.at, commit: e.commit ?? null };
   },
   // the owner's words release over what the gate showed them
   'gate.over': takeWords,
-  trace(b, e) {
-    if (['start', 'out'].includes(e.state)) b.trace = { state: e.state, by: e.by, words: e.words ?? null, req: e.req ?? null, n: e.n, at: e.at };
-  },
   change(b, e) {
     const cards = Array.isArray(e.cards) ? [...new Set(e.cards)] : [];
     const travels = cards.length > 0;
@@ -4524,7 +4365,7 @@ const HANDLERS = {
   },
   sift(b, e) {
     if (e.on == null) return;
-    const s = { task: e.task ?? null, on: e.on, finding: e.finding ?? null, file: e.file ?? null, run: e.run ?? null, copy: e.copy ?? null, asked: e.asked ?? 0, answers: e.answers && typeof e.answers === 'object' ? e.answers : {}, tokens: Number.isFinite(e.tokens) ? e.tokens : null, secs: e.secs ?? null, failed: e.failed ?? null, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, ...(typeof e.step === 'string' ? { step: e.step } : {}), ...(e.refused ? { refused: e.refused } : {}), ...(typeof e.key === 'string' ? { key: e.key } : {}), ...(Array.isArray(e.reqs) ? { reqs: e.reqs } : {}), by: e.by, n: e.n, at: e.at, writer: splitId(e.id)[0], machine: e.machine ?? null };
+    const s = { task: e.task ?? null, on: e.on, finding: e.finding ?? null, file: e.file ?? null, run: e.run ?? null, copy: e.copy ?? null, asked: e.asked ?? 0, answers: e.answers && typeof e.answers === 'object' ? e.answers : {}, tokens: Number.isFinite(e.tokens) ? e.tokens : null, secs: e.secs ?? null, failed: e.failed ?? null, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, ...(typeof e.step === 'string' ? { step: e.step } : {}), ...(e.refused ? { refused: e.refused } : {}), ...(typeof e.key === 'string' ? { key: e.key } : {}), ...(Array.isArray(e.reqs) ? { reqs: e.reqs } : {}), by: e.by, n: e.n, at: e.at };
     b.sifts.push(s);
     const list = b.siftIdx.get(e.on);
     if (list) list.push(s);
@@ -4585,7 +4426,7 @@ const HANDLERS = {
   },
   tick(b, e) {
     const idx = e.index == null ? 'all' : e.index;
-    const tag = tickedTag(e);
+    const tag = e.tag;
     if (tag) {
       const s = b.series.get(tag);
       s?.ticks.add(idx);
@@ -4602,10 +4443,10 @@ const HANDLERS = {
     }
   },
   exhibit(b, e) {
-    b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, bytes: e.bytes ?? null, writer: splitId(e.id)[0] });
+    b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, bytes: e.bytes ?? null });
   },
   'probe.add'(b, e) {
-    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, criterion: Number.isInteger(e.criterion) ? e.criterion : null, batch: e.batch ?? null, attached: [] });
+    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, criterion: Number.isInteger(e.criterion) ? e.criterion : null, batch: e.batch ?? null });
     const green = e.green ? b.runs.get(e.green) : null;
     if (green && !green.probe) {
       green.probe = p.id;
@@ -4619,10 +4460,6 @@ const HANDLERS = {
   'criterion.tests'(b, e) {
     const c = b.cards.get(e.card);
     if (!c || !Number.isInteger(e.criterion)) return;
-    if (Array.isArray(e.probes)) {
-      for (const id of e.probes) if (c.probes.includes(id)) Object.assign(b.probes.get(id), { criterion: e.criterion, covers: e.why ?? null });
-      return;
-    }
     const ch = e.change ? b.changes.get(e.change) : null;
     const tests = Array.isArray(e.tests) && (e.tests.length || e.every) && e.check ? fixed({ check: e.check, tests: e.tests, ...(e.every ? { every: true } : {}), ...(e.why ? { why: e.why } : {}), n: e.n, at: e.at, by: e.by }) : null;
     if (e.change) {
@@ -4656,20 +4493,6 @@ const HANDLERS = {
     b.fine.delete(p.id);
     b.cleared.delete(p.id);
     for (const d of b.flagDoubts(p.id)) b.endedDoubts.add(d.entry.id);
-  },
-  'probe.attach'(b, e) {
-    const p = b.probes.get(e.probe);
-    if (!p) return;
-    const green = e.green ? b.runs.get(e.green) : null;
-    if (green && !green.probe) {
-      green.probe = p.id;
-      b.indexRun(green, ['probe']);
-    }
-    for (const card of e.cards ?? []) {
-      if (!b.cards.has(card) || guardCards(p).includes(card)) continue;
-      p.attached.push({ card, n: e.n, replaces: e.replaces ?? null });
-      b.cards.get(card).probes.push(p.id);
-    }
   },
   'batch.open'(b, e) {
     const cards = e.cards ?? [];
@@ -4711,7 +4534,7 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     if (e.carrier && !batch.carrier) batch.carrier = { name: e.carrier, n: e.n, at: e.at };
-    batch.reports.push({ n: e.n, writer: splitId(e.id)[0], machine: e.machine ?? null, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], disputes: Array.isArray(e.disputes) ? e.disputes : [], empty: !!e.empty, ruling: e.ruling ?? null, links: Array.isArray(e.links) ? e.links : [], commits: e.commits && typeof e.commits === 'object' ? e.commits : null, message: typeof e.message === 'string' ? e.message : null, placed: Array.isArray(e.placed) ? e.placed : [], accounts: Array.isArray(e.test_accounts) ? e.test_accounts : [], renames: Array.isArray(e.renames) ? e.renames : [], edits: Array.isArray(e.edits_named) ? e.edits_named : [] });
+    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], disputes: Array.isArray(e.disputes) ? e.disputes : [], empty: !!e.empty, ruling: e.ruling ?? null, links: Array.isArray(e.links) ? e.links : [], commits: e.commits && typeof e.commits === 'object' ? e.commits : null, message: typeof e.message === 'string' ? e.message : null, placed: Array.isArray(e.placed) ? e.placed : [], accounts: Array.isArray(e.test_accounts) ? e.test_accounts : [], renames: Array.isArray(e.renames) ? e.renames : [], edits: Array.isArray(e.edits_named) ? e.edits_named : [] });
     batch.landing = null;
     batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
@@ -4928,7 +4751,7 @@ const HANDLERS = {
       check: e.check ?? null, cmd: e.cmd ?? null, repo: e.repo ?? null, where: e.where ?? 'other', batch: e.batch ?? null, group: Array.isArray(e.group) ? e.group : null, review: e.review ?? null,
       probe: e.probe ?? null, commit: e.commit ?? null, depth: e.depth ?? null, lacks: e.lacks ?? null, dirty: !!e.dirty, state: e.state ?? 'done', exit: e.exit ?? null, secs: e.secs ?? null,
       tail: e.tail ?? '', not_covered: e.not_covered ?? null, pid: e.pid ?? null, expect: e.expect ?? 'pass', flaky: !!e.flaky,
-      refused: e.refused ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null, failing: Array.isArray(e.failing) ? e.failing : null, machine: e.machine ?? null,
+      refused: e.refused ?? null, detached: e.state === 'running', endCommit: null, log: e.log ?? null, failing: Array.isArray(e.failing) ? e.failing : null, machine: e.machine ?? null,
       configured: !e.probe && !e.asked && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,
       asked: Array.isArray(e.asked) ? e.asked : null, began: e.began ?? e.n, tests: Array.isArray(e.tests) ? e.tests : null, tests_note: e.tests_note ?? null, ciBranch: e.ci_branch ?? null,
     });
@@ -4971,12 +4794,9 @@ const HANDLERS = {
   'review.verdict'(b, e) {
     const r = b.reviews.get(e.review);
     if (!r) return;
-    r.verdict = { ...(r.finding ? { says: e.says ?? null, because: e.because ?? null } : {}), verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], flags: Array.isArray(e.flags) ? e.flags : [], n: e.n, at: e.at, writer: splitId(e.id)[0], machine: e.machine ?? null };
-    // an older verdict left its drift entries and doubts to the calls opened after it, or asked them of the owner at once
-    if (e.entries) {
-      r.verdict.drift.forEach((d, i) => openEntry(b, r.id, 'drift', i + 1, e));
-      r.verdict.flags.forEach((j, i) => j?.doubt && openEntry(b, r.id, 'doubt', i + 1, e));
-    }
+    r.verdict = { ...(r.finding ? { says: e.says ?? null, because: e.because ?? null } : {}), verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], flags: Array.isArray(e.flags) ? e.flags : [], n: e.n, at: e.at };
+    r.verdict.drift.forEach((d, i) => openEntry(b, r.id, 'drift', i + 1, e));
+    r.verdict.flags.forEach((j, i) => j?.doubt && openEntry(b, r.id, 'doubt', i + 1, e));
     for (const j of r.verdict.flags) {
       if (!j?.clear || e.by !== r.reviewer || !r.flags.some((f) => f.ref === j.ref)) continue;
       const p = b.probes.get(j.ref);
@@ -5010,17 +4830,12 @@ const HANDLERS = {
   decision(b, e) {
     const d = b.create('decision', e, {
       text: e.text, scope: e.scope ?? [], replaces: e.replaces ?? [], accepts: e.accepts ?? null, until: e.until ?? null,
-      boundary: !!e.boundary, meets: e.meets === 'card' ? 'card' : null, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null, over: Array.isArray(e.over) ? e.over : [],
+      boundary: !!e.boundary, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, over: Array.isArray(e.over) ? e.over : [],
       pending: e.change ?? null, change: e.change ?? null,
     });
     // a rule filed as a part of a change holds nothing, and ends nothing it replaces, until the change comes into force
     if (d.pending) return;
     const answered = d.answers ? b.questions.get(d.answers)?.answer : null;
-    // answered on two clones at once: the answer that came first stands, and the rule of the other one holds nothing
-    if (answered && splitId(answered.id)[0] !== splitId(e.id)[0]) {
-      d.ended = { by: d.answers, n: e.n };
-      return;
-    }
     if (answered) answered.ruled = true;
     if (Array.isArray(answered?.read)) answered.read.push(d.id);
     for (const id of d.replaces) {
@@ -5030,10 +4845,9 @@ const HANDLERS = {
     workBuildsUnder(b, e.at);
   },
   question(b, e) {
-    // older boards hold options that turned the engine on: an act changes the board and nothing else, so such an option has none
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(lookEntry) : [];
-    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), previews: options.map((o) => o.preview ?? null), asked: e.asked ?? null, acts: options.map((o) => (o.act && o.act.do !== 'engine' ? o.act : null)), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, allowed: e.allowed ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], scope: Array.isArray(e.scope) && e.scope.length ? e.scope : null, to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, tags: Array.isArray(e.tags) ? e.tags : [], finished: !!e.finished, passed: [], lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, answer: null });
+    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), previews: options.map((o) => o.preview ?? null), asked: e.asked ?? null, acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, allowed: e.allowed ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], scope: Array.isArray(e.scope) && e.scope.length ? e.scope : null, to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof e.tag === 'string' ? e.tag : null, tags: Array.isArray(e.tags) ? e.tags : [], finished: !!e.finished, passed: [], review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, answer: null });
     about.askedAnew(b, q);
     if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
     if (e.default) workBuildsUnder(b, e.at);
@@ -5072,19 +4886,13 @@ const HANDLERS = {
     const words = about.unreadWords(b, q);
     // an answer that does not name the words that stand was given by one who had not seen them
     const unseen = (words?.id ?? null) !== (e.of ?? null);
-    // on two clones at once an answer or a withdrawal can come first: it stands, and the new wording comes off the list with the reason
-    if (next && (q.withdrawn || q.answer || unseen)) {
-      next.withdrawn ??= { why: `Q${q.no} was ${q.withdrawn ? 'withdrawn' : 'answered'} first, so this new wording of it was not taken`, by: e.by, n: e.n, at: e.at };
-      return;
-    }
     if (!q || q.answer || unseen) return;
     if (next) carryOver(b, q, next, e);
     b.spoken.delete(q.id);
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     // acting: the act of the option comes next, and until it is there the answer is still to be carried out
-    const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : e.acting ? 'open' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten && e.read !== 'rule' ? 'open' : null;
-    const heldThen = act === 'open' && !pick && q.acts.some((x) => x && actInPlace(b, x));
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.said ? { said: e.said } : {}), ...(words ? { spoken: words } : {}), ...(e.read ? { read: e.read === 'rule' ? [] : e.read } : {}), ...(e.take ? { take: true } : {}), ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}) };
+    const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : e.acting ? 'open' : 'done') : null) : null;
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, refused: e.refused ?? null, ...(e.said ? { said: e.said } : {}), ...(words ? { spoken: words } : {}), ...(e.read ? { read: e.read === 'rule' ? [] : e.read } : {}), ...(e.take ? { take: true } : {}), ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}) };
     const owes = e.rewritten || e.points ? [] : about.owedBy(b, q, e);
     if (owes.length) q.answer.owes = owes;
     const aimed = e.points ? b.questions.get(e.points) : null;
@@ -5095,16 +4903,6 @@ const HANDLERS = {
         x.answer = { ...x.answer, points: e.rewritten };
         if (next && !next.answer) next.passed.push({ id: x.id, same: samePick(q, next, x.id) });
       } else x.answer = { ...q.answer, relayed: q.id };
-    }
-    const l = q.lead && !e.rewritten ? b.leads.get(q.lead) : null;
-    if (l && l.state === 'open') {
-      l.state = 'closed';
-      l.note = `${e.said?.person ?? 'the owner'} answered Q${q.no}: ${e.text}`;
-      l.closedAt = e.at;
-    }
-    if (l && e.by !== 'engine') {
-      const orig = l.situation === 'stuck' ? b.questions.get(l.ref) : null;
-      if (orig && !orig.answer) orig.answer = { ...q.answer, via: q.answer.via, relayed: q.id };
     }
   },
   'answer.act'(b, e) {
@@ -5118,33 +4916,6 @@ const HANDLERS = {
     q.answer.pick = pick ?? q.answer.pick;
     q.answer.act = pick && q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : 'none';
     q.answer.refused = e.refused ?? null;
-  },
-  renumber(b, e) {
-    const ent = b.entity(e.target);
-    if (!ent) return;
-    const nos = b.nos[ent.kind_];
-    if (ent.kind_ === 'card') b.treeMoved();
-    if (!ent.dup && nos.get(ent.no) === ent.id) nos.delete(ent.no);
-    ent.no = e.no;
-    if (!nos.has(e.no)) {
-      nos.set(e.no, ent.id);
-      if (ent.dup) {
-        delete ent.dup;
-        b.dups = b.dups.filter((x) => x !== ent);
-      }
-    }
-  },
-  number(b, e) {
-    const ent = b.entity(e.target);
-    if (!ent || typeof ent.no === 'number' || typeof e.no !== 'number') return;
-    const nos = b.nos[ent.kind_];
-    if (ent.kind_ === 'card') b.treeMoved();
-    ent.no = e.no;
-    ent.numbered = { n: e.n, at: e.at };
-    if (nos.has(e.no)) {
-      ent.dup = true;
-      b.dups.push(ent);
-    } else nos.set(e.no, ent.id);
   },
   fine(b, e) {
     if (!['owner', 'lead', 'console'].includes(e.by) || !e.ref) return;
@@ -5255,25 +5026,6 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (batch) batch.remote = false;
   },
-  // an older record's one-off lead calls: read as they were, and a call on a drift entry or a doubt opened and settled that entry
-  'lead.open'(b, e) {
-    const l = b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, entry: e.entry ?? null, key: e.key ?? null, cards: e.cards ?? [], sentences: e.sentences ?? [], state: 'open', note: null, outcome: null });
-    if (ENTRY_KINDS.includes(e.situation) && e.ref && e.entry) openEntry(b, e.ref, e.situation, e.entry, e).call = l.id;
-  },
-  'lead.close'(b, e) {
-    const l = b.leads.get(e.lead);
-    if (l) {
-      l.state = 'closed';
-      l.note = e.note ?? null;
-      l.closedAt = e.at;
-      l.closedN = e.n;
-      l.outcome = e.outcome ?? null;
-      const q = e.outcome?.question ? b.questions.get(e.outcome.question) : null;
-      if (q && l.situation === 'drift') q.review ??= l.ref;
-      const x = ENTRY_KINDS.includes(l.situation) && l.ref && l.entry ? b.reviewEntry(l.ref, l.situation, l.entry) : null;
-      if (x?.state === 'open') closeEntry(x, e, e.outcome ?? null);
-    }
-  },
   'review.settle'(b, e) {
     const x = b.reviewEntry(e.review, e.kind, e.entry);
     if (!x || x.state !== 'open') return;
@@ -5326,8 +5078,6 @@ const HANDLERS = {
     b.closed = { summary: e.summary ?? null, at: e.at, n: e.n };
   },
 };
-
-HANDLERS.series = HANDLERS.tag;
 
 // the names of the acts that change a board; the record asks of each whether another machine may get it (lib/record/domain/gate.mjs)
 export const HANDLED = Object.keys(HANDLERS);

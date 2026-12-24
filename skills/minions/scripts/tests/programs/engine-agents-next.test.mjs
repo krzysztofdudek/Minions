@@ -9,7 +9,6 @@ import { engineCtx, Tick } from '../../lib/engine.mjs';
 import { pidAlive } from '../../lib/util.mjs';
 import { HEAD, GO, SLOW, go, DIES, APPROVE, PROMPT_SEEN, runner, tick, settle, coming } from '../engine-kit.mjs';
 import { setup, card, agents, roles, leadCalls } from '../engine-tree-kit.mjs';
-import { world, onMachine, letPush } from '../sync-kit.mjs';
 import { logPath } from '../../lib/logs.mjs';
 
 const ends = (e) => agents(e).filter((a) => a.state !== 'running');
@@ -239,34 +238,6 @@ test('engine: a worker that cancels its own batch is not stopped by its own canc
     assert.ok(pidAlive(first));
   } finally {
     if (pidAlive(first)) process.kill(first, 'SIGKILL');
-  }
-}));
-
-test('engine: cancelling a batch leaves a worker that another machine started running, and says where it still runs', withEnv({ git: false }, async (e) => {
-  const pids = path.join(e.base, 'pids.txt');
-  const SLEEPER = `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
-  const w = world(e);
-  const mac = onMachine(e, w.one.m, 'Mac');
-  const gaia = onMachine(e, w.two.m, 'Gaia');
-  letPush(mac);
-  mac.ok(['set', 'runner.worker.cmd', runner(e, 'sleeper.mjs', SLEEPER), '--words', 'use the script']);
-  mac.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
-  mac.ok(['add', 'the card', '--result', 'record', '--tag', 'feature:work', '--c', 'it shows', '--area', 'a', '--words', 'w']);
-  mac.ok(['sync']);
-  gaia.ok(['sync']);
-  gaia.ok(['engine', 'on', '--words', 'drive']);
-  gaia.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  const batch = gaia.ok(['_engine', '--once']).match(/(B\S+) dispatched: 1 card/)[1];
-  const worker = await firstPid(pids, 'the worker wrote its pid');
-  try {
-    gaia.ok(['engine', 'off', '--why', 'by hand']);
-    gaia.ok(['sync']);
-    mac.ok(['sync']);
-    assert.match(mac.ok(['cancel', batch, '--why', 'not now']), new RegExp(`is not stopped here: it worked on ${batch}, which is cancelled, and still runs on Gaia`));
-    await new Promise((r) => setTimeout(r, 2000));
-    assert.ok(pidAlive(worker), 'cancelling a batch stopped a process of this machine that a worker of another machine had recorded');
-  } finally {
-    if (pidAlive(worker)) process.kill(worker, 'SIGKILL');
   }
 }));
 

@@ -1,7 +1,6 @@
 import { OUTPUTS } from './agentlog.mjs';
 import { parseEntry } from './agents.mjs';
 import { canonTag, tagProblem } from './tags.mjs';
-import { OLDER_PRESET_TABLES, OLDER_PRESET_WORDS, RETIRED } from './presets.mjs';
 import { outcomesProblem, TESTS_MARK } from './outcomes.mjs';
 
 const PRESETS = {
@@ -33,8 +32,6 @@ export const FIXED = {
   branches: { def: '{name}', type: 'branches' },
   deliver: { def: 'local', values: ['local', 'push', 'pr'] },
   'deliver.remote': { def: 'origin' },
-  'sync.push': { def: false, type: 'bool' },
-  'sync.keep': { def: 30, type: 'int' },
   'log.days': { def: 14, type: 'int', min: 1 },
   'sync.timeout': { def: 300, type: 'int' },
   'push.branch': { type: 'branch' },
@@ -127,6 +124,8 @@ export function keySpec(key) {
 
 // settings the tool no longer has, each with the plain reason it is refused: T3 runners report no usage, so a limit on it would never act
 const RETIRED_SETTINGS = new Map([
+  ['sync.push', 'sync.push is not a setting any more: the words that share a board are the leave to send it, so each act of a shared board goes to its remote as it is made'],
+  ['sync.keep', 'sync.keep is not a setting any more: the record holds only what stands now, so nothing finished waits in it for a number of days'],
   ['intake', 'intake is not a setting any more: no switch decides what enters work; a card that names criteria of an agreed requirement enters Ready as it is filed, and pause holds the whole board'],
   ['budget.tokens.day', 'budget.tokens.day is not a setting any more: T3 runners report no usage, so a daily limit on tokens could never stop an agent'],
   ['budget.usd.day', 'budget.usd.day is not a setting any more: T3 runners report no usage, so a daily limit on spending could never stop an agent'],
@@ -215,19 +214,20 @@ export function parseValue(key, raw) {
 }
 
 export class Config {
-  constructor(raw, history = []) {
-    this.raw = raw;
-    this.history = history;
-    this.known = { settings: -1, values: new Map(), checks: new Map() };
+  constructor(raw) {
+    this.read(raw);
   }
   // A view of a long board asks for the same few settings hundreds of thousands of times, and matching a name against every pattern each time
-  // was half of its cost. Each setting written adds to the history, so what was worked out holds until the history grows.
-  kept() {
-    if (this.known.settings !== this.history.length) this.known = { settings: this.history.length, values: new Map(), checks: new Map() };
-    return this.known;
+  // was half of its cost, so what was worked out holds until a setting is written.
+  read(raw) {
+    this.raw = raw;
+    this.known = { values: new Map(), checks: new Map() };
+  }
+  write(key, entry) {
+    this.read(Object.assign(this.raw, { [key]: entry }));
   }
   get(key) {
-    const { values } = this.kept();
+    const { values } = this.known;
     if (!values.has(key)) values.set(key, this.valueOf(key));
     return values.get(key);
   }
@@ -251,7 +251,7 @@ export class Config {
     return [...names].map((name) => this.check(name));
   }
   check(name) {
-    const { checks } = this.kept();
+    const { checks } = this.known;
     if (!checks.has(name)) checks.set(name, Object.freeze(this.checkOf(name)));
     return checks.get(name);
   }
@@ -320,21 +320,9 @@ export class Config {
   deliversAnyPr() {
     return this.get('deliver') === 'pr' || Object.entries(this.raw).some(([k, e]) => /^deliver\.(?!remote$)/.test(k) && e.value === 'pr');
   }
-  // his words in the last set make a line his: a line a preset named, one with no words, one with only words from OLDER_PRESET_WORDS, a default presets shipped before (RETIRED) and one an older preset wrote in its own call are replaced
+  // his words in the last set make a line his; a line a preset wrote and one with no words are not
   ownChoice(key) {
-    return this.has(key) && !this.raw[key].preset && !!this.raw[key].words && !OLDER_PRESET_WORDS.includes(this.raw[key].words) && !RETIRED.includes(this.raw[key].value) && !this.fromPresetCall(key);
-  }
-  // an older version wrote its table in its own call, with the owner's words of that call and no mark: the call set the role's runner (command, usage, output, session), then the table's lines, one record after another with the same words. Such a line holds a value of its older table; a set of his with the same words gives a value no table holds, so it stays his. Nothing here reads the clock: a time window would split a long call and take a quick set for part of one
-  fromPresetCall(key) {
-    const line = this.raw[key];
-    const [, role, difficulty] = key.split('.');
-    if (!OLDER_PRESET_TABLES[difficulty]?.includes(line.value)) return false;
-    const end = this.history.findLastIndex((e) => e.key === key && e.n === line.n);
-    const begin = this.history.findLastIndex((e, i) => i < end && e.key === `runner.${role}.cmd`);
-    if (end < 0 || begin < 0) return false;
-    const call = this.history.slice(begin, end + 1);
-    const runnerLines = ['usage', 'output', 'session'].every((k) => call.some((e) => e.key === `runner.${role}.${k}`));
-    return runnerLines && call.length === line.n - call[0].n + 1 && call.every((e) => e.words === line.words && !e.preset);
+    return this.has(key) && !this.raw[key].preset && !!this.raw[key].words;
   }
   review(cls) {
     return this.get(`review.${cls}`);

@@ -11,7 +11,7 @@
 //   brought          the texts of all that was asked whole, by the file each had
 //
 // and what gone.mjs tells of the things that have ended.
-import { filesOfWhole, readThing } from '../domain/board.mjs';
+import { fileOfWhole, readThing } from '../domain/board.mjs';
 import { actOf } from '../domain/lines.mjs';
 import { actIn } from '../domain/names.mjs';
 import { goneFrom } from './gone.mjs';
@@ -40,13 +40,12 @@ export function pastOf({ store, tip, files, boardAt, boardWith }) {
       return { key: String(then), then: () => boardAt(then) };
     },
     whole(thing, board) {
+      const file = fileOfWhole(thing);
       for (const most of [NEAR, Infinity]) {
-        for (const file of filesOfWhole(thing)) {
-          const text = store.versions(file, most, tip).find((version) => version.text && JSON.parse(version.text).id === thing.id)?.text;
-          if (!text) continue;
-          brought.set(file, text);
-          return readThing(file, text, board);
-        }
+        const text = store.versions(file, most, tip).find((version) => version.text && JSON.parse(version.text).id === thing.id)?.text;
+        if (!text) continue;
+        brought.set(file, text);
+        return readThing(file, text, board);
       }
       throw new Error(`the history of the board does not hold ${thing.id} as it was when it ended`);
     },

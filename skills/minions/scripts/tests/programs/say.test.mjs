@@ -10,7 +10,7 @@ const tool = (m, args) => `(unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_QUARA
 // the first push of a clone waits until the other clone has run these commands to their end
 const firstRuns = (e, origin, dir, m, ...calls) => {
   const mark = path.join(e.base, `raced ${path.basename(path.dirname(dir))}`);
-  beforeTaken(origin, dir, `[ -f ${quoted([mark])} ] && exit 0\n: > ${quoted([mark])}\n${calls.map((args) => tool(m, args)).join('\n')}\nexit 0`);
+  beforeTaken(origin, `[ -f ${quoted([mark])} ] && exit 0\n: > ${quoted([mark])}\n${calls.map((args) => tool(m, args)).join('\n')}\nexit 0`);
   return () => assert.ok(fs.existsSync(mark), 'the other clone was first');
 };
 
@@ -72,12 +72,12 @@ test('a say killed before its push leaves nothing, one killed after it leaves th
   const { one, two, clones, origin, q } = shared(e);
   const pid = path.join(e.base, 'pid');
   const kill = `kill -9 $(cat ${quoted([pid])})`;
-  beforeTaken(origin, clones.one, `${kill}\nexit 1`);
+  beforeTaken(origin, `${kill}\nexit 1`);
   assert.equal((await inProcess(e, one, callOf(q, 1), { pid })).signal, 'SIGKILL');
   assert.deepEqual(rulesOf(one, q), []);
   assert.equal(one.json(['owner']).waits.length, 1);
 
-  nothingBefore(origin, clones.one);
+  nothingBefore(origin);
   hook(origin, 'post-receive', kill);
   assert.equal((await inProcess(e, one, callOf(q, 1), { pid })).signal, 'SIGKILL');
   unhook(origin, 'post-receive');

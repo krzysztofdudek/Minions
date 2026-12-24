@@ -1,7 +1,6 @@
 // What the checks showed on the target, a file for each check of a repository, checks/<repository>/<check>.json:
 //
 //   last    the last run of the whole check: its commit and day, and the names that were red
-//   green   the last run that passed, and since which one it passes; a run that is the last one is not told again: "run" is missing
 //   named   of each list of tests that a criterion names: what the last run said of them, the last that passed them all, since when they pass, the first that
 //           ever did, and what broke them. The names stand here because the results are theirs, whoever names them; a criterion only says what it names
 //   gate    the last result of the gate of this name, and the earlier ones that filed what mends them
@@ -34,26 +33,6 @@ export const LAST_RUNS = {
         const run = find(held, of);
         if (run.no === null) run.tests ??= held.red.map((name) => ({ name, outcome: 'failed' }));
         map.set(keyOf(of), run);
-      }
-    });
-    return map;
-  },
-  folder: true,
-};
-
-export const GREEN_RUNS = {
-  write: (kind, map, { spell }, { board }) => [...map].map(([key, { green, first }]) => {
-    const of = partsOf(key);
-    const run = green === board.proofs.last.get(key) ? {} : { run: mentionOf(board, green, of) };
-    return [fileOf(kind, of.repo, of.check), 'green', spell(plain({ ...run, ...(first === green ? {} : { since: mentionOf(board, first, of) }) }), [...kind.place, key])];
-  }),
-  read(kind, files, reader) {
-    const map = new Map();
-    const all = under(files, 'green', reader);
-    reader.after((board, find) => {
-      for (const { of, held } of all) {
-        const green = held.run ? find(held.run, of) : board.proofs.last.get(keyOf(of));
-        map.set(keyOf(of), { green, first: held.since ? find(held.since, of) : green });
       }
     });
     return map;

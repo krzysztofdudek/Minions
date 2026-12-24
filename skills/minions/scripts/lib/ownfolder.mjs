@@ -11,7 +11,7 @@ export const LOCAL_IGNORES = `*\n!${PEOPLE}\n`;
 
 // A workspace commits the record folder when it starts a shared board; a code repository never does, even when the board's batches land in it.
 // Not remembered between calls: a long-running engine must see the record once the workspace commits it.
-export function carriesRecord(top, rec) {
+function carriesRecord(top, rec) {
   return !!git(top, ['ls-files', '--', rec, `:(exclude)${path.join(rec, PEOPLE).split(path.sep).join('/')}`], { allowFail: true }).out;
 }
 

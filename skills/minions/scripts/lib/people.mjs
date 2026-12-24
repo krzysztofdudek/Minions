@@ -4,8 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { KeyRefusal, bringToShow, freshen, isCutShort, listAt, placeOf, refusePublic, showList, tipOf, writeList } from './keylist.mjs';
 import { machineName, userDir } from './machine.mjs';
 import { checkEnd, checkEnded, checkKey, countingOf, digitsOf, isText, standing } from './signature/door.mjs';
-import { newestEntry } from './store.mjs';
-import { presentKeeper } from './trial.mjs';
+import { tipOf as newestWrite, waitingOn } from './record/door.mjs';
 import { UsageError, dirLock, hasWords, nowIso, readText, short, writeJson } from './util.mjs';
 
 // The keys of the people of a board. Another program calls these commands and goes by the one word of a refusal, so the words are those of the checker
@@ -136,12 +135,10 @@ function digits(ctx, [person, ...typed]) {
   return { person, key: took.id, counts: true, why: null };
 }
 
-// The place in the record up to which answers signed with the key count: its last commit, or the newest entry of a record that is kept as entries.
+// The place in the record up to which answers signed with the key count: its last commit.
 function recordNow(ctx) {
-  const keeper = presentKeeper(ctx.root);
-  if (!keeper) return newestEntry(ctx.root);
-  if (keeper.waiting(ctx.root)) throw no('no-network', 'something recorded here has not reached the other computers yet, so the last commit of the record is not known', `do: ${ctx.cmd('sync')}, then run the command again`);
-  return keeper.tip(ctx.root);
+  if (waitingOn(ctx.root)) throw no('no-network', 'something recorded here has not reached the other computers yet, so the last commit of the record is not known', `do: ${ctx.cmd('sync')}, then run the command again`);
+  return newestWrite(ctx.root);
 }
 
 function wordOnEnd(people, id) {
