@@ -1645,7 +1645,7 @@ export function writeUpItems(ctx) {
 const OFF_KEY = { question: 'q', merge: 'merge', task: 'task', look: 'task', change: 'change' };
 
 // his putting off of a thing: one with a day, a card or a tag to wait for, or of a matter or a requirement he put away, which nothing brings back but him
-export function putOffOf(b, it) {
+function putOffOf(b, it) {
   const card = it.kind === 'idea' ? b.cards.get(it.ref) : null;
   if (card) return putAwayByHim(card) ? { until: null, at: card.markAt, words: card.markAnswer ? null : card.markWhy ?? card.markWords, answer: card.markAnswer } : null;
   const later = b.laterOf(`${b.prunings.has(it.ref) ? 'pruning' : OFF_KEY[it.kind]}:${it.ref}`);

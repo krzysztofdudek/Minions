@@ -16,7 +16,6 @@ const waiting = (e) => e.json(['owner']).waits;
 const item = (e, name) => waiting(e).find((w) => w.item === String(name));
 const show = (e, name) => e.json(['show', String(name)]);
 const codes = (w) => w.shown.options.map((o) => o.code);
-const pickOf = (w, code) => codes(w).indexOf(code) + 1;
 const markOf = (w) => w.shown.options[0].act[1].split('@')[1];
 const text = (title, plain = PLAIN) => ({ title, plain, criteria: HOLDS, doc: null });
 const rule = (plain) => ({ title: null, plain, criteria: [], doc: null });
