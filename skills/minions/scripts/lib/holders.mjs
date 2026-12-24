@@ -39,7 +39,7 @@ export class Holders {
     const b = this.b;
     const batches = [card.batch, card.landed?.batch].map((id) => b.batches.get(id)).filter(Boolean);
     return latest([
-      card.at, card.accepted?.at, card.landed?.at, card.done?.at, card.markAt, card.unshownWork?.at,
+      card.at, card.accepted?.at, card.landed?.at, card.done?.at, card.markAt,
       ...batches.map((x) => this.batchAt(x)),
       ...[...b.questions.values()].filter((q) => q.answer && !q.answer.rewritten && isAbout(b, q, card)).map((q) => q.answer.at),
       ...b.cardsOf(card.after).flatMap((c) => [c.landed?.at, c.done?.at, c.markAt]),

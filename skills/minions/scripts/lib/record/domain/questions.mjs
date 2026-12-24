@@ -15,7 +15,7 @@ import { moreOf } from './rules.mjs';
 import { told } from './shapes.mjs';
 import { alike, asUsual, headOf, madeOf, tellOdd, unusual } from './usual.mjs';
 
-const USUAL = { to: 'owner', who: null, finished: false, lead: null, review: null, about: null, detail: null, remark: null, read: null, refused: 0, unclear: null, withdrawn: undefined };
+const USUAL = { to: 'owner', who: null, finished: false, review: null, about: null, detail: null, remark: null, read: null, refused: 0, unclear: null, withdrawn: undefined };
 const PARTS = ['text', 'context', 'default', 'options', 'leads', 'previews', 'asked', 'acts', 'recommend', 'because', 'waits', 'meanwhile', 'allowed', 'look', 'blocks', 'refs', 'scope', 'card', 'series', 'tags', 'passed', 'rewrites', 'answer'];
 // what the asker of a question to the owner wrote beside its five parts
 const ASKED = ['short', 'details', 'weight', 'stands', 'stands_short', 'meanwhile', 'without', 'permanent', 'by'];

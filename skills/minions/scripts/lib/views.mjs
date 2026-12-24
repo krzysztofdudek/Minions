@@ -532,8 +532,7 @@ function criterionEvidence(ctx, card, it) {
     }
     if (it.c.by === 'run' && it.tests?.length) {
       const named = it.tests.map((p) => `P${p.no}`).join(' and ');
-      const why = it.tests.map((p) => p.covers).filter(Boolean).join('; ');
-      return it.ok ? { level: 'seen', text: `${t}: its test ${named} green on the target at ${short(it.run.commit)} (${runName(it.run)})${why ? ` · named again on the changed text: ${cut(why, 80)}` : ''}` } : { level: 'pending', text: `${t}: its test ${named} green on the target` };
+      return it.ok ? { level: 'seen', text: `${t}: its test ${named} green on the target at ${short(it.run.commit)} (${runName(it.run)})` } : { level: 'pending', text: `${t}: its test ${named} green on the target` };
     }
     if (it.earlier) return { level: 'pending', text: `${t}: ${renameText(ctx.m, card, it.index, it.earlier)}` };
     if (it.c.by === 'run' && it.untested) return { level: 'pending', text: `${t}: no test of its own: ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${it.index + 1}` };

@@ -531,7 +531,6 @@ export function workerBrief(ctx, batch) {
     if (c.unreproduced) cl.push(`   not reproduced by the worker of ${b.label(c.unreproduced.batch)}: ${c.unreproduced.note ?? 'it left no note'}`);
     if (c.seen) cl.push(`   seen broken: ${c.seen}`);
     cl.push(...returnedLines(b, c));
-    if (c.unshownWork) cl.push(`   no command shows its fault: the lead took it into work on "${c.unshownWork.note}"`);
     cl.push(...docLines(ctx, c, budget));
     cl.push(...(c.brings ? leafLines(ctx, c, budget, reqShown) : requirementLines(ctx, c, budget, reqShown)));
     cl.push(...exhibitLines(ctx, c));

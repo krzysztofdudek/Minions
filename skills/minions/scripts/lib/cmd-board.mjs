@@ -2587,7 +2587,7 @@ export function cmdOverturn(ctx) {
     return;
   }
   if (old.ended || ctx.isOwner) refuseReplaced(ctx, [old]);
-  if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force: ${b.endDate(old) ? `it ended at the start of ${b.endDate(old)}` : old.imported ? 'the issue it waited for is closed' : 'what it waited for is done'}`, ctx.cmd('list decisions'));
+  if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force: ${b.endDate(old) ? `it ended at the start of ${b.endDate(old)}` : 'what it waited for is done'}`, ctx.cmd('list decisions'));
   if (!ctx.isOwner) {
     const instead = rest.join(' ').trim();
     proposeChange(ctx, { what: 'rule', rules: [old.id], argv: replayArgv(ctx), summary: `overturn D${old.no}${instead ? `, with "${cut(instead, 100)}" in its place` : ''}` });
@@ -2789,7 +2789,7 @@ export function cmdAsk(ctx) {
     throw strangerRefusal(ctx, b, { parts, extra, unclear: reading.unclear, refused, read });
   }
   const unclear = read && reading.unclear.length ? reading.unclear : null;
-  const carried = old ? { lead: old.lead ?? undefined, review: old.review ?? undefined, about: old.about ?? undefined, detail: old.detail ?? undefined } : {};
+  const carried = old ? { review: old.review ?? undefined, about: old.about ?? undefined, detail: old.detail ?? undefined } : {};
   const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: draft.blocks, refs: draft.refs.length ? draft.refs : undefined, tags: draft.tags.length ? draft.tags : undefined, finished: finished || undefined, scope: scope ?? undefined, to, who, card: about ?? undefined, tag: tag ?? undefined, ...(remark ? { remark } : {}), not_before: notBefore, ...carried, ...(read ? { read, refused: refused || undefined, unclear: unclear ?? undefined } : {}) }, ...(old ? [endOf(old)] : [])], undefined, old ? { check: stillWaiting(ctx, old) } : undefined);
   const nb = ctx.board();
   const hold = holdText(nb, nb.questions.get(q.id), { goesOn, finished });

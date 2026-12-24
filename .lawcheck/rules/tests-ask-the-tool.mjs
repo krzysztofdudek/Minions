@@ -2,7 +2,7 @@ import { child, sourcesOf, textIn, walk } from '../lib/tree.mjs';
 
 const RECORD_MODULE = /(^|\/)lib\/(store|state)\.mjs$/;
 // the helpers of tests/ that read the acts a board of the tests heard, or write a record without the tool
-const HELPERS = new Set(['ruledByLead', 'yesterday', 'actsOf', 'changeActs', 'actOfOldTool', 'recordText', 'firstWriter', 'lengthenRecord', 'eventsOf', 'gates', 'runsOf', 'of', 'started', 'workers']);
+const HELPERS = new Set(['ruledByLead', 'yesterday', 'actsOf', 'changeActs', 'recordText', 'firstWriter', 'lengthenRecord', 'eventsOf', 'gates', 'runsOf', 'of', 'started', 'workers']);
 // the same helpers taken as a whole module, without the names that other objects use too, and the methods of the test's board
 const METHODS = new Set(['events', 'older', ...[...HELPERS].filter((name) => !['of', 'started', 'workers', 'gates'].includes(name))]);
 // the file where the tests write down what a board heard

@@ -1876,7 +1876,7 @@ export class Board {
         if (this.tagInClosedBranch(d.until.slice(4))) return false;
       } else {
         const c = this.cards.get(d.until);
-        if (c && (this.isDone(c) || (d.imported && this.closedAsIssue(c)))) return false;
+        if (c && this.isDone(c)) return false;
       }
     }
     return true;
@@ -1891,11 +1891,6 @@ export class Board {
     if (had) this.series.set(tag, had);
     else this.series.delete(tag);
     return ended;
-  }
-
-  // Jarl ends 'until issue <n> closes' on any closed status, dropped and deferred too.
-  closedAsIssue(c) {
-    return c.mark === 'dropped' || c.mark === 'deferred' || this.seriesParked(c) || (c.kind === 'requirement' && !!c.done);
   }
 
   flagCleared(ref) {
@@ -3977,7 +3972,7 @@ const HANDLERS = {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? e.no, priority: Number.isInteger(e.priority) ? e.priority : null, window: null, for: null, needs: [], result: null, on: null, pick: null,
-      doc: null, out: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, markN: null, batch: null, landed: null, done: null, items: [], sees: [], ticks: new Set(), probes: [], verdicts: [],
+      doc: null, out: null, accepted: null, mark: null, markWhy: null, markAt: null, markN: null, batch: null, landed: null, done: null, items: [], sees: [], ticks: new Set(), probes: [], verdicts: [],
       exhibits: [], returns: [], findings: [], proof: null, released: null, stuck: null, resetN: 0, backN: 0, tickN: {}, tickWhen: {},
     };
     setCard(b, card, e);
@@ -3986,7 +3981,6 @@ const HANDLERS = {
     card.remark = remarkOf(e);
     card.imported = e.imported ?? null;
     card.firstVersion = e.first_version ?? null;
-    card.source = e.source ?? null;
     card.classGiven = e.class != null;
     card.breaks = e.breaks ?? null;
     card.redTest = e.red_test ?? null;
@@ -4059,14 +4053,15 @@ const HANDLERS = {
     if (owned && c.for !== 'owner' && e.by !== 'owner') c.handedBack = { n: e.n, at: e.at, by: e.by };
     for (const ref of [...had, ...c.refs]) if (had.includes(ref) !== c.refs.includes(ref)) b.repointed.set(ref, e.n);
     if (e.set.class != null) c.classGiven = true;
+    // a card taken into work that becomes a requirement without the owner's words waits for his yes
+    if (kind !== 'requirement' && c.kind === 'requirement' && e.by !== 'owner' && c.accepted && c.agreed?.text !== agreedText(c)) {
+      c.accepted = null;
+      c.agreed = null;
+      c.thing = thingOf(b, c);
+    }
     pinAgreed(c, e);
     if (was != null && c.kind === 'requirement' && agreedText(c) !== was) {
       const keys = AGREED_PARTS.filter((k) => k in e.set);
-      if (e.keeps && c.accepted && c.agreed) {
-        const parts = { ...c.agreed.parts, ...agreedParts(c, keys) };
-        c.agreed = fixed({ ...c.agreed, text: agreedText(parts), parts, said: null, kept: { by: e.by, n: e.n, at: e.at } });
-        return;
-      }
       if (e.by === 'owner' || e.filing) {
         const before = c.agreed.text;
         pinAgreed(c, e, true, keys);
@@ -4113,7 +4108,6 @@ const HANDLERS = {
       if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(e.answer ? { answer: e.answer } : {}), ...(said?.first ?? {}) };
       if (c && c.kind === 'idea' && (e.tasks ?? []).includes(id)) c.kind = 'task';
       if (waited) c.thing = thingOf(b, c);
-      if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       if (c) pinAgreed(c, said ? { ...e, ...said.text } : e);
     }
   },
@@ -4438,10 +4432,6 @@ const HANDLERS = {
   'criterion.tests'(b, e) {
     const c = b.cards.get(e.card);
     if (!c || !Number.isInteger(e.criterion)) return;
-    if (Array.isArray(e.probes)) {
-      for (const id of e.probes) if (c.probes.includes(id)) Object.assign(b.probes.get(id), { criterion: e.criterion, covers: e.why ?? null });
-      return;
-    }
     const ch = e.change ? b.changes.get(e.change) : null;
     const tests = Array.isArray(e.tests) && (e.tests.length || e.every) && e.check ? fixed({ check: e.check, tests: e.tests, ...(e.every ? { every: true } : {}), ...(e.why ? { why: e.why } : {}), n: e.n, at: e.at, by: e.by }) : null;
     if (e.change) {
@@ -4812,7 +4802,7 @@ const HANDLERS = {
   decision(b, e) {
     const d = b.create('decision', e, {
       text: e.text, scope: e.scope ?? [], replaces: e.replaces ?? [], accepts: e.accepts ?? null, until: e.until ?? null,
-      boundary: !!e.boundary, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null, over: Array.isArray(e.over) ? e.over : [],
+      boundary: !!e.boundary, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, over: Array.isArray(e.over) ? e.over : [],
       pending: e.change ?? null, change: e.change ?? null,
     });
     // a rule filed as a part of a change holds nothing, and ends nothing it replaces, until the change comes into force

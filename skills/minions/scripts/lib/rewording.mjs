@@ -31,7 +31,7 @@ export function reword(b, req, was, e) {
     const left = j < 0 ? x : otherCheck(x.named, now[j]) ? { ...x, probes: [] } : null;
     if (!left || (!left.named && !left.probes.length)) return;
     aside.push({ c: x.c, named: left.named, probes: left.probes.map((p) => p.id), now: now[j < 0 ? took.findIndex((list) => list.includes(i)) : j] ?? null });
-    for (const p of left.probes) Object.assign(p, { criterion: null, covers: null });
+    for (const p of left.probes) p.criterion = null;
   });
   req.named = {};
   now.forEach((c, j) => {

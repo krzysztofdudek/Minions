@@ -57,10 +57,10 @@ test('config prints the worktrees value in force and says when the environment s
   init(e);
   const set = path.join(e.wt, '{name}');
   const out = e.ok(['config']);
-  assert.ok(out.split('\n').includes(`worktrees = ${set}   (set by the environment variable MINIONS_WORKTREES)`), out);
+  assert.ok(out.split('\n').includes(`worktrees = ${set}   (set by the environment variable MINIONS_WORKTREES)   · this machine`), out);
   assert.equal(e.json(['config']).worktrees, set);
   assert.equal(e.json(['config'])['worktrees.from'], 'MINIONS_WORKTREES');
   const plain = { env: { MINIONS_WORKTREES: undefined } };
-  assert.match(e.ok(['config'], plain), /^worktrees = \{repo\}\.minions\/\{name\}$/m);
+  assert.match(e.ok(['config'], plain), /^worktrees = \{repo\}\.minions\/\{name\} {3}· this machine$/m);
   assert.equal('worktrees.from' in e.json(['config'], plain), false);
 }));

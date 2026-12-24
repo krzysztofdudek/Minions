@@ -80,7 +80,7 @@ function cardChanges(b, e) {
     case 'card.return': return one(e.card, 'sent back to Ready');
     case 'tick': return e.tag ? [] : e.cards ? each(e.cards.length > 1 ? `ticked in one act with ${plural(e.cards.length - 1, 'more card', 'more cards')}${e.select ? ` (${e.select})` : ''}` : 'ticked') : one(e.card, e.index == null ? 'ticked' : `ticked line ${e.index + 1}`);
     case 'probe.add': return one(e.card, b.probes.get(e.id)?.retired?.mended ? `probe P${b.probes.get(e.id)?.no} added: the defect was shown by a command` : `probe P${b.probes.get(e.id)?.no} added: \`${e.cmd}\``);
-    case 'criterion.tests': return one(e.card, e.probes ? `[run] ${e.criterion + 1} proven by ${e.probes.map((id) => `P${b.probes.get(id)?.no}`).join(', ')} again: ${e.why}` : e.every ? `[run] ${e.criterion + 1} measured by ${e.check} over every item of its scope` : `[run] ${e.criterion + 1} proven by the tests ${(e.tests ?? []).map((t) => `"${t}"`).join(', ')} of ${e.check}`);
+    case 'criterion.tests': return one(e.card, e.every ? `[run] ${e.criterion + 1} measured by ${e.check} over every item of its scope` : `[run] ${e.criterion + 1} proven by the tests ${(e.tests ?? []).map((t) => `"${t}"`).join(', ')} of ${e.check}`);
     case 'probe.retire': {
       const p = b.probes.get(e.probe);
       return p ? one(p.card, e.mended ? `the defect P${p.no} showed by a command is mended` : `probe P${p.no} retired${why}`) : [];
