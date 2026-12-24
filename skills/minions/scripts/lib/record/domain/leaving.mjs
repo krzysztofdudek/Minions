@@ -16,12 +16,15 @@ const PART = { D: 'decisions', Q: 'questions', O: 'duties' };
 
 const isOpen = (board, card) => (card.kind === 'requirement' ? card.mark !== 'dropped' : !['done', 'delivered', 'dropped'].includes(board.column(card)));
 const GROUND = /^(card|tag|ref|area):(.+)$/;
+// A card or a requirement that is not met, for the rules that last until it is. A requirement that was met and is not any more was open all along by the names above.
+const UNMET = 'unmet ';
 
 // The names by which something open can still be reached: each open card and whatever it came from, the references of these, and each tag and change that holds.
 // What was closed is told as well, since a tag that nobody made is open.
 export function openNames(board) {
   const names = new Set();
   for (const card of board.cards.values()) {
+    if (!board.isDone(card)) names.add(`${UNMET}${labelOf(board, card.id)}`);
     if (!isOpen(board, card)) continue;
     for (const id of board.lineage(card)) {
       names.add(labelOf(board, id));
@@ -41,24 +44,21 @@ function namesOf(board, ground) {
 
 const holdsStill = (board, open, name) => open.has(name) || name.startsWith('area:') || (name.startsWith('tag:') && !board.tagInClosedBranch(name.slice('tag:'.length)));
 
+// The cards, tags and the requirement a rule hangs on. All of them, since another one can end while the rule is away with the first.
+function groundsOf(board, rule) {
+  const ends = rule.until && !board.endDate(rule) ? [rule.until.startsWith('tag:') ? rule.until : labelOf(board, rule.until)] : [];
+  return [...new Set([...rule.scope.filter((one) => /^(card|tag):/.test(one)).flatMap((one) => namesOf(board, one)), ...ends])];
+}
+
 // why a rule goes: the names that would bring it back, null while it stays
 function ruleLeaves(board, open, rule) {
   if (rule.pending) return null;
-  if (rule.ended) {
-    const { change } = board.decisions.get(rule.ended.by) ?? {};
-    return change ? [labelOf(board, change)] : [];
+  if (rule.ended || board.endsWithNothing(rule)) {
+    const { change } = (rule.ended ? board.decisions.get(rule.ended.by) : rule) ?? {};
+    return change ? [labelOf(board, change), ...groundsOf(board, rule)] : [];
   }
-  if (board.endsWithNothing(rule)) return rule.change ? [labelOf(board, rule.change)] : [];
-  const clauses = board.clauses(rule);
-  const over = clauses.find((grounds) => grounds.every((one) => one.startsWith('card:')) && grounds.flatMap((one) => namesOf(board, one)).every((name) => !open.has(name)));
-  if (over && !board.decisionReach(rule).once) return over.flatMap((one) => namesOf(board, one));
-  if (board.decisionInForce(rule, board.at)) return null;
-  const { until } = rule;
-  const closed = rule.scope.filter((one) => one.startsWith('tag:') && board.tagInClosedBranch(one.slice('tag:'.length)));
-  const end = String(until ?? '');
-  if (closed.length) return closed;
-  if (end.startsWith('tag:')) return [end];
-  return until && !end.startsWith('date:') ? [labelOf(board, until)] : [];
+  const over = board.clauses(rule).some((grounds) => grounds.every((one) => one.startsWith('card:')) && grounds.flatMap((one) => namesOf(board, one)).every((name) => !open.has(name)));
+  return (over && !board.decisionReach(rule).once) || !board.decisionInForce(rule, board.at) ? groundsOf(board, rule) : null;
 }
 
 function questionLeaves(board, open, question) {
@@ -142,5 +142,5 @@ export const isRule = (label) => /^D\d+$/.test(label);
 // whether a file is of a kind that leaves the record when it ends
 export const mayGo = (file) => Object.values(FOLDER).some((folder) => file.startsWith(`${folder}/`));
 
-// the names that are open now and were not before
-export const openedSince = (before, after) => new Set([...after].filter((name) => !before.has(name)));
+// the names that are open now and were not before, and of what was met and is not any more its name
+export const openedSince = (before, after) => new Set([...after].filter((name) => !before.has(name)).map((name) => (name.startsWith(UNMET) ? name.slice(UNMET.length) : name)));
