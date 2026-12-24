@@ -41,7 +41,7 @@ const besideCards = (shape) => besideThe('cards', shape, 'texts', (texts, board)
 const HOLDS = holding({
   s: 'text system moment ref state card place to',
   as: 'cards',
-  o: 'closed agreed out waits more',
+  o: 'closed agreed out waits more asked',
   's n': 'line',
   'o s n b': 'edited',
 });

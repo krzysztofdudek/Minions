@@ -136,7 +136,7 @@ const HOLDS = {
   s: 'why plain doc area repo repoGiven for result on thing twinOf prunedUnder batch did from firstVersion',
   n: 'docN rank priority textN didN editN',
   b: 'form',
-  o: 'planned pick out unshownWork handedBack breaks redTest passed unreproduced agreed standing landed done released retired reread over',
+  o: 'asked markAnswer planned pick out unshownWork handedBack breaks redTest passed unreproduced agreed standing landed done released retired reread over',
   ao: 'brings',
   as: 'tags from_cards caused_by refs',
   a: 'quotes exhibits textNames criteria',
@@ -229,6 +229,7 @@ const LINE_FORMS = {
   },
   // what let it in to work, which one that was dropped may never have had
   accepted: {
+    holds: 'o',
     of: ['accepted'],
     write: ({ accepted }) => (accepted ? ruled({ ...accepted, by: person(accepted.by) }) : NONE),
     read: (x) => ({ accepted: readRuled(x) }),
@@ -267,7 +268,7 @@ const LINE_FORMS = {
   },
 };
 const LINES = {
-  holds: { ...HOLDS, o: `${HOLDS.o} ended`, a: `${HOLDS.a} found texts commits worked serves ticks`, 'a o': 'named aside untouched held whence said', b: 'form accepted' },
+  holds: { ...HOLDS, o: `${HOLDS.o} ended`, a: `${HOLDS.a} found texts commits worked serves ticks`, 'a o': 'named aside untouched held whence said', b: 'form' },
   fields: LINE,
   forms: LINE_FORMS,
   quiet: ['linked'],
