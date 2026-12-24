@@ -1,6 +1,8 @@
+import fs from 'node:fs';
 import { waitingOnOwner, ownerItemLines, ownerStands } from './views.mjs';
 import { staleBatches, staleSince, backReason } from './moves.mjs';
 import { eventsMark, localDir, writerId } from './store.mjs';
+import { splitId } from './ids.mjs';
 import { realMs, clockNow } from './clock.mjs';
 import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
@@ -182,10 +184,14 @@ function deliveryEvents(ctx, b) {
 // an owner's answer the lead did not record from its own thread, until it has arrived there
 const untaken = (b) => [...b.questions.values()].filter((q) => leftToDo(b, q).includes('hear'));
 
-// Whoever leads the board has heard an answer once `next` gave them its words whole: in the lead's thread, or in any session of the lead where no thread is named. An
-// answer that waited when the thread was named, or that no message could bring, is heard there too. With no lead thread they have also heard it once they act on what it
-// is about, since no message brings it; a question that a lead thread of another machine asked waits for that thread, as long as another machine has one.
-// acts: the entries of an act, none for what `next` shows
+// The answers `next` named as waiting because its room was full, by their ids: no act takes one of these
+const LEFT_FILE = 'answers-left.json';
+
+// His words count as heard only when somebody was given them whole: by `next`, by `show` of the question, or by a message in the lead's thread. An answer that waited when
+// the thread was named, or that no message could bring, is heard by the first two. Whoever writes an answer down with `answer` heard him say it, so with no lead thread
+// an act of the same machine on what it is about counts as well, unless `next` has said since that the answer waits; one that came from another program is taken by no
+// act. A question that a lead thread of another machine asked waits for that thread, as long as another machine has one.
+// acts: the entries of an act, none for what `next` and `show` print
 export function heardBy(ctx, acts = null) {
   const lead = leadThread(ctx);
   if (lead ? acts || ctx.env.T3CODE_THREAD_ID !== lead : !(ctx.isSession || ['lead', 'console'].includes(ctx.who.via))) return [];
@@ -196,7 +202,9 @@ export function heardBy(ctx, acts = null) {
   const met = (q) => named.has(q.id) || [...named].some((id) => b.cards.has(id) && isAbout(b, q, b.cards.get(id)));
   const mine = writerId(ctx.root);
   const elsewhere = !lead && [...b.leadThreads.keys()].some((writer) => writer !== mine);
-  return left.filter((q) => !(elsewhere && b.waits.get(q.id)?.asks) && (!acts || met(q))).map((q) => ({ do: 'answer.taken', by: 'minions', question: q.id, answer: q.answer.id, ...(lead ? { thread: lead } : {}) }));
+  const waits = acts ? readJson(ctx.local(LEFT_FILE), []) : [];
+  const writtenHere = ({ answer }) => !answer.said && splitId(answer.id)[0] === mine && !waits.includes(answer.id);
+  return left.filter((q) => !(elsewhere && b.waits.get(q.id)?.asks) && (!acts || (writtenHere(q) && met(q)))).map((q) => ({ do: 'answer.taken', by: 'minions', question: q.id, answer: q.answer.id, ...(lead ? { thread: lead } : {}) }));
 }
 
 const ANSWERS_AT_ONCE = 4000;
@@ -210,6 +218,18 @@ export function answersHere(ctx) {
   const fits = all.findIndex((x, i) => (room -= x.line.length) < 0 && i > 0);
   const shown = fits < 0 ? all : all.slice(0, fits);
   return { shown, left: all.slice(shown.length), acts: shown.map((x) => heard.get(x.question)) };
+}
+
+export function answersGiven(ctx, { shown, left, acts }) {
+  if (!shown.length) return;
+  if (left.length) writeJson(ctx.local(LEFT_FILE), left.map((x) => x.answer));
+  else fs.rmSync(ctx.local(LEFT_FILE), { force: true });
+  ctx.append(acts, undefined, { here: true });
+}
+
+export function answerShown(ctx, q) {
+  const acts = (ctx.heardWith?.(null) ?? []).filter((e) => e.question === q.id);
+  if (acts.length) ctx.append(acts, undefined, { here: true });
 }
 
 export function answerEvents(ctx) {

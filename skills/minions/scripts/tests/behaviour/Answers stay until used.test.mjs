@@ -6,6 +6,7 @@ import { cloneRepo, commitFile, git, makeRepo, script, withEnv, wtOf } from '../
 import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
 import { actsIn, keptBy } from '../Board on files kit.mjs';
 import { standAfter } from '../present.mjs';
+import { asked, boardOn, say } from '../Say kit.mjs';
 
 const onTrial = { env: { MINIONS_TEST_PRESENT: '1' } };
 const TWO_WAYS = ['--context', 'There are two ways.', '--option', 'left => they go left', '--option', 'right => they go right', '--recommend', '1', '--because', 'it is shorter'];
@@ -132,6 +133,33 @@ test('with no lead thread his answer counts as heard once next has shown it to w
   e.ok(['answer', 'Q3', '--pick', '1', ...YES]);
   e.ok(['next']);
   assert.deepEqual(questions(e), ['questions/0/3.json'], 'a board with a lead thread waits until the answer has reached it');
+}));
+
+test('with no lead thread an answer that came from another program is heard once next or show gave it to whoever leads the board, and never by an act on what it is about', withEnv(onTrial, (e) => {
+  e.board('a shop');
+  const m = boardOn(e);
+  for (const [i, given] of [['next'], ['show', 'Q2']].entries()) {
+    const q = asked(m, `Should the export leave out orders of year ${i}?`);
+    assert.equal(say(m, q, 2).exit, 0);
+    e.ok(['edit', String(q.page), '--why', 'it is slow', ...YES]);
+    e.ok(['drop', String(q.page), '--why', 'no page', ...YES]);
+    assert.equal(questions(e).length, 1, 'nobody was told what he said');
+    assert.match(e.ok(given), /option 2 "Keep them"/);
+    assert.deepEqual(questions(e), []);
+    assert.doesNotMatch(e.ok(['next']), /was answered/);
+  }
+}));
+
+test('with no lead thread an answer written down on another machine is not heard by an act here on what it is about', withEnv(ON_TRIAL, (e) => {
+  const { machines: [one, two] } = sharedBoard(e);
+  const page = String(one.files('the export page'));
+  one.ok('ask', 'Which way does the page go?', ...TWO_WAYS, '--blocks', page);
+  two.ok('sync');
+  two.ok('answer', 'Q1', '--pick', '2', ...WORDS);
+  one.ok('sync');
+  one.ok('edit', page, '--why', 'it is slow', ...WORDS);
+  assert.match(one.ok('next'), /^Q1 .* option 2 "right"/m);
+  assert.doesNotMatch(one.ok('next'), /was answered/);
 }));
 
 test('the move that closing a tag prints for a rule is taken as printed, and the tag opened again does not bring the old rule back beside the new one', withEnv(onTrial, (e) => {

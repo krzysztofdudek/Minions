@@ -30,11 +30,31 @@ for (const [form, on] of FORMS) {
     const first = lead('next');
     assert.deepEqual(saidIn(first), [1], 'one that is longer than all the room is given whole all the same');
     assert.match(first, /^5 more answers wait to be heard \(Q2 Q3 Q4 Q5 Q6\): the next minions next gives what fits of them$/m);
-    assert.match(lead('show', 'Q6'), /hinges, said 6/, 'what did not fit is there to read');
+    assert.match(e.ok(['show', 'Q6']), /hinges, said 6/, 'what did not fit is there to read, and nobody but the lead hears it for the lead');
     const second = JSON.parse(lead('next', '--json'));
     assert.deepEqual([saidIn(second.answers.join('\n')), second.answers_left], [[2, 3], ['Q4', 'Q5', 'Q6']]);
-    assert.deepEqual([saidIn(lead('next')), saidIn(lead('next'))], [[4, 5], [6]]);
+    assert.match(lead('show', 'Q5'), /hinges, said 5/);
+    assert.deepEqual([saidIn(lead('next')), saidIn(lead('next'))], [[4, 6], []], 'the one the lead read with show is heard');
     assert.doesNotMatch(lead('next'), /answered/);
+  }));
+
+  test(`nine answers of 500 characters are each given whole though their cards are edited, dropped and dispatched between two runs of next, on a board with no lead thread that holds ${form}`, withEnv(on, (e) => {
+    e.board('g');
+    const nine = Array.from({ length: 9 }, (_, i) => i + 1);
+    const cards = nine.map((n) => String(e.matter(`Paint wall ${n}`)));
+    for (const n of nine) {
+      e.ok(ask('door', '--blocks', cards[n - 1]));
+      const words = `Paint it green. ${'Take the oil paint. '.repeat(23)}Leave the hinges, said ${n}`;
+      e.ok(['answer', `Q${n}`, words, '--words', words]);
+    }
+    const given = () => [...new Set([...e.ok(['next']).matchAll(/hinges, said (\d)/g)].map((m) => Number(m[1])))];
+    const first = given();
+    assert.ok(first.length && !first.some((n) => n > 6), `the last three do not fit at first: ${first}`);
+    e.ok(['edit', cards[8], '--why', 'guests see it', ...WORDS]);
+    e.ok(['drop', cards[7], '--why', 'no wall', ...WORDS]);
+    e.ok(['dispatch', cards[6]]);
+    const rest = [1, 2, 3].flatMap(given);
+    assert.deepEqual([...first, ...rest], nine, 'each once, whatever was done to its card');
   }));
 }
 

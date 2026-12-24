@@ -13,7 +13,7 @@ import { compareNos, parseLabel } from './ids.mjs';
 import { asideLines } from './heard.mjs';
 import { syncState, unsyncedLine, lastSeen } from './sync.mjs';
 import { asksOf, bearerOf, cardMark, sinceOf, waitOf } from './shown.mjs';
-import { answersHere, leadOf } from './watch.mjs';
+import { answerShown, answersGiven, answersHere, leadOf } from './watch.mjs';
 import { treeIndex, homeOf, homeText, homeJson } from './tree.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, groupMoves, consoleMoves, backReason, heldText, prText, checkoutWait } from './moves.mjs';
@@ -795,7 +795,7 @@ export function cmdNext(ctx) {
     ctx.quiet = true;
     return;
   }
-  if (answers.acts.length) ctx.append(answers.acts, undefined, { here: true });
+  answersGiven(ctx, answers);
   if (ctx.json) return { ci, ...(answers.shown.length ? { answers: answers.shown.map((x) => x.line) } : {}), ...(answers.left.length ? { answers_left: answers.left.map((x) => x.no) } : {}), lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews, outside: d.outside, handed: d.handed, waiting: d.waiting };
   [...ci, ...answersText(ctx, answers), ...d.lines].forEach((l) => ctx.out(l));
 }
@@ -1104,6 +1104,7 @@ export function cmdShow(ctx) {
       if (withdrawn) out.push(`withdrawn: ${withdrawn.why}${!withdrawn.final && !namesNothing(b, ent) ? '; it comes back when a card it holds is reopened' : ''}`);
       out.push(...siftedLines(b, ent.id));
       json = { ...json, ...(b.siftsOn(ent.id).length ? { sifted: siftedJson(b, ent.id) } : {}), text: ent.text, default: ent.default, options: ent.options, parts: partsJson(b, ent), rewrites: ent.rewrites ? b.label(ent.rewrites) : null, answer: ent.answer, to: ent.to, who: ent.who, withdrawn: withdrawn?.why ?? null, unclear: ent.unclear };
+      answerShown(ctx, ent);
       break;
     case 'agent':
       out.push(`A${ent.no} ${ent.role} on ${b.label(ent.ref)} · ${ent.state} · model ${ent.model ?? '?'} · pid ${ent.pid}${ent.secs != null ? ` · ${secs(ent.secs)}` : ''}`);
