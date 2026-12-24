@@ -67,7 +67,7 @@ import { cardTakes, changeInWay, changesToAgree, choosesWay, pruningInWay } from
 import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, textSay, mergeSay, changeSay, laterSay, lookSay, sayLine } from './foryou.mjs';
-import { productLine, NO_PRODUCT, changesProduct, unbacked, isMatter, filedMatter, matterRule, MATTER_PLACE } from './door.mjs';
+import { productLine, NO_PRODUCT, isMatter, filedMatter, matterRule, MATTER_PLACE } from './door.mjs';
 import { renameText, earlierOf, earlierText, isNamed } from './rewording.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { endText, endedLine } from './reviews.mjs';
