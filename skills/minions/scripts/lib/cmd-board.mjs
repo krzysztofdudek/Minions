@@ -10,6 +10,7 @@ import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { nameLeadThread, leadThread } from './watch.mjs';
 import { parseValue, REPO_NAME, whenText } from './config.mjs';
+import { homeOf } from './record/door.mjs';
 import { keyAct } from './owneracts.mjs';
 import { clearsGround, ruleOfWords } from './flags.mjs';
 import { readySettings } from './ready.mjs';
@@ -153,7 +154,7 @@ export function setConfig(ctx, key, raw, extra = {}) {
   const signed = keyAct(key) === 'owner' || unlocks;
   if (signed) ctx.requireOwner('setting', `setting ${key}`);
   const written = ctx.append([{ do: 'config', key, value: p.value, ...extra }]);
-  ctx.out(`${key} = ${Array.isArray(p.value) ? p.value.join(' ') : (p.value ?? '(none)')}${old != null && JSON.stringify(old) !== JSON.stringify(p.value) ? ` (was ${Array.isArray(old) ? old.join(' ') : old})` : ''}`);
+  ctx.out(`${key} = ${Array.isArray(p.value) ? p.value.join(' ') : (p.value ?? '(none)')}${old != null && JSON.stringify(old) !== JSON.stringify(p.value) ? ` (was ${Array.isArray(old) ? old.join(' ') : old})` : ''}${isPresent(ctx.root) ? ` · kept by ${homeOf(key)}` : ''}`);
   if (key === 'product' && p.value && !ctx.repoDir(p.value, { quiet: true })) ctx.out(`no folder of ${p.value} is recorded on this machine, so none of its cards is worked here: ${ctx.cmd(`repo add ${p.value} <its folder>`)}`);
   if (signed) sayRule(ctx, ctx.args.get('words'));
   return written;
@@ -194,9 +195,10 @@ export function cmdConfig(ctx) {
   if (isPresent(ctx.root)) for (const key of GONE_WITH_SHARING) delete eff[key];
   const wt = worktreePattern(ctx);
   eff.worktrees = wt.pattern;
-  if (ctx.json) return { ...eff, ...(wt.fromEnv ? { 'worktrees.from': 'MINIONS_WORKTREES' } : {}), ...(clearsGround(b) ? { 'review.clears.ground': clearsGround(b) } : {}) };
+  const homes = isPresent(ctx.root) ? Object.fromEntries(Object.keys(eff).map((k) => [k, homeOf(k)])) : null;
+  if (ctx.json) return { ...eff, ...(homes ? { homes } : {}), ...(wt.fromEnv ? { 'worktrees.from': 'MINIONS_WORKTREES' } : {}), ...(clearsGround(b) ? { 'review.clears.ground': clearsGround(b) } : {}) };
   const ground = clearsGround(b);
-  for (const [k, v] of Object.entries(eff)) ctx.out(`${k} = ${v ?? '(none)'}${k === 'worktrees' && wt.fromEnv ? '   (set by the environment variable MINIONS_WORKTREES)' : ''}${k === 'review.clears' && ground ? `   (${ground})` : ''}`);
+  for (const [k, v] of Object.entries(eff)) ctx.out(`${k} = ${v ?? '(none)'}${k === 'worktrees' && wt.fromEnv ? '   (set by the environment variable MINIONS_WORKTREES)' : ''}${k === 'review.clears' && ground ? `   (${ground})` : ''}${homes ? `   · ${homes[k]}` : ''}`);
 }
 
 export function cmdGoal(ctx) {
