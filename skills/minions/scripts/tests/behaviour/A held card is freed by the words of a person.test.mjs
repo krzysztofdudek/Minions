@@ -110,3 +110,26 @@ test('a card ended or put away without the remote, while another machine took it
   assert.equal(one.tip(), there());
   for (const m of [one, two]) assert.deepEqual(columns(m, card, locks, rings), ['doing', 'doing', 'doing'], m.name);
 }));
+
+test('words of a person that free a held card act at once and wait for no reading, while an answer in their own words frees the card only once a lead has read it as the option that drops it', withEnv(ON_TRIAL, (e) => {
+  const { one, two, card } = shopsWithCard(e);
+  const more = e.card('The door locks', '[see] it locks', [], { cwd: one.dir });
+  one.ok('dispatch', String(card));
+  one.ok('dispatch', String(more), '--force');
+  two.ok('sync');
+  assert.match(two.ok('cancel', String(more), '--why', 'it stands', ...HIS), new RegExp(`^card ${more} freed: `, 'm'));
+  assert.deepEqual(two.json('owner').waits, []);
+  assert.doesNotMatch(two.ok('next'), /--read/);
+
+  const [held, answer] = [heldNow(one, card), 'we never needed that door'];
+  two.ok('ask', 'Is the door still wanted?', '--context', 'Nobody has asked for it.', '--option', 'Drop it => nobody builds it', '--option', 'Keep it => it is built', '--recommend', '1', '--because', 'nobody asked', '--act', `1 drop ${card}`, '--scope', 'all');
+  const at = two.ok('answer', 'Q1', answer, '--words', answer).match(/--at (\S+)/)[1];
+  one.ok('sync');
+  for (const m of [one, two]) assert.deepEqual([m.card(card).column, heldNow(m, card)], ['doing', held], m.name);
+  two.ok('answer', 'Q1', '--read', '1', '--at', at);
+  one.ok('sync');
+  for (const m of [one, two]) {
+    assert.deepEqual(columns(m, card, more), ['dropped', 'ready'], m.name);
+    assert.match(m.ok('show', String(card)), new RegExp(`^freed by two on \\S+ at \\S+, in the words "${answer}"$`, 'm'), m.name);
+  }
+}));
