@@ -127,3 +127,60 @@ test('a push that fails over several landings is one matter', withEnv({ env: ON_
   assert.equal(first.length, 1);
   assert.deepEqual(await lands(e, 'two'), first);
 }));
+
+// what the watch would tell now that these acts were made, beside what it told before and what goes to the owner or comes from him
+function newsOf(e) {
+  const told = new Set();
+  return (...acts) => {
+    for (const act of acts) {
+      e.clock.shift(5000);
+      e.ok(act);
+    }
+    forgetProcessCaches();
+    const fresh = watchEvents(libCtx(e)).filter((x) => !told.has(x.key));
+    for (const x of fresh) told.add(x.key);
+    return fresh.filter((x) => !['owner', 'answer'].includes(x.event)).map((x) => x.line);
+  };
+}
+
+test('a tick of a tag is told again after each time it stopped waiting: a card more, a question to him, a card for what is missing, the tag closed; and never while it waits', withEnv(ON_TRIAL, (e) => {
+  e.board('g');
+  const news = newsOf(e);
+  const tag = ['--tag', 'feature:fair'];
+  const matter = (title, ...flags) => ['add', title, '--for', 'owner', '--plain', `${title}.`, ...tag, ...WORDS, ...flags];
+  const done = (no) => ['tick', no, ...WORDS];
+  const TICK = [/^tick · the tag feature:fair waits for the owner's tick/];
+  const tells = (lines, expected, why) => {
+    assert.equal(lines.length, expected.length, `${why}: ${lines.join(' / ')}`);
+    for (const [i, x] of expected.entries()) assert.match(lines[i], x, why);
+  };
+  tells(news(['tag', 'feature:fair', '--title', 'The fair', '--c', '[owner] guests like it', ...WORDS], matter('Build the stall')), [], 'its card is at work');
+  tells(news(done('1')), TICK, 'its card is done');
+  tells(news(['tag', 'feature:fair', '--c', '[owner] guests like it', '--c', '[owner] guests come back', ...WORDS]), [], 'it waited before, with one criterion less');
+  tells(news(matter('Hang the lights')), [], 'a card more is at work');
+  tells(news(['drop', '2', '--why', 'it is day', ...WORDS]), TICK, 'that card is dropped');
+  tells(news(ask('stall', ...tag)), [], 'he is asked');
+  tells(news(['answer', 'Q1', 'the sign is missing', ...WORDS]), TICK, 'his answer did not tick it');
+  tells(news(matter('Paint the sign', '--from', 'Q1')), [], 'the card for what is missing is at work');
+  tells(news(done('3')), TICK, 'and done');
+  tells(news(['tag', 'feature:fair', '--park', ...WORDS], ['tag', 'feature:fair', '--unpark', ...WORDS]), [], 'a parked tag waits for its tick all the same');
+  tells(news(['tag', 'feature:fair', '--close', ...WORDS], ['tag', 'feature:fair', '--reopen', ...WORDS]), TICK, 'it was closed');
+}));
+
+test('a daily budget that is used up is told once, and again when it was raised and used up once more', withEnv({ env: ON_TRIAL.env }, async (e) => {
+  setup(e);
+  const news = newsOf(e);
+  const works = async (title) => {
+    card(e, title, '[see] it works', ['--area', 'a']);
+    tick(e);
+    await settle(e);
+    tick(e);
+    return news().filter((x) => /daily budget/.test(x)).length;
+  };
+  e.ok(['set', 'budget.agents.day', '1', ...WORDS]);
+  assert.equal(await works('one'), 1);
+  assert.equal(await works('two'), 0);
+  e.clock.shift(5000);
+  e.ok(['set', 'budget.agents.day', '2', ...WORDS]);
+  assert.equal(await works('three'), 1);
+}));
