@@ -3,7 +3,7 @@ import { cmdAnswer as answerQuestion } from './cmd-board.mjs';
 import { parseLabel } from './ids.mjs';
 import { refuseDropped } from './input.mjs';
 import { actOf, waitingNow } from './say.mjs';
-import { nameOfThing, onlyPicked, readingCmd, readsOtherwise, stillUnread, wordsToRead } from './spoken.mjs';
+import { nameOfThing, readingCmd, readsOtherwise, refuseReading, stillUnread, wordsToRead } from './spoken.mjs';
 import { Refusal, quote } from './util.mjs';
 
 // How his own words on a text, a matter, a proposed requirement or a task of his read, written once by the lead that read them: as one of the options he was shown, whose act is done in the same act, or
@@ -23,6 +23,7 @@ function readThing(ctx, x) {
   const b = ctx.board();
   const name = nameOfThing(b, x);
   ctx.requireConsole(`recording how his words on ${name} read`);
+  if (ctx.args.has('words') && !unreadWords(b, x)) refuseReading(ctx, x, 'chat');
   const words = wordsToRead(ctx, x);
   if (ctx.args.pos.length > 1) throw new Refusal(`his words on ${name} are on the record already, and the reading takes them from there; ${nothing}`, readingCmd(ctx, x, words));
   refuseDropped(ctx, ['pick', 'scope', 'who', 'same-as'], 'an answer to a question');
@@ -39,7 +40,7 @@ function readThing(ctx, x) {
   }
   const n = Number(raw);
   if (!Number.isInteger(n) || n < 1 || n > shown.options.length) refuse(`--read says how his words on ${name} read: as one of its options (${shown.options.map((o, i) => `${i + 1} ${o.choice}`).join(', ')}), or as anew, once it reads otherwise`);
-  if (onlyPicked(x) && n !== words.pick) refuse(`${name} goes out only when he picks that, and ${words.pick ? `his words may be read only as changing nothing about option ${words.pick}` : 'he picked nothing'}: anything else is shown to him anew`);
+  refuseReading(ctx, x, n, { pick: words.pick, words });
   if (!same) refuse(`${name} reads otherwise than he was shown it, so his words are no yes to it as it reads now: he is shown it anew`);
   const { choice, code } = shown.options[n - 1];
   const act = actOf(ctx, x, code, words.words, { ...words.said, pick: words.pick, words: words.words, read: n });

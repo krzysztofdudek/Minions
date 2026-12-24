@@ -152,6 +152,22 @@ test('an answer in words whose option asks for an act that already holds is sett
   assert.doesNotMatch(movesOf(e), /(?<![\w-])Q1(?!\w)/);
 }));
 
+test('an answer in words of an older record, which made its rule before anybody read it, stays listed until the console names the option whose act it asks for, or none', withEnv({ git: false }, (e) => {
+  board(e);
+  for (const n of [1, 2]) {
+    ask(e, ['--act', `1 accept ${n}`, '--act', `2 drop ${n}`]);
+    append(e.dir, { by: 'owner', words: 'take it, but soon' }, [
+      { do: 'answer', question: lastQuestion(e).id, text: 'take it, but soon', scope: ['once'] },
+      { do: 'decision', no: '+', text: 'Should the invoice work come in now? Answer: take it, but soon', scope: ['once'], answers: lastQuestion(e).id, meets: 'card' },
+    ]);
+    assert.match(movesOf(e), new RegExp(`Q${n} .*answer Q${n} --pick <n>\\|none`));
+  }
+  assert.match(e.ok(['answer', 'Q1', '--pick', '1', '--words', 'take it, but soon']), /^Q1: option 1 “take them” accepts “The invoice page”/m);
+  e.ok(['answer', 'Q2', '--pick', 'none', '--words', 'take it, but soon']);
+  assert.deepEqual([acts(e, 'card.accept').map((x) => x.words), acts(e, 'card.mark'), acts(e, 'decision').length], [['take it, but soon'], [], 2]);
+  assert.doesNotMatch(movesOf(e), /(?<![\w-])Q[12](?!\w)/);
+}));
+
 test('picking the option the work goes on with through an agent does its act; weighty acts are flagged', withEnv({ git: false }, async (e) => {
   board(e);
   e.ok(['set', 'runner.worker.cmd', 'true {prompt}', '--words', 'w']);

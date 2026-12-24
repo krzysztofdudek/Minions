@@ -39,7 +39,7 @@ An option he picked and nothing more settles a question at once. His own words, 
 
 The command says how it read his words: tell him that in one line, so he can correct you. The first reading stands; when another lead was first, you are told and nothing is recorded.
 
-What cannot be taken back, and a text that goes out, is only ever picked. Words alone are no yes there, and you cannot read them as an option or a rule: ask anew, or change the text. Words beside an option may only be read as that same option, when they change nothing about it; until you read them the option is not carried out.
+What cannot be taken back, and a text that goes out, is only ever picked. Words alone are no yes there, and `--read` refuses to make them an option or a rule, whether he wrote them elsewhere or said them to you. He did pick it, in so many words, with the whole text before him: record the pick, `answer Q31 --pick <n>` or `duty agree O3 --read <mark>`. He did not: ask anew, or change the text. Words beside an option may only be read as that same option, when they change nothing about it; until you read them the option is not carried out.
 
 Until his words are read, `answer` without `--read`, `withdraw`, `accept`, `drop`, `defer`, `tick` and `duty agree` on that thing are refused, and print the commands that read them.
 

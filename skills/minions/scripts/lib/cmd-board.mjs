@@ -56,7 +56,7 @@ import { parseWindow } from './windows.mjs';
 import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
 import { refuseUnsent, itemStageText } from './owed.mjs';
-import { onlyPicked, readingCmd, recordWords, refuseUnread, stillUnread, wordsToRead } from './spoken.mjs';
+import { readingCmd, recordWords, refuseReading, refuseUnread, stillUnread, wordsToRead } from './spoken.mjs';
 import { readDraft, recordDraft, strangerStreak, siftChange } from './sift.mjs';
 import { followEdits, followLine } from './relink.mjs';
 import { takeBrings, refuseCardText, bringsEdit, asNamed, namesToo, unnamedLine, shapeCmd, namesOnly } from './bring.mjs';
@@ -3068,12 +3068,12 @@ function readArg(ctx, q) {
   return rule ? { rule } : { option: n };
 }
 
-// The lead reads words of his that are on the record. Where only a pick decides, his words beside it may be read as changing nothing, and as nothing else.
+// the lead reads words of his that are on the record
 function readsWords(ctx, q, how, rest) {
   ctx.requireConsole(`recording how his words on Q${q.no} read`);
   const words = wordsToRead(ctx, q);
   if (rest.length) throw new Refusal(`his words on Q${q.no} are on the record already, and the reading takes them from there; nothing is recorded`, readingCmd(ctx, q, words));
-  if (onlyPicked(q) && how.option !== words.pick) throw new Refusal(`Q${q.no} is about what cannot be taken back, so only an option he picked decides it, and ${words.pick ? `his words may be read only as changing nothing about option ${words.pick}` : 'he picked none'}: anything else is asked anew; nothing is recorded`, readingCmd(ctx, q, words));
+  refuseReading(ctx, q, how.option ?? 'rule', { pick: words.pick, words });
   ctx.actWith(words);
   return words;
 }
@@ -3105,7 +3105,7 @@ export function cmdAnswer(ctx) {
   if (!how) {
     refuseUnread(ctx, q);
     refuseDropped(ctx, ['at'], 'a reading of his words, with --read');
-  } else if (!spoken && how.rule && onlyPicked(q)) throw new Refusal(`Q${q.no} is about what cannot be taken back, so only an option he picked decides it and no rule is read out of his words: ask him anew; nothing is recorded`, ctx.cmd(`ask "<what he is asked now>" --instead Q${q.no}`));
+  }
   if (q.answer && !how && pickRaw != null && !rest.length) {
     refuseDropped(ctx, ['who', 'scope', 'same-as'], 'the answer of a question still open');
     return settlePick(ctx, q, pickRaw);
@@ -3113,6 +3113,7 @@ export function cmdAnswer(ctx) {
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope … --words "<the owner's exact words>"`));
   const withdrawn = ctx.board().withdrawnOf(q);
   if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so there is nothing to answer${!withdrawn.final ? '; it comes back when a card it holds is reopened' : ''}`, ctx.cmd(`show Q${q.no}`));
+  if (how && !spoken) refuseReading(ctx, q, how.option ?? 'rule');
   if ((q.to === 'owner' || how) && !spoken) ctx.requireOwner('answer', `the answer to Q${q.no}`);
   const went = wentOnWith(ctx.board(), q);
   if (pickRaw != null && q.to !== 'owner' && !went.length) throw new Refusal(`--pick is the owner's pick of an option: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['pick'] }));
@@ -3122,6 +3123,7 @@ export function cmdAnswer(ctx) {
   if (his && how?.rule && rest.length && rest.join(' ').trim() !== his.trim()) throw new Refusal(`the rule is made in his exact words, and "${cut(rest.join(' '), 80)}" is not what he said: leave it out; nothing is recorded`, `${ctx.m} answer Q${q.no} --read rule --words "…"`);
   if (his && !how && pickRaw == null && rest.length && !(q.to === 'lead' && ownerQuestionPointedAt(ctx, q, rest.join(' ')))) return keepWords(ctx, q);
   const pick = how?.option ?? (pickRaw == null ? spoken?.pick ?? null : !went.length && !how ? pickArg(ctx, q, pickRaw) : pickArg(ctx, q, pickRaw, { none: true, max: q.options.length || (q.default ? 1 : 0) }));
+  if (spoken?.pick && pick !== spoken.pick && !how.option) throw new Refusal(`he picked option ${spoken.pick} of Q${q.no} beside his words, and --pick ${pickRaw} says he picked otherwise: leave --pick out; nothing is recorded`, ctx.retry('', { drop: ['pick'] }));
   const picked = pick ? q.options[pick - 1] ?? q.default : null;
   if (his && pickRaw != null && !pick && !how?.rule) throw new Refusal(`his words name none of the options of Q${q.no}, so say how they read: as a rule in his exact words with --read rule, or as a question back, asked anew with ${ctx.m} ask --instead Q${q.no}; nothing is recorded`, ctx.retry('--read rule'));
   const text = rest.join(' ') || (how?.rule ? his : picked ?? '');
@@ -3144,7 +3146,8 @@ export function cmdAnswer(ctx) {
   const option = !how?.rule && pick && q.options[pick - 1] != null ? pick : null;
   const acting = !ctx.draft && !!(option && q.acts[option - 1]);
   const read = his && (spoken || !ctx.saidBy) ? (how?.rule ? 'rule' : pick || undefined) : undefined;
-  const ruling = how?.rule ? `${picked != null ? `${picked}, and in his words: ` : ''}${his}` : text;
+  // what a lead says his recorded words go with is not what he picked, so it stands in no rule of his
+  const ruling = how?.rule ? `${picked != null && (!spoken || spoken.pick) ? `${picked}, and in his words: ` : ''}${his}` : text;
   const written = ctx.append([
     { do: 'answer', question: q.id, text, scope, who, pick: option ?? undefined, acting: acting || undefined, undo: against.length > 0 || undefined, said: ctx.saidBy ?? undefined, read, of: spoken?.id, ...(ctx.isOwner && !fromLead(ctx) ? { take: true } : {}) },
     ...scopes.map((s) => ({ do: 'decision', no: NEXT, text: `${q.text} Answer${from ? ` from ${from}` : ''}: ${ruling}`, scope: s, answers: q.id, meets: 'card' })),

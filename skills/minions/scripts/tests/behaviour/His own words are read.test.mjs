@@ -197,29 +197,60 @@ test('on a record that holds only what stands the first reading of two computers
 
 test('what cannot be taken back and a text that goes out are never read out of words: beside an option his words may only change nothing, and the act waits for that', withEnv({ git: false }, (e) => {
   const m = board(e);
-  const matter = e.matter('write to alice');
-  const permanent = (question) => {
-    fs.writeFileSync(path.join(m.dir, 'q.json'), JSON.stringify({ short: question, text: question, context: 'The old orders are gone for good.', permanent: true, weight: 0,
-      options: [{ choice: 'Delete them', leads: 'They are gone.', recommended: 'Nobody reads them.' }, { choice: 'Keep them', leads: 'They stay.' }] }));
-    m.ok(['ask', '--file', 'q.json', '--nothing-waits', '--scope', 'once']);
-    return waits(m).find((w) => w.shown.text === question);
-  };
-  const said = { 'a question': permanent, 'a text': (words) => text(m, matter, words) };
-  for (const [name, make] of Object.entries(said)) {
-    const alone = make(`Delete the orders of May, ${name}?`);
-    saying(m, alone, 'fine, go on');
-    for (const how of ['1', '2', 'rule']) refused(e, m, ['answer', alone.item, '--read', how, '--at', AT], /only an option he picked|goes out only when he picks|takes no rule/);
+  const letter = e.matter('write to alice');
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July'];
+  const permanent = () => asked(m, `Should the orders of ${months.shift()} go for good?`, { permanent: true });
+  const goingOut = () => text(m, letter, `We are closed in ${months.shift()}.`);
+  const kinds = [
+    { make: permanent, no: /only an option he picked decides it/, two: /--pick (<n>|1) --words "…" {3}or {3}.*--instead Q/, ways: ['1', '2', 'rule'],
+      still: (x) => [card(m, x.slow).column, !!card(m, x.page).blocked, m.json(['list', 'decisions', '--all']).decisions.length], before: ['ready', true, 0] },
+    { make: goingOut, no: /goes out only when he picks that|takes no rule/, two: /duty agree O\d+ --read <mark> --words "…" {3}or {3}.*duty edit O/, ways: ['1', '2', 'rule', 'anew'],
+      still: (x) => /agreed by the owner|skipped/.test(m.ok(['duties', '--all']).split('\n').find((line) => line.includes(x.item))), before: false },
+  ];
+  for (const { make, no, two, ways, still, before } of kinds) {
+    const heard = make();
+    const listed = waits(m).length;
+    const inChat = (...args) => assert.match(refused(e, m, ['answer', heard.item, ...args, '--words', 'hm, whatever you think'], no), two);
+    for (const how of ways) inChat('--read', how);
+    inChat('fine, go on', '--read', '1');
+    if (make === permanent) for (const pick of ['1', 'none']) inChat('--read', 'rule', '--pick', pick);
+    assert.deepEqual([still(heard), waits(m).length], [before, listed]);
 
-    const beside = make(`Delete the orders of June, ${name}?`);
+    const written = [[heard, (x) => saying(m, x, 'fine, go on')]];
+    if (make === permanent) written.push([make(), (x) => m.ok(['answer', x.item, 'fine, go on', '--words', 'fine, go on'])]);
+    for (const [x, write] of written) {
+      write(x);
+      const { at } = saying(m, x, 'fine, go on').said;
+      for (const how of ['1', '2', 'rule']) refused(e, m, ['answer', x.item, '--read', how, '--at', at], no);
+      for (const how of ['1', 'rule']) refused(e, m, ['answer', x.item, '--read', how, '--words', 'fine, go on'], /which no lead has read/);
+      assert.deepEqual(still(x), before);
+    }
+
+    const beside = make();
     saying(m, beside, 'and thank you', { pick: 1 });
     refused(e, m, ['answer', beside.item, '--read', '2', '--at', AT], /only as changing nothing about option 1/);
-    assert.equal(saying(m, beside, 'and thank you').said.done, null);
+    refused(e, m, ['answer', beside.item, '--read', 'rule', '--at', AT], /only as changing nothing about option 1|takes no rule/);
+    assert.deepEqual([still(beside), saying(m, beside, 'and thank you').said.done], [before, null]);
     read(m, beside, 1);
+    assert.notDeepEqual(still(beside), before);
   }
-  assert.match(m.ok(['duties', '--all']), /June, a text\?" · agreed by the owner/);
-  const chat = permanent('Delete the orders of July?');
-  refused(e, m, ['answer', chat.item, '--read', 'rule', '--words', 'fine, go on'], /only an option he picked/);
-  m.ok(['answer', chat.item, '--pick', '1', '--words', 'yes, delete them']);
+  const picked = permanent();
+  m.ok(['answer', picked.item, '--pick', '1', '--words', 'yes, delete them']);
+  assert.equal(card(m, picked.slow).column, 'dropped');
+}));
+
+test('a lead that reads his words as a rule cannot put another option in the place of the one he picked, and what the lead names stands in no rule of his', withEnv({ git: false }, (e) => {
+  const m = board(e);
+  const q = asked(m);
+  saying(m, q, WORDS, { pick: 1 });
+  for (const pick of ['2', 'none']) refused(e, m, ['answer', q.item, '--read', 'rule', '--pick', pick, '--at', AT], /he picked option 1 of Q\d+ beside his words/);
+  read(m, q, 'rule', '--pick', '1');
+  assert.ok(rulesOf(m, q)[0].text.endsWith(`Leave them out, and in his words: ${WORDS}`));
+
+  const alone = asked(m, 'Should the mail leave out old orders?');
+  saying(m, alone, WORDS);
+  read(m, alone, 'rule', '--pick', '2');
+  assert.equal(rulesOf(m, { text: 'Should the mail' })[0].text, `Should the mail leave out old orders? Answer from ${PERSON}: ${WORDS}`);
 }));
 
 test('next, the watch and the lead\'s thread name words of his that no lead has read, with them and the commands that read them, until one has', withEnv({ git: false }, async (e) => {

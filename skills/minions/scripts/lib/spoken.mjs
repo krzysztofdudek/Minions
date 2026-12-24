@@ -10,8 +10,10 @@ const OR = '   or   ';
 
 export const nameOfThing = (b, x) => (x.kind_ === 'card' ? `card ${x.no}` : b.label(x));
 
-// what cannot be taken back, and a text that goes out, is only ever picked: words choose nothing there and change nothing
-export const onlyPicked = (x) => x.kind_ === 'duty' || !!x.asked?.permanent;
+// What cannot be taken back, and a text that goes out, is only ever picked: words choose nothing there, and beside an option he picked they may be read as that option alone,
+// so as changing nothing about it. read: the number of an option, or 'rule'; pick: the option he picked beside them.
+const onlyPicked = (x) => x.kind_ === 'duty' || !!x.asked?.permanent;
+const mayRead = (x, read, pick) => !onlyPicked(x) || (!!pick && read === pick);
 
 const besideOption = (x, words) => {
   if (!words.pick) return '';
@@ -26,13 +28,26 @@ export function saidLine(b, x, words) {
 // a text or a card that was changed since he answered it
 export const readsOtherwise = (ctx, x, words) => waitingNow(ctx, ctx.board(), x).print !== words.said.print;
 
+// Every way in that reads his words asks here before it writes anything. `words`: the ones on the record; without them the lead reads what he said in a chat.
+export function refuseReading(ctx, x, read, { pick = null, words = null } = {}) {
+  if (mayRead(x, read, pick)) return;
+  const name = nameOfThing(ctx.board(), x);
+  const text = x.kind_ === 'duty';
+  const only = `${name} ${text ? 'goes out only when he picks that' : 'is about what cannot be taken back, so only an option he picked decides it'}`;
+  const how = pick ? `his words may be read only as changing nothing about option ${pick}` : words ? 'he picked none' : 'his words in a chat are never read as one';
+  const anew = text ? 'the text is changed and shown to him anew' : 'he is asked anew';
+  if (words) throw new Refusal(`${only}, and ${how}: for anything else ${anew}; ${NOTHING}`, readingCmd(ctx, x, words));
+  throw new Refusal(`${only}, and ${how}. When he did pick it, in so many words, under the whole text, record that as his pick; when he did not, ${anew}; ${NOTHING}`,
+    text ? `${ctx.m} duty agree ${name} --read <mark> --words "…"${OR}${ctx.m} duty edit ${name} "<the new text>"` : `${ctx.m} answer ${name} --pick ${pick ?? '<n>'} --words "…"${OR}${ctx.m} ask "<what he is asked now>" --instead ${name}`);
+}
+
 // the commands that record how they read, each ready to run once its <…> is filled in
 function readingCmds(ctx, x, words) {
   const b = ctx.board();
   const label = b.label(x);
   const at = `--at ${momentOfWords(words)}`;
   const as = (read, more = '') => `${ctx.m} answer ${label} --read ${read}${more} ${at}`;
-  const picked = onlyPicked(x);
+  const picked = !mayRead(x, 'rule');
   if (x.kind_ !== 'question') {
     const option = picked ? words.pick : '<n>';
     // once it reads otherwise his words fit nothing he is shown now

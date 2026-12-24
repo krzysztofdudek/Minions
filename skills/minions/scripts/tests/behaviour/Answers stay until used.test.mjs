@@ -77,7 +77,7 @@ test('the tick he answered in his own words waits for every card filed from that
   e.ok(['done', page, '--note', 'made', ...YES]);
   e.ok(['ask', 'Does the spring page look right?', ...TWO_WAYS, '--tag', 'spring']);
   const said = 'the title is too small and the colour is wrong';
-  e.ok(['answer', 'Q1', said, '--words', said], AT_LEAD);
+  e.ok(['answer', 'Q1', '--read', 'rule', '--words', said], AT_LEAD);
   const filed = (what) => e.ok(['add', what, '--result', 'record', '--plain', 'It is.', '--why', 'he said so', '--from', 'Q1', ...YES]).match(/^(\d+) /m)[1];
   const waiting = [filed('a bigger title'), filed('another colour'), filed('a wider page')];
   for (const card of waiting) {
