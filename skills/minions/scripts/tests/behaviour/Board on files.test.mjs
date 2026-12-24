@@ -227,6 +227,15 @@ const SHORT = {
     { do: 'tag', tag: 'web', state: 'open', why: 'so' },
     { do: 'card.edit', card: leaf, set: { criteria: [{ text: 'it is wet', by: 'see' }] }, tests: 'own' },
   ],
+  'a question about a tag that was closed is open again with a card of that tag': (leaf) => [
+    { do: 'tag', tag: 'web', title: 'web', criteria: [], state: 'open', declare: true },
+    { ...WORK, from_cards: [leaf], tags: ['web'] },
+    { do: 'question', no: 1, text: 'which broom?', options: [{ choice: 'the old' }, { choice: 'the new' }], recommend: 1, because: 'it is there', waits: 'held', tags: ['web'], to: 'owner', ...BY_LEAD },
+    { do: 'card.done', cards: ['old.2'], note: 'there', ...BY_LEAD },
+    { do: 'card.see', cards: ['old.2'], note: 'so', ...BY_LEAD, by: 'r9' },
+    { do: 'tag', tag: 'web', state: 'closed', why: 'so' },
+    { do: 'card.return', card: 'old.2', why: 'it is lost' },
+  ],
   'a requirement whose title changes after it was dropped is read again, though its criteria are still told for the earlier text': (leaf) => [
     { do: 'card.mark', cards: [leaf], state: 'dropped', why: 'so' },
     { do: 'card.edit', card: leaf, set: { title: 'the yard is swept daily' }, tests: 'own' },

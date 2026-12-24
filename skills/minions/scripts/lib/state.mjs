@@ -2645,7 +2645,7 @@ export class Board {
       const decided = this.decidedByTick(q);
       if (decided) return decided;
       const over = about.overSince(this, q);
-      return over ? { why: `every card it holds (${over.map((c) => c.no).join(' ')}) is dropped or done` } : null;
+      return over ? { why: `every card it holds (${over.map((c) => c.no).join(' ')}) is dropped or done`, cards: over } : null;
     });
   }
 
