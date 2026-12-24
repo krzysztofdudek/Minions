@@ -631,6 +631,29 @@ export class Board {
     return !!x && (OPEN_BATCH.has(x.state) || (x.state === 'landed' && !x.reverted));
   }
 
+  // Two clones may file a card each for the same criteria before either hears of the other, and the second card is dropped then. A batch opened on it by that
+  // time would bring the same work a second time.
+  secondBatches() {
+    return this.m('secondBatches', () => {
+      const out = [];
+      const live = [...this.batches.values()].filter((x) => this.liveBatch(x));
+      for (const c of this.cards.values()) {
+        const first = c.mark === 'dropped' && c.twinOf ? this.cards.get(c.twinOf) : null;
+        if (!first || first.mark === 'dropped') continue;
+        const theirs = live.filter((x) => x.active.includes(first.id));
+        for (const x of live.filter((y) => y.active.includes(c.id))) {
+          const open = OPEN_BATCH.has(x.state) ? [x] : theirs.filter((y) => OPEN_BATCH.has(y.state));
+          if (open.length) out.push({ card: first, dropped: c, batches: [...theirs, x], open, landed: OPEN_BATCH.has(x.state) ? null : x });
+        }
+      }
+      return out;
+    });
+  }
+
+  secondOf(batch) {
+    return this.secondBatches().find((t) => t.open.some((x) => x.id === batch.id)) ?? null;
+  }
+
   slotBatches() {
     return this.openBatches().filter((x) => !this.prWaits(x) && !this.landsByEngine(x) && !this.answerWait(x) && !this.cardWait(x));
   }
@@ -2958,6 +2981,11 @@ export function cardsPhrase(cards) {
 // what a probe says of the cards it guards: "card 1: about page", "cards 1 and 2: about page · contact page"
 export function guardText(cards) {
   return `${cardsPhrase(cards)}: ${cards.map((c) => c.title).join(' · ')}`;
+}
+
+export function secondText({ card, dropped, open, landed }) {
+  const why = landed ? `B${landed.no} brought them to the target already` : `card ${dropped.no} was dropped as the later of the two`;
+  return `cards ${card.no} and ${dropped.no} name the same criteria, filed in two places: ${why}, so ${open.map((x) => `B${x.no}`).join(' and ')} cannot land: cancel it`;
 }
 
 // the fix the tool files for a check red on the target: it stands before every card with a priority, and no command sets it

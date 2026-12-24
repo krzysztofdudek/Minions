@@ -182,6 +182,7 @@ export const LIST = {
       'a requirement whose agreement was taken back waits for the yes of the owner, and one he agreed after that reads agreed by him': 'older',
     },
     'programs/Two clones open one card.test.mjs': {
+      'a batch opened on the card that the sync then drops as the later one does not land, and next shows the command that cancels it': 'gone',
       'two clones whose engines open a card for the same criteria before either has heard of the other hold one card after their sync': 'asked',
     },
     'programs/engine-agents-next.test.mjs': {

@@ -47,6 +47,11 @@ function unlanded(ctx, b, nowMs) {
   return out;
 }
 
+const secondWaits = (ctx, b) => b.secondBatches().map((t) => ({
+  kind: 'twin', key: `twin:${t.card.id}`, ref: t.card.id, cards: [t.card.id], since: [...t.batches].sort((x, y) => x.n - y.n).at(-1).at,
+  what: `${t.open.map((x) => `B${x.no}`).join(' and ')} for what card ${t.card.no} brings too`, move: ctx.cmd(`cancel B${t.open.at(-1).no} --why "…"`),
+}));
+
 // a T3 thread that changed this recently is never silent, whatever agent.silent is set to
 const THREAD_FRESH = 10 * 60000;
 
@@ -116,7 +121,7 @@ export function isCardWait(x) {
 // what waits with nobody holding it, the longest first: once it has waited wait.limit minutes, the watch sends it to the lead
 export function unheldWaits(ctx, nowMs = clockMs()) {
   const b = ctx.board();
-  const known = [...unlanded(ctx, b, nowMs), ...silentAgents(ctx, b, nowMs)];
+  const known = [...unlanded(ctx, b, nowMs), ...secondWaits(ctx, b), ...silentAgents(ctx, b, nowMs)];
   return timed(b, [...known, ...unheldCards(ctx, b, known, nowMs)], nowMs);
 }
 

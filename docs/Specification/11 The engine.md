@@ -91,6 +91,7 @@ Then, in order:
    With no `engine.tags` none is filed.
    A card dropped leaves its criteria with no unfinished card, so the next round files one again.
    When the engines of two clones file for the same criteria before either heard of the other, the card the record orders second is dropped, naming the first.
+   A batch already opened on the dropped card does not land, and `next` shows the command that cancels it (3.3).
    A leaf of a repository with no checkout on this machine gets no card here: the engine says which requirements wait for which checkout, once, and files the cards of the others.
    A leaf the tool refuses to file for any other reason is told with its number, once, and the next leaf is tried; neither ends the round.
 3. **Reviews before landing.**

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { earlierText, renameMove } from './rewording.mjs';
-import { byRank, isProposal, staleDocumentText } from './state.mjs';
+import { byRank, isProposal, secondText, staleDocumentText } from './state.mjs';
 import { isMatter, filedMatter, matterRule, ideaStep } from './door.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
@@ -475,6 +475,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
   const numberer = b.numbering;
   const waiting = b.mode === 'shared' ? [...b.cards.values()].filter((c) => typeof c.no === 'string') : [];
   if (waiting.length && numberer && numberer.writer === writerId(ctx.root)) add(`card${waiting.length > 1 ? 's' : ''} ${waiting.map((c) => c.no).join(' ')} filed in another clone wait${waiting.length > 1 ? '' : 's'} for a number`, `${m} renumber`, { engine: true });
+  for (const t of b.secondBatches()) add(secondText(t), `${m} cancel B${t.open.at(-1).no} --why "…"`, { engine: false });
   if (b.dups.length) add(`${b.dups.length} duplicate number${b.dups.length > 1 ? 's' : ''} from two writers`, `${m} renumber`, { engine: false });
   if (engineOn) return moves.filter((x) => !x.engine);
   return moves;

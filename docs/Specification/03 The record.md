@@ -88,6 +88,7 @@ A clone whose `clone` event has not travelled yet files after the ones it knows.
 Wherever a card is named, by a person or in a report, an exhibit, a reviewer's finding, or a link to a card of another board (`<board>#gaia-3`), its label works as its number does; a tag that looks like a label (`phase-2`) stays a tag while no card carries that label.
 A card that a report returned to Ready (missing, or stuck in a record written before a stuck card waited in its batch) and that a new batch then takes leaves the batch it came from while that batch is open: waiting until the old batch lands or is cancelled would hold an answered card behind the other cards of that batch.
 The old batch no longer lists the card: `show <B>` prints `left: card 12 went to B4 at <time>` under its cards, its worker's brief has a section `Cards that left this batch` that names the card, where it went and, while they are on the branch, its commits with the `git revert` that takes them out, its report ignores the card (`card 12 not in B3: ignored`) and skips an exhibit of it, and its landing does not carry the card's work (7.7).
+When the engines of two clones file a card each for the same criteria (11.1, step 2e), a batch opened on the card that is then dropped as the later one does not land, `next` shows `cards 7 and 1008 name the same criteria, filed in two places: …, so B1001 cannot land: cancel it`, and when that batch had landed already, a batch open on the first card is held instead.
 
 ### 3.4 Event types
 

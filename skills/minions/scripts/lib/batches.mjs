@@ -28,7 +28,7 @@ import { tagsOf } from './tags.mjs';
 import { windowsText } from './windows.mjs';
 import { fileRed, filedLines, unfiledText, nameCheckCmd, sameTest } from './backing.mjs';
 import { notIntegratedLine } from './health.mjs';
-import { isProposal, carriedText, twoCarriersText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinsOf, staleDocumentText, changeCards, changeParts } from './state.mjs';
+import { isProposal, carriedText, twoCarriersText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, secondText, twinsOf, staleDocumentText, changeCards, changeParts } from './state.mjs';
 import { forceText, lackText, rewriteLines, tellReadAgain, readingAgainKeys, changesOfCard } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { engineDriver, drivenElsewhere, engineStartsText } from './engine.mjs';
@@ -1198,6 +1198,11 @@ function reportBatch(ctx, batch, data) {
   }
   b = ctx.board();
   batch = b.batches.get(batch.id);
+  const second = b.secondOf(batch);
+  if (second) {
+    lines.push(`B${batch.no} reported, held: ${secondText(second)}`, `next: ${ctx.cmd(`cancel B${second.open.at(-1).no} --why "…"`)}`);
+    return { lines, batch };
+  }
   if (b.needsReview(batch)) {
     const described = describedText(b, batch);
     if (described) lines.push(described);
@@ -2685,6 +2690,8 @@ function landBatch(ctx, batch, { auto = false, named = null, lockWait, turn, hel
   if (batch.state === 'landed') throw new Refusal(`B${batch.no} landed already at ${short(batch.landed.commit)}`, ctx.cmd(`show B${batch.no}`));
   if (batch.state !== 'reported') throw new Refusal(`B${batch.no} is not reported (${batch.state})`, ctx.cmd(`report B${batch.no}`));
   if (ctx.board().needsReview(batch)) throw new Refusal([`B${batch.no} needs a review before it lands`, describedText(ctx.board(), batch)].filter(Boolean).join(': '), ctx.cmd(`review B${batch.no}`));
+  const second = ctx.board().secondOf(batch);
+  if (second) throw new Refusal(secondText(second), ctx.cmd(`cancel B${second.open.at(-1).no} --why "…"`));
   refuseOrphan(ctx, batch, 'not landed');
   const away = ctx.awayBatch(batch);
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
@@ -2820,7 +2827,7 @@ function reportedAt(x) {
 function joins(ctx, batch, repoDir) {
   const b = ctx.board();
   if (batch.state !== 'reported' || batch.here || (batch.result ?? 'merge') !== 'merge' || batch.busy || !batch.tip || !batch.branch) return false;
-  if (b.needsReview(batch) || b.batchHold(batch) || b.orphanOf(batch) || b.standsOn(batch) || ctx.awayBatch(batch)) return false;
+  if (b.needsReview(batch) || b.batchHold(batch) || b.secondOf(batch) || b.orphanOf(batch) || b.standsOn(batch) || ctx.awayBatch(batch)) return false;
   if (!batch.worktree || !fs.existsSync(batch.worktree) || uncommitted(ctx, batch).length || !revParse(repoDir, batch.tip)) return false;
   return !leftCommits(b, batch, repoDir, batch.tip).length;
 }
