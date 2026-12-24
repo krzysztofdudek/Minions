@@ -77,7 +77,7 @@ export function boardState({ cwd, env }) {
   return lazy({
     n: () => b.n,
     record: () => acts(),
-    words: () => b.ownerWords(b.since.n),
+    words: () => b.ownerSentences(b.since),
     said: () => acts().flatMap((e) => {
       if (e.do === 'batch.report') return [`${b.label(e.batch)} reported by ${/^w\d+$/.test(e.by) ? 'worker ' : ''}${e.by}`];
       if (e.do === 'batch.stand') return [`${b.label(e.agent)} stood down on ${b.label(e.batch)}: ${e.carrier ?? 'its carrier'} carries it`];

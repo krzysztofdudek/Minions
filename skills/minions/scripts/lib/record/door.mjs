@@ -35,7 +35,7 @@ import { pastLog } from './domain/machine.mjs';
 import { gitStore, newRecord, SEEN } from './adapters/store/git.mjs';
 import { gitRemote } from './adapters/remote/git.mjs';
 
-export { homeOf, isOfMachine } from './domain/settings.mjs';
+export { homeOf, isOfMachineAlone } from './domain/settings.mjs';
 
 const local = (root, ...parts) => path.join(root, REC, 'local', ...parts);
 const recordDir = (root) => path.join(root, REC, 'record');

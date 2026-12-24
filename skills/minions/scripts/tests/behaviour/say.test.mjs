@@ -7,7 +7,7 @@ import { ENV } from '../sync-kit.mjs';
 import { AT, PERSON, asked, boardOn, callOf, rulesOf, say, shared, told } from '../Say kit.mjs';
 
 const column = (m, no) => m.json(['show', String(no)]).column;
-const done = (q, pick, at = AT) => ({ person: PERSON, at, print: q.print, pick, words: null, files: [], signed: null, read: null, refused: null, taken: null, used: null });
+const done = (q, pick, at = AT) => ({ person: PERSON, at, print: q.print, pick, words: null, files: [], signed: null, read: null, refused: null, taken: null, used: null, ends: true });
 
 test('say records the option picked with who picked it and when, makes the rule, frees the card and does what the option does, and the same call again gives back the answer that stands and records nothing more', withEnv({ git: false }, (e) => {
   e.board('g');

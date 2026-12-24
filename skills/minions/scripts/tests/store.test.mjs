@@ -13,8 +13,10 @@ test('acts carry ids, a logical clock and the numbers of what they file', withEn
   const evs = e.events();
   const writer = fs.readFileSync(path.join(e.dir, '.minions', 'local', 'writer'), 'utf8').trim();
   assert.match(writer, /^[a-z0-9]{8}$/);
-  assert.deepEqual(evs.map((x) => x.id), evs.map((x, i) => `${writer}.${i + 1}`));
-  assert.deepEqual(evs.map((x) => x.n), evs.map((x, i) => i + 1));
+  const seqs = evs.map((x) => Number(x.id.slice(writer.length + 1)));
+  assert.ok(evs.every((x) => x.id.startsWith(`${writer}.`)) && seqs.every((n, i) => !i || n > seqs[i - 1]), String(seqs));
+  // the engine's tags are this machine's own: that act is not counted with those of the board, so the next one takes its place there
+  assert.deepEqual(evs.map((x) => x.n), [1, 2, 2, 3]);
   const adds = evs.filter((x) => x.do === 'card.add');
   assert.deepEqual(adds.map((x) => x.no), [1, 2]);
   assert.equal(adds[0].by, 'owner');

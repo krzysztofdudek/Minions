@@ -21,7 +21,7 @@ const MARK = '~';
 const STAMP = /^(n|at|by|via|person|words|id|no|kind_)$|[a-z](N|At)$/;
 const WORKED_OUT = new Set([
   'thing', 'agreed', 'said', 'standing', 'held', 'did', 'aside', 'whence', 'linked', 'untouched', 'reread', 'refs', 'proof', 'released', 'stuck', 'twinOf',
-  'holder', 'over', 'tickWhen', 'cut', 'cuts', 'classGiven', 'handedBack', 'was', 'ahead', 'readAgain', 'awaitsProof', 'account', 'touched', 'heldThen',
+  'holder', 'over', 'tickWhen', 'cut', 'cuts', 'classGiven', 'handedBack', 'demoted', 'was', 'ahead', 'readAgain', 'awaitsProof', 'account', 'touched', 'heldThen',
   // lists that only grow by one entry of an act
   'items', 'sees', 'verdicts', 'exhibits', 'returns', 'findings', 'passed', 'knocks', 'rewrites', 'outs',
   // how a mark was given stands beside the mark, and so does who put a tag away first
@@ -393,7 +393,9 @@ export function clashes({ seen, meant, now, after, events }) {
     }
     const here = [];
     differ(of.slice(0, 3), [], here, kind);
-    for (const met of here) add(id, { how: 'changed', path, inside, thing, ...met });
+    // an edit made while the requirement was proposed takes back a yes given meanwhile to the text before it: the yes stands in no way of the edit
+    const takesBack = events.some((e) => e.do === 'card.edit' && e.proposed && e.card === id);
+    for (const met of here) if (!takesBack || met.place[0] !== 'accepted') add(id, { how: 'changed', path, inside, thing, ...met });
     if (left) add(id, { inside, thing, ...asLeft(left, () => ({ path }), changed(was, is, kind)) });
   }
   for (const [part, { at, of }] of parts) {

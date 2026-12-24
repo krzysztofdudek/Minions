@@ -171,7 +171,7 @@ export function planChanges(b) {
     const counts = {};
     for (const c of cards) for (const k of c.kinds) counts[k] = (counts[k] ?? 0) + 1;
     const others = {};
-    for (const e of b.ownerActs) {
+    for (const e of b.saidActs) {
       if (!b.isSince(e) || SHAPING.includes(e.do)) continue;
       const k = OTHER[e.do] ?? 'other';
       others[k] = (others[k] ?? 0) + 1;

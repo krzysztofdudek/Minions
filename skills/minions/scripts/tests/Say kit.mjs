@@ -58,9 +58,10 @@ export const gitOf = (dir) => path.join(dir, '.git');
 // lines the remote runs before it takes the writes a clone hands over: a push of the record runs no hook of the clone
 export const beforeTaken = (origin, lines) => hook(origin, 'pre-receive', lines);
 export const nothingBefore = (origin) => unhook(origin, 'pre-receive');
-// `pid`: a file that gets the id of the process, for a hook that ends it; `room`: how many blocks of 512 bytes a file it writes may hold
+// `pid`: a file that gets the id of the process, for a hook that ends it; `room`: how many blocks of 512 bytes a file it writes may hold;
+// git is then the machine's own, since the one that counts its starts (scripts/test.sh) writes a file that is longer than that
 export const inProcess = (e, m, args, { pid, room } = {}) => new Promise((resolve) => {
-  const [program, ...rest] = [...(room ? ['sh', '-c', `trap '' XFSZ; ulimit -c 0; ulimit -f ${room}; exec "$@"`, 'sh'] : []), process.execPath, SCRIPT, ...args];
+  const [program, ...rest] = [...(room ? ['sh', '-c', `trap '' XFSZ; ulimit -c 0; ulimit -f ${room}; PATH="/usr/bin:$PATH"; exec "$@"`, 'sh'] : []), process.execPath, SCRIPT, ...args];
   const child = track(spawn(program, rest, { cwd: m.dir, env: e.env({ MINIONS_WORKTREES: undefined }), stdio: ['ignore', 'pipe', 'pipe'] }));
   if (pid) fs.writeFileSync(pid, String(child.pid));
   let out = '';

@@ -132,15 +132,16 @@ test('difficulty: a finding of a review takes it; another value is refused befor
   assert.equal(e.thing('V1').verdict.findings[0].difficulty, 'hard');
 }));
 
-test('difficulty: a line the owner set stays, and is named, when a preset ships the same value; a line a preset wrote, or a default presets shipped before, is replaced', withEnv({}, (e) => {
+test('difficulty: a line the owner set stays, and is named, when a preset ships the same value; a line a preset wrote is replaced', withEnv({}, (e) => {
   e.board('g');
   e.ok(['runner', 'preset', 't3-workflow', ...words]);
   const owned = { mechanical: 'haiku effort=medium', ordinary: 'haiku effort=max', hard: 'opus effort=high', hardest: 'opus effort=xhigh' };
   for (const [d, v] of Object.entries(owned)) e.ok(['set', `agents.worker.${d}`, v, ...words]);
   e.ok(['set', 'agents.reviewer.hard', 'opus effort=max', ...words]);
   const out = e.ok(['runner', 'preset', 't3-workflow', ...words]);
-  assert.match(out, /^kept as you set them: agents\.worker\.mechanical, agents\.worker\.ordinary, agents\.worker\.hard, agents\.worker\.hardest$/m);
+  assert.match(out, /^kept as you set them: agents\.worker\.mechanical, agents\.worker\.ordinary, agents\.worker\.hard, agents\.worker\.hardest, agents\.reviewer\.hard$/m);
   const config = e.json(['config']);
   for (const [d, v] of Object.entries(owned)) assert.equal(config[`agents.worker.${d}`], v);
-  assert.equal(config['agents.reviewer.hard'], PRESETS['t3-workflow'].table.hard);
+  assert.equal(config['agents.reviewer.hard'], 'opus effort=max');
+  assert.equal(config['agents.reviewer.hardest'], PRESETS['t3-workflow'].table.hardest);
 }));

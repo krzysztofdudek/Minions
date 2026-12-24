@@ -1,4 +1,5 @@
 import { offText } from './live.mjs';
+import { cardMark } from './shown.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT, writerId, lookThere } from './store.mjs';
@@ -1862,11 +1863,20 @@ function refuseUnworded(ctx, cards) {
       : `do: leave it proposed; when work he ordered cannot be finished without it, ask him: ${ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks <cards>`)}`);
 }
 
+// his yes in the chat may name the text he read, by the mark the list shows with it
+function refuseOtherText(ctx, cards) {
+  const read = ctx.args.get('read');
+  if (read === undefined) return;
+  if (cards.length !== 1) throw new Refusal('--read names the text of one card: accept that card alone; nothing is recorded', ctx.cmd('owner'));
+  if (String(read).trim() !== cardMark(cards[0])) throw new Refusal(`card ${cards[0].no} does not read as he read it; nothing is recorded`, `do: show it to him as it reads now (${ctx.cmd('owner')}) and record his yes to that`);
+}
+
 export function cmdAccept(ctx) {
   const b = ctx.board();
   const select = ctx.args.has('select') ? selectCards(ctx, ctx.args.get('select')).cards : [];
   const listed = select.length && !ctx.args.pos.length ? [] : parseCards(ctx, ctx.args.pos, { all: () => b.cardsIn('ideas') });
   const cards = [...listed, ...select.filter((c) => !listed.includes(c))];
+  refuseOtherText(ctx, cards);
   refuseOpenNew(ctx, cards);
   refuseUnworded(ctx, cards);
   const ruled = new Map(ctx.isOwner ? [] : cards.filter((c) => isMatter(c) && !c.accepted).map((c) => [c.id, matterRule(b, c)]).filter(([, rule]) => rule));

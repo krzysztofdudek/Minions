@@ -33,7 +33,7 @@ test('a board that names its product repository sends a card that names none int
   m.ok(['set', 'worktrees', PATTERN, '--words', 'there']);
   m.ok(['repo', 'add', 'api', api]);
   m.ok(['repo', 'add', 'web', web]);
-  assert.match(m.ok(['set', 'product', 'api']), /^product = api$/m);
+  assert.match(m.ok(['set', 'product', 'api']), /^product = api · kept by the board$/m);
   m.ok(['add', 'the topic', '--kind', 'requirement', '--plain', 'It works.', '--words', 'w']);
   m.ok(['add', 'the parts', '--kind', 'requirement', '--from', '1', '--plain', 'They work.', '--c', '[see] they work', '--words', 'w']);
   for (const [area, repo] of [['n', []], ['w', ['--repo', 'web']], ['l', []]]) m.ok(['add', '--under', '2.1', '--area', area, ...repo, '--again', '--words', 'w']);
@@ -72,7 +72,7 @@ test('the product setting takes the name of a repository, or none, and refuses o
   assert.notEqual(refused.code, 0);
   assert.match(refused.all, /product is the name of a repository added with repo add, such as api, or none/);
   m.ok(['set', 'product', 'api']);
-  assert.match(m.ok(['set', 'product', 'none']), /^product = \(none\) \(was api\)$/m);
+  assert.match(m.ok(['set', 'product', 'none']), /^product = \(none\) \(was api\) · kept by the board$/m);
 })));
 
 test('naming the product repository after a batch took a card leaves that card in the repository its batch works, and a card no batch took yet goes into the product', oneLocalDay(withEnv({ git: false }, async (e) => {

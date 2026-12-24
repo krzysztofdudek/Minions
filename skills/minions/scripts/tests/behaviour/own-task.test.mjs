@@ -47,7 +47,7 @@ test('an agent proposes a task for the owner with its plain line and what it is 
   assert.match(e.ok(['add', 'ask legal', '--for', 'owner', '--plain', PLAIN, '--related', '1']), /^2 the owner's own task, proposed by lead: it waits for him to take it \(minions accept 2 --words "…"\) or drop it$/m);
   e.ok(['add', 'call the bank', '--for', 'owner', '--plain', PLAIN, '--why', 'the account']);
   assert.equal(e.json(['show', '2']).column, 'owner');
-  assert.match(e.ok(['owner']), /^\d+\. 2 ask legal \(proposed by lead\) {3}→ take it: minions accept 2 --words "…" · not yours: minions drop 2 --why "…" --words "…"\n {3}Only you reach production/m);
+  assert.match(e.ok(['owner']), /^\d+\. 2 ask legal \(proposed by lead\) {3}→ take it: minions accept 2 --read [0-9a-f]{8} --words "…" · not yours: minions drop 2 --why "…" --words "…"\n {3}Only you reach production/m);
   assert.equal(e.wrote(() => assert.equal(e.run(['drop', '3', '--why', 'no']).code, 1)), false, 'a task proposed to him is dropped only with his words, by the lead too');
   e.ok(['drop', '3', '--why', 'no', '--words', 'not mine']);
   assert.equal(e.json(['show', '3']).mark.words, 'not mine');

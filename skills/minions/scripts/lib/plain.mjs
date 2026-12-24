@@ -1,5 +1,4 @@
 import { hasWords, cut } from './util.mjs';
-import { KINDS } from './ids.mjs';
 import { keySpec } from './config.mjs';
 import { COMMANDS } from './commands.mjs';
 
@@ -9,9 +8,6 @@ export const QUESTION_HOW = 'it in the language of his own words here, for a per
 
 // the rule D895 of the owner, as short as the briefs' budget allows: the plain line before it leaves out the names it lists
 export const strangerHow = (to = 'the owner') => `Write to ${to} as to a stranger who knows only the product: what the thing is, why now, what each choice costs him; no card number, label, file, command or setting name. Not "Keep P12 of card 1482?" but "A slow invoice test runs on every change: keep it, or only before releases?"`;
-
-const ALIAS = '[a-z][a-z0-9]*(?:-[a-z0-9]+)*-';
-const ALIAS_LABELS = Object.values(KINDS).filter((k) => k.prefix).map((k) => `${k.prefix}${ALIAS}${k.prefix.toLowerCase()}`).join('|');
 
 // what a card, a batch or a task is called in the languages an owner most often writes in; the English words have rules of their own above
 const CARD_WORDS = [
@@ -25,12 +21,9 @@ const NOT_IN_WORD = '(?<![\\p{L}\\p{N}_])';
 const JARGON = [
   [/`/, 'a backtick'],
   [/\b(?:card|cards|batch|batches)\s+#?\d+/i, 'a card or batch number'],
-  [new RegExp(`\\b(?:[Cc]ards?|[Bb]atch(?:es)?)\\s+#?${ALIAS}\\d+\\b`), 'a card or batch number'],
   [new RegExp(`${NOT_IN_WORD}(?:${CARD_WORDS.join('|')})\\s+(?:nr\\.?\\s*|no\\.?\\s*|#)?\\d+(?![\\p{L}\\p{N}_]|[.,]\\d)`, 'iu'), 'a card or batch number'],
   [/(?:^|[\s(])#\d+\b/, 'a card number'],
-  [new RegExp(`(?:^|[\\s(])#${ALIAS}\\d+\\b`), 'a card number'],
   [/\b[BVQLPDRXC]\d+\b/, 'a label such as B12 or V3'],
-  [new RegExp(`\\b(?:${ALIAS_LABELS})\\d+\\b`), 'a label such as B12 or V3'],
   [/\b[\w-]+\.(?:mjs|cjs|js|jsx|ts|tsx|json|md|py|sh|ya?ml|html|css|toml|lock)\b/i, 'a file name'],
   [/(?:^|\s)--[a-z]/i, 'a command flag'],
   [() => new RegExp(`\\bminions\\s+(?:${Object.keys(COMMANDS).sort((x, y) => y.length - x.length).join('|')})\\b`), 'a command'],
@@ -77,7 +70,7 @@ export function plainProblem(text) {
 }
 
 export function ownerSample(b) {
-  const acts = b.ownerActs.filter((e) => typeof e.words === 'string' && e.words.trim().split(/\s+/).length >= 4);
+  const acts = b.saidActs.filter((e) => typeof e.words === 'string' && e.words.trim().split(/\s+/).length >= 4);
   const typed = acts.filter((e) => e.via !== 'board');
   const e = (typed.length ? typed : acts).at(-1);
   return e ? cut(e.words.replace(/\s+/g, ' ').trim(), 140) : null;

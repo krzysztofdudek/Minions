@@ -189,7 +189,8 @@ export function append(root, who, items, env) {
   return appendWith(root, who, () => items, env);
 }
 
-// The highest number an entry of this clone took in a draft. A draft may have reached the remote when nobody here knows it yet, so no other entry takes its ids.
+// The highest number an entry of this clone took. The count of the board says less: a draft may have reached the remote when nobody here knows it yet, and an act of
+// this machine alone is not counted there. No other entry takes these ids.
 const drafted = (root) => localDir(root, 'drafted');
 
 function draftedSeq(root) {
@@ -199,6 +200,8 @@ function draftedSeq(root) {
     return 0;
   }
 }
+
+const noteDrafted = (root, entries) => fs.writeFileSync(drafted(root), `${splitId(entries.at(-1).id)[1]}\n`);
 
 // the entries of a draft in one write, as long as the record is the one they were made on; false when something came since
 export function appendDraft(root, draft, env = process.env) {
@@ -291,6 +294,7 @@ function keepOfMachine(root, who, build, env) {
   const items = build(() => board) ?? [];
   if (items.length && !board.n && sharedLoop(root)) throw unsyncedClone(root);
   const written = stamped(items, who, env, { writer: writerId(root), n: board.n, seq: Math.max(draftedSeq(root), board.n), nextNo: numbersOf(board) });
+  if (written.length) noteDrafted(root, written);
   keepHere(root, written);
   hears?.(root, written);
   return written;
@@ -310,10 +314,9 @@ function appendBuilt(root, who, build, env, { dry, judge, held, draft, here }) {
     refuseClosed(board.closed);
     const items = build(latest) ?? [];
     if (items.length && !board.n && shared) throw unsyncedClone(root);
-    // the acts of one board are counted together, so the count tells an act of this writer from its others too
-    seq ??= shared ? Math.max(draftedSeq(root), board.n) : board.n;
+    seq ??= Math.max(draftedSeq(root), board.n);
     planned = stamped(entries.of(items), who, env, { writer, n: board.n, seq, nextNo: numbersOf(board) });
-    if (shared && planned.length) fs.writeFileSync(drafted(root), `${splitId(planned.at(-1).id)[1]}\n`);
+    if (planned.length && (shared || !dry)) noteDrafted(root, planned);
     if (dry || draft) return [];
     judge?.(latest, planned);
     return planned;

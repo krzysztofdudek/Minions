@@ -1,20 +1,20 @@
 import { newestWording } from './about.mjs';
 import { cmdAccept, cmdAnswer, cmdMark, cmdTick } from './cmd-board.mjs';
 import { cmdDuty, itemMark } from './owed.mjs';
-import { ownTasks, ownWaiting, textWaiting } from './views.mjs';
+import { ideaWaiting, ownerIdeas, ownTasks, ownWaiting, textWaiting } from './views.mjs';
 import { clockMs } from './clock.mjs';
 import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
 import { parseLabel } from './ids.mjs';
 import { git } from './git.mjs';
 import { momentOf } from './question-form.mjs';
-import { asksOf, questionItem, waitOf } from './shown.mjs';
+import { asksOf, cardMark, questionItem, waitOf } from './shown.mjs';
 import { appendDraft, withRecordLock } from './store.mjs';
 import { writeAtRemote } from './sync.mjs';
 import { leadOf } from './watch.mjs';
 import { LockHeld, nowIso, UsageError } from './util.mjs';
 
-// The option a person picked in another program, on a question, a text to agree or a task of his own on the owner's list. The answer is the one the command for that thing makes, drafted whole and then written as
+// The option a person picked in another program, on a question, a text to agree, a matter, a proposed requirement or a task of his own on the owner's list. The answer is the one the command for that thing makes, drafted whole and then written as
 // one act. That program goes by the codes given here, so each says exactly what became of the call.
 
 const no = (code, why, more = {}) => ({ code, said: null, ...more, why });
@@ -24,7 +24,7 @@ function callOf(a) {
   const [item, ...rest] = a.pos;
   const p = parseLabel(item ?? '');
   if (rest.length || !item) return { bad: 'say takes one thing of the owner\'s list' };
-  if (!['question', 'duty', 'card'].includes(p?.kind)) return { bad: `${item} is no question, text to go out or task of his own, and only those are answered by say` };
+  if (!['question', 'duty', 'card'].includes(p?.kind)) return { bad: `${item} is no question, text to go out, matter, proposed requirement or task of his own, and only those are answered by say` };
   if (a.has('words') || a.has('file')) return { bad: 'say takes the option he picked, and no words or files of his yet' };
   const print = a.get('print');
   if (!print) return { bad: 'say needs the print the question was shown with: --print <print>' };
@@ -48,7 +48,7 @@ function saidOf(q, print) {
   const open = a.act === 'open' || a.act === 'refused' || !!q.asked?.permanent;
   return {
     person: a.said?.person ?? null, at: a.said?.at ?? a.at, print, pick: a.pick ?? null, words: a.said ? null : a.words ?? a.text,
-    files: [], signed: null, read: null, refused: a.refused ?? null, taken: a.taken?.at ?? null, used: null, done: open ? null : a.at,
+    files: [], signed: null, read: null, refused: a.refused ?? null, taken: a.taken?.at ?? null, used: null, done: open ? null : a.at, ends: true,
   };
 }
 
@@ -83,8 +83,8 @@ function refusalOf(ctx, call) {
   return refusedPick(call, q.options.length);
 }
 
-// A text to agree and a task of his own stand on the board itself, not in a question: the item as the list shows it, or as it showed it before it was answered
-// a card or a matter that has ended is brought back whole, or nothing tells how it read
+// A text to agree, a matter, a proposed requirement and a task of his own stand on the board itself, not in a question: the item as the list shows it
+// a card that has ended is brought back whole, or nothing tells how it reads
 const thingOf = (b, call) => {
   const x = b.findLabel(call.label);
   if (call.label.kind === 'duty') {
@@ -92,35 +92,64 @@ const thingOf = (b, call) => {
     b.wholeOf(b.cards.get(x.card));
     return b.findLabel(call.label);
   }
-  return x && x.for === 'owner' ? b.wholeOf(x) : null;
+  return x && (x.for === 'owner' || x.by !== 'owner' || onIdeas(b, x)) ? b.wholeOf(x) : null;
 };
 
-const itemsOf = (ctx, x, call) => (call.label.kind === 'duty' ? [textWaiting(ctx, x)]
-  : [!x.accepted, true, false].map((proposed) => ownWaiting(ctx, { card: x, proposed, holds: [] })));
+const onIdeas = (b, x) => ownerIdeas(b).some((c) => c.id === x.id);
 
-const stillWaits = (ctx, b, x, call) => (call.label.kind === 'duty'
-  ? x.state === 'open' && !x.agreed && b.cards.get(x.card)?.mark !== 'dropped'
-  : [false, true].some((off) => ownTasks(b, off).some((t) => t.card.id === x.id)));
-
-// what he said, by the act that took it: the record of it, and the code of the option
-function actsOn(x, call) {
-  if (call.label.kind === 'duty') return [x.agreed && ['approve', x.agreed], x.state === 'skipped' && ['drop', x.closed]].filter(Boolean);
-  return [x.done && ['done', x.done], x.mark === 'dropped' && ['not_mine', x.markAnswer ? { answer: x.markAnswer } : { at: x.markAt }], x.accepted && ['take', x.accepted]].filter(Boolean);
+// the item as the list of this board shows it, for a text, a task of his own or an idea; a task also as it read before he took it
+function itemsOf(ctx, x, call) {
+  if (call.label.kind === 'duty') return [textWaiting(ctx, x)];
+  if (x.for !== 'owner') return [ideaWaiting(ctx, x)];
+  return [!x.accepted, !!x.accepted].map((proposed) => ownWaiting(ctx, { card: x, proposed, holds: [] }));
 }
 
-function answeredThing(ctx, call) {
-  const b = ctx.board();
-  const x = thingOf(b, call);
-  if (!x || stillWaits(ctx, b, x, call)) return null;
+function stillWaits(b, x, call) {
+  if (call.label.kind === 'duty') return x.state === 'open' && !x.agreed && b.cards.get(x.card)?.mark !== 'dropped';
+  if (x.for !== 'owner') return onIdeas(b, x);
+  return [false, true].some((off) => ownTasks(b, off).some((t) => t.card.id === x.id));
+}
+
+// the acts on a thing that may be his answer: each with the code of the option it is, and whether that answer ends the thing or leaves it to wait
+function actsOn(x, call) {
+  if (call.label.kind === 'duty') return [x.agreed && { act: x.agreed, codes: ['approve'], ends: true }, x.state === 'skipped' && { act: x.closed, codes: ['drop'], ends: true }].filter(Boolean);
+  const mine = x.for === 'owner';
+  const marked = x.mark && { answer: x.markAnswer, at: x.markAt, n: x.markN, by: x.markBy };
+  return [
+    x.done && { act: x.done, codes: ['done'], ends: true },
+    marked && x.mark === 'dropped' && { act: marked, codes: ['not_mine', 'drop'], ends: true },
+    marked && x.mark === 'deferred' && { act: marked, codes: ['put_away'], ends: false },
+    x.accepted && { act: x.accepted, codes: ['take', 'approve'], ends: !mine },
+  ].filter(Boolean);
+}
+
+const saidAs = (person, at, print, pick, ends) => ({ person, at, print, pick, words: null, files: [], signed: null, read: null, refused: null, taken: null, used: null, done: at, ends });
+
+// an act he made in the chat keeps no print, so only there the thing is read again as the board holds it now
+function inChat(ctx, b, x, call, { act, codes, ends }) {
   for (const it of itemsOf(ctx, x, call)) {
     const waits = waitOf(b, b.loop, it, null);
     if (waits.print !== call.print) continue;
-    for (const [code, act] of actsOn(x, call)) {
-      const pick = waits.shown.options.findIndex((o) => o.code === code) + 1;
-      if (!pick) continue;
-      const at = act.answer?.at ?? act.at;
-      return { person: act.answer?.person ?? null, at, print: waits.print, pick, words: null, files: [], signed: null, read: null, refused: null, taken: null, used: null, done: at };
-    }
+    const pick = waits.shown.options.findIndex((o) => codes.includes(o.code)) + 1;
+    if (pick) return saidAs(null, act.at, waits.print, pick, ends);
+  }
+  return null;
+}
+
+// what the act keeps of an answer from another program is told as it was kept; what an agent did is nobody's answer
+function answeredThing(ctx, call) {
+  const b = ctx.board();
+  const x = thingOf(b, call);
+  if (!x) return null;
+  const acts = actsOn(x, call);
+  const kept = acts.find((a) => a.act.answer?.print === call.print);
+  if (kept) {
+    const { person, at, print, pick } = kept.act.answer;
+    return saidAs(person ?? null, at, print, pick, kept.ends);
+  }
+  for (const a of acts) {
+    const said = !a.act.answer && a.act.by === 'owner' ? inChat(ctx, b, x, call, a) : null;
+    if (said) return said;
   }
   return null;
 }
@@ -131,7 +160,7 @@ function refusalOfThing(ctx, call) {
   if (!x) return badCall(`there is no ${call.item} on the owner's list`);
   const said = answeredThing(ctx, call);
   if (said) return { code: 'answered', said, why: `${call.item} has an answer already` };
-  if (!stillWaits(ctx, b, x, call)) return no('gone', `${call.item} waits for nothing any more`, { instead: null });
+  if (!stillWaits(b, x, call)) return no('gone', `${call.item} waits for nothing any more`, { instead: null });
   const waits = waitingNow(ctx, b, x, call);
   if (waits.print !== call.print) return no('changed', `${call.item} reads otherwise than in this print`, { waits });
   return refusedPick(call, waits.shown.options.length);
@@ -153,13 +182,20 @@ function refusedPick(call, options) {
   return null;
 }
 
-// the act of the option of a text or a task, by its code, as the command that does it
-const ACTS = {
+// the act of the option of a text or a card, by its code, as the command that does it
+const TEXT_ACTS = {
   approve: (d, words) => ['duty', cmdDuty, ['agree', `O${d.no}`, '--read', itemMark(d), '--words', words], ['duty.agree']],
   drop: (d, words) => ['duty', cmdDuty, ['skip', `O${d.no}`, '--read', itemMark(d), '--why', words, '--words', words], ['duty.skip']],
+};
+const accepting = (c, words) => ['accept', cmdAccept, [String(c.no), '--read', cardMark(c), '--words', words], ['card.accept']];
+const marking = (state) => (c, words) => [state === 'dropped' ? 'drop' : 'defer', (ctx) => cmdMark(ctx, state), [String(c.no), '--why', words, '--words', words], ['card.mark']];
+const CARD_ACTS = {
+  approve: accepting,
+  take: accepting,
   done: (c, words) => ['tick', cmdTick, [String(c.no), '--words', words], ['card.done']],
-  not_mine: (c, words) => ['drop', (ctx) => cmdMark(ctx, 'dropped'), [String(c.no), '--why', words, '--words', words], ['card.mark']],
-  take: (c, words) => ['accept', cmdAccept, [String(c.no), '--words', words], ['card.accept']],
+  not_mine: marking('dropped'),
+  drop: marking('dropped'),
+  put_away: marking('deferred'),
 };
 
 function draftOfThing(ctx, call) {
@@ -167,7 +203,7 @@ function draftOfThing(ctx, call) {
   const x = thingOf(b, call);
   const { shown, print } = waitingNow(ctx, b, x, call);
   const { code, choice } = shown.options[call.pick - 1];
-  const [command, run, argv, kinds] = ACTS[code](x, choice);
+  const [command, run, argv, kinds] = (call.label.kind === 'duty' ? TEXT_ACTS : CARD_ACTS)[code](x, choice);
   const sub = new Ctx({ args: parseArgs(argv), cwd: ctx.cwd, env: ctx.env, stdin: () => '', command });
   sub.root = ctx.root;
   sub.draft = [];

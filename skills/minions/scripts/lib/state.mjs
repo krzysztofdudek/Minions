@@ -3,6 +3,8 @@
 import { KINDS, label, compareNos, parseLabel } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 import { localDay, startOfDay } from './util.mjs';
+import { markOf } from './print.mjs';
+import { isOfMachineAlone } from './record/door.mjs';
 import { tagAncestors, sortTags, familyOf, tagEventText } from './tags.mjs';
 import { splitOption } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
@@ -231,6 +233,7 @@ export class Board {
     this.paused = null;
     this.landing = new Set();
     this.ownerActs = [];
+    this.ownerActsHere = [];
     this.fine = new Set();
     this.cleared = new Map();
     this.endedDoubts = new Set();
@@ -321,7 +324,7 @@ export class Board {
     if (this.past) bringBack(this, e);
     this.n = Math.max(this.n, e.n);
     this.at = e.at;
-    if (e.by === 'owner') this.ownerActs.push(MACHINE_ACTS.has(e.do) ? actAlone(e) : e);
+    if (e.by === 'owner') (isOfMachineAlone(e) ? this.ownerActsHere : this.ownerActs).push(MACHINE_ACTS.has(e.do) ? actAlone(e) : e);
     keepWritten(this, e);
     const h = HANDLERS[e.do];
     const from = e.card === undefined ? undefined : this.cards.get(e.card)?.from_cards;
@@ -2830,22 +2833,9 @@ export class Board {
     return { done: cards.filter((c) => this.isDone(c)).length, total: cards.length };
   }
 
-  ownerWords(sinceN = 0) {
-    const out = [];
-    let last = null;
-    for (const e of this.ownerActs) {
-      if (e.n <= sinceN) continue;
-      const did = e.do === 'later' && e.back ? 'later.back' : e.do;
-      if (last && last.words === (e.words ?? null) && last.via === (e.via ?? null) && e.n === last.lastN + 1) {
-        last.what.push(did);
-        last.lastN = e.n;
-        this.actCovers(e).forEach((x) => last.covered.add(x));
-        continue;
-      }
-      last = { words: e.words ?? null, what: [did], via: e.via ?? null, at: e.at, n: e.n, lastN: e.n, covered: new Set(this.actCovers(e)) };
-      out.push(last);
-    }
-    return out;
+  // every act of the owner this machine knows, in the order he made them, with those that changed only what this machine holds
+  get saidActs() {
+    return this.ownerActsHere.length ? [...this.ownerActs, ...this.ownerActsHere].sort((x, y) => Date.parse(x.at) - Date.parse(y.at)) : this.ownerActs;
   }
 
   // each sentence of his since a moment, once however often it was recorded and whatever came between: what was done with its acts, the cards and prunings they covered, and how and when it was last recorded
@@ -2866,7 +2856,7 @@ export class Board {
 
   // the acts of the owner since a moment, each as one act: what the owner's words list and the count of Health count
   ownerActsSince(since) {
-    return this.ownerActs.filter((e) => this.isSince(e, since));
+    return this.saidActs.filter((e) => this.isSince(e, since));
   }
 
   // the cards and prunings one act of the owner covered, by their labels
@@ -3197,6 +3187,18 @@ function agreedParts(card, keys = AGREED_PARTS) {
   return Object.fromEntries(keys.map((k) => [k, k === 'criteria' ? fixed([...card.criteria]) : card[k] ?? null]));
 }
 
+// every part his yes agrees, as a person is shown it: what he reads, its print, its mark and the agreement all go by this one list
+export const agreedShown = (card) => Object.fromEntries(AGREED_PARTS.map((k) => [k, k === 'criteria' ? card.criteria.map((x) => ({ by: x.by, check: x.check ?? null, text: x.text })) : card[k] ?? null]));
+
+export const textMark = (card) => markOf(agreedShown(card));
+
+// a yes that was given to another text than the one that stands agrees nothing: the requirement waits for him again
+function unagree(c, e) {
+  c.demoted = e.at;
+  c.accepted = null;
+  c.agreed = null;
+}
+
 function pinAgreed(card, e, again = false, keys = AGREED_PARTS) {
   if (card.kind !== 'requirement' || !card.accepted || (!again && card.agreed)) return;
   const before = card.agreed ?? null;
@@ -3206,6 +3208,7 @@ function pinAgreed(card, e, again = false, keys = AGREED_PARTS) {
   const since = card.agreed && card.agreed.text === text ? card.agreed.since ?? card.agreed.n : e.n;
   const act = before && actText(before.parts) === actText(parts) ? before.act ?? before.n : e.n;
   card.agreed = fixed({ text, parts, said: saidWhenAgreed(before, parts.criteria, e), act, by: e.by, ...(e.by === 'owner' && e.words ? { words: e.words } : {}), n: e.n, at: e.at, since, ...(again ? { again: true } : {}) });
+  card.demoted = null;
   followSaid(card);
 }
 
@@ -4016,7 +4019,10 @@ const HANDLERS = {
     const owned = c.for === 'owner';
     const { kind } = c;
     if ('from_cards' in e.set) relink(c, e);
+    const before = e.proposed && c.accepted?.by === 'owner' ? textMark(c) : null;
     setCard(b, c, set);
+    // its writer saw it proposed, so the yes that stands was given without this text
+    if (before && before !== textMark(c)) unagree(c, e);
     if ('from' in set) about.filedForAnswer(b, c);
     c.result = resultAfter({ for: owned ? 'owner' : null }, c);
     // handed back before he took it, it still waits for him
@@ -4096,6 +4102,10 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       const waited = c && !c.accepted;
+      if (waited && c.kind === 'requirement' && e.texts?.[id] && e.texts[id] !== textMark(c)) {
+        unagree(c, e);
+        continue;
+      }
       const rule = e.by === 'owner' ? null : e.let_in?.[id];
       if (c && !c.accepted && rule) c.accepted = { rule: 'decision', decision: rule, by: e.by, n: e.n };
       if (c && !c.accepted && e.under) c.accepted = { rule: 'under', by: e.by, n: e.n };

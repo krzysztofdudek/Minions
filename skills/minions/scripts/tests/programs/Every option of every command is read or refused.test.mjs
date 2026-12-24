@@ -142,7 +142,7 @@ const committed = (e) => {
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'the record');
   // the board is on the remote already, so this computer goes one act back for a sync to have something to bring
-  e.ok(['set', 'wip', '4', '--words', 'w'], { cwd: dir });
+  e.ok(['set', 'batch.max', '4', '--words', 'w'], { cwd: dir });
   git(path.join(dir, '.minions', 'record'), 'update-ref', 'refs/heads/board', 'refs/heads/board~1');
   return dir;
 };

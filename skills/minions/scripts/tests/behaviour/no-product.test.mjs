@@ -55,14 +55,14 @@ test('an own task handed back to the agents on a board that names no product is 
 
 test('init at the top of a repository names that repository as the product, and init in a plain folder or below the top names none', withEnv({}, (e) => {
   assert.match(e.board('a shop'), /^this board changes the product repo, the repository it lies in, /m);
-  assert.match(e.ok(['config']), /^product = repo$/m);
+  assert.match(e.ok(['config']), /^product = repo {3}· the board$/m);
   assert.match(e.ok(['repo']), /^repo at /m);
   const plain = path.join(e.base, 'notes');
   const below = path.join(makeRepo(path.join(e.base, 'my shop')), 'Topics');
   for (const cwd of [plain, below]) {
     fs.mkdirSync(cwd);
     assert.doesNotMatch(e.board('g', [], { cwd }), /^this board changes the product /m);
-    assert.match(e.ok(['config'], { cwd }), /^product = \(none\)$/m);
+    assert.match(e.ok(['config'], { cwd }), /^product = \(none\) {3}· the board$/m);
   }
   const top = { cwd: path.dirname(below) };
   assert.match(e.board('g', [], top), /^this board changes the product my-shop, /m);

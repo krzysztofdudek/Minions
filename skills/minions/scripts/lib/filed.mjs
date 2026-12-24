@@ -14,7 +14,7 @@ const byTime = (x, y) => Date.parse(x.at) - Date.parse(y.at) || x.n - y.n;
 // his acts, the oldest first: the lines of the history, with more told of those the board still keeps whole
 function hisActs(b) {
   const kept = new Map(b.ownerActs.map((e) => [e.id, e]));
-  const acts = b.past.acts().filter((e) => e.by === 'owner').map((e) => kept.get(e.id) ?? e);
+  const acts = [...b.past.acts().filter((e) => e.by === 'owner').map((e) => kept.get(e.id) ?? e), ...b.ownerActsHere];
   return acts.sort(byTime);
 }
 

@@ -56,6 +56,7 @@ export const KINDS = Object.freeze([
   kind('waits', 'prunings', WAITS('prunings', PRUNINGS), SHARED),
   kind('agents', 'work', THINGS.agents, OWN),
   kind('ownerActs', 'said', LIST, SHARED),
+  kind('ownerActsHere', 'said', LIST, OWN),
   kind('sifts', 'log/sifts', LIST, OWN),
 
   kind('init', 'board.json', START, SHARED),

@@ -504,6 +504,7 @@ A command that names an ended card or change reads it whole from the history. An
 | `cut` | that the engine filed it for criteria the target does not meet |
 | `findings` | findings added to it since |
 | `thing` | whose it was when it was filed or taken in: `card`, `matter`, `task`, `requirement`, `word` or `finding` |
+| `demoted` | when its text changed while he said yes to an earlier one: it waits for his yes to this one |
 | `handedBack` | who took it off the owner's tasks and when |
 | `twinOf` | the card that names the same criteria |
 | `prunedUnder` | the pruning that closed it, while its line is not written |

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { cardsHeld, ruleGrounds } from './about.mjs';
-import { changeParts } from './state.mjs';
+import { agreedShown, changeParts } from './state.mjs';
 import { itemMark } from './owed.mjs';
 import { jargonProblem } from './plain.mjs';
 import { LIMITS } from './question-form.mjs';
@@ -24,7 +24,7 @@ const NUMBERED = /\b(?:requirements?|criteri(?:on|a)|pull requests?)\s+#?\d/i;
 const readable = (text) => !!text && !NUMBERED.test(text) && !jargonProblem(text);
 const nameOf = (c) => (readable(c.title) ? c.title : c.plain ?? c.title);
 
-const cardMark = (c) => markOf([c.title, c.plain ?? null, c.why ?? null, c.criteria.map((x) => [x.by, x.check ?? null, x.text])]);
+const cardMark = (c) => markOf([c.why ?? null, agreedShown(c)]);
 const changeMark = (ch) => markOf([ch.what, ch.on ?? null, ch.set ?? null, ch.rules ?? null, ch.argv ?? null, ch.summary ?? null, changeParts(ch).map((p) => [p.what, p.on ?? null, p.set ?? null, p.decision ?? null])]);
 const pruningMark = (p) => markOf([p.on ?? null, p.what, p.why, p.until ?? null, p.cuts ?? null, p.outside ?? null]);
 
@@ -113,7 +113,7 @@ const exhibitOf = (b, file) => [...b.cards.values()].flatMap((c) => c.exhibits).
 
 // every part is there each time, so that the print has one form
 const whole = (parts) => ({
-  short: null, text: null, context: null, details: null, options: [], reach: null, agree: null, steps: null, files: [], links: [],
+  short: null, text: null, context: null, details: null, options: [], reach: null, agree: null, approves: null, steps: null, files: [], links: [],
   weight: 0, stands: null, stands_short: null, meanwhile: null, without: null, permanent: false, by: null, ...parts,
 });
 
@@ -167,7 +167,8 @@ function withAsked(shown, asked) {
   const all = [...files.map(({ file, ...f }) => f), ...shown.files].filter((f) => !seen.has(f.sha256) && seen.add(f.sha256));
   return {
     ...shown, ...parts, steps: steps ?? shown.steps, files: all.slice(0, LIMITS.pictures), links: [...new Set([...shown.links, ...links])],
-    options: leads ? shown.options.map((o, i) => (i ? o : { ...o, leads })) : shown.options,
+    // what follows is told of his yes to a text or of his Done, whichever place that option has
+    options: leads ? shown.options.map((o) => (o.code === 'approve' || o.code === 'done' ? { ...o, leads } : o)) : shown.options,
   };
 }
 
@@ -182,7 +183,10 @@ function shownOf(b, it) {
     }), d.asked);
   }
   const c = b.cards.get(it.ref);
-  if (c) return withAsked(whole({ ...cardWords(c), options: cardOptions(b, it, c), files: filesOf([c]), links: it.links ?? [] }), it.kind === 'task' ? c.asked : null);
+  if (c) {
+    const approves = it.kind === 'look' ? null : agreedShown(c);
+    return withAsked(whole({ ...cardWords(c), options: cardOptions(b, it, c), files: filesOf([c]), links: it.links ?? [], approves }), it.kind === 'task' ? c.asked : null);
+  }
   const words = { short: cutTo(it.gist, LIMITS.short), text: cutTo(it.gist, LIMITS.text), context: it.fixed.join(' ') };
   if (it.kind === 'merge') {
     const cards = b.cardsOf(b.batches.get(it.ref).active);
@@ -226,6 +230,8 @@ export const asksOf = (b, id) => b.waits.get(id)?.asks ?? null;
 
 // what the block of a thing that waits lies on: a pull request has none of its own, so it lies on the card with the lowest number in its batch
 export const bearerOf = (b, it) => (it.kind === 'merge' ? b.cardsOf(b.batches.get(it.ref).active).toSorted(compareNos)[0]?.id : it.ref);
+
+export { cardMark };
 
 export const questionItem = (q) => ({ kind: 'question', item: `Q${q.no}`, ref: q.id, since: q.at });
 
