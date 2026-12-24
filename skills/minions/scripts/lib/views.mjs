@@ -1,5 +1,6 @@
 import path from 'node:path';
 
+import { partsLinesOf } from './parts.mjs';
 import { aboutOf, answerArgs, cardsAbout, cardsHeld, meanwhileOf, namesNothing, pickOwed } from './about.mjs';
 import { runLogFile } from './carried.mjs';
 import { readText, quote, personAt, runLabel, runName } from './util.mjs';
@@ -714,6 +715,7 @@ export function cardJson(ctx, card) {
     ...(treeIndex(b).tops.length ? { home: homeJson(b, homeOf(b, card)) } : {}),
     ...(b.inOpenBatch(card) && b.batchOf(card).pr ? { pr: b.batchOf(card).pr.url, checks: b.lastLook(b.batchOf(card))?.gates ?? null } : {}),
     ...(card.remark ? { remark: card.remark.url } : {}),
+    ...(card.asked ? { parts: card.asked } : {}),
     ...(card.carried ? { carried: carriedJson(card) } : {}),
     ...(twoCarriers(b, card) ? { carriers: [`B${twoCarriers(b, card).batch.no}`, card.carried.carrier] } : {}),
     ...((card.findings ?? []).length ? { findings: card.findings.map((f) => ({ title: f.title, plain: f.plain, why: f.why, from: f.from ? b.label(f.from) : null, by: f.by, ...breaksJson(b, f) })) } : {}),
@@ -920,6 +922,7 @@ export function cmdShow(ctx) {
       if (!notToWorker(c)) for (const r of PICK_ROLES) if (c.pick?.[r]) out.push(`${r} pick: ${pickText(c.pick[r])}`);
       if (c.needs.length) out.push(`needs: ${c.needs.map((n) => `${n}${ctx.lacks(c).includes(n) ? ' (this machine cannot reach it)' : ''}`).join(', ')}`);
       if (c.for === 'owner') out.push(`the owner's own task${c.accepted ? '' : `, proposed by ${c.by}`}: nobody is sent to it; ${c.done ? 'closed' : 'his tick or his words close it'}`);
+      out.push(...partsLinesOf(c.asked));
       if (c.batch) out.push(b.batches.has(c.batch) ? `batch: ${batchLine(ctx, b.batches.get(c.batch))}` : `${b.label(c.batch)}: it lies on the machine that made it`);
       if (c.carried) out.push(`in work: ${carriedText(c)}, since ${c.carried.at}`);
       if (twoCarriers(b, c)) out.push(`${twoCarriersText(b, c)}: no further batch is given it; one of them lets it go: ${ctx.cmd(`carry ${c.no} --off --why "…"`)} or ${ctx.cmd(`cancel B${twoCarriers(b, c).batch.no} --why "…"`)}`);
@@ -1539,17 +1542,17 @@ export function awayCards(ctx) {
   return [...by].map(([repo, cards]) => ({ repo, cards }));
 }
 
-function ownWaiting(ctx, t) {
+export function ownWaiting(ctx, t) {
   const c = t.card;
   const cmd = t.proposed ? `${ctx.m} accept ${c.no} --words "…"` : `${ctx.m} tick ${c.no} --words "…"`;
-  return { kind: 'task', item: String(c.no), label: String(c.no), name: String(c.no), say: taskSay(String(c.no), t.proposed), title: c.title, plain: c.plain ?? null, proposed: t.proposed, default: null, options: [], since: c.at, holds: t.holds.length, exhibits: [], ref: c.id, cards: [c.no], by: c.by, card: c.no, line: ownTaskLine(ctx, t), cmd };
+  return { kind: 'task', item: String(c.no), label: String(c.no), name: String(c.no), say: taskSay(String(c.no), t.proposed), title: c.title, plain: c.plain ?? null, proposed: t.proposed, default: null, options: [], since: c.at, holds: t.holds.length, exhibits: [], ref: c.id, cards: [c.no], by: c.by, card: c.no, line: ownTaskLine(ctx, t), ...(c.asked ? { partLines: partsLinesOf(c.asked), parts: c.asked } : {}), cmd };
 }
 
-function textWaiting(ctx, d) {
+export function textWaiting(ctx, d) {
   const b = ctx.board();
   const name = `O${d.no}`;
   const card = b.cards.get(d.card)?.no ?? null;
-  return { kind: 'text', item: name, label: name, name, say: textSay(name), title: `to ${d.to}: ${cut(d.text.replace(/\s+/g, ' '), 80)}`, default: null, options: [], since: d.at, holds: 0, exhibits: [], ref: d.id, cards: [card], by: d.by, card, line: `${name} · a text to go out from card ${card}, to ${d.to}, at ${d.place}`, partLines: [...d.text.split('\n'), `or it does not go out: ${ctx.m} duty skip ${name} --why "…"`], cmd: itemMove(ctx, d) };
+  return { kind: 'text', item: name, label: name, name, say: textSay(name), title: `to ${d.to}: ${cut(d.text.replace(/\s+/g, ' '), 80)}`, default: null, options: [], since: d.at, holds: 0, exhibits: [], ref: d.id, cards: [card], by: d.by, card, line: `${name} · a text to go out from card ${card}, to ${d.to}, at ${d.place}`, partLines: [...d.text.split('\n'), ...partsLinesOf(d.asked), `or it does not go out: ${ctx.m} duty skip ${name} --why "…"`], cmd: itemMove(ctx, d) };
 }
 
 const NAME_KIND = { question: 'question', tick: 'tick', merge: 'pull request to merge', look: 'shown result', idea: 'idea', change: 'change above', task: 'own task', text: 'text to go out' };

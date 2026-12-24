@@ -239,7 +239,7 @@ minions add -
 - `--ref <system>:<key>`: an outside thing the card is about, such as `jira:ABC-12`; once for each.
 - `--out <system>:<key>`: of several references, the one the card goes out under.
 - `--words "…"`: the owner's exact words, for an act of his. His words sign what he answered, whenever he said them. With them `add` files the card and accepts it in one step, and refuses what `accept` refuses (a card with no agreed requirement behind it, a defect that names no criterion or whose probe passes already). An idea is the exception: it waits in Ideas whatever the words, and only `accept` takes it into Ready.
-- `--for owner`: the card is the owner's own task, which nobody is sent to. Without his words it is a proposal that needs its plain line and what it is about (a why, a link or a reference). It is a matter (see `--result`).
+- `--for owner`: the card is the owner's own task, which nobody is sent to. `--parts <file>|-` (`add` and `edit`) gives what only you can write on it, one JSON file: `short`, `text`, `context`, `details`, `steps` (up to 20: `{"text", "copy", "link"}`, `copy` a command to copy, `link` an https address), `files` (`"<card>/<exhibit>"`), `links`, `weight`, `stands`, `stands_short`, `meanwhile`, `without`, `by`, `permanent`, `leads` (what follows his `Done`, at most 200). The limits are those of `ask`, with step text 600 and copy 2,000; all over are named in one refusal. Without his words it is a proposal that needs its plain line and what it is about (a why, a link or a reference). It is a matter (see `--result`).
 - `--needs <name>`: what a machine must reach to work the card, such as a test environment (see `reach`); once for each.
 - `--result merge|show|record`: where the result goes. `merge` (the default) lands the work on the target. `show` is work someone looks at, and merges nothing. `record` records only what the report hands in (a document, an exhibit, found cards) or what was written in the folder it was worked in, named in the proof. A card with `show` or `record`, and the owner's own task, is a matter: work that does not change the product. It has its own title, plain line and criteria, names no requirement in `--from`, `--related` or `--under`, and stands outside the requirement tree and the release note. It is worked in the board's folder with no copy of the product, and a change of the product it needs is filed as a proposal. Filed without his words it waits for his yes, unless a rule of his words (`decide --accepts`) selects it; the intake lets none in. It may have no criterion: after its report you read what it handed in and close it (`minions done <card> --note "…"`); no agent's `done`, `add --done` or look closes it.
 - `--on <branch>`: with `record` only, the branch the record reads.
@@ -256,13 +256,14 @@ minions add -
 
 Console, or a session beside the board. Changes a card. It takes the flags of `add` except `--top`, `--done`, `--note`, `--again`, `--once` and `--remark`, plus the ones below. All of it is recorded, or none when a part is refused. On an accepted card these need the owner's words: lowering its class, changing its kind or tags, changing or removing a `[see]` or `[owner]` criterion, and making it wait after a card not accepted (`--after`). An agent's change to an agreed requirement waits as a change above (`C<n>`). `--kind requirement` without his words, on a card taken into work, makes it a requirement that waits for his yes, and needs its `--plain` line.
 
-`minions edit <card> [the add flags] [--priority <n>|none] [--add-c "<criterion>"]… [--replace-c "<criterion>"]… [--unref <system>:<key>]… [--replace-ref <system>:<key>]… [--unfrom <cards>] [--unrelated <cards>] [--title "…"] [--after none]`
+`minions edit <card> [the add flags] [--priority <n>|none] [--add-c "<criterion>"]… [--replace-c "<criterion>"]… [--unref <system>:<key>]… [--replace-ref <system>:<key>]… [--parts <file>|-] [--unfrom <cards>] [--unrelated <cards>] [--title "…"] [--after none]`
 
 On a board that changes a product, a card that changes the product takes no `--title`, `--why`, `--plain`, criteria or `--doc`: name other criteria with `--under`, or change the requirement.
 
 - `--c`: sets the criteria of a card that has none. On a card that has some it is refused and names the two flags below.
 - `--add-c "<criterion>"`: adds one criterion to the list.
 - `--replace-c "<criterion>"`: replaces the whole list; once for each new criterion.
+- `--parts <file>|-`: replaces the parts of a task of the owner's own, its steps among them (see `--for owner` under `add`); refused on any other card.
 - `--ref <system>:<key>`: adds a reference and keeps the others.
 - `--unref <system>:<key>`: takes one reference away.
 - `--replace-ref <system>:<key>`: sets the whole list; `--replace-ref ""` empties it.
@@ -588,11 +589,11 @@ minions answer <Q> --pick <n>|none --words "…"
 
 #### `say`
 
-Whoever runs the program that shows the owner his list (`owner --json`) and brings his answer back; the console records an answer with `answer`. Records the option he picked on a question, the rule it makes and what the option does, as one act: all of it stands, or nothing. On a shared record it is done once the remote has taken it, so `sync.push` has to be on. An agent of the board never calls it.
+Whoever runs the program that shows the owner his list (`owner --json`) and brings his answer back; the console records an answer with `answer`. Records the option he picked on a question (the rule it makes and what the option does), on a text to agree (`O3`: approve or drop it) or on a task of his own (the card's number: done, not mine, take it), as one act: all of it stands, or nothing. On a shared record it is done once the remote has taken it, so `sync.push` has to be on. An agent of the board never calls it.
 
-`minions say <Q> --print <print> --pick <n> [--person "<who answered>" --at <moment>] --json`
+`minions say <Q|O|card> --print <print> --pick <n> [--person "<who answered>" --at <moment>] --json`
 
-- `--print <print>`: the `print` the question had in `owner --json` when he saw it. When it reads otherwise now, nothing is recorded.
+- `--print <print>`: the `print` the thing had in `owner --json` when he saw it. When it reads otherwise now, nothing is recorded.
 - `--pick <n>`: the option, counted from 1. His own words, files and a signature are not taken yet.
 - `--person "<who answered>"` and `--at <moment>`: who answered and when, both or neither, such as `--at 2030-01-31T10:00:00Z`. Without them it is the git name of this clone and this moment. A moment that has not come yet is refused.
 - Prints one line of JSON, whatever happens. Exit code 0 and `said`, the whole answer, when it is recorded. Else `code`, `said` and `why`: `answered` (the answer that stands is in `said`, also when the shared record cannot travel now), `gone` (`instead`: the question that took its place), `changed` (`waits`: how it reads now), `no-network` (nothing is recorded, call again later), `unsure` (call again: it says what stands), `stopped` (nothing is recorded and calling again does not help, as when the host lets this clone read and not push: read `why`) or `bad-call`.
@@ -1170,8 +1171,8 @@ It also keeps the items of a matter: each thing that goes out from it to people 
 ```
 minions duty done <n> --note "<what was done outside>"
 minions duty skip <n> --why "…" [--read <mark>]
-minions duty add <matter> "<the exact text>"|- --place "<where it goes>" --to "<whom it goes to>"
-minions duty edit <n> ["<the new text>"|-] [--place "…"] [--to "…"]
+minions duty add <matter> "<the exact text>"|- --place "<where it goes>" --to "<whom it goes to>" [--parts <file>|-]
+minions duty edit <n> ["<the new text>"|-] [--place "…"] [--to "…"] [--parts <file>|-]
 minions duty agree <n> --read <mark> --words "…"
 minions duty done <n> --where "<its link or place>" [--at "<yyyy-mm-dd hh:mm>"]
 ```
@@ -1179,8 +1180,9 @@ minions duty done <n> --where "<its link or place>" [--at "<yyyy-mm-dd hh:mm>"]
 - `done <n>`: marks duty `O<n>` done, given by its number (`minions duty done 3` for `O3`); `--note "…"` records what was done outside.
 - `skip <n>`: marks it skipped; `--why "…"` records why. An item that is skipped is turned down and no longer goes out. `--read <mark>` refuses it when the item reads otherwise than the mark says.
 - `add <matter>`: files an item and prints its number. `--place "…"` is where it goes, such as a channel or a ticket, and `--to "…"` whom it goes to. `-` reads the text from standard input, and every line and space of it is kept. A card that changes the product is refused, and so is a matter that is done or dropped.
-- `edit <n>`: changes the text, the place or whom it goes to. Any change takes his yes back.
-- `agree <n>`: his yes, for exactly the text he read. `--read <mark>` names that text: `show O<n>` prints the item with the command that holds its mark. A mark of an earlier text is refused, with the text as it reads now.
+- `--parts <file>|-` (`add`, `edit`): the context, the technical details, the files and the rest, as for a task of his own (see `--for owner`), but with no `steps`. A file is `"<card>/<exhibit>"`, only to look at, or `{"file": "<card>/<exhibit>", "goes_out": true}`, which leaves with the text. `edit` replaces them whole.
+- `edit <n>`: changes the text, the place, whom it goes to or the parts. A change of the text, the place, whom it goes to or a file that goes out takes his yes back.
+- `agree <n>`: his yes, for exactly the text he read and the files that go with it. `--read <mark>` names that text: `show O<n>` prints the item with the command that holds its mark. A mark of an earlier text is refused, with the text as it reads now.
 - `done <n>` on an item: records an agreed one as out. `--where "…"` is its link or place, and `--at "…"` when it went out; without it, now.
 
 ### Run the board
