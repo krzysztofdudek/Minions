@@ -66,8 +66,8 @@ export function standAfter(dir, acts) {
   fs.writeFileSync(actsFile(dir), asLines(acts));
 }
 
-// adds an act as a tool of another time wrote it, numbered after the last one
-export function actOfOldTool(dir, fields, writer = 'older') {
+// adds an act that no command makes, numbered after the last one
+export function plantedAct(dir, fields, writer = 'planted') {
   const acts = actsOf(dir);
   const last = acts.reduce((a, x) => (x.n > a.n ? x : a));
   const n = last.n + 1;

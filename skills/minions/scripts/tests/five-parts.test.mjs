@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, parts } from './helpers.mjs';
-import { actOfOldTool, firstWriter } from './record.mjs';
+import { plantedAct, firstWriter } from './record.mjs';
 
 const FULL = [
   'Which colour should the invoice page use?',
@@ -18,9 +18,9 @@ function tryLine(r) {
   return r.all.split('\n').find((l) => l.startsWith('try: ')) ?? '';
 }
 
-function oldQuestion(e, text, extra = {}) {
+function bareQuestion(e, text, extra = {}) {
   const no = e.events().filter((x) => x.do === 'question').length + 1;
-  actOfOldTool(e.dir, { at: '2026-12-01T10:00:00Z', do: 'question', no, text, blocks: [], to: 'owner', ...extra }, firstWriter(e.dir));
+  plantedAct(e.dir, { at: '2026-12-01T10:00:00Z', do: 'question', no, text, blocks: [], to: 'owner', ...extra }, firstWriter(e.dir));
 }
 
 test('a question to the owner records its five parts, each as a field of its own', withEnv({ git: false }, (e) => {
@@ -119,7 +119,7 @@ test('show, list questions, owner, board json carry the five parts; an older que
   assert.equal(e.owner().waiting[0].parts.options[1].choice, 'bone');
   assert.equal(e.state().waiting[0].parts.because, 'it is the colour customers already know from the logo');
 
-  oldQuestion(e, 'Should the page wait for the logo', { default: 'go on without it', blocks: [e.events().find((x) => x.do === 'card.add').id] });
+  bareQuestion(e, 'Should the page wait for the logo', { default: 'go on without it', blocks: [e.events().find((x) => x.do === 'card.add').id] });
   assert.deepEqual(e.owner().waiting.map((w) => w.label).sort(), ['Q1', 'Q2'], 'a question without its five parts is shown to the owner as it stands: nothing holds it back to be rewritten');
   assert.deepEqual(e.state().waiting.map((w) => w.label).sort(), ['Q1', 'Q2']);
   assert.match(e.ok(['next']), /^on the owner: 2 questions written \(2 running on their defaults\) · 0 things to write up/m);

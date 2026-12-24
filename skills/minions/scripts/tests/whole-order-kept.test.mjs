@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv } from './helpers.mjs';
-import { actOfOldTool } from './record.mjs';
+import { plantedAct } from './record.mjs';
 
 const PLAIN = 'The owner would lose time.';
 const order = (e) => e.state().order;
@@ -24,7 +24,7 @@ function mixed(e) {
 test('cards of one rank are told apart by a move, and keep their order among themselves', withEnv({ git: false }, (e) => {
   mixed(e);
   const ids = new Map(e.events().filter((x) => x.do === 'card.add').map((x) => [x.no, x.id]));
-  for (const no of [1, 2, 3, 4]) actOfOldTool(e.dir, { do: 'card.rank', card: ids.get(no), rank: 2 }, 'zzzzzzzz');
+  for (const no of [1, 2, 3, 4]) plantedAct(e.dir, { do: 'card.rank', card: ids.get(no), rank: 2 }, 'zzzzzzzz');
   assert.deepEqual(order(e), [1, 2, 3, 4, 5, 6, 7, 8]);
   e.ok(['move', '8', '--after', '1']);
   assert.deepEqual(order(e), [1, 8, 2, 3, 4, 5, 6, 7]);

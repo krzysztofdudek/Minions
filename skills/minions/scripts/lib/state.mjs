@@ -96,7 +96,6 @@ function engineApplies(state, e) {
   return e.by !== 'engine' || (!!state.on && !state.machine);
 }
 
-const SHARED = new Set(['run', 'run.end']);
 // The owner's acts are read on every machine of the board. Of one that is about the work of one machine they say that he did it, when and in which words.
 // The record refuses such an act with more than that (lib/record/domain/gate.mjs), and one that is on neither list.
 const MACHINE_ACTS = new Set([
@@ -159,7 +158,7 @@ function bringBack(b, e) {
   back([...new Set(reach.flatMap((card) => [...(card.brings ?? []).map((x) => x.ref), card.breaks?.ref]))].flatMap(over));
 }
 
-// an event is read from a line of JSON, so it holds nothing but plain values, lists and objects
+// an act is plain JSON, so it holds nothing but plain values, lists and objects
 function ownCopy(v) {
   if (v === null || typeof v !== 'object') return v;
   if (Array.isArray(v)) return v.map(ownCopy);
@@ -181,7 +180,7 @@ export function fold(events) {
   return b;
 }
 
-// the product setting may come after the cards that name none, so every card's repository is settled once the replay is whole. A card a batch has taken keeps that batch's repository unless the batch was cancelled; the other cards fall to the product
+// the product setting may come after the cards that name none, so every card's repository is settled once every act is in. A card a batch has taken keeps that batch's repository unless the batch was cancelled; the other cards fall to the product
 function settleRepos(b) {
   const { product } = b;
   for (const c of b.cards.values()) {
@@ -192,7 +191,6 @@ function settleRepos(b) {
   }
 }
 
-// Records written before this carry the rule's text after a colon too: endsWithNothing reads them as endings.
 export const endingText = (old) => `D${old.no} no longer holds`;
 
 // parts of an answer worked out when they are first read
@@ -317,11 +315,9 @@ export class Board {
   reposOf(named) { return new Set([null, ...named].map((r) => r ?? this.product)); }
   get mode() { return this.init?.mode ?? 'local'; }
 
-  // A process shares the events it read between all the boards it folds (store.mjs), frozen; the handlers below keep and change
-  // parts of them, so a board works on its own copy of each, but for the check runs: they are most of a long record, and no handler changes one.
+  // the handlers below keep parts of an act and change them, so a board is given an act of its own (more() and fold() take them in)
   apply(e) {
     if (GIVES.test(e.do)) e = fixed(ownCopy(e));
-    else if (Object.isFrozen(e) && !SHARED.has(e.do)) e = ownCopy(e);
     this.events.push(e);
     this.byId.set(e.id, e);
     if (this.past) bringBack(this, e);
@@ -432,7 +428,7 @@ export class Board {
 
   // every act of the board, the oldest first: of those before a board that was read only what the history says of them (lib/record/domain/lines.mjs)
   acts() {
-    return this.past ? [...this.past.acts(), ...this.events] : this.events;
+    return [...(this.past?.acts() ?? []), ...this.events];
   }
 
   // an edit of a card by a worker of the batch that has it, as its report makes one: the document it hands in is no change of the plan
@@ -441,10 +437,9 @@ export class Board {
     return !!card && this.inOpenBatch(card) && this.batchOf(card).workers.includes(e.by);
   }
 
-  // the questions below are about the whole past of the board, which it alone walks
+  // a check made on a board read up to act n does not see what another process wrote since: a card carried or given to a batch after that read
   takenSince(n, ids) {
-    if (this.past) return ids.flatMap((id) => this.takenNow(n, id));
-    return takenSince(this.events, n, ids);
+    return ids.flatMap((id) => this.takenNow(n, id));
   }
 
   takenNow(n, id) {
@@ -479,15 +474,6 @@ export class Board {
       if (e.do === 'card.agree') for (const id of e.cards ?? []) agreed.add(id);
     }
     return { last, agreed, lastTag };
-  }
-
-  // the board as it stood after the act numbered `upTo`: the key stays while the acts up to it do, and `then` folds them
-  pastUpTo(upTo) {
-    if (this.past) return this.past.upTo(upTo);
-    const events = this.events.filter((e) => e.n <= upTo);
-    let h = 0x811c9dc5;
-    for (const e of events) for (let i = 0; i < e.id.length; i++) h = Math.imul(h ^ e.id.charCodeAt(i), 0x01000193);
-    return { key: `${upTo}:${events.length}:${h >>> 0}`, then: () => fold(events) };
   }
 
   // The events that came after those this board was folded from: it is then the board a fold of all of them gives. What a fold leaves for its end, and what
@@ -814,7 +800,7 @@ export class Board {
     return !!ok && found.every((m) => ok.files.includes(m.replace(/:\d+$/, '')));
   }
 
-  // a check red on the target by itself, with the open defect that fixes it; a record from before kept only the landing check's run
+  // a check red on the target by itself, with the open defect that fixes it
   knownFixes(repo) {
     return this.m(`knownFixes:${repo ?? ''}`, () => {
       const fixing = (id) => {
@@ -1884,10 +1870,10 @@ export class Board {
 
   endsWithNothing(d) {
     const old = d.overturns ? this.decisions.get(d.overturns) : null;
-    return !!old && (d.text === endingText(old) || d.text === `${endingText(old)}: ${old.text}`);
+    return !!old && d.text === endingText(old);
   }
 
-  // While events are replayed, `at` is the event's time: what a rule let in or was built under stays so after its date.
+  // While an act is applied, `at` is the time of the act: what a rule let in or was built under stays so after its date.
   decisionInForce(d, at) {
     if (d.ended || d.pending || this.endsWithNothing(d)) return false;
     if ((d.scope ?? []).some((f) => f.startsWith('tag:') && this.tagInClosedBranch(f.slice(4)))) return false;
@@ -2446,7 +2432,7 @@ export class Board {
   }
 
   // the rules a worker's brief would print for these cards, asked the same way while the record is read and afterwards:
-  // a rule that ends by a card asks whether that card is done, which a replay otherwise answers from less
+  // a rule that ends by a card asks whether that card is done, which is answered from less while acts are applied
   briefRules(cards, at) {
     const ask = () => this.rulesNear('worker', cards).filter((d) => this.decisionInForce(d, at) && this.reaches(d, 'worker', cards)).map((d) => d.id);
     return this.folding ? this.settled(ask) : ask();
@@ -3039,7 +3025,7 @@ function dropTwin(b, card, e) {
   Object.assign(card, { mark: 'dropped', twinOf: first.id, markWhy: `card ${first.no} names the same criteria`, markAt: e.at, markN: e.n });
 }
 
-// the rule that let a finding in is named when it is filed, so a rule of his recorded later does not take in, on a replay, findings that waited
+// the rule that let a finding in is named when it is filed, so a rule of his recorded later does not take in findings that waited
 function findingLetIn(b, card, e) {
   if (!e.let_in || ['idea', 'requirement'].includes(card.kind) || isProposal(card) || card.beyond || card.argues || e.unbacked) return null;
   const d = b.decisions.get(e.let_in);
@@ -3061,7 +3047,6 @@ function underAgreed(b, card, e) {
 function acceptAtAdd(b, card, e) {
   // a requirement brought as a part of a change is agreed by the yes on the change, never by the words it was filed with
   if (e.in_change) return null;
-  // the mark is written when the card is filed, so a record from before it replays with its cards accepted as they were
   if (card.finding || (e.matter && e.by !== 'owner')) return findingLetIn(b, card, e);
   // this check comes before the owner's words: they would accept an idea otherwise
   if (card.kind === 'idea' || isProposal(card) || card.beyond || card.argues) return null;
@@ -3102,18 +3087,6 @@ export function twoCarriers(b, card) {
 export function twoCarriersText(b, card) {
   const x = twoCarriers(b, card);
   return x ? `card ${card.no} has two carriers: B${x.batch.no} and ${x.carrier} outside a batch` : null;
-}
-
-// a check made on a board read up to event n does not see what another process wrote since: a card carried or given to a batch after that read
-function takenSince(events, n, ids) {
-  const want = new Set(ids);
-  const out = [];
-  for (const e of events) {
-    if (e.n <= n) continue;
-    if (e.do === 'card.carry' && !e.off && want.has(e.card)) out.push({ card: e.card, carrier: e.carrier });
-    else if (e.do === 'batch.open') for (const id of e.cards ?? []) if (want.has(id)) out.push({ card: id, batch: e.no });
-  }
-  return out;
 }
 
 export function blockerText(x) {

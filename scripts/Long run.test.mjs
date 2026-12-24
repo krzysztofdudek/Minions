@@ -120,10 +120,8 @@ function world(t, fn) {
   git('init', '-q', '--bare', '-b', 'main', path.join(base, 'origin.git'));
   git('init', '-q', '-b', 'main');
   git('remote', 'add', 'origin', path.join(base, 'origin.git'));
-  for (const name of ['Long run.mjs', 'Plant faults.mjs', 'candidate.mjs', 'Shard tests.mjs', 'Test costs.mjs', 'Record trial.mjs', 'soak.mjs']) write(`scripts/${name}`, fs.readFileSync(new URL(`./${name}`, import.meta.url), 'utf8'));
+  for (const name of ['Long run.mjs', 'Plant faults.mjs', 'candidate.mjs', 'Shard tests.mjs', 'Test costs.mjs', 'soak.mjs']) write(`scripts/${name}`, fs.readFileSync(new URL(`./${name}`, import.meta.url), 'utf8'));
   write('skills/minions/scripts/lib/outcomes.mjs', 'export const parseJunit = () => [];\n');
-  write('skills/minions/scripts/lib/trial.mjs', "export const TRIAL = 'ON_TRIAL';\n");
-  write('scripts/Record trial list.mjs', 'export const LIST = {};\n');
   write('scripts/test.sh', TEST_SH, 0o755);
   write('scripts/Test times per file.csv', 'file,linux,macos,windows\ntests/take.test.mjs,200,1,1\ntests/other.test.mjs,400,1,1\n');
   write('.github/workflows/long.yml', 'name: long\n');
@@ -252,30 +250,6 @@ test('named test files run whole on GitHub, cut into jobs by their times, and gi
     assert.match(r.out, /one is two/);
     const { runs: jobs } = JSON.parse(git('show', '-s', '--format=%B', runs()[0].headSha));
     assert.deepEqual(jobs, [{ files: ['tests/other.test.mjs'] }, { files: ['tests/take.test.mjs'] }]);
-    assert.deepEqual(onOrigin(), []);
-  });
-});
-
-test('the tests of the tool run on GitHub with the new form of the record asked for, all of them or the named ones, and are held against the list both ways', onPosix, (t) => {
-  world(t, ({ write, commit, run, onOrigin }) => {
-    const on = 'skills/minions/scripts/tests/on.test.mjs';
-    const both = 'skills/minions/scripts/tests/both.test.mjs';
-    write(on, "import { test } from 'node:test';\ntest('reads the past', () => { if (process.env.ON_TRIAL) throw new Error('no past here'); });\n");
-    write(both, "import { test } from 'node:test';\ntest('reads what stands', () => {});\n");
-    const bare = run('r', commit('no list'), 'record', 'all');
-    assert.equal(bare.code, 1, bare.out + bare.said);
-    assert.match(bare.out, /^fails and is not on the list: skills\/minions\/scripts\/tests\/on\.test\.mjs · reads the past · no past here$/m);
-    write('scripts/Record trial list.mjs', "export const LIST = { cards: { 'on.test.mjs': { 'reads the past': 'past' }, 'both.test.mjs': { 'reads what stands': 'past' } } };\n");
-    const tip = commit('a list');
-    const listed = run('r', tip, 'record', on);
-    assert.equal(listed.code, 0, listed.out + listed.said);
-    assert.match(listed.out, /^listed as failing \(cards, past\): 1$/m);
-    const stale = run('r', tip, 'record', 'all');
-    assert.equal(stale.code, 1);
-    assert.match(stale.out, /^passes and is still on the list \(cards, past\): .*both\.test\.mjs · reads what stands$/m);
-    const outside = run('r', tip, 'record', 'tests/take.test.mjs');
-    assert.equal(outside.code, 2);
-    assert.match(outside.said, /tests\/take\.test\.mjs is no test of the tool, so it makes no board/);
     assert.deepEqual(onOrigin(), []);
   });
 });

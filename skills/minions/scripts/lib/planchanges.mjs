@@ -16,10 +16,9 @@ const reqs = (b, c) => b.cardsOf(c.from_cards).filter((x) => x.kind === 'require
 
 const OTHER = { config: 'settings', decision: 'rules', engine: 'engine' };
 
-// The cards as the owner last saw them: the record folded up to his last `seen` from the board, or up to `init` when he has none yet.
-// Folding the record up to that moment took up to a second on a long board, and a process may ask for it again at every change:
-// what the comparison needs of each card is kept for as long as the events up to the moment stay the same. A whole folded board
-// with its events would hold over 100 MB on a long board.
+// The cards as the owner last saw them: the board as it stood at his last `seen` from the board, or up to `init` when he has none yet.
+// Reading the board of that moment takes up to a second on a large one, and a process may ask for it again at every change:
+// what the comparison needs of each card is kept for as long as the writes up to the moment stay the same. A whole board would hold over 100 MB.
 const baselines = [];
 const KEEP = 4;
 
@@ -58,7 +57,7 @@ function snapshot(was) {
 
 function baseline(b) {
   const upTo = b.since.n;
-  const { key, then } = b.pastUpTo(upTo);
+  const { key, then } = b.past.upTo(upTo);
   let hit = baselines.find((x) => x.key === key);
   if (!hit) {
     hit = { key, was: snapshot(then()) };

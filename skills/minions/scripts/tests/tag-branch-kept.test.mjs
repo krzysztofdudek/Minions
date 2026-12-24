@@ -20,7 +20,7 @@ function branch(e) {
   e.ok(['tag', 'ecom-template:1.0.0', '--parent', 'feature:x', '--words', 'w']);
 }
 
-// A card can still stand under a closed branch (an older record, a tag moved under a closed release), and the command refuses to file one there, so the card is written to the record here.
+// A card can stand under a closed branch (a tag moved under a closed release), and the command refuses to file one there, so the card is written to the record here.
 function filedOnRecord(e, title, tag, area) {
   const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
   ctx.root = e.dir;

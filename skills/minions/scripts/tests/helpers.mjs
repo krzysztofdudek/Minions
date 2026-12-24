@@ -9,7 +9,7 @@ import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
 import { COMMANDS } from '../lib/commands.mjs';
 import { boardState, ownerState } from './state.mjs';
-import { actOfOldTool, actsOf, changeActs } from './record.mjs';
+import { plantedAct, actsOf, changeActs } from './record.mjs';
 import { addCards } from '../lib/cmd-board.mjs';
 import { takeBrings } from '../lib/bring.mjs';
 import { forgetProcessCaches, pidAlive, stopGroup } from '../lib/util.mjs';
@@ -198,7 +198,7 @@ function plainTmpDir(prefix = 'minions-test-') {
 }
 
 // the checkout a batch or a review opened, read from the line that opened it: its path may hold spaces
-const recordOfLead = (e, fields) => actOfOldTool(e.dir, fields);
+const recordOfLead = (e, fields) => plantedAct(e.dir, fields);
 
 const cardId = (e, no) => actsOf(e.dir).find((x) => x.do === 'card.add' && x.no === Number(no)).id;
 

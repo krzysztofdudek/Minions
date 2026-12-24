@@ -75,7 +75,7 @@ const isFiler = (ctx, filer) => ctx.who.by === filer && (filer !== 'lead' || ctx
 export function judgeClosing(ctx, b, written) {
   const before = standings(b);
   // an entry is written after it is judged, so the board works on a copy of it
-  ctx.take(b.more(written.map((e) => Object.freeze({ ...e }))));
+  ctx.take(b.more(structuredClone(written)));
   // a repair that gains the tag of work that came to wait for it comes back by that, which is nobody's act
   const gained = new Set(written.filter((e) => e.gained).map((e) => e.card));
   const all = changes(before, standings(b)).filter((x) => !(x.act === 'bring back' && gained.has(x.id))).filter((x) => !(['filer', 'own'].includes(x.rule) && isFiler(ctx, x.filer)));

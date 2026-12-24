@@ -1,4 +1,4 @@
-// Two machines of one shared board on trial, each with a clone of the repository its cards land in.
+// Two machines of one shared board, each with a clone of the repository its cards land in.
 import path from 'node:path';
 import { makeRepo, script } from './board.mjs';
 import { cloneRepo } from './helpers.mjs';

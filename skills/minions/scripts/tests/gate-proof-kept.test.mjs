@@ -60,20 +60,6 @@ for (const [name, make, line] of FORMER) {
   }));
 }
 
-test('a record with re-prove marks from before loads clean, and the gate gives no reason for them', withEnv({}, (e) => {
-  deliveredBoard(e);
-  landCard(e, 3, 'tax.txt');
-  const req = idOf(e, 'invoices show the tax');
-  rewriteRecord(e, (x) => (x.do === 'batch.land' ? { ...x, reprove: [{ card: req, files: ['tax.txt'] }] } : x));
-  assert.equal(e.events().filter((x) => x.do === 'batch.land').at(-1).reprove.length, 1, 'the record holds an old mark');
-  const one = e.json(['show', '1']);
-  assert.equal(one.column, 'delivered');
-  assert.equal('reprove' in one.delivery, false, 'an old mark shows nowhere');
-  const gate = e.run(['gate']);
-  assert.doesNotMatch(gate.all, /re-prove/);
-  assert.doesNotMatch(reasonsOf(gate.all), /requirement/);
-}));
-
 test('on a board that traces its work, a defect naming the card that caused it and the requirement it breaks is handed out and lands', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);

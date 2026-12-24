@@ -203,7 +203,7 @@ export function goneOnFrom(events, cuts) {
   return [];
 }
 
-// what lies in the store of a trial board: { file: what it holds }, but for the lists, of its newest state, or of the state before its last write, and what its last writes say
+// what lies in the store of a board: { file: what it holds }, but for the lists, of its newest state, or of the state before its last write, and what its last writes say
 export function keptBy(e) {
   const store = gitStore(path.join(e.dir, '.minions', 'record'));
   const lines = store.lines(null);
