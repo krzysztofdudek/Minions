@@ -147,6 +147,8 @@ export function cli(argv, { cwd, env, stdin }) {
       if (tidies) loadedModule('./owed.mjs').sweepOwed(ctx);
       warning = loadedModule('./moves.mjs').dupWarning(ctx.board(), ctx.m);
       if (!quiet) loadedModule('./watch.mjs').noteLook(ctx, command);
+      // an answer is not heard by the command that records it
+      if (!quiet && command !== 'answer' && !spec.forProgram) ctx.heardWith = (acts) => loadedModule('./watch.mjs').heardBy(ctx, acts);
       // --json is read by a program, which the page would break
       if (!ctx.json && !OWN_WRITERS.has(command) && !command.startsWith('_')) loadedModule('./hook.mjs').pageAfterSummary(ctx);
     }

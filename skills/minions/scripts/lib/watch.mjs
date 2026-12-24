@@ -1,11 +1,11 @@
 import { waitingOnOwner, ownerItemLines } from './views.mjs';
 import { staleBatches, backReason } from './moves.mjs';
-import { eventsMark, localDir } from './store.mjs';
+import { eventsMark, localDir, writerId } from './store.mjs';
 import { realMs, clockNow } from './clock.mjs';
 import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
-import { cardsAbout } from './about.mjs';
+import { cardsAbout, isAbout, leftToDo } from './about.mjs';
 import { threadInfo } from './t3flow.mjs';
 import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36, localDay, personAt } from './util.mjs';
 
@@ -171,7 +171,21 @@ function deliveryEvents(ctx, b) {
 }
 
 // an owner's answer the lead did not record from its own thread, until it has arrived there
-export const untaken = (b) => [...b.questions.values()].filter((q) => q.answer?.take && !q.answer.taken && !q.answer.relayed);
+const untaken = (b) => [...b.questions.values()].filter((q) => leftToDo(b, q).includes('hear'));
+
+// With no lead thread nothing brings his answers to whoever leads the board: they have heard one once `next` showed it to them, or once they act on what it is about.
+// A question that a lead thread of another machine asked waits for that thread, as long as another machine has one. acts: the entries of an act, none for what `next` showed
+export function heardBy(ctx, acts = null) {
+  if (leadThread(ctx) || !(ctx.isSession || ['lead', 'console'].includes(ctx.who.via))) return [];
+  const b = ctx.board();
+  const left = untaken(b);
+  if (!left.length || ctx.agentHere()) return [];
+  const named = new Set(acts?.flatMap((e) => [e.card, e.question, e.from, e.on, ...(Array.isArray(e.cards) ? e.cards : [])]).filter(Boolean));
+  const met = (q) => named.has(q.id) || [...named].some((id) => b.cards.has(id) && isAbout(b, q, b.cards.get(id)));
+  const mine = writerId(ctx.root);
+  const elsewhere = [...b.leadThreads.keys()].some((writer) => writer !== mine);
+  return left.filter((q) => !(elsewhere && b.waits.get(q.id)?.asks) && (!acts || met(q))).map((q) => ({ do: 'answer.taken', by: 'minions', question: q.id, answer: q.answer.id }));
+}
 
 export function answerEvents(ctx) {
   const b = ctx.board();
