@@ -16,7 +16,7 @@ import { askedTo } from './cmd-board.mjs';
 import { liveAgent } from './moves.mjs';
 import { PEOPLE } from './ownfolder.mjs';
 import { entryLabel } from './flags.mjs';
-import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, writeAgentMark } from './git.mjs';
+import { currentBranch, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, writeAgentMark } from './git.mjs';
 import { writerId, localDir } from './store.mjs';
 import { unknownIn } from './record/door.mjs';
 import { stats } from './health.mjs';
@@ -319,8 +319,7 @@ function noteVisitCheckout(ctx, batch) {
   if (!agent || !top || !repoDir || !batch.worktree || samePath(top, batch.worktree)) return;
   if (!samePath(commonDir(top) ?? '', commonDir(repoDir) ?? '') || samePath(top, worktreeList(repoDir)[0]?.path ?? repoDir)) return;
   if ([...b.batches.values()].some((x) => x.worktree && samePath(x.worktree, top))) return;
-  const branch = git(top, ['symbolic-ref', '--short', '-q', 'HEAD'], { allowFail: true }).out || null;
-  ctx.append([{ do: 'visit.checkout', agent: agent.id, batch: batch.id, path: top, branch: branch ?? undefined }]);
+  ctx.append([{ do: 'visit.checkout', agent: agent.id, batch: batch.id, path: top, branch: currentBranch(top) ?? undefined }]);
 }
 
 export function cmdVisit(ctx) {

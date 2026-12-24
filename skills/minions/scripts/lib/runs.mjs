@@ -7,7 +7,7 @@ import { spawn, spawnSync, runToEnd } from './spawns.mjs';
 import { fileURLToPath } from 'node:url';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
-import { git, head, dirtyFiles, topLevel, commonDir, depthOf, isAncestor } from './git.mjs';
+import { currentBranch, head, dirtyFiles, topLevel, commonDir, depthOf, isAncestor } from './git.mjs';
 import { LockHeld, dirLock, lockHolder, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, shq, runName } from './util.mjs';
 import { imageTagsOf, lockImageTags, removeImages } from './containers.mjs';
 import { endRunIn, enterBox } from './shared-box.mjs';
@@ -124,7 +124,7 @@ const CANNOT_FIND = [127, 9009];
 
 // a folder the tool made for a run stands on a commit and on no branch
 const ENDED = 'minions: ended: ';
-const ownFolder = (top) => !!top && !git(top, ['symbolic-ref', '-q', 'HEAD'], { allowFail: true }).ok;
+const ownFolder = (top) => !!top && !currentBranch(top);
 
 export function notRunReason(run) {
   if (probeNotRun(run)) return containerNote(run);

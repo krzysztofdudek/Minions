@@ -181,46 +181,56 @@ export function mainCheckout(dir) {
 }
 
 const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-const BRANCH = /^refs\/heads\/(?!.*\.\.)[^\s~^:]+$/;
+const HEADS = 'refs/heads/';
+const BRANCH = /^refs\/heads(?:\/(?!\.)[^\s~^:/]+)+$/;
 
-// The commit HEAD or a branch stands at, as the files say it, with no start of git: nearly every command asks it. undefined: only git can tell, as of a
-// branch that is not there, and of a repository that keeps its branches in tables.
-function commitInFiles(dir, ref) {
+const fileOf = (...at) => fs.readFileSync(path.join(...at), 'utf8').trim();
+
+// What HEAD and the branches say, read from the files of the repository with no start of git: nearly every command asks it. Each answers undefined for what
+// only git can tell, as of a branch that is not there and of a repository that keeps its branches in tables.
+function inFiles(dir, ask) {
   const at = placeInFiles(dir);
-  if (!at) return undefined;
-  const said = (file) => fs.readFileSync(file, 'utf8');
   try {
-    let branch = ref;
-    if (ref === 'HEAD') {
-      const now = said(path.join(at.gitDir, 'HEAD')).trim();
-      if (COMMIT.test(now)) return now;
-      branch = now.replace(/^ref: /, '');
-    }
-    if (!BRANCH.test(branch)) return undefined;
-    const file = path.join(at.commonDir, branch);
-    // git writes the list of packed branches before it takes the file of one away, so the file is looked at first
-    const commit = fs.existsSync(file) ? said(file).trim() : said(path.join(at.commonDir, 'packed-refs')).split('\n').find((line) => line.endsWith(` ${branch}`))?.split(' ')[0];
-    return COMMIT.test(commit) ? commit : undefined;
+    return at ? ask(at) : undefined;
   } catch {
     return undefined;
   }
 }
 
+function commitOf(at, branch) {
+  if (!BRANCH.test(branch)) return undefined;
+  // git writes the list of packed branches before it takes the file of one away, so the file is looked at first
+  const commit = fs.existsSync(path.join(at.commonDir, branch)) ? fileOf(at.commonDir, branch) : fileOf(at.commonDir, 'packed-refs').split('\n').find((line) => line.endsWith(` ${branch}`))?.split(' ')[0];
+  return COMMIT.test(commit) ? commit : undefined;
+}
+
+// the commit HEAD is at, and the branch it is on, or none
+function headOf(at) {
+  const said = fileOf(at.gitDir, 'HEAD');
+  if (COMMIT.test(said)) return { commit: said, branch: null };
+  const branch = said.replace(/^ref: /, '');
+  const commit = commitOf(at, branch);
+  return commit && { commit, branch: branch.slice(HEADS.length) };
+}
+
 export function head(dir) {
-  const told = commitInFiles(dir, 'HEAD');
-  if (told) return told;
+  const told = inFiles(dir, headOf);
+  if (told) return told.commit;
   const r = git(dir, ['rev-parse', 'HEAD'], { allowFail: true });
   return r.ok ? r.out : null;
 }
 
 export function revParse(dir, ref) {
-  const told = commitInFiles(dir, ref);
+  const told = inFiles(dir, (at) => commitOf(at, ref));
   if (told) return told;
   const r = git(dir, ['rev-parse', '--verify', '-q', ref + '^{commit}'], { allowFail: true });
   return r.ok ? r.out : null;
 }
 
+// the short name of the branch, null on none
 export function currentBranch(dir) {
+  const told = inFiles(dir, headOf);
+  if (told) return told.branch;
   const r = git(dir, ['symbolic-ref', '--short', '-q', 'HEAD'], { allowFail: true });
   return r.ok ? r.out : null;
 }

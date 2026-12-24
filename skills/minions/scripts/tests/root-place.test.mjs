@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { withEnv, git, commitFile } from './helpers.mjs';
 import { locateRoot } from '../lib/root.mjs';
-import { forgetAnswers, head, place, git as toolGit, revParse, writeRootPointer } from '../lib/git.mjs';
+import { currentBranch, forgetAnswers, head, place, git as toolGit, revParse, writeRootPointer } from '../lib/git.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 
@@ -144,13 +144,13 @@ test('a command finds its place with no start of git in a checkout, in a linked 
   assert.deepEqual(lookups(e, path.join(e.dir, '.git'), ['list']), { together: 1, alone: 0 });
 }));
 
-test('the commit of HEAD and of a branch is the one git names, with branches in files of their own, packed, in a linked checkout, detached and not there', withEnv({}, (e) => {
+test('HEAD, its branch and the commit of a branch are the ones git names, with branches in files of their own, packed, in a linked checkout, detached and not there', withEnv({}, (e) => {
   const linked = path.join(e.base, 'linked');
   const more = (dir) => git(dir, 'commit', '-q', '--allow-empty', '-m', 'more');
   const asGit = (dir) => {
     forgetAnswers();
     const named = (ref) => git(dir, 'for-each-ref', '--format=%(objectname)', ref) || null;
-    assert.equal(head(dir), git(dir, 'rev-parse', 'HEAD'));
+    assert.deepEqual([head(dir), currentBranch(dir) ?? 'HEAD'], git(dir, 'rev-parse', 'HEAD', '--abbrev-ref', 'HEAD').split('\n'));
     for (const ref of ['refs/heads/main', 'refs/heads/side/a', 'refs/heads/gone']) assert.equal(revParse(dir, ref), named(ref), ref);
   };
   more(e.dir);
