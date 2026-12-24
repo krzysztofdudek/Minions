@@ -122,7 +122,36 @@ export function forgetAnswers() {
   kept.clear();
 }
 
+// What git goes by before it looks at the folder, and what makes the folder of a repository another one than its files stand in.
+const NAMES_ANOTHER = ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_CEILING_DIRECTORIES'];
+const STANDS_ELSEWHERE = /^\s*(?:bare\s*=\s*true|worktree\s*=|worktreeConfig\s*=\s*true)/im;
+
+// Where the repository around a folder is, as the files of the checkout say it, with no start of git: every command asks it, most of them of two folders.
+// null: only git can tell, or it refuses, as it does with a repository of another user.
+function placeInFiles(dir) {
+  if (NAMES_ANOTHER.some((name) => process.env[name])) return null;
+  try {
+    for (let at = fs.realpathSync(dir), up; ; at = up) {
+      const link = path.join(at, '.git');
+      const kind = fs.lstatSync(link, { throwIfNoEntry: false });
+      if (kind) {
+        if (process.getuid && kind.uid !== process.getuid()) return null;
+        const own = kind.isDirectory() ? link : fs.realpathSync(path.resolve(at, fs.readFileSync(link, 'utf8').match(/^gitdir: (.+)/)[1].trim()));
+        const common = fs.realpathSync(commonOf(own));
+        const told = fs.existsSync(path.join(own, 'HEAD')) && fs.existsSync(path.join(common, 'objects')) && !STANDS_ELSEWHERE.test(fs.readFileSync(path.join(common, 'config'), 'utf8'));
+        return told ? { gitDir: own, commonDir: common, top: at } : null;
+      }
+      up = path.dirname(at);
+      if (up === at || fs.existsSync(path.join(at, 'HEAD'))) return null;
+    }
+  } catch {
+    return null;
+  }
+}
+
 export function place(dir) {
+  const told = placeInFiles(dir);
+  if (told) return told;
   // --show-toplevel last: in a git folder or a bare repository it fails after the other two are printed
   const r = git(dir, ['rev-parse', '--absolute-git-dir', '--git-common-dir', '--show-toplevel'], { allowFail: true });
   const [gd, cd, top] = r.out.split('\n');
