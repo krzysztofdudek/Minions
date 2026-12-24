@@ -165,7 +165,7 @@ export function followBoard(root) {
       if (facts?.writer === writer && facts.place === place) return facts;
       const b = board();
       const pushes = Object.entries(b.cfgRaw).filter(([key]) => /^push\.branch(\.|$)/.test(key));
-      facts = { writer, place, mode: b.mode, on: b.engine.on, machine: b.engine.machine, pushes: new Map(pushes), logDays: b.cfgRaw['log.days'] ?? null, open: new Set([...openOf(writer, b.agents), ...openOf(writer, b.runs)]) };
+      facts = { writer, place, mode: b.mode, on: b.engine.on, pushes: new Map(pushes), logDays: b.cfgRaw['log.days'] ?? null, open: new Set([...openOf(writer, b.agents), ...openOf(writer, b.runs)]) };
       return facts;
     },
   };

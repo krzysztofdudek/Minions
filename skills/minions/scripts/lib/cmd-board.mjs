@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT, writerId, lookThere } from './store.mjs';
 import { makeRecord } from './record/door.mjs';
-import { machineName } from './machine.mjs';
 import { LOCAL_IGNORES } from './ownfolder.mjs';
 import { notMetJson, notMetText, itemsMet, itemsText, namesCheck } from './outcomes.mjs';
 import { REC, isRecord, boardInForce, loopFile, refuseEarlier } from './root.mjs';
@@ -389,12 +388,10 @@ export function cmdEngine(ctx) {
     if (removedRunnerLine(ctx)) throw new Refusal(`${removedRunnerLine(ctx)}; the engine stays off`, ctx.cmd(SWITCH));
   }
   if (v === 'off') return engineOff(ctx, b);
-  const machine = machineName(ctx.env);
-  const moved = b.engine.on && b.engine.machine && b.engine.machine !== machine ? b.engine.machine : null;
-  if (!b.engine.on || b.engine.machine !== machine) ctx.append([{ do: 'engine', on: true, machine }]);
+  if (!b.engine.on) ctx.append([{ do: 'engine', on: true }]);
   const day = markDoorStart(ctx);
   const swept = sweepT3Checkouts(ctx);
-  ctx.out(`engine on${moved ? `: moved here from ${moved}` : ''}${b.mode === 'shared' ? ` · driven on ${machine}` : ''}: it runs while ${ctx.m} hub runs`);
+  ctx.out(`engine on${b.mode === 'shared' ? ' on this machine' : ''}: it runs while ${ctx.m} hub runs`);
   if (swept && (swept.removed || swept.stays)) ctx.out(sweptText(swept));
   if (day) ctx.out(day);
 }

@@ -68,8 +68,7 @@ export function keepTries(ctx) {
   if (JSON.stringify(now) !== JSON.stringify(readJson(triesFile(ctx), { tried: {}, said: {} }))) writeJson(triesFile(ctx), now);
 }
 
-// With the engine off the record names no machine that drives a shared board, and a clone that has not seen the newest landing holds an older tip:
-// the machine that recorded the newest landing or push of the repository carries it.
+// a clone that has not seen the newest landing holds an older tip, so on a shared board the machine that recorded the newest landing or push of the repository carries it.
 export function pushesHere(ctx, repo) {
   const b = ctx.board();
   if (b.mode !== 'shared') return true;

@@ -8,6 +8,7 @@ import { branchOf, waitingOn } from './record/door.mjs';
 import { asideLines, renumberedText } from './heard.mjs';
 import { REC, loopFile, sharedLoop } from './root.mjs';
 import { SCRIPT } from './context.mjs';
+import { obeyBoardStop } from './halting.mjs';
 import { Refusal, readJson, writeJson, nowIso, plural, dirLock, randomBase36 } from './util.mjs';
 import { realMs } from './clock.mjs';
 
@@ -198,7 +199,10 @@ export function underSyncLock(ctx, act) {
 
 export function cmdSync(ctx) {
   const { top, remote } = carrierOf(ctx);
-  return underSyncLock(ctx, (deadline) => syncThere(ctx, top, remote, deadline));
+  const said = underSyncLock(ctx, (deadline) => syncThere(ctx, top, remote, deadline));
+  ctx.invalidate();
+  for (const line of obeyBoardStop(ctx)) ctx.out(line);
+  return said;
 }
 
 // what a board that was just shared says of the first time its record is sent

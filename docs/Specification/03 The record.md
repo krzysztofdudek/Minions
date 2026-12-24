@@ -155,7 +155,7 @@ Fields named `card`, `batch`, `review` and the like hold the id of the thing.
 | `withdraw` | `question`, `why`: the question leaves the list without an answer |
 | `config` | `key`, `value` |
 | `fine` | `label` (the owner looked at a protection change and it is fine) |
-| `engine` | `on`, `machine` (the name of the machine that turned it on, 10.1.1); off: `why` (one line); an off entry on an engine already off changes nothing of since when, who or why |
+| `engine` | `on`; off: `why` (one line); an off entry on an engine already off changes nothing of since when, who or why. It is written beside the record and is never sent (10.1.1) |
 | `pause` | `on`, `soft`: the work of the board is paused, or goes on again; `soft` lets the agents end the step they are in |
 | `agent.start` | `no`, `role` (`worker`, `reviewer`, or `visit`: a caretaking visit of a batch's pull request, 7.7.1 item 10), `ref` (batch or review), `runner`, `model`, `pid`, `attempt` |
 | `agent.end` | `agent`, `state` (`done`, `failed`, `lost`, `timeout`, `limit`, `gap`, `remote`), `exit`, `secs`, `usage` (`{input, output, cost}` when the runner reports it), `limit` (with `limit`: what the platform printed, from the match on), `gap` (with `gap`: `{from, to}`, 11.4) |

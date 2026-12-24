@@ -19,7 +19,6 @@ const WAITING = new Set([
   'helpers.mjs',
   'holds-kept.test.mjs',
   'hub-door.test.mjs',
-  'hub-drive.test.mjs',
   'hub-restart-lock.test.mjs',
   'lawcheck-law.test.mjs',
   'pr-care-kept.test.mjs',
