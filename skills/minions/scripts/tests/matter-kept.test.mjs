@@ -49,7 +49,7 @@ test('a matter an agent filed waits for the owner\'s yes under any intake and an
   e.ok(['add', 'a note of rents', ...NOTE, '--by', 'agentA']);
   assert.deepEqual([5, 6, 7, 8].map((no) => [card(e, no).column, card(e, no).accepted ?? null]), [['ideas', null], ['ideas', null], ['owner', null], ['ideas', null]]);
   assert.match(e.ok(['show', '6']), /held by: the owner: a matter an agent filed waits for his yes/, 'work he commissioned does not let its matter in');
-  assert.match(e.ok(['owner']), /^2\. 6 .*accept 6 --words/m, 'it stands on his list');
+  assert.match(e.ok(['owner']), /^2\. 6 .*accept 6 --read [0-9a-f]{8} --words/m, 'it stands on his list');
   assert.doesNotMatch(e.ok(['next']), /accept [5-8] --note/);
 
   for (const no of ['5', '6', '7']) refused(e, ['accept', no, '--note', 'n'], new RegExp(`card ${no} is a matter, work that does not change the product, filed by an agent: only the owner's yes, or a rule of his own words that selects it, takes it in; nothing is recorded\\n.*accept ${no} --words`));

@@ -32,6 +32,7 @@ function told(cards, sentences, say, gist, texts = []) {
 }
 
 export function ideaTold(b, c, asks, say) {
+  if (!asks && c.kind === 'requirement') return told([c], [line('A proposed requirement, not agreed yet: {1}', c.plain)], say, c.plain);
   if (!asks) return told([c], [line('A new idea, not agreed yet: {1}', c.plain), 'Nobody works on it until you take it'], say, c.plain);
   const stopped = asks.filter((x) => x.kind === 'stops').flatMap((x) => x.cards.map((no) => b.find('card', no)).filter(Boolean));
   const why = asks.map((x) => {
