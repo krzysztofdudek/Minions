@@ -14,6 +14,7 @@ import { keyAct } from './owneracts.mjs';
 import { clearsGround, ruleOfWords } from './flags.mjs';
 import { readySettings } from './ready.mjs';
 import { SHARED_IGNORES, localText, sendsItself } from './sync.mjs';
+import { readParts } from './parts.mjs';
 import { parseCards, parseCriteria, parseCriterion, emptyCriterion, criterionText, readJsonInput, splitTokens, selectCards, refuseDropped } from './input.mjs';
 import { registerProbe, probeRunOf, unrunText, runWaitingProbes, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook } from './probes.mjs';
 import { refuseCommand } from './faultshown.mjs';
@@ -874,6 +875,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       ...(inp.refs?.length ? { refs: inp.refs } : {}),
       ...(inp.out ? { out: inp.out } : {}),
       ...(remark ? { remark } : {}),
+      ...(inp.asked ? { asked: inp.asked } : {}),
       ...(inp.by ? { by: inp.by } : {}),
       ...(selfNamed(ctx, inp) ? { self_named: true } : {}),
       ...(inp.breaks ? { breaks: inp.breaks } : {}),
@@ -1195,6 +1197,10 @@ export function addCards(ctx, shape = () => {}) {
       note: a.get('note'), top: a.bool('top'), priority: a.get('priority'), window: a.get('window'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'), under: a.all('under'), test: a.get('test'), seen: a.get('seen'), about: a.all('about'),
     }, {}), linkFix: linkFix(ctx) }];
   }
+  if (a.has('parts')) {
+    if (list || a.get('for') !== 'owner') throw new Refusal(`--parts holds what only the asker writes on a task of the owner's own: it goes on one card filed with --for owner; nothing is recorded`, ctx.retry('', { drop: ['parts'] }));
+    inputs[0].asked = readParts(ctx, 'task');
+  }
   const filer = inputs.some((inp) => inp.kind === 'requirement' && !(inp.remark && changesProduct(ctx.board()))) ? ctx.agentHere() : null;
   if (filer) {
     const listed = a.has('file') || a.pos[0] === '-';
@@ -1355,7 +1361,7 @@ function refuseIntoMatter(ctx, card, set) {
   if (card.accepted && card.accepted.rule !== 'owner' && !ctx.isOwner && !matterRule(b, next)) throw new Refusal(`card ${card.no} went into work without the owner's words, and a matter takes his yes or a rule of his own words: making it one waits for him; nothing is recorded`, ctx.retry('--words "<his exact words>"'));
 }
 
-const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'add-c', 'replace-c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'unref', 'replace-ref', 'out', 'for', 'needs', 'result', 'on', 'probe', 'window', 'under', 'test', 'about'];
+const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'add-c', 'replace-c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'unref', 'replace-ref', 'out', 'for', 'needs', 'result', 'on', 'probe', 'window', 'under', 'test', 'about', 'parts'];
 
 function linkTargets(ctx, card, tokens, flag) {
   const b = ctx.board();
@@ -1536,6 +1542,10 @@ function editCard(ctx, card) {
   }
   if (a.has('out')) set.out = outArg(ctx, a.get('out'), set.refs ?? card.refs);
   if (a.has('for')) set.for = forEditValue(ctx, a.get('for'));
+  if (a.has('parts')) {
+    if (('for' in set ? set.for : card.for) !== 'owner') throw new Refusal(`--parts holds what only the asker writes on a task of the owner's own, and card ${card.no} is not one; nothing is recorded`, ctx.retry('', { drop: ['parts'] }));
+    set.asked = readParts(ctx, 'task');
+  }
   if (a.has('needs')) set.needs = needsList(ctx, a.all('needs'));
   if (a.has('result') || a.has('on')) {
     const r = resultValue(ctx, a.has('result') ? a.get('result') : card.result, a.has('on') ? a.get('on') : a.has('result') && a.get('result') !== 'record' ? null : card.on);

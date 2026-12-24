@@ -106,7 +106,7 @@ const TYPES = {
   md: 'text/markdown', txt: 'text/plain', log: 'text/plain',
 };
 
-const fileOf = (x) => ({ sha256: x.sha, bytes: x.bytes, type: TYPES[path.posix.extname(x.file).slice(1).toLowerCase()] ?? 'application/octet-stream', name: x.file.slice(x.file.indexOf('/') + 1), says: x.caption, goes_out: false });
+export const fileOf = (x) => ({ sha256: x.sha, bytes: x.bytes, type: TYPES[path.posix.extname(x.file).slice(1).toLowerCase()] ?? 'application/octet-stream', name: x.file.slice(x.file.indexOf('/') + 1), says: x.caption, goes_out: false });
 const filesOf = (cards) => cards.flatMap((c) => c.exhibits).map(fileOf).slice(-LIMITS.pictures);
 
 const exhibitOf = (b, file) => [...b.cards.values()].flatMap((c) => c.exhibits).findLast((x) => x.file === file);
@@ -159,18 +159,30 @@ const kindOf = (b, it) => {
   return b.prunings.has(it.ref) ? 'pruning' : it.kind;
 };
 
+// what only the asker wrote, over what the thing itself says
+function withAsked(shown, asked) {
+  if (!asked) return shown;
+  const { files = [], links = [], leads, steps, ...parts } = asked;
+  const seen = new Set();
+  const all = [...files.map(({ file, ...f }) => f), ...shown.files].filter((f) => !seen.has(f.sha256) && seen.add(f.sha256));
+  return {
+    ...shown, ...parts, steps: steps ?? shown.steps, files: all.slice(0, LIMITS.pictures), links: [...new Set([...shown.links, ...links])],
+    options: leads ? shown.options.map((o, i) => (i ? o : { ...o, leads })) : shown.options,
+  };
+}
+
 function shownOf(b, it) {
   if (it.kind === 'question') return questionShown(b, b.questions.get(it.ref));
   if (it.kind === 'text') {
     const d = b.duties.get(it.ref);
     const ref = marked(`O${d.no}`, itemMark(d));
-    return whole({
+    return withAsked(whole({
       ...cardWords(b.cards.get(d.card)), agree: { text: d.text, place: d.place, to: d.to },
       options: written(it, [['approve', 'Approve it', ['agree', ref], 'lets exactly this text go out'], ['drop', 'Drop it', ['drop', ref], 'keeps this text from going out']]),
-    });
+    }), d.asked);
   }
   const c = b.cards.get(it.ref);
-  if (c) return whole({ ...cardWords(c), options: cardOptions(b, it, c), files: filesOf([c]), links: it.links ?? [] });
+  if (c) return withAsked(whole({ ...cardWords(c), options: cardOptions(b, it, c), files: filesOf([c]), links: it.links ?? [] }), it.kind === 'task' ? c.asked : null);
   const words = { short: cutTo(it.gist, LIMITS.short), text: cutTo(it.gist, LIMITS.text), context: it.fixed.join(' ') };
   if (it.kind === 'merge') {
     const cards = b.cardsOf(b.batches.get(it.ref).active);

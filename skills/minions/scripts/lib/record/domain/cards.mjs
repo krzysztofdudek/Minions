@@ -27,7 +27,7 @@ const FIELDS = {
   for: null, needs: [], result: null, on: null, out: null, pick: null, window: null, rank: null, priority: null,
   from: null, from_cards: [], linked: {}, caused_by: [], related: [], far_from: [], far_related: [], after: [], refs: [], about: [], quotes: null, remark: null, imported: null, source: null, firstVersion: null,
   breaks: null, redTest: null, passed: null, unreproduced: null, redFiled: false, seen: null, beyond: false, argues: null, stops: null, finding: false, selfNamed: false, cut: false, findings: [],
-  thing: null, accepted: null, shelved: null, unshownWork: null, demoted: null, handedBack: null, mark: null, markWhy: null, markBy: null, markWords: null, markAt: null, markN: null, twinOf: null, prunedUnder: null,
+  asked: null, markAnswer: null, thing: null, accepted: null, shelved: null, unshownWork: null, demoted: null, handedBack: null, mark: null, markWhy: null, markBy: null, markWords: null, markAt: null, markN: null, twinOf: null, prunedUnder: null,
   brings: null, whence: null, said: null, named: null, aside: null, probes: [], agreed: null, textN: null, untouched: null, reread: null, retired: null, form: null, did: null, didN: null, held: null, standing: null,
   batch: null, carried: null, holder: null, over: null, found: null, commits: null, landed: null, done: null, released: null, sees: [], ticks: [], tickN: {}, tickWhen: {}, exhibits: [], items: [], returns: [], resetN: 0, backN: 0, editN: null, planned: null, textNames: null,
 };
@@ -168,7 +168,7 @@ const brought = (whence, criteria, ref) => whence.flatMap((from, i) => (from.ref
 
 // what a line tells of a card that ended, each field in the form of the board; any other is gone with its file
 const LINE = {
-  kind: 'task', title: '', plain: null, class: 'standard', tags: [], refs: [], caused_by: [], repo: null, repoGiven: null, accepted: null, for: null, result: null, landed: null, done: null, released: null, retired: null, form: null, redTest: null, batch: null, over: null, found: null, twinOf: null, textNames: null,
+  kind: 'task', title: '', plain: null, class: 'standard', classGiven: false, difficulty: 'ordinary', area: null, rank: null, priority: null, tags: [], refs: [], caused_by: [], repo: null, repoGiven: null, accepted: null, for: null, result: null, landed: null, done: null, released: null, retired: null, form: null, redTest: null, batch: null, over: null, found: null, twinOf: null, textNames: null,
 };
 // a person who did something to it stands on its line, an agent does not
 const person = (by) => (by === 'owner' ? by : null);
@@ -206,8 +206,12 @@ const LINE_FORMS = {
     write: ({ held }) => (held?.some((x) => x.did != null) ? told(held.map(({ from, at, did, repos }) => ({ from, at, ...(did == null ? { gone: true } : same(repos, [null]) ? {} : { repos }) }))) : NONE),
     read: (list) => ({ held: list.map(({ from, at, gone = false, repos = [null] }) => ({ from, at, did: gone ? null : '', agreed: null, repos: gone ? [] : repos })) }),
   },
-  // whether it was let in to work, which one that was dropped may never have been
-  accepted: { of: ['accepted'], write: ({ accepted }) => (accepted ? NONE : false), read: () => ({ accepted: null }) },
+  // what let it in to work, which one that was dropped may never have had
+  accepted: {
+    of: ['accepted'],
+    write: ({ accepted }) => (accepted ? ruled({ ...accepted, by: person(accepted.by) }) : NONE),
+    read: (x) => ({ accepted: readRuled(x) }),
+  },
   // the cards and requirements it came from, each requirement with the criteria this card brought the code to
   serves: {
     of: ['from_cards', 'brings', 'whence', 'criteria'],
@@ -245,12 +249,12 @@ const LINES = {
   fields: LINE,
   forms: LINE_FORMS,
   quiet: ['linked'],
-  implied: (key, card) => (key === 'batch' && !!card.landed && card.batch === card.landed.batch) || (key === 'repoGiven' && card.repo === card.repoGiven),
+  implied: (key, card) => (key === 'batch' && !!card.landed && card.batch === card.landed.batch) || (key === 'repoGiven' && card.repo === card.repoGiven) || (key === 'rank' && card.rank === card.no),
   settle(card, said, read) {
     if (read === 'fields') {
       if (!Object.hasOwn(said, 'repoGiven')) card.repoGiven = card.repo;
       card.by ??= null;
-      if (!Object.hasOwn(said, 'accepted')) card.accepted = { rule: 'ended', by: null, n: card.n };
+      card.rank ??= card.no;
       return;
     }
     card.batch ??= card.landed?.batch ?? null;

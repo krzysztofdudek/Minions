@@ -154,16 +154,18 @@ export function criterionText(c) {
   return `${m} ${c.text}`;
 }
 
-export function readJsonInput(ctx, lbl) {
+export function readJsonInput(ctx, lbl, from) {
   const a = ctx.args;
   let text;
   let inbox = null;
-  if (a.has('file')) {
-    const f = path.resolve(ctx.cwd, a.get('file'));
+  if (from === '-') {
+    text = ctx.stdin();
+  } else if (from !== undefined || a.has('file')) {
+    const f = path.resolve(ctx.cwd, from ?? a.get('file'));
     try {
       text = fs.readFileSync(f, 'utf8');
     } catch {
-      throw new Refusal(`cannot read ${f}`, ctx.retry(`--file <path>`, { drop: ['file'] }));
+      throw new Refusal(`cannot read ${f}`, ctx.retry(from === undefined ? `--file <path>` : '--parts <file>', { drop: [from === undefined ? 'file' : 'parts'] }));
     }
   } else if (a.pos.includes('-')) {
     text = ctx.stdin();
