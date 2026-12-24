@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, wtOf, codeOf } from './helpers.mjs';
 
-
 function landCard(e, no, file, wt = wtOf(e.ok(['dispatch', String(no)]))) {
   commitFile(wt, file, `${no}\n`, `work of ${file}`);
   const batch = e.json(['show', String(no)]).batch;
