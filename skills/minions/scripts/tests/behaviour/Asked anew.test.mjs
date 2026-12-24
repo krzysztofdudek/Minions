@@ -137,3 +137,26 @@ test('an answer from another program and a new wording made at the same moment o
     if (said.code) assert.equal(said.instead, open[0].item);
   }
 }));
+
+test('a yes to a text from another program made at the same moment as an edit or a skip of it on one computer is seen by both', withEnv({ git: false }, async (e) => {
+  e.board('g');
+  const m = boardOn(e);
+  const matter = e.matter('send the offers');
+  const text = (n) => {
+    const label = m.ok(['duty', 'add', String(matter), `Dear Anna, the price of offer ${n} is 12.`, '--place', 'e-mail', '--to', 'Anna Nowak']).match(/O\d+/)[0];
+    const w = waits(m).find((x) => x.item === label);
+    const yes = w.shown.options.findIndex((o) => o.code === 'approve') + 1;
+    return { label, call: callOf({ item: label, print: w.print }, yes) };
+  };
+  for (const n of [1, 2, 3, 4, 5, 6]) {
+    const skip = n % 2 === 0;
+    const t = text(n);
+    const other = skip ? ['duty', 'skip', t.label, '--why', 'not needed'] : ['duty', 'edit', t.label, `Dear Anna, the price of offer ${n} is 13.`];
+    const [answer, act] = await Promise.all([inProcess(e, m, t.call), inProcess(e, m, other)]);
+    const said = told(answer);
+    // a skip that came first is told as the answer that stands on the text, as `say` tells any
+    if (said.code) assert.deepEqual([said.code, act.code], [skip ? 'answered' : 'changed', 0], `${answer.all}${act.all}`);
+    else if (skip) assert.notEqual(act.code, 0, act.all);
+    else assert.equal(waits(m).some((w) => w.item === t.label), act.code === 0, act.all);
+  }
+}));
