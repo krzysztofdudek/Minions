@@ -36,6 +36,11 @@ const textNow = (card) => Object.fromEntries(AGREED.map((key) => [key, card[key]
 
 const NONE = undefined;
 
+function takenBy({ id, person, machine, at, pr }, board) {
+  const clone = id.slice(0, id.lastIndexOf('.'));
+  return { batch: id, clone, ...(person ? { person } : {}), machine: machine ?? board.machineOf(clone), since: at, ...(pr ? { pr: pr.url } : {}) };
+}
+
 // The forms of the fields that are told in another way than the board has them, by the name in the file: from which fields of the card, and back to them.
 const FORMS = {
   // which act gave each criterion its words, and with which change
@@ -90,12 +95,12 @@ const FORMS = {
     }),
     read: (list, card) => ({ whence: list.map(({ leaf, ...from }) => (leaf === undefined ? from : { ref: card.brings[leaf].ref, point: card.brings[leaf].points[from.point] })) }),
   },
-  // Who holds it: the machine and the clone whose batch has it, or who carries it with no batch. Which person that is no entry of a board says yet.
+  // Who holds it: the person, the machine and the clone whose batch has it, since when and in which pull request, or who carries it with no batch.
   held: {
     of: ['holder', 'carried'],
     write(card, board) {
       const batch = board.inOpenBatch(card) ? board.batchOf(card) : null;
-      const at = batch ? { batch: batch.id, clone: batch.id.slice(0, batch.id.lastIndexOf('.')), machine: batch.machine ?? board.machineOf(batch.id.slice(0, batch.id.lastIndexOf('.'))), since: batch.at } : card.holder;
+      const at = batch ? takenBy(batch, board) : card.holder;
       return at || card.carried ? { ...at, ...(card.carried ? { carried: card.carried } : {}) } : NONE;
     },
     read({ carried = null, ...at }, card, board) {

@@ -16,6 +16,7 @@ export const OWNER_ACTS = Object.freeze({
   move: "moving another board's requirements and cards onto this one",
   owed: 'the table of what is owed outside',
   out: 'agreeing what goes out from a matter, for exactly its text',
+  free: 'freeing a card that another machine holds',
   tick: 'his tick, or sending back what he did not tick',
   answer: 'his answer to a question or another item on his list (not yet, now and withdrawing a question among them), and the act his pick does',
   form: 'marking a requirement as being about the form of the code, or taking the mark off',

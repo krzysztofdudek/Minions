@@ -94,7 +94,7 @@ function dropCheckout(ctx, a, wt) {
   const linked = list.slice(1).find((w) => w.path === dir);
   if (!linked) return { state: 'none' };
   const branch = linked.branch ?? null;
-  if ([...b.openBatches(), ...b.openReviews()].some((x) => (x.worktree && realpath(x.worktree) === dir) || (branch && x.branch === branch))) return { state: 'held', dir };
+  if ([...b.openBatches(), ...b.freedBatches(), ...b.openReviews()].some((x) => (x.worktree && realpath(x.worktree) === dir) || (branch && x.branch === branch))) return { state: 'held', dir };
   if (ctx.inside(dir)) return { state: 'busy', dir };
   const dirty = dirtyFiles(dir);
   if (dirty.length) return { state: 'stays', dir, reason: `it holds uncommitted changes in ${plural(dirty.length, 'file')}` };

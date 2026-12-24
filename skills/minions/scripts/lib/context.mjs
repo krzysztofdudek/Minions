@@ -163,11 +163,12 @@ export class Ctx {
 
   batchHere() {
     const b = this.board();
-    const matter = b.openBatches().find((x) => matterBatch(x) && !insidePath(this.root, x.worktree) && insidePath(this.cwd, x.worktree));
+    const at = [...b.openBatches(), ...b.freedBatches()];
+    const matter = at.find((x) => matterBatch(x) && !insidePath(this.root, x.worktree) && insidePath(this.cwd, x.worktree));
     if (matter) return matter;
     const top = topLevel(this.cwd);
     if (!top) return null;
-    return b.openBatches().find((x) => !x.here && x.worktree && samePath(x.worktree, top)) ?? null;
+    return at.find((x) => !x.here && x.worktree && samePath(x.worktree, top)) ?? null;
   }
 
   // The agent of this board that makes the call, or null: known by what the engine set in its environment, by its name, or by its checkout.

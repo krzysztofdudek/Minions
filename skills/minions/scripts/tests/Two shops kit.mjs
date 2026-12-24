@@ -37,6 +37,11 @@ export const shopsWithCard = (e) => {
   return { ...shops, card };
 };
 // how a machine is told who holds a card it asked for
-export const heldBy = (card, person) => new RegExp(`card ${card} is held by ${person} on \\S+ since \\S+: no batch here takes it`);
+export const heldBy = (card, person, then = ': no batch here takes it') => new RegExp(`card ${card} is held by ${person} on \\S+ since \\S+${then}`);
+// who holds a card now, as every machine says it
+export const heldNow = (m, card) => {
+  const { person, machine, since } = m.card(card).held;
+  return `held by ${person} on ${machine} since ${since}`;
+};
 // the folder of a batch
 export const checkoutOf = (m, no) => m.json('show', `B${no}`).worktree;

@@ -109,7 +109,8 @@ const MACHINE_ACTS = new Set([
   'batch.pr', 'batch.report', 'batch.retry', 'batch.revert', 'batch.reverting', 'batch.stand', 'batch.sweep', 'batch.takeover', 'batch.unreverting', 'batch.unshown', 'finding.end', 'gate', 'lead.close', 'lead.open',
   'pr.blind', 'pr.seen', 'pr.wake', 'push', 'push.held', 'remote.down', 'remote.up', 'review.code', 'review.open', 'review.settle', 'review.verdict', 'run', 'run.end', 'runner.fail', 'sift', 'visit.checkout',
 ]);
-const actAlone = ({ id, n, at, do: act, by, words, via, batch }) => Object.fromEntries(Object.entries({ id, n, at, do: act, by, words, via, batch }).filter(([, value]) => value !== undefined));
+// a batch cancelled from another machine names the cards it gave back
+const actAlone = ({ id, n, at, do: act, by, words, via, batch, cards }) => Object.fromEntries(Object.entries({ id, n, at, do: act, by, words, via, batch, cards: act === 'batch.cancel' ? cards : undefined }).filter(([, value]) => value !== undefined));
 export const SHAPING = ['card.add', 'card.edit', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.priority', 'card.return', 'card.agree', 'tag'];
 const ENDS = ['batch.land', 'batch.cancel', 'batch.revert'];
 
@@ -634,15 +635,26 @@ export class Board {
   }
 
   isOpenBatch(b) {
-    return OPEN_BATCH.has(b.state);
+    return OPEN_BATCH.has(b.state) && !this.isFreed(b);
   }
 
   openBatches() {
-    return [...this.batches.values()].filter((b) => OPEN_BATCH.has(b.state));
+    return [...this.batches.values()].filter((b) => this.isOpenBatch(b));
+  }
+
+  freedBatches() {
+    return [...this.batches.values()].filter((b) => this.isFreed(b));
   }
 
   liveBatch(x) {
-    return !!x && (OPEN_BATCH.has(x.state) || (x.state === 'landed' && !x.reverted));
+    return !!x && (this.isOpenBatch(x) || (x.state === 'landed' && !x.reverted));
+  }
+
+  // A batch of this machine whose cards were freed on another one: a card of it names no batch any more, or one that took it since. Its file still reads as open,
+  // for what this machine has yet to do about it.
+  isFreed(batch) {
+    if (!this.past || !OPEN_BATCH.has(batch.state)) return false;
+    return this.cardsOf(batch.active).some(({ batch: now }) => now !== batch.id && !(this.batches.get(now)?.n < batch.n));
   }
 
   // Two clones may file a card each for the same criteria before either hears of the other, and the second card is dropped then. A batch opened on it by that
@@ -656,8 +668,8 @@ export class Board {
         if (!first || first.mark === 'dropped') continue;
         const theirs = live.filter((x) => x.active.includes(first.id));
         for (const x of live.filter((y) => y.active.includes(c.id))) {
-          const open = OPEN_BATCH.has(x.state) ? [x] : theirs.filter((y) => OPEN_BATCH.has(y.state));
-          if (open.length) out.push({ card: first, dropped: c, batches: [...theirs, x], open, landed: OPEN_BATCH.has(x.state) ? null : x });
+          const open = this.isOpenBatch(x) ? [x] : theirs.filter((y) => this.isOpenBatch(y));
+          if (open.length) out.push({ card: first, dropped: c, batches: [...theirs, x], open, landed: this.isOpenBatch(x) ? null : x });
         }
       }
       return out;
@@ -4298,7 +4310,7 @@ const HANDLERS = {
   },
   'card.carry'(b, e) {
     const c = b.cards.get(e.card);
-    if (c) c.carried = e.off ? null : { carrier: e.carrier, progress: e.progress ?? null, by: e.by, n: e.n, at: e.at };
+    if (c) c.carried = e.off ? null : { carrier: e.carrier, progress: e.progress ?? null, by: e.by, n: e.n, at: e.at, ...(e.machine ? { person: e.person ?? null, machine: e.machine, clone: splitId(e.id)[0] } : {}) };
   },
   'card.see'(b, e) {
     for (const id of e.cards ?? []) {
@@ -4637,7 +4649,7 @@ const HANDLERS = {
     const first = b.cards.get(cards[0]);
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
-      branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, landing: null, machine: e.machine ?? null, here: !!e.here, own: !!e.own, snapshot: e.snapshot ?? null, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null, onTip: e.on_tip ?? (e.on ? e.base ?? null : null),
+      branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, landing: null, person: e.person ?? null, machine: e.machine ?? null, here: !!e.here, own: !!e.own, snapshot: e.snapshot ?? null, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null, onTip: e.on_tip ?? (e.on ? e.base ?? null : null),
       state: 'open', reports: [], marks: [], fails: [], backs: 0, lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], left: [], blind: null,
       built: e.built ? { decisions: [...e.built.decisions ?? []], defaults: [...e.built.defaults ?? []] } : null,
@@ -4876,7 +4888,11 @@ const HANDLERS = {
   },
   'batch.cancel'(b, e) {
     const batch = b.batches.get(e.batch);
-    if (!batch) return;
+    if (!batch) {
+      // the batch lies on another machine, and what every machine has of it is that it holds these cards
+      for (const c of b.cardsOf(e.cards ?? [])) if (c.holder?.batch === e.batch) Object.assign(c, { batch: null, holder: null, carried: null });
+      return;
+    }
     batch.cancelled = { why: e.why ?? null, n: e.n, at: e.at, by: e.by };
     batch.state = 'cancelled';
     for (const c of b.cardsOf(batch.active)) {

@@ -17,7 +17,7 @@ import { before, inOneLine, inOrder, plain } from './shapes.mjs';
 const MADE = ['id', 'kind_', 'no', 'first', 'n', 'at', 'by', 'words', 'via', 'alias', 'dup', 'numbered'];
 const FIELDS = {
   batches: [
-    'state', 'cards', 'active', 'joined', 'left', 'brought', 'result', 'area', 'repo', 'branch', 'base', 'on', 'onTip', 'tip', 'worktree', 'machine', 'here', 'own', 'snapshot', 'copyOf', 'bring', 'adopted',
+    'state', 'cards', 'active', 'joined', 'left', 'brought', 'result', 'area', 'repo', 'branch', 'base', 'on', 'onTip', 'tip', 'worktree', 'person', 'machine', 'here', 'own', 'snapshot', 'copyOf', 'bring', 'adopted',
     'worker', 'workers', 'model', 'carrier', 'stands', 'built', 'reports', 'links', 'marks', 'fails', 'backs', 'lastBack', 'takeovers', 'tally', 'markersFine', 'reviews', 'verdicts', 'coveredBy',
     'landing', 'busy', 'remote', 'green', 'pr', 'looks', 'wakes', 'blind', 'landed', 'reverting', 'reverted', 'cancelled', 'kept', 'sweep', 'lastEventN', 'lastEventAt',
   ],
