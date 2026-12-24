@@ -23,7 +23,8 @@ function board(e) {
   e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--mergeable', 'yes'], { cwd: batch.worktree });
   const mail = e.card('Send the invoice by e-mail', '[see] it arrives', ['--words', 'send it']);
   e.ok(['ask', 'Which mail service sends the invoices?', '--context', 'Invoices go out by e-mail.', '--option', 'the built-in one => at once', '--option', 'the firm server => its own address', '--recommend', '2', '--because', 'customers trust it', '--blocks', String(mail)]);
-  const header = e.matter('The header reads like paper', ['--c', '[owner] the header reads like the paper invoice', '--done', '--words', 'check the header']);
+  const header = e.matter('The header reads like paper', ['--c', '[owner] the header reads like the paper invoice', '--words', 'check the header']);
+  e.ok(['done', String(header), '--note', 'drawn']);
   e.ok(['ask', 'Does the header read like the paper invoice?', '--context', 'Only you can say.', '--option', 'it does => done', '--option', 'it does not => back', '--act', `1 tick ${header}`, '--act', `2 return ${header}`, '--recommend', '1', '--because', 'it matches', '--blocks', String(header)]);
   const filed = (args) => e.ok(['add', ...args]).match(/^(\d+) /m)[1];
   const idea = filed(['A dark theme', '--kind', 'idea', '--result', 'record', '--plain', 'The page glares at night.']);

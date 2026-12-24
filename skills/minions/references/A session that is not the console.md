@@ -6,7 +6,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its model h
 
 You are a session of the owner's beside the board: a daily pass over a tracker, a pass over his meetings, an analysis. You feed the board and read it. The console shapes it with him and drives it. From a folder outside the board's, add `--root <the board's folder>` to every command.
 
-**Name yourself.** Set `MINIONS_BY=<name>` in your environment, such as `jira-pass`, or add `--by <name>` to every command that records. What you file and decide carries that name, and a rule of the owner's can pick it. With the variable set, the session start says you are not the console. Without a name you are recorded as `lead`, so name yourself. The names `owner` and `lead`, the name of a worker or a reviewer, and the lead's own forms (`accept <idea> --note … --line …`, `lead <L>`) are not yours.
+**Name yourself.** Set `MINIONS_BY=<name>` in your environment, such as `jira-pass`, or add `--by <name>` to every command that records. What you file and decide carries that name. A rule's `by:` cannot pick it: it matches only the agents the tool named. With the variable set, the session start says you are not the console. Without a name you are recorded as `lead`, so name yourself. The names `owner` and `lead`, the name of a worker or a reviewer, and the lead's own forms (`accept <idea> --note … --line …`, `lead <L>`) are not yours.
 
 **See what is there**, before you file anything:
 
@@ -55,7 +55,7 @@ An analysis session that hands a plan back to him follows the same rules as the 
 Whether what you prepare falls into Ready is how the owner sets you up. It takes one decision of his, with his words. He says: "Let what the Jira pass files from Jira go into work."
 
 ```
-minions decide "What the Jira pass files from Jira may be worked" --scope lead --accepts "by:jira-pass ref:jira" --words "Let what the Jira pass files from Jira go into work."
+minions decide "What the Jira pass files from Jira may be worked" --scope lead --accepts "ref:jira kind:defect" --words "Let what the Jira pass files from Jira go into work."
 D1 recorded: reaches the lead
 ```
 
@@ -75,5 +75,5 @@ minions decide "The Jira pass files ideas again" --scope once --replaces D1 --wo
 D2 recorded: reaches nobody (recorded once) · replaces D1
 ```
 
-- Both parts of `by:jira-pass ref:jira` must match. `by:jira*` matches every name that starts so.
+- Both parts of `ref:jira kind:defect` must match. `by:` matches no name a session gives itself, only the agents the tool named (`by:w*`: its workers).
 - The rule is read when a card is filed. A card filed before it stays in Ideas, and a card it let in stays accepted after he takes it back. `minions show D1` lists the cards it let in, each with its column. To take one out of work: `minions mark <card> deferred --why "…" --words "…"`. A card already handed out needs its batch cancelled first, which is the console's: ask it.
