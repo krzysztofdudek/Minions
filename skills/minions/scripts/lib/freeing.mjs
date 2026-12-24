@@ -1,10 +1,11 @@
 // Who holds a card in work on a board that several machines share, and what frees it from a machine that is not this one. The work of the machine that held it is not
 // used then, so only the words of a person free a card, and whatever ends a card that is held elsewhere frees it in the same act.
-import { git } from './git.mjs';
+import { git, isAncestor, revParse } from './git.mjs';
 import { machineName } from './machine.mjs';
 import { writerId } from './store.mjs';
 import { isPresent } from './trial.mjs';
-import { Refusal, hasWords } from './util.mjs';
+import { Refusal, hasWords, plural, short } from './util.mjs';
+import { landingOnTarget, squashFound, targetOf } from './batches.mjs';
 
 const isMine = (ctx, clone) => clone === writerId(ctx.root);
 
@@ -91,14 +92,75 @@ const freedBy = ({ person, machine, at, words }) => `freed by ${person} on ${mac
 const freesOf = (b, card) => (b.mode === 'shared' && b.past ? b.past.frees(card) : []);
 export const freesLines = (b, card) => freesOf(b, card).map(freedBy);
 
-// why a batch of this machine is over though its file still reads as open: its cards were freed on another machine
+// The commit that has the work of a reported batch on the target, though the record holds no landing of it, or null: the landing it had noted before the target
+// moved, or its pull request that somebody merged. Asked before anything is said about the work of a batch whose cards were freed.
+export function reachedTarget(ctx, batch, b = ctx.board()) {
+  if (batch.state !== 'reported') return null;
+  const dir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+  if (!dir || !b.branchOf(batch.repo ?? null)) return null;
+  const tip = revParse(dir, targetOf(b, batch.repo ?? null).ref);
+  const there = (commit) => !!tip && !!commit && !!revParse(dir, commit) && isAncestor(dir, commit, tip);
+  if (there(batch.landing?.commit)) return batch.landing.commit;
+  if (!tip || !batch.tip || batch.tip === batch.base || (batch.result ?? 'merge') !== 'merge') return null;
+  if (batch.here) return there(batch.tip) ? batch.tip : null;
+  if (!b.deliversPr(batch.repo ?? null) || !revParse(dir, batch.tip)) return null;
+  return there(batch.tip) ? landingOnTarget(dir, batch.tip, tip) : squashFound(dir, batch, { tip });
+}
+
+// the act that took the cards of this batch away, the last one since it was opened
+const freeOf = (b, batch) => b.cardsOf(batch.active).flatMap((c) => freesOf(b, c)).filter(({ n }) => n > batch.n).at(-1) ?? null;
+const keptIn = (b, batch) => b.cardsOf(batch.active).filter((c) => c.batch === batch.id);
+
+// how a batch that never landed ended, after "was"
+export function endedText(b, batch) {
+  if (b.standOf(batch) !== 'freed') return batch.state;
+  const free = freeOf(b, batch);
+  return free ? freedBy(free) : 'freed on another machine';
+}
+
+// the cards of this batch that another machine finished while it was at work here, and by whom, or null
+function finishedText(b, batch) {
+  const cards = b.cardsOf(batch.active).filter((c) => c.batch !== batch.id && (c.landed || c.done));
+  if (freeOf(b, batch) || !cards.length) return null;
+  const { at, n, commit } = cards[0].landed ?? cards[0].done;
+  const who = b.past.writer(`batch of ${at}, act ${n}`);
+  return `card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'were' : 'was'} finished${who ? ` by ${who.person} on ${who.machine}` : ' on another machine'} at ${at}${commit ? `, whose work reached the target at ${short(commit)}` : ''}`;
+}
+
+// how a freed batch reads where batches are listed
+export function freedState(b, batch) {
+  const there = b.reached?.(batch);
+  if (there) return `freed after its work reached the target at ${short(there)}: that landing is not in the record yet`;
+  return finishedText(b, batch) ? `over: ${finishedText(b, batch)}` : 'freed, its work is not used';
+}
+
+// why a batch of this machine is over though its file still reads as open
 export function freedText(b, batch) {
-  const cards = b.cardsOf(batch.active);
-  const free = cards.flatMap((c) => freesOf(b, c)).filter(({ at }) => at >= batch.at).at(-1);
-  return `B${batch.no} holds no card any more: card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'were' : 'was'} ${free ? freedBy(free) : 'freed on another machine'}, so its work is not used`;
+  const there = b.reached?.(batch);
+  if (there) return `B${batch.no}'s work is on the target at ${short(there)} since before its cards were freed, and that landing is not in the record yet`;
+  const [cards, kept] = [b.cardsOf(batch.active), keptIn(b, batch)];
+  const finished = finishedText(b, batch);
+  if (finished) return `B${batch.no} stops: ${finished}${kept.length ? `; the cancel of B${batch.no} puts ${plural(kept.length, 'card')} it still holds (${kept.map((c) => c.no).join(' ')}) back in Ready` : ''}`;
+  return `B${batch.no} holds no card any more: card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'were' : 'was'} ${endedText(b, batch)}, so its work is not used`;
 }
 
 export function refuseFreed(ctx, batch, b = ctx.board()) {
   const now = b.batches.get(batch.id);
-  if (now && b.isFreed(now)) throw new Refusal(`${freedText(b, now)}; nothing is recorded`, ctx.cmd(`show ${b.cardsOf(now.active)[0].no}`));
+  if (!now || !b.isFreed(now)) return;
+  const move = b.reached?.(now) ? `land B${now.no}` : keptIn(b, now).length ? `cancel B${now.no} --why "…"` : `show ${b.cardsOf(now.active)[0].no}`;
+  throw new Refusal(`${freedText(b, now)}; nothing is recorded`, ctx.cmd(move));
+}
+
+// the cards that a batch still holds though another machine finished others of it: its cancel gives them back
+export const stillHolds = (b, batch) => b.isFreed(batch) && !b.reached?.(batch) && keptIn(b, batch).length > 0;
+
+// what the landing of a batch says of its cards that were freed after its work had reached the target, asked before it is recorded
+export function freedMeanwhile(ctx, batch, commit) {
+  const b = ctx.board();
+  if (!b.past) return [];
+  return b.cardsOf(batch.active).filter((c) => c.batch !== batch.id).map((c) => {
+    const free = freesOf(b, c).filter(({ n }) => n > batch.n).at(-1);
+    const now = heldElsewhere(ctx, c, b);
+    return `card ${c.no} was ${free ? freedBy(free) : 'freed on another machine'}, after the target had moved to ${short(commit)}: the landing is recorded as it happened, and the card ${['dropped', 'parked'].includes(b.column(c)) ? `stays ${b.column(c)}` : 'is finished by it'}${now ? `; ${whoText(now)} held it by then and hears that it is finished` : ''}`;
+  });
 }

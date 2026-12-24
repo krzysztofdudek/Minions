@@ -955,7 +955,7 @@ Console. Closes a batch without landing it. Its cards go back to Ready and a run
 `minions cancel <card> --why "…" [--words "…"]`
 
 - `<B>`: the batch.
-- `<card>`: a card in work, which names its batch. On a shared board a card that another machine holds is named only so, and freeing it takes his words: the refusal says who holds it on which machine and since when. The whole batch is freed, and the work on that machine is not used: the next batch starts from the target. Ask for the words only when a person ordered it, never because a card has stood for long. `drop`, `defer`, `done` and `carry --off` of such a card take his words the same way and free it in the same act.
+- `<card>`: a card in work, which names its batch. On a shared board a card that another machine holds is named only so, and freeing it takes his words: the refusal says who holds it on which machine and since when. The whole batch is freed, and the work on that machine is not used: the next batch starts from the target. When that work had reached the target before, its landing is recorded all the same and finishes the card. Ask for the words only when a person ordered it, never because a card has stood for long. `drop`, `defer`, `done` and `carry --off` of such a card take his words the same way and free it in the same act.
 - `--why "…"`: the reason. Required. `show <B>` prints it, also after the batch is gone from the lists.
 
 #### `revert`

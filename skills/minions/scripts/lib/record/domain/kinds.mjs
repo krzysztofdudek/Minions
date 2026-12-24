@@ -177,6 +177,7 @@ export const NOT_WRITTEN = Object.freeze({
   tree: 'answers kept until the next act that moves a card or a tag',
   linked: 'answers kept until the next act that moves a card or a tag',
   oracle: 'what a command puts on the board to answer from',
+  reached: 'what a command puts on the board to answer from',
   ender: 'what a command puts on the board to answer from',
   landing: 'what a command puts on the board to answer from',
   commits: 'gathered when it is asked for',

@@ -10,7 +10,7 @@ import { asideLines, renumberedText } from './heard.mjs';
 import { REC } from './root.mjs';
 import { SCRIPT } from './context.mjs';
 import { renumber, giveNumbers, handNumbers, handedText, markClone } from './cmd-board.mjs';
-import { tidyLandedElsewhere } from './batches.mjs';
+import { recordReached, tidyLandedElsewhere } from './batches.mjs';
 import { obeyBoardStop } from './halting.mjs';
 import { machineName } from './machine.mjs';
 import { carriesRecord } from './ownfolder.mjs';
@@ -235,7 +235,7 @@ export function cmdSync(ctx) {
   const { top, remote, loop } = carrierOf(ctx);
   const said = underSyncLock(ctx, (deadline) => (isPresent(ctx.root) ? syncThere(ctx, top, remote, deadline) : syncLocked(ctx, top, remote, loop, deadline)));
   ctx.invalidate();
-  for (const line of obeyBoardStop(ctx)) ctx.out(line);
+  for (const line of [...obeyBoardStop(ctx), ...recordReached(ctx)]) ctx.out(line);
   return said;
 }
 

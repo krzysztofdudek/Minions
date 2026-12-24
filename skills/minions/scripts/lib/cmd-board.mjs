@@ -630,7 +630,7 @@ export function cardLine(ctx, card) {
     const extra = [];
     const bl = b.holdingBack(card).filter((x) => x.kind !== 'release');
     if (b.waitsForRelease(card)) extra.push('waits for the release');
-    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' || x.kind === 'two' || x.kind === 'lands' || x.kind === 'pruned' || x.kind === 'unbacked' || x.kind === 'beyond' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
+    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' || x.kind === 'two' || x.kind === 'lands' || x.kind === 'reached' || x.kind === 'pruned' || x.kind === 'unbacked' || x.kind === 'beyond' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
     if (b.unshaped(card)) extra.push('unshaped: no criterion');
     if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);
     for (const n of ctx.lacks(card)) extra.push(`needs ${n}: this machine cannot reach it`);
@@ -3173,7 +3173,7 @@ export function cmdCarry(ctx) {
   const col = b.column(c);
   if (!c.carried && col !== 'ready') throw new Refusal(`card ${c.no} is ${col}: only a card in Ready is taken into work; nothing is recorded`, ctx.cmd(`show ${c.no}`));
   // carry puts product work into work like a hand-out, so it asks the door too
-  if (!c.carried) refuseBlocked(ctx, c, b.dispatchBlockers(c).filter((x) => ['unbacked', 'requirement', 'stale', 'pruned', 'readagain'].includes(x.kind)));
+  if (!c.carried) refuseBlocked(ctx, c, b.dispatchBlockers(c).filter((x) => ['reached', 'unbacked', 'requirement', 'stale', 'pruned', 'readagain'].includes(x.kind)));
   const carrier = String(a.get('carrier') ?? '').trim();
   if (!carrier) throw new UsageError(`carry ${c.no} needs who carries it: --carrier "<thread or agent>"`, ctx.retry('--carrier "<thread or agent>"'));
   const raw = a.get('progress');

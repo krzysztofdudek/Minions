@@ -2,7 +2,7 @@
 // says how it is written down; without one no board can be written, and tests/behaviour/Board on files.test.mjs is red. Run that test with the change.
 import { KINDS, label, compareNos, parseLabel, splitId, newNumbering, keepNumbering, numberingOf } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
-import { localDay, startOfDay } from './util.mjs';
+import { localDay, short, startOfDay } from './util.mjs';
 import { markOf } from './print.mjs';
 import { tickedTag, tagAncestors, sortTags, familyOf, actName, tagEventText } from './tags.mjs';
 import { splitOption } from './asked.mjs';
@@ -286,6 +286,7 @@ export class Board {
     this.lasts = newLasts();
     this.gateRuns = [];
     this.oracle = null;
+    this.reached = null;
     this.targetMoves = new Map();
     this.proofs = newProofs();
     this.memo = new Map();
@@ -542,6 +543,7 @@ export class Board {
   // a command put on the board to answer from, comes off first.
   more(events) {
     this.oracle = null;
+    this.reached = null;
     this.ender = undefined;
     this.landing = new Set();
     for (const c of this.cards.values()) c.repo = undefined;
@@ -631,8 +633,13 @@ export class Board {
     return !!b && OPEN_BATCH.has(b.state) && b.active.includes(card.id);
   }
 
-  isOpenBatch(b) {
-    return OPEN_BATCH.has(b.state) && !this.isFreed(b);
+  // How a batch stands, in the one word every question about it starts from: as its own acts left it, or freed once another machine took its cards from it.
+  standOf(batch) {
+    return this.isFreed(batch) ? 'freed' : batch.state;
+  }
+
+  isOpenBatch(batch) {
+    return OPEN_BATCH.has(this.standOf(batch));
   }
 
   openBatches() {
@@ -641,6 +648,12 @@ export class Board {
 
   freedBatches() {
     return [...this.batches.values()].filter((b) => this.isFreed(b));
+  }
+
+  // The batch whose work with this card is on the target though the card was freed, and whose landing the record does not hold yet: { batch, commit }, or null
+  reachedWith(card) {
+    if (!this.past || !this.reached) return null;
+    return this.m(`reached:${card.id}`, () => this.freedBatches().filter((x) => x.active.includes(card.id)).map((batch) => ({ batch, commit: this.reached(batch) })).find((x) => x.commit) ?? null);
   }
 
   liveBatch(x) {
@@ -767,7 +780,17 @@ export class Board {
 
   orphanOf(batch) {
     const x = batch.on ? this.batches.get(batch.on) : null;
-    return x && ['cancelled', 'reverted'].includes(x.state) ? x : null;
+    return x && !this.isOpenBatch(x) && x.state !== 'landed' ? x : null;
+  }
+
+  // its branch holds the work of a batch that ended without landing, right under it or further down
+  holdsEnded(batch) {
+    const seen = new Set();
+    for (let x = batch; x && !seen.has(x.id); x = this.standsOn(x)) {
+      if (this.orphanOf(x)) return true;
+      seen.add(x.id);
+    }
+    return false;
   }
 
   stackDepth(batch) {
@@ -791,7 +814,7 @@ export class Board {
 
   prOf(card) {
     const x = this.batchOf(card);
-    return x && this.inOpenBatch(card) && this.inPr(x) ? x : null;
+    return x && this.inOpenBatch(card) && this.inPr(x) && !this.holdsEnded(x) ? x : null;
   }
 
   dispatchBlockers(card) {
@@ -822,7 +845,7 @@ export class Board {
     const areas = new Map();
     let held = null;
     for (const area of new Set(cards.map((c) => c.area).filter(Boolean))) {
-      const open = this.openBatches().filter((x) => this.sameRepo(x.repo, repo) && x.area === area && this.holdsArea(x));
+      const open = this.openBatches().filter((x) => this.sameRepo(x.repo, repo) && x.area === area && this.holdsArea(x) && !this.holdsEnded(x));
       if (!open.length) continue;
       const tops = open.filter((x) => !open.some((y) => this.standsOn(y)?.id === x.id));
       if (!this.deliversPr(repo) || tops.length !== 1 || !this.inPr(tops[0])) {
@@ -1724,7 +1747,9 @@ export class Board {
     if (this.waitsForRelease(card)) out.push({ kind: 'release', card });
     // a card ruled to land with its batch waits in Ready for that batch to land: a new batch for it would leave the old batch's commit to be taken out
     const ruled = card.stuck?.lands ? this.batches.get(card.stuck.batch) : null;
-    if (ruled && !['landed', 'cancelled', 'reverted'].includes(ruled.state)) out.push({ kind: 'lands', batch: ruled });
+    if (ruled && this.isOpenBatch(ruled)) out.push({ kind: 'lands', batch: ruled });
+    const there = this.inOpenBatch(card) ? null : this.reachedWith(card);
+    if (there) out.push({ kind: 'reached', ...there });
     for (const q of this.holdsOn(card)) out.push({ kind: 'question', question: q });
     return out;
   }
@@ -3173,6 +3198,7 @@ export function blockerText(x) {
   if (x.kind === 'readagain') return `C${x.change.no}, to be read again: ${readAgainText(x.change)}`;
   if (x.kind === 'release') return `the release (a probe reads ${RELEASE_NOTES})`;
   if (x.kind === 'lands') return `B${x.batch.no}, which lands its work with the card back in Ready`;
+  if (x.kind === 'reached') return `B${x.batch.no}, whose work is on the target at ${short(x.commit)} since before the card was freed: that landing is not in the record yet`;
   if (x.kind === 'deep') return `${x.card ? `card ${x.card.no}, in` : `area ${x.area}, held by`} B${x.batch.no}'s pull request (a batch on it would go over pr.depth)`;
   if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
   if (x.kind === 'unbacked') return x.why.kind === 'unagreed' ? `${x.why.changes.map((ch) => `C${ch.no}`).join(' ')}, waiting for the owner's yes` : 'no agreed requirement behind it';
@@ -4784,6 +4810,8 @@ const HANDLERS = {
     for (const id of batch.active) {
       const c = b.cards.get(id);
       if (!c) continue;
+      // another machine freed it after its work had reached the target: the landing finishes it all the same, whoever holds it by now
+      if (c.holder || !c.batch) Object.assign(c, { batch: batch.id, holder: null, carried: null });
       c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, depth: e.depth ?? null, n: e.n, at: e.at, result: e.result ?? null, tip: e.tip ?? null };
     }
   },

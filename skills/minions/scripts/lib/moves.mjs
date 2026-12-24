@@ -6,11 +6,12 @@ import { changesProduct, isMatter, filedMatter, matterRule, ideaStep } from './d
 import { actDoing, actText } from './optacts.mjs';
 import { splitId } from './ids.mjs';
 import { writerId } from './store.mjs';
-import { pidAlive, cut, plural, personAt, quote } from './util.mjs';
+import { pidAlive, cut, plural, personAt, quote, short } from './util.mjs';
 import { notRunOf, notRunReason } from './runs.mjs';
 import { pickKey } from './agents.mjs';
 import { commitInfo, uncommittedPaths, revParse } from './git.mjs';
 import { isUnmade } from './unmade.mjs';
+import { endedText } from './freeing.mjs';
 import { reviewStalled, engineStarts } from './engine.mjs';
 import { landsAfter, turnText } from './turns.mjs';
 import { isCardWait } from './waits.mjs';
@@ -427,9 +428,14 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (later) continue;
     if (r.state === 'lost' || r.exit !== 0) add(`R${r.no} ${r.check} ${r.state === 'lost' ? 'was lost' : notRunOf(r) ? `not run, ${notRunReason(r)}` : 'ended RED'} (detached)`, `${m} log R${r.no}`, { engine: false });
   }
+  for (const x of b.freedBatches()) {
+    const there = b.reached?.(x);
+    if (there) add(`B${x.no}'s work is on the target at ${short(there)} since before its cards were freed: that landing is not in the record yet`, `${m} land B${x.no}`, { engine: true });
+  }
   for (const x of b.openBatches().filter((y) => b.orphanOf(y))) {
     const lower = b.orphanOf(x);
-    add(`B${x.no} stands on B${lower.no}, which was ${lower.state}, and holds its work: cancel it so its cards start again from the target`, `${m} cancel B${x.no} --why "B${lower.no}, which it stood on, was ${lower.state}"`, { engine: false });
+    if (b.reached?.(lower)) continue;
+    add(`B${x.no} stands on B${lower.no}, which was ${endedText(b, lower)}, and holds its work: cancel it so its cards start again from the target`, `${m} cancel B${x.no} --why "B${lower.no}, which it stood on, was ${b.standOf(lower)}"`, { engine: false });
   }
   for (const x of staleBatches(b).filter((y) => !ctx.awayBatch(y))) {
     const hand = handHolder(b, x);

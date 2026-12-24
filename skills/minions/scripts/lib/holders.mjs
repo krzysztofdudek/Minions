@@ -4,6 +4,7 @@ import { isMatter } from './door.mjs';
 import { cutForm } from './bring.mjs';
 import { liveAgent, handHeld, handHolder, sessionName, debtReviewCall, reviewCall } from './moves.mjs';
 import { reportInFlight } from './batches.mjs';
+import { endedText } from './freeing.mjs';
 import { landsAfter } from './turns.mjs';
 import { budgetReached, engineStarts, escalates, liveWorkers, reviewStalled, roundsUsed } from './engine.mjs';
 import { remoteDown } from './holds.mjs';
@@ -175,6 +176,7 @@ export class Holders {
       if (x.kind === 'pruned') return held(`the owner, who lifts X${x.pruning.no}, unless it ends first`);
       if (x.kind === 'release') return held('the release');
       if (x.kind === 'lands') return held(`B${x.batch.no}, which lands its work with the card back in Ready`);
+      if (x.kind === 'reached') return none(`the record of the landing of B${x.batch.no}, whose work is on the target`, { move: ctx.cmd(`land B${x.batch.no}`) });
       if (x.kind === 'unbacked') return held(x.why.kind === 'unagreed' ? `the owner, whose yes agrees ${x.why.changes.map((ch) => `C${ch.no}`).join(' ')} with it` : 'the session that leads the board, which puts it under the agreed requirement it builds or keeps, or files the requirement it needs for the owner\'s yes');
       return none('what blocks it');
     });
@@ -292,7 +294,7 @@ export class Holders {
     const away = ctx.awayBatch(x);
     if (away) return this.due(`the next step of B${x.no} on ${away}`, [at]);
     const lower = b.orphanOf(x);
-    if (lower) return none(`someone to cancel it: B${lower.no}, which it stands on, was ${lower.state}`, { move: ctx.cmd(`cancel B${x.no} --why "…"`) });
+    if (lower) return none(`someone to cancel it: B${lower.no}, which it stands on, was ${endedText(b, lower)}`, { move: ctx.cmd(`cancel B${x.no} --why "…"`) });
     return x.state === 'reported' ? this.reported(x, at) : this.working(x, at);
   }
 

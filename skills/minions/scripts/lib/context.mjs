@@ -12,6 +12,7 @@ import { parseLabel, KINDS, splitId } from './ids.mjs';
 import { machineName } from './machine.mjs';
 import { resourceNames } from './resources.mjs';
 import { matterBatch } from './ownfolder.mjs';
+import { reachedTarget } from './freeing.mjs';
 import { OWNER_ACTS } from './owneracts.mjs';
 import { isOfMachine } from './record/door.mjs';
 import { refuseInRun } from './ofrun.mjs';
@@ -106,6 +107,7 @@ export class Ctx {
     };
     b.ender = this.endsAgents ? writerId(this.root) : null;
     b.landing = landingIds(this.root);
+    b.reached = (batch) => reachedTarget(this, batch, b);
     this._board = b;
     return b;
   }

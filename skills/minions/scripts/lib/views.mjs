@@ -18,7 +18,7 @@ import { treeIndex, homeOf, homeText, homeJson } from './tree.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, groupMoves, consoleMoves, backReason, heldText, prText, checkoutWait } from './moves.mjs';
 import { holderLine, proofLine } from './waits.mjs';
-import { freesLines, heldByText, heldJson, holding } from './freeing.mjs';
+import { freedState, freesLines, heldByText, heldJson, holding } from './freeing.mjs';
 import { folderHolds, holdText } from './use.mjs';
 import { stopState, handedList, offText } from './live.mjs';
 import { engineDriver } from './engine.mjs';
@@ -53,7 +53,7 @@ import { waitingByBranch, waitingJson, waitingCount } from './requirements.mjs';
 import { placesOf } from './places.mjs';
 import { unreadText } from './history.mjs';
 import { holds, holdLines } from './holds.mjs';
-import { deliversPr, freshTarget } from './batches.mjs';
+import { deliversPr, freshTarget, recordReached } from './batches.mjs';
 import { isAncestor } from './git.mjs';
 import { lookText, lookParts, ageText, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod, clockSilent } from './care.mjs';
 import { entryLabel } from './flags.mjs';
@@ -781,7 +781,7 @@ function cardShort(b, c, { everyClass = false } = {}) {
 
 export function cmdNext(ctx) {
   if (!ctx.args.bool('check')) ctx.shortName();
-  const ci = ctx.args.bool('check') ? [] : followCiByHand(ctx);
+  const ci = ctx.args.bool('check') ? [] : [...followCiByHand(ctx), ...recordReached(ctx)];
   const d = digest(ctx);
   if (ctx.args.bool('check')) {
     // setting the lead thread is a move of the session, not work of the board that a loop driven by next --check would wait on
@@ -804,7 +804,7 @@ function batchLine(ctx, x) {
   if (x.state === 'back') state = `back: ${backReason(b, x)}`;
   if (x.state === 'reported') state = b.needsReview(x) ? 'reported, waits for a review' : `reported, ${heldText(ctx, x) ?? prText(b, x) ?? 'ready to land'}`;
   if (x.state === 'landed') state = x.landed.result === 'show' ? `shown${x.landed.kept ? ` on the branch ${x.landed.kept}${x.sweep ? ' (removed)' : x.kept ? ` (kept by the ${x.kept.by === 'owner' ? 'owner' : 'lead'})` : ''}` : ''}` : x.landed.result === 'record' ? 'recorded' : x.landed.result === 'report' ? 'finished by its report' : `landed at ${short(x.landed.commit)}${x.reverting ? `, its revert waits for its pull request on ${x.reverting.branch}` : ''}`;
-  if (b.isFreed(x)) state = 'freed, its work is not used';
+  if (b.isFreed(x)) state = freedState(b, x);
   else if (x.state === 'open' && checkoutWait(x)) state = `open, ${checkoutWait(x)}`;
   return `B${x.no} ${state} · cards ${cards} · worker ${x.worker}${x.area ? ` · area ${x.area}` : ''}`;
 }
