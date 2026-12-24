@@ -2,7 +2,7 @@ import { bearerOf, questionItem, sinceOf, waitOf } from './shown.mjs';
 import { openItems } from './owed.mjs';
 import { splitId } from './ids.mjs';
 import { keepDone } from './about.mjs';
-import { ownTasks, ownerChanges, ownerIdeas, shownLooks } from './views.mjs';
+import { ownTasks, ownerChanges, ownerIdeas, ownerPrunings, shownLooks } from './views.mjs';
 
 // What a board that holds only what stands keeps with each thing that waits for a person: which kind of request it is, since when, and the title of the lead's thread
 // that asked. The act that begins the waiting writes it, so a lead who takes the board over later does not become the one who asked. An answer adds what the person was
@@ -17,12 +17,12 @@ function waiting(b) {
   };
   for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y))) add('merge', { kind: 'merge', ref: x.id, since: b.lastLook(x).at });
   for (const { card } of shownLooks(b)) add('look', { kind: 'look', ref: card.id, since: card.landed.at });
-  for (const c of ownerIdeas(b)) add(c.kind === 'requirement' ? 'requirement' : 'idea', { kind: 'idea', ref: c.id, since: c.at });
   for (const off of [false, true]) {
+    for (const c of ownerIdeas(b, off)) add(c.kind === 'requirement' ? 'requirement' : 'idea', { kind: 'idea', ref: c.id, since: c.at });
     for (const { card } of ownTasks(b, off)) add('task', { kind: 'task', ref: card.id, since: card.at });
     for (const ch of ownerChanges(b, off)) add('change', { kind: 'change', ref: ch.id, since: ch.at });
+    for (const p of ownerPrunings(b, off)) add('pruning', { kind: 'change', ref: p.id, since: p.at });
   }
-  for (const p of b.pendingPrunings()) add('pruning', { kind: 'change', ref: p.id, since: p.at });
   for (const d of openItems(b).filter((x) => !x.agreed)) add('text', { kind: 'text', ref: d.id, since: d.at });
   for (const q of b.questions.values()) add('question', questionItem(q));
   return items;

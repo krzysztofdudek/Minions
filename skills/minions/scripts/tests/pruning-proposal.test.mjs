@@ -48,20 +48,20 @@ test('a pruning filed without the owner\'s words is a proposal: it prunes nothin
 
   const owner = e.owner().waiting.find((x) => x.name === 'X1');
   assert.equal(owner.kind, 'change');
-  assert.deepEqual(owner.say.map((s) => s.said), ['X1: yes', 'X1: drop', 'X1: later']);
+  assert.deepEqual(owner.say.map((s) => s.said), ['X1: 1', 'X1: 2', 'X1: 3']);
   assert.match(owner.line, /^X1 · proposed prune: invoices on paper · touches /);
-  assert.match(e.ok(['owner']), /^\d\. X1 {3}→ .*prune X1 --words "…"\n {3}A proposal to leave something out of a requirement you agreed: Customers get their invoices on paper\.\n {3}What would be left out: invoices on paper\.\n {3}The reason: every customer gets them by e-mail\.\n {3}It reaches 1 requirement\.$/m);
+  assert.match(e.ok(['owner']), /^\d\. X1 {3}→ .*prune X1 --read [0-9a-f]{8} --words "…"\n {3}A proposal to leave something out of a requirement you agreed: Customers get their invoices on paper\.\n {3}What would be left out: invoices on paper\.\n {3}The reason: every customer gets them by e-mail\.\n {3}It reaches 1 requirement\.$/m);
   assert.match(e.ok(['owner']), /^ {3}or drop it: .*prune drop X1 --why "…" --words "…"$/m);
-  assert.match(e.ok(['owner']), /^ {3}he answers an agent with: X1: yes · X1: drop · X1: later$/m);
+  assert.match(e.ok(['owner']), /^ {3}he answers an agent with: X1: 1 · X1: 2 · X1: 3$/m);
 
   assert.match(e.run(['prune', 'X1']).err, /putting X1 in force is the owner's: it needs his exact words/);
-  assert.match(e.run(['prune', 'X1', 'extra', '--words', 'tak']).err, /prune X1 takes only the owner's words/);
-  assert.match(e.run(['prune', 'lift', 'X1', '--words', 'tak']).err, /X1 is a proposal and not in force, so there is nothing to lift/);
+  assert.match(e.run(['prune', 'X1', 'extra', '--words', 'yes']).err, /prune X1 takes only the owner's words/);
+  assert.match(e.run(['prune', 'lift', 'X1', '--words', 'yes']).err, /X1 is a proposal and not in force, so there is nothing to lift/);
 
-  assert.match(e.ok(['prune', 'X1', '--words', 'papieru nie wysyłamy']), /^X1 in force: requirement 2 \(invoices on paper\) is out, and everything under it: invoices on paper$/m);
+  assert.match(e.ok(['prune', 'X1', '--words', 'we send no paper']), /^X1 in force: requirement 2 \(invoices on paper\) is out, and everything under it: invoices on paper$/m);
   assert.match(e.run(['prune', 'X1', '--words', 'again']).err, /X1 is in force already/);
   const x1 = e.json(['show', 'X1']);
-  assert.deepEqual([x1.proposed, x1.inForce, x1.by, x1.words], [false, true, 'owner', 'papieru nie wysyłamy']);
+  assert.deepEqual([x1.proposed, x1.inForce, x1.by, x1.words], [false, true, 'owner', 'we send no paper']);
   assert.deepEqual(e.json(['show', '3']).pruned, ['X1']);
   assert.deepEqual(e.json(['show', 'source', 'confluence:Billing']).lines.filter((l) => l.no >= 3 && l.no <= 4).map((l) => [l.state, l.by]), [['pruned', ['X1']], ['pruned', ['X1']]]);
   assert.deepEqual(e.json(['show', 'source', 'confluence:Billing']).counts, { quoted: 0, pruned: 2, proposed: 0, context: 0, 'not decomposed yet': 3 });
@@ -76,7 +76,7 @@ test('a proposal the session drops holds nothing: its quoted lines are not decom
   assert.equal(e.json(['show', 'source', 'confluence:Billing']).lines.find((l) => l.no === 3).state, 'proposed');
   assert.match(e.ok(['show', 'X1']), /^X1 · proposed situation: paper invoices$/m);
 
-  assert.match(e.ok(['prune', 'drop', 'X1', '--why', 'the client sends them by e-mail after all', '--words', 'nie, papier zostaje']), /^X1 dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now$/m);
+  assert.match(e.ok(['prune', 'drop', 'X1', '--why', 'the client sends them by e-mail after all', '--words', 'no, paper stays']), /^X1 dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now$/m);
   assert.equal(e.json(['show', 'source', 'confluence:Billing']).lines.find((l) => l.no === 3).state, 'not decomposed yet');
   assert.deepEqual(e.json(['show', 'source', 'confluence:Billing']).counts, { quoted: 0, pruned: 0, proposed: 0, context: 0, 'not decomposed yet': 5 });
   const dropped = e.json(['show', 'X1']);
@@ -86,7 +86,7 @@ test('a proposal the session drops holds nothing: its quoted lines are not decom
   assert.deepEqual(e.owner().waiting.filter((x) => x.name === 'X1'), []);
   assert.doesNotMatch(e.ok(['next']), /X1 waits/);
 
-  assert.match(e.run(['prune', 'X1', '--words', 'tak']).err, /X1 is dropped: it holds nothing and cannot be put in force/);
+  assert.match(e.run(['prune', 'X1', '--words', 'yes']).err, /X1 is dropped: it holds nothing and cannot be put in force/);
   assert.match(e.run(['prune', 'drop', 'X1', '--why', 'again']).err, /X1 is dropped already/);
   assert.match(e.run(['quote', 'X1', 'confluence:Billing#3']).err, /X1 is dropped: it holds nothing any more/);
   assert.equal(e.events().filter((x) => x.do === 'prune.drop').length, 1);
@@ -97,22 +97,22 @@ test('a proposal the owner puts off with later leaves For you until its day, and
   e.ok(['prune', '--branch', '2', 'invoices on paper', '--why', 'every customer gets them by e-mail']);
   assert.match(e.ok(['owner']), /^\d\. X1 {3}→ .*\n {3}A proposal to leave something out of a requirement you agreed: Customers get their invoices on paper\.\n {3}What would be left out: invoices on paper\.\n {3}The reason: every customer gets them by e-mail\.$/m);
 
-  assert.match(e.ok(['later', 'X1', '--words', 'później']), /^X1 put off until \d{4}-\d{2}-\d{2}: it leaves your list until then$/m);
+  assert.match(e.ok(['later', 'X1', '--words', 'later']), /^X1 put off until \d{4}-\d{2}-\d{2}: it leaves your list until then$/m);
   assert.deepEqual(e.owner().waiting.filter((x) => x.name === 'X1'), [], 'put off, it is off For you');
   assert.deepEqual(e.owner().later.map((x) => x.label), ['X1']);
   assert.deepEqual([e.json(['show', 'X1']).proposed, e.json(['show', 'X1']).inForce], [true, false], 'putting it off puts nothing in force');
 
-  assert.match(e.ok(['later', 'X1', '--back', '--words', 'wracamy']), /^X1 is back on your list$/m);
-  assert.deepEqual(e.owner().waiting.filter((x) => x.name === 'X1').map((x) => x.say.map((s) => s.said)), [['X1: yes', 'X1: drop', 'X1: later']]);
+  assert.match(e.ok(['later', 'X1', '--back', '--words', 'it comes back']), /^X1 is back on your list$/m);
+  assert.deepEqual(e.owner().waiting.filter((x) => x.name === 'X1').map((x) => x.say.map((s) => s.said)), [['X1: 1', 'X1: 2', 'X1: 3']]);
   assert.deepEqual(e.owner().later, []);
 }));
 
 test('the owner\'s words on a drop of a proposal read back in show and in its JSON', withEnv({ git: false }, (e) => {
   tree(e);
   e.ok(['prune', '2', 'paper invoices', '--why', 'the client sends them by e-mail']);
-  assert.match(e.ok(['prune', 'drop', 'X1', '--why', 'the client sends them by e-mail after all', '--words', 'nie, papier zostaje']), /^X1 dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now$/m);
-  assert.match(e.ok(['show', 'X1']), /^dropped by owner \("nie, papier zostaje"\) on \d{4}-\d{2}-\d{2}: the client sends them by e-mail after all$/m);
-  assert.equal(e.json(['show', 'X1']).dropped.words, 'nie, papier zostaje');
+  assert.match(e.ok(['prune', 'drop', 'X1', '--why', 'the client sends them by e-mail after all', '--words', 'no, paper stays']), /^X1 dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now$/m);
+  assert.match(e.ok(['show', 'X1']), /^dropped by owner \("no, paper stays"\) on \d{4}-\d{2}-\d{2}: the client sends them by e-mail after all$/m);
+  assert.equal(e.json(['show', 'X1']).dropped.words, 'no, paper stays');
 }));
 
 test('a proposal another agent filed is withdrawn without his words by the one who filed it, and the session that leads the board is refused with nothing recorded', withEnv({ git: false }, (e) => {
@@ -132,7 +132,7 @@ test('a proposal is dropped by another caller only with his words', withEnv({ gi
   e.ok(['prune', '2', 'paper invoices', '--why', 'the client sends them by e-mail'], { env: { MINIONS_BY: 'analyst-7' } });
   assert.match(e.run(['prune', 'drop', 'X1', '--why', 'not needed after all'], { env: { MINIONS_BY: 'analyst-8' } }).err, /dropping X1, proposed by analyst-7, is the owner's: it is a proposal that waits for him, so it takes his exact words, or analyst-7, who filed it; nothing is recorded/);
   assert.equal(e.json(['show', 'X1']).proposed, true);
-  assert.match(e.ok(['prune', 'drop', 'X1', '--why', 'not needed after all', '--words', 'nie, papier zostaje'], { env: { MINIONS_BY: 'analyst-7' } }), /^X1 dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now$/m);
-  assert.match(e.ok(['show', 'X1']), /^dropped by owner \("nie, papier zostaje"\) on \d{4}-\d{2}-\d{2}: not needed after all$/m);
-  assert.deepEqual([e.json(['show', 'X1']).dropped.by, e.json(['show', 'X1']).dropped.words, e.json(['show', 'X1']).dropped.withdrawn], ['owner', 'nie, papier zostaje', false]);
+  assert.match(e.ok(['prune', 'drop', 'X1', '--why', 'not needed after all', '--words', 'no, paper stays'], { env: { MINIONS_BY: 'analyst-7' } }), /^X1 dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now$/m);
+  assert.match(e.ok(['show', 'X1']), /^dropped by owner \("no, paper stays"\) on \d{4}-\d{2}-\d{2}: not needed after all$/m);
+  assert.deepEqual([e.json(['show', 'X1']).dropped.by, e.json(['show', 'X1']).dropped.words, e.json(['show', 'X1']).dropped.withdrawn], ['owner', 'no, paper stays', false]);
 }));

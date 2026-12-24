@@ -8,7 +8,7 @@ const untilSaid = (board, until) => (until?.card ? { ...until, card: labelOf(boa
 const untilMeant = (board, until) => (until?.card ? { ...until, card: idOf(board, until.card) } : until);
 
 export const laterText = (board, { until, words, ...rest }) => ({ person: null, words, until: untilSaid(board, until), ...rest });
-const laterOf = (board, { person, until, words, n, at, by, put }) => ({ until: untilMeant(board, until), n, at, by, words, ...(put ? { put } : {}) });
+const laterOf = (board, { person, until, words, n, at, by, put, answer }) => ({ until: untilMeant(board, until), n, at, by, words, ...(put ? { put } : {}), ...(answer ? { answer } : {}) });
 
 export const laterSaid = (board, key) => (board.laters.has(key) ? laterText(board, board.laters.get(key)) : undefined);
 export function laterMeant(board, key, held) {

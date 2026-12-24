@@ -325,6 +325,15 @@ function turnedRound(part, [seen, now, , meant]) {
   return null;
 }
 
+// An edit made while the thing waited for a yes takes back one given meanwhile to the text before it: that yes stands in no way of the edit. The field of the yes, or null.
+function takesBack(events, id, things) {
+  if (events.some((e) => e.do === 'card.edit' && e.proposed && e.card === id)) return 'accepted';
+  const moved = events.filter((e) => ['change.part', 'change.rewrite'].includes(e.do) && e.by !== 'owner').map((e) => e.change);
+  if (moved.includes(id)) return 'agreed';
+  // the yes to a change that brings a requirement stands on that requirement
+  return moved.some((change) => things.get(change)?.of.some((one) => one?.what === 'new' && one.on === id)) ? 'accepted' : null;
+}
+
 // seen, now and after are the shared files of the three states, meant those of the first with the act on it, events the act as it stands on the newest one.
 // Each clash:
 //   { how, path, inFile, inside, thing, place, was, now, wanted, once }
@@ -393,9 +402,8 @@ export function clashes({ seen, meant, now, after, events }) {
     }
     const here = [];
     differ(of.slice(0, 3), [], here, kind);
-    // an edit made while the requirement was proposed takes back a yes given meanwhile to the text before it: the yes stands in no way of the edit
-    const takesBack = events.some((e) => e.do === 'card.edit' && e.proposed && e.card === id);
-    for (const met of here) if (!takesBack || met.place[0] !== 'accepted') add(id, { how: 'changed', path, inside, thing, ...met });
+    const back = takesBack(events, id, things);
+    for (const met of here) if (met.place[0] !== back) add(id, { how: 'changed', path, inside, thing, ...met });
     if (left) add(id, { inside, thing, ...asLeft(left, () => ({ path }), changed(was, is, kind)) });
   }
   for (const [part, { at, of }] of parts) {

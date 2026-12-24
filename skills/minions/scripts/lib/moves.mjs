@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { earlierText, renameMove } from './rewording.mjs';
 import { byRank, isProposal, secondText, staleDocumentText } from './state.mjs';
+import { changeInWay, changesToAgree, pruningInWay } from './yes.mjs';
 import { changesProduct, isMatter, filedMatter, matterRule, ideaStep } from './door.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { splitId } from './ids.mjs';
@@ -343,16 +344,21 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const above = b.staleAbove(r);
     if (above.length && b.suspended(r)) add(`requirement ${r.no} is stale, agreed under the earlier text of ${above.map((x) => `requirement ${x.no}`).join(', ')}: suspended until it is agreed again, rewritten or pruned`, `${m} show ${r.no}`, { owner: true, engine: false });
   }
-  for (const ch of b.pendingChanges().filter((x) => !b.laterOf(`change:${x.id}`))) {
-    if (b.overtaken(ch)) {
-      add(`C${ch.no} cannot be applied, the rule it would change has ended since: ${cut(ch.summary, 100)}`, `${m} change drop C${ch.no} --why "…"`, { engine: false });
-      continue;
-    }
+  for (const ch of changesToAgree(b)) {
+    const inWay = changeInWay(b, ch);
+    if (inWay) add(`C${ch.no} cannot be ${ch.travels ? 'agreed' : 'applied'}, ${inWay.why}: ${cut(ch.summary, 100)}${inWay.step ? `; ${inWay.step}` : ''}`, `${m} ${inWay.args}`, { engine: false });
+    // a requirement a change brings is asked on his list alone
+    if (inWay || ch.what === 'new' || b.laterOf(`change:${ch.id}`)) continue;
     const left = unanswered(b, ch).length;
     if (ch.held) add(`C${ch.no} waits for its account: ${cut(ch.summary, 100)}; ${plural(left, 'candidate')} unanswered, and the owner's words it was filed with agree it once each is answered`, `${m} show C${ch.no}`, { engine: false });
-    else add(`C${ch.no} waits: ${cut(ch.summary, 100)}; ${left ? `its account leaves ${plural(left, 'candidate')} unanswered, written before he is asked; then ` : ''}it is the owner's: one question to him`, `${m} show C${ch.no}`, { owner: true, engine: false });
+    else add(`C${ch.no} waits${ch.demoted ? ' for him again, since it read otherwise than he had read it when he said yes' : ''}: ${cut(ch.summary, 100)}; ${left ? `its account leaves ${plural(left, 'candidate')} unanswered, written before he is asked; then ` : ''}it is the owner's: one question to him`, `${m} show C${ch.no}`, { owner: true, engine: false });
   }
-  for (const p of b.pendingPrunings().filter((x) => !b.laterOf(`pruning:${x.id}`))) add(`X${p.no} waits: proposed prune of ${cut(p.what, 100)}; it is the owner's: one question to him`, `${m} show X${p.no}`, { owner: true, engine: false });
+  for (const p of b.pendingPrunings()) {
+    const inWay = pruningInWay(b, p);
+    if (inWay) add(`X${p.no} cannot be put in force, ${inWay.why}: ${cut(p.what, 100)}${inWay.step ? `; ${inWay.step}` : ''}`, `${m} ${inWay.args}`, { engine: false });
+    if (inWay || b.laterOf(`pruning:${p.id}`)) continue;
+    add(`X${p.no} waits${p.demoted ? ' for him again, since it read otherwise than he had read it when he said yes' : ''}: proposed prune of ${cut(p.what, 100)}; it is the owner's: one question to him`, `${m} show X${p.no}`, { owner: true, engine: false });
+  }
   for (const x of b.openBatches()) {
     if (x.state !== 'back' || ctx.awayBatch(x)) continue;
     if (b.markersWaiting(x)) continue;

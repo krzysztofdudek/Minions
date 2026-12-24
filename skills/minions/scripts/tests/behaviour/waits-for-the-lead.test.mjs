@@ -97,7 +97,9 @@ test('No two items that wait on the owner carry the same name: a question about 
   assert.deepEqual(heads(e), [String(demo)]);
   ask(e, ['--blocks', String(demo), '--meanwhile', '1', '--allowed-by', 'Work goes on while you ask.']);
   assert.deepEqual(heads(e), [String(demo), 'Q1'].sort());
-  assert.equal(e.run(['later', String(demo), '--words', 'later']).code, 1, 'the card\'s number names the shown result, not the question about it');
+  e.ok(['later', String(demo), '--words', 'later']);
+  assert.deepEqual(heads(e), ['Q1'], 'the card\'s number names the shown result, not the question about it');
+  e.ok(['later', String(demo), '--back', '--words', 'now']);
   const signed = e.matter('the sign', ['--c', '[owner] it reads well']);
   e.ok(['done', String(signed), '--note', 'written']);
   const tick = () => ask(e, ['--blocks', String(signed), '--act', `1 tick ${signed}`, '--act', `2 return ${signed}`]);

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canClose, judgeClosing } from './closing.mjs';
 import { readKept, dropKeptBoard, eventsMark, forgetEvents, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
+import { changeBringing, changeMark, pruningMark } from './agreed.mjs';
 import { changeAgreed, textMark, MOVES_LEAVES } from './state.mjs';
 import { namedCriteria, namedBacks } from './criteria.mjs';
 import { requireRoot } from './root.mjs';
@@ -39,6 +40,9 @@ export function ownName(env = process.env) {
   }
   return longName(SCRIPT);
 }
+
+// the acts of his that name the text he was shown
+const YES = new Set(['change.agree', 'prune.accept', 'card.accept']);
 
 export class Ctx {
   constructor({ args, cwd, env, stdin, command, wordsFilter = false }) {
@@ -233,7 +237,7 @@ export class Ctx {
     return evs;
   }
 
-  // a yes to a requirement names the text it is given to, and an edit of one that waits for it says so: another machine may hold another text
+  // a yes to a requirement, a change or a pruning names the text it is given to, and an edit of a requirement that waits for it says so: another machine may hold another text
   withTexts(list) {
     const proposed = (id) => {
       const c = this.board().cards.get(id);
@@ -241,9 +245,13 @@ export class Ctx {
     };
     return list.map((e) => {
       if (e.do === 'card.edit' && proposed(e.card)) return { ...e, proposed: true };
-      if (e.do !== 'card.accept') return e;
-      const texts = (e.cards ?? []).map(proposed).filter(Boolean).map((c) => [c.id, textMark(c)]);
-      return texts.length ? { ...e, texts: Object.fromEntries(texts) } : e;
+      if (!YES.has(e.do) || e.held) return e;
+      const b = this.board();
+      if (e.do === 'change.agree') return { ...e, text: changeMark(b, b.changes.get(e.change)) };
+      if (e.do === 'prune.accept') return { ...e, texts: Object.fromEntries((e.prunings ?? [e.pruning]).map((id) => [id, pruningMark(b, b.prunings.get(id))])) };
+      const cards = (e.cards ?? []).map(proposed).filter(Boolean);
+      const brought = cards.map((c) => [c.id, changeBringing(b, c)]).filter(([, ch]) => ch).map(([id, ch]) => [id, changeMark(b, ch)]);
+      return cards.length ? { ...e, texts: Object.fromEntries(cards.map((c) => [c.id, textMark(c)])), ...(brought.length ? { change_texts: Object.fromEntries(brought) } : {}) } : e;
     });
   }
 

@@ -40,7 +40,7 @@ test('say takes a matter and a proposed requirement with the act of the picked o
   const picks = [1, 2, 3, 1, 2, 3];
   const first = seen.map((w, i) => say(m, w, picks[i]));
   assert.deepEqual(first.map((r) => [r.exit, r.said.pick, r.said.ends]), [[0, 1, true], [0, 2, false], [0, 3, true], [0, 1, true], [0, 2, false], [0, 3, true]]);
-  assert.deepEqual(waiting(e), []);
+  assert.deepEqual(waiting(e).map((w) => [w.item, w.now.later.person, w.now.later.until]), [things[1], things[4]].map((n) => [String(n), 'Anna Nowak', null]), 'what he put away stays, as put off');
   assert.deepEqual(things.map((n) => show(e, n).column), ['ready', 'parked', 'dropped', 'agreed', 'parked', 'dropped']);
   e.ok(['edit', String(things[0]), '--title', 'tidy the top shelf', '--words', 'w']);
   seen.forEach((w, i) => {

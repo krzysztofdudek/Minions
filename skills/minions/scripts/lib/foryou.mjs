@@ -20,33 +20,31 @@ export function tickSay(name) {
 // the answers of a thing that has options are numbered as the options are, so a number said in the chat is the option of that number
 const numbered = (name, means) => means.map((m, i) => one(`${name}: ${i + 1}`, m));
 
-export function ideaSay(name, proposal = false, takeable = true) {
+export function ideaSay(name, proposal = false, takeable = true, droppable = true) {
   return numbered(name, [
     ...(takeable ? [proposal ? 'it is agreed, and cards can be cut from it' : 'it goes into the work that is ready to start'] : []),
     'nobody works on it until you bring it back',
-    'it leaves the board',
+    ...(droppable ? ['it leaves the board'] : []),
   ]);
 }
 
-export function changeSay(name) {
-  return [
-    one(`${name}: yes`, 'it is applied, and what it touches changes now'),
-    one(`${name}: drop`, 'it is dropped and the earlier text holds'),
-    one(`${name}: later`, 'it waits until you can answer'),
-  ];
+const PUT_OFF = 'it waits, and comes back to your list tomorrow';
+
+export function changeSay(name, { travels = false, droppable = true, agreeable = true } = {}) {
+  return numbered(name, [
+    ...(agreeable ? [travels ? 'it is agreed, all of it, and it holds once the work that brings it is in' : 'it is applied, and what it touches changes now'] : []),
+    PUT_OFF,
+    ...(droppable ? ['it is dropped and the earlier text holds'] : []),
+  ]);
 }
 
 export function proposalSay(name) {
-  return [
-    one(`${name}: yes`, 'it is put in force, and what it puts out is held or pruned from then on'),
-    one(`${name}: drop`, 'it is dropped, and nothing is pruned'),
-    one(`${name}: later`, 'it waits until you can answer'),
-  ];
+  return numbered(name, ['it is put in force, and what it leaves out is out from then on', PUT_OFF, 'it is dropped, and nothing is left out']);
 }
 
-export function taskSay(name, proposed) {
+export function taskSay(name, proposed, finishable = true) {
   return [
-    ...numbered(name, [proposed ? 'it becomes your task' : 'you did it; the cards that wait for it go on', 'the card is dropped']),
+    ...numbered(name, [...(proposed ? ['it becomes your task'] : finishable ? ['you did it; the cards that wait for it go on'] : []), 'the card is dropped']),
     one(`${name}: later`, 'it waits until you can do it'),
   ];
 }
@@ -56,14 +54,11 @@ export function textSay(name) {
 }
 
 export function mergeSay(name) {
-  return [one(`${name}: later`, 'it waits until you merge it')];
+  return numbered(name, [PUT_OFF]);
 }
 
-export function lookSay(name) {
-  return [
-    one(`${name}: looked`, 'you have looked at it: the branch of its result goes away'),
-    one(`${name}: later`, 'it waits until you can look'),
-  ];
+export function lookSay(name, kept) {
+  return numbered(name, [kept ? 'you have looked at it, and the branch that keeps it goes away' : 'you have looked at it, and it leaves your list', PUT_OFF]);
 }
 
 export function laterSay(name) {

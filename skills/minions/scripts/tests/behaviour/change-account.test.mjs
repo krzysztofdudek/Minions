@@ -29,15 +29,15 @@ process.stdout.write(JSON.stringify({ answers, usage: { input_tokens: 100, outpu
 // requirement 1 is the top; 2, 3 and 4 its branches; 5 hangs under 3; card 6 is cut from 3; D1 stands on 3, D2 on 2
 function tree(e, cmd = null) {
   e.board('g');
-  if (cmd) e.ok(['set', 'sift.cmd', cmd, '--words', 'włącz model decyzyjny']);
+  if (cmd) e.ok(['set', 'sift.cmd', cmd, '--words', 'turn the decision model on']);
   e.ok(['add', 'invoices', '--kind', 'requirement', '--words', 'the shop sells with invoices']);
   e.ok(['add', 'invoice totals', '--kind', 'requirement', '--from', '1', '--plain', 'Totals add up.', '--c', '[run] the total adds up every line', '--c', '[run] the tax shows on every invoice', '--words', 'the totals must be right']);
   e.ok(['add', 'credit notes', '--kind', 'requirement', '--from', '1', '--plain', 'Credit notes cancel invoices.', '--c', '[run] a credit note cancels an invoice', '--c', '[run] refunds follow the `refund.currency` setting', '--words', 'credit notes as the client asked']);
   e.ok(['add', 'e-mail delivery', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices go by e-mail.', '--c', '[run] the e-mail names the `refund.currency` of a refund', '--words', 'e-mail it to the customers']);
   e.ok(['add', 'partial refunds', '--kind', 'requirement', '--from', '3', '--plain', 'A credit note can cancel part of an invoice.', '--c', '[run] a partial refund cancels some lines', '--words', 'partial refunds too please']);
   e.ok(['add', '--under', '3.1', '--words', 'w']);
-  e.ok(['decide', 'refunds go back the way they came', '--scope', 'card:3', '--words', 'zwrot tą samą drogą']);
-  e.ok(['decide', 'totals round per invoice', '--scope', 'card:2', '--words', 'zaokrąglaj fakturę']);
+  e.ok(['decide', 'refunds go back the way they came', '--scope', 'card:3', '--words', 'refund the same way']);
+  e.ok(['decide', 'totals round per invoice', '--scope', 'card:2', '--words', 'round the invoice']);
 }
 
 // a card that names no criterion takes those its change brings; it reads as its requirement
@@ -58,7 +58,7 @@ test('a change is not agreed while a candidate stands unanswered, and a pick of 
   assert.deepEqual(account(e, 'C1').find((x) => x.candidate === 3)?.from, ['named', ...(account(e, 'C1').find((x) => x.candidate === 3).from.includes('model') ? ['model'] : [])]);
 
   let agree;
-  const wrote = e.wrote(() => { agree = e.run(['change', 'agree', 'C1', '--words', 'tak']); });
+  const wrote = e.wrote(() => { agree = e.run(['change', 'agree', 'C1', '--words', 'yes']); });
   assert.equal(agree.code, 1, agree.all);
   assert.match(agree.err, /C1 cannot be agreed while its account leaves \d+ candidates? unanswered: requirement 2, requirement 3/);
   assert.match(agree.err, /do: write its account, then ask him with it: minions change account C1 2 3/);
@@ -78,23 +78,23 @@ test('a change is not agreed while a candidate stands unanswered, and a pick of 
   assert.match(group, /^C1's account: requirement 2, requirement 3.* untouched: the e-mail only repeats what the invoice already holds$/m, 'one reason answers the group');
   assert.match(group, /^C1's account answers every candidate: one question to the owner with what it changes; his yes agrees it: /m);
   assert.deepEqual(open(e, 'C1'), []);
-  assert.match(e.ok(['change', 'agree', 'C1', '--words', 'tak']), /^C1 agreed: on its way: /m);
+  assert.match(e.ok(['change', 'agree', 'C1', '--words', 'yes']), /^C1 agreed: on its way: /m);
 }));
 
 test('the parts of a change answer what they change, narrow or retire; words it was filed with agree it once its account answers the rest', withEnv({}, (e) => {
   tree(e);
   task(e, 3);
   task(e, 2);
-  const filed = e.ok(['edit', '3', '--add-c', '[run] a refund names its days', '--with', '7', '--words', 'tak']);
+  const filed = e.ok(['edit', '3', '--add-c', '[run] a refund names its days', '--with', '7', '--words', 'yes']);
   assert.match(filed, /^C1 is not agreed yet: its account leaves 3 candidates unanswered \(requirement 4, requirement 5, D1\); the owner's words it was filed with are kept, and they agree it in the write that answers the last one$/m);
   assert.match(e.ok(['show', 'C1']), /waits for its account: the owner's words it was filed with agree it once every candidate is answered/);
   assert.equal(e.owner().waiting.find((x) => x.name === 'C1'), undefined, 'it waits on whoever drafted it, not on him');
-  assert.match(e.run(['change', 'agree', 'C1', '--words', 'tak']).err, /C1 is agreed by the owner's words it was filed with once its account answers every candidate: 3 still unanswered/);
+  assert.match(e.run(['change', 'agree', 'C1', '--words', 'yes']).err, /C1 is agreed by the owner's words it was filed with once its account answers every candidate: 3 still unanswered/);
 
   assert.match(e.ok(['change', 'account', 'C1', '4', '5', '--as', 'untouched', '--why', 'they read the days from the credit note itself']), /^1 candidate still unanswered: D1$/m);
   const last = e.ok(['change', 'account', 'C1', 'D1', '--as', 'untouched', '--why', 'the way back stays the same']);
-  assert.match(last, /^C1 agreed by the owner's words it was filed with \("tak"\): its account answers every candidate; on its way: /m);
-  assert.deepEqual(e.json(['show', 'C1']).travels.agreed.words, 'tak');
+  assert.match(last, /^C1 agreed by the owner's words it was filed with \("yes"\): its account answers every candidate; on its way: /m);
+  assert.deepEqual(e.json(['show', 'C1']).travels.agreed.words, 'yes');
 
   e.ok(['edit', '2', '--add-c', '[run] totals show the currency', '--with', '8']);
   assert.deepEqual(open(e, 'C2'), ['D2']);
@@ -102,27 +102,27 @@ test('the parts of a change answer what they change, narrow or retire; words it 
   assert.deepEqual(open(e, 'C2'), [], 'the rule part answers the rule it replaces');
   assert.match(e.ok(['show', 'C2']), /^ {2}D2 \(totals round per invoice\): changed: a part of C2 replaces it with D3$/m);
   assert.match(e.run(['change', 'account', 'C2', 'D2', '--as', 'untouched', '--why', 'x']).err, /D2 is answered by C2 itself: changed: a part of C2 replaces it with D3/);
-  assert.match(e.ok(['change', 'agree', 'C2', '--words', 'tak']), /^C2 agreed/m);
+  assert.match(e.ok(['change', 'agree', 'C2', '--words', 'yes']), /^C2 agreed/m);
 }));
 
 for (const [form, given] of [['new', { env: { MINIONS_TEST_PRESENT: '1' } }], ['old', {}]]) {
   test(`the owner's yes a change is held by stays when a new requirement that travels in it is dropped, and agrees the change once its account is answered (the ${form} form of the record)`, withEnv(given, (e) => {
     tree(e);
     task(e, 3);
-    assert.match(e.ok(['edit', '3', '--add-c', '[run] a refund names its days', '--with', '7', '--words', 'tak']), /^C1 is not agreed yet: /m);
-    const joined = e.ok(['add', 'the credit note goes by e-mail', '--kind', 'requirement', '--from', '3', '--plain', 'The credit note goes by e-mail.', '--c', '[see] it goes', '--in', 'C1', '--words', 'tak']).match(/^(\d+) /m)[1];
-    e.ok(['drop', joined, '--why', 'not now', '--words', 'tak']);
+    assert.match(e.ok(['edit', '3', '--add-c', '[run] a refund names its days', '--with', '7', '--words', 'yes']), /^C1 is not agreed yet: /m);
+    const joined = e.ok(['add', 'the credit note goes by e-mail', '--kind', 'requirement', '--from', '3', '--plain', 'The credit note goes by e-mail.', '--c', '[see] it goes', '--in', 'C1', '--words', 'yes']).match(/^(\d+) /m)[1];
+    e.ok(['drop', joined, '--why', 'not now', '--words', 'yes']);
     assert.doesNotMatch(e.ok(['add', 'sweep the yard', '--result', 'record', '--plain', 'The yard is swept.', '--why', 'so']), /reads otherwise now/);
     assert.match(e.ok(['show', 'C1']), /the owner's words it was filed with agree it once every candidate is answered/);
     const last = e.ok(['change', 'account', 'C1', ...open(e, 'C1').map(String), '--as', 'untouched', '--why', 'the days are only shown']);
-    assert.match(last, /^C1 agreed by the owner's words it was filed with \("tak"\): its account answers every candidate/m);
+    assert.match(last, /^C1 agreed by the owner's words it was filed with \("yes"\): its account answers every candidate/m);
   }));
 }
 
 test('a requirement its change answers keeps its agreement under the new text; only the owner\'s own edit of a text above leaves one stale', withEnv({}, (e) => {
   tree(e);
   task(e, 3);
-  e.ok(['edit', '3', '--add-c', '[run] a refund names its days', '--with', '7', '--words', 'tak']);
+  e.ok(['edit', '3', '--add-c', '[run] a refund names its days', '--with', '7', '--words', 'yes']);
   e.ok(['change', 'account', 'C1', '4', '5', 'D1', '--as', 'untouched', '--why', 'the days are only shown']);
   e.ok(['done', '7', '--note', 'built']);
   assert.equal(e.json(['show', 'C1']).state, 'in force');
@@ -131,12 +131,12 @@ test('a requirement its change answers keeps its agreement under the new text; o
 
   e.ok(['edit', '3', '--plain', 'Credit notes cancel invoices, wholly or in part.']);
   e.ok(['change', 'account', 'C2', '4', '5', 'D1', '--as', 'untouched', '--why', 'the plain line says what the criteria say']);
-  const applied = e.ok(['change', 'apply', 'C2', '--words', 'tak']);
+  const applied = e.ok(['change', 'apply', 'C2', '--words', 'yes']);
   assert.match(applied, /^answered in its account, so not stale: 5$/m);
   assert.doesNotMatch(applied, /stale now/);
   assert.equal(stage(e, 5), 'agreed');
 
-  const own = e.ok(['edit', '3', '--plain', 'Credit notes cancel invoices and say why.', '--words', 'moja zmiana']);
+  const own = e.ok(['edit', '3', '--plain', 'Credit notes cancel invoices and say why.', '--words', 'my change']);
   assert.match(own, /^stale now, agreed under the earlier text of requirement 3: 5;/m, 'the owner\'s own edit carries no account');
   assert.equal(stage(e, 5), 'stale');
 }));
@@ -180,7 +180,7 @@ test('a change that brings a new requirement is one item that takes his words, a
   assert.equal(it.today, null);
   assert.equal(it.will, 'Customers can return what they bought.');
   assert.deepEqual(it.branches, [8]);
-  assert.equal(it.cmd, 'minions accept 8 --words "…"');
+  assert.match(it.cmd, /^minions accept 8 --read [0-9a-f]{8} --words "…"$/);
   assert.ok(it.told.includes('A new promise, not agreed yet: Customers can return what they bought.'), it.told.join('\n'));
   assert.ok(it.told.includes('Nothing promises this today.'), it.told.join('\n'));
   assert.ok(it.told.includes('It starts a new part of your requirements near the top, which only your words agree: Customers can return what they bought.'), it.told.join('\n'));
@@ -189,7 +189,7 @@ test('a change that brings a new requirement is one item that takes his words, a
   const session = e.run(['accept', '8']);
   assert.equal(session.code, 1, session.all);
   assert.match(session.err, /only proposes a requirement: agreeing requirement 8 takes the owner's words; nothing is recorded/);
-  assert.match(e.ok(['accept', '8', '--words', 'tak, zwroty']), /^accepted 8/m);
+  assert.match(e.ok(['accept', '8', '--words', 'yes, returns']), /^accepted 8/m);
   assert.ok(e.json(['show', 'C1']).travels.agreed, 'his yes on the requirement agrees its change');
 }));
 
@@ -198,9 +198,9 @@ test('a requirement a change brings is not accepted while the change\'s account 
   task(e, 3);
   e.ok(['add', 'refund notes', '--kind', 'requirement', '--from', '3', '--plain', 'A refund comes with a note in its currency.', '--c', '[see] the note shows the `refund.currency`', '--with', '7']);
   assert.deepEqual(open(e, 'C1'), [3, 4, 'D1'], 'the requirement above it and the one beside it name the same setting, and the rule on its branch reaches it');
-  const refused = e.run(['accept', '8', '--words', 'tak']);
+  const refused = e.run(['accept', '8', '--words', 'yes']);
   assert.equal(refused.code, 1, refused.all);
   assert.match(refused.err, /C1 cannot be agreed by accepting requirement 8, which it brings, while its account leaves 3 candidates unanswered: requirement 3, requirement 4, D1/);
   e.ok(['change', 'account', 'C1', '3', '4', 'D1', '--as', 'untouched', '--why', 'the note only shows the currency']);
-  assert.match(e.ok(['accept', '8', '--words', 'tak']), /^accepted 8/m);
+  assert.match(e.ok(['accept', '8', '--words', 'yes']), /^accepted 8/m);
 }));

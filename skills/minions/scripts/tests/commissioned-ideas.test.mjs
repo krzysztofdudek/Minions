@@ -42,3 +42,17 @@ test('once work has landed in a repository, a defect with no source is the lead\
   assert.notEqual(e.run(['accept', '6', '--note', 'nobody sent it']).code, 0, 'a task with no source is not the lead\'s');
   assert.equal(e.json(['show', '6']).column, 'ideas');
 }));
+
+test('an idea that builds a change partly in the product is not offered to be dropped, since the board takes that only with what becomes of the part that is in', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const add = (args) => Number(e.ok(['add', ...args]).match(/^(\d+) /m)[1]);
+  const bills = add(['it sends bills', '--kind', 'requirement', '--plain', 'You lose an afternoon.', '--c', '[see] it holds', '--words', 'yes']);
+  const [page, desk] = ['the page', 'the desk'].map((x) => add([x, '--from', String(bills), '--c', '[see] ok', '--words', 'yes']));
+  const idea = add(['a third way', '--kind', 'idea', '--from', String(bills), '--plain', 'You lose an hour.']);
+  e.ok(['edit', String(bills), '--replace-c', '[see] it holds at night', '--with', [page, desk, idea].join(',')]);
+  const codes = () => e.json(['owner']).waits.find((w) => w.item === String(idea)).shown.options.map((o) => o.code);
+  assert.deepEqual(codes(), ['take', 'put_away', 'drop']);
+  e.ok(['change', 'agree', 'C1', '--words', 'yes']);
+  e.ok(['done', String(page), '--note', 'it is in', '--words', 'it is in']);
+  assert.deepEqual(codes(), ['take', 'put_away']);
+}));

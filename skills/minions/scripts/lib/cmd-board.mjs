@@ -1,5 +1,6 @@
 import { offText } from './live.mjs';
 import { cardMark } from './shown.mjs';
+import { changeBringing, changeMark } from './agreed.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile, makeRecord, lookThere } from './store.mjs';
@@ -47,6 +48,7 @@ import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optac
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
 import { changedSinceAgreed, agreedRequirement, carriedText, blockerText, byRank, agreedText, OWN_TESTS, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText, newCriteria, partOn, partBase } from './state.mjs';
 import { earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
+import { partlyIn } from './yes.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, forceRule, lackText, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
 import { accountLines } from './account.mjs';
@@ -1883,7 +1885,8 @@ function refuseOtherText(ctx, cards) {
   const read = ctx.args.get('read');
   if (read === undefined) return;
   if (cards.length !== 1) throw new Refusal('--read names the text of one card: accept that card alone; nothing is recorded', ctx.cmd('owner'));
-  if (String(read).trim() !== cardMark(cards[0])) throw new Refusal(`card ${cards[0].no} does not read as he read it; nothing is recorded`, `do: show it to him as it reads now (${ctx.cmd('owner')}) and record his yes to that`);
+  const ch = changeBringing(ctx.board(), cards[0]);
+  if (String(read).trim() !== (ch ? changeMark(ctx.board(), ch) : cardMark(cards[0]))) throw new Refusal(`card ${cards[0].no} does not read as he read it; nothing is recorded`, `do: show it to him as it reads now (${ctx.cmd('owner')}) and record his yes to that`);
 }
 
 export function cmdAccept(ctx) {
@@ -1938,7 +1941,10 @@ export function cmdAccept(ctx) {
   if (!takeIn) refuseDropped(ctx, ['note'], "the lead's taking in of an idea about work the owner commissioned");
   // the act records what it judged, so the board reads the record from here on
   ctx.ahead = null;
+  // his yes to what he had put away brings it back with the same words
+  const away = ctx.isOwner ? todo.filter((c) => c.mark === 'deferred' && c.markBy === 'owner') : [];
   ctx.append([
+    ...(away.length ? [{ do: 'card.mark', cards: away.map((c) => c.id), state: 'open' }] : []),
     ...brought.changes.map((ch) => ({ do: 'change.agree', change: ch.id })),
     ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []),
     ...workTags,
@@ -2031,9 +2037,7 @@ function settleOnDrop(ctx, cards) {
   const b = ctx.board();
   const stakes = [];
   for (const c of cards) {
-    for (const ch of changesOfCard(b, c)) {
-      const { live, landed } = changeCards(b, ch);
-      if (!landed.length || landed.includes(c)) continue;
+    for (const { ch, live, landed } of partlyIn(b, c)) {
       const x = stakes.find((y) => y.ch === ch) ?? stakes[stakes.push({ ch, live, landed, cards: [] }) - 1];
       x.cards.push(c);
     }
@@ -3258,7 +3262,8 @@ export function cmdTick(ctx) {
     if (card.for === 'owner' && !card.done && !card.landed && idx == null) {
       if (card.mark === 'dropped') throw new Refusal(`card ${card.no} is dropped`, ctx.cmd(`reopen ${card.no} --why "…" --words "…"`));
       refuseUnsent(ctx, card);
-      ctx.append([...(card.accepted ? [] : [{ do: 'card.accept', cards: [card.id] }]), ...(owners.length ? [{ do: 'tick', card: card.id, index: null }] : []), { do: 'card.done', cards: [card.id], note: ctx.who.words }]);
+      // what he had put away comes back with the same words
+      ctx.append([...(card.mark === 'deferred' && card.markBy === 'owner' ? [{ do: 'card.mark', cards: [card.id], state: 'open' }] : []), ...(card.accepted ? [] : [{ do: 'card.accept', cards: [card.id] }]), ...(owners.length ? [{ do: 'tick', card: card.id, index: null }] : []), { do: 'card.done', cards: [card.id], note: ctx.who.words }]);
       ctx.out(`ticked: ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
       return;
     }

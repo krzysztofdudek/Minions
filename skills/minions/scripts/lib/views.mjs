@@ -13,6 +13,7 @@ import { compareNos, parseLabel } from './ids.mjs';
 import { asideLines } from './heard.mjs';
 import { syncState, unsyncedLine, lastSeen } from './sync.mjs';
 import { asksOf, bearerOf, cardMark, waitOf } from './shown.mjs';
+import { approvesLines, changeApproves, changeMark, pruningApproves } from './agreed.mjs';
 import { answerEvents, leadOf } from './watch.mjs';
 import { treeIndex, homeOf, homeText, homeJson } from './tree.mjs';
 import { consoleThings } from './settle.mjs';
@@ -34,7 +35,7 @@ import { filedLines } from './backing.mjs';
 import { whenText } from './config.mjs';
 import { runWaitingProbes, cannotLook } from './probes.mjs';
 import { nowIso, cut, cutTail, short, secs, Refusal, plural, lineDiff, localDay } from './util.mjs';
-import { byRank, blockerText, agreedText, isProposal, carriedText, twoCarriers, twoCarriersText, cardsPhrase, guardText, ownTested, changeParts, changeAgreed, nobodyBuilds, meetsOf, leafText } from './state.mjs';
+import { byRank, blockerText, agreedText, isProposal, carriedText, twoCarriers, twoCarriersText, cardsPhrase, guardText, ownTested, changeParts, changeCards, changeAgreed, nobodyBuilds, meetsOf, leafText } from './state.mjs';
 
 const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, acceptCmd } from './cmd-board.mjs';
@@ -62,10 +63,11 @@ import { untilText } from './later.mjs';
 import { pruningLines, pruningJson, pruningRow, stageText, hangsText, proposalWait, proposalTitle } from './requirements.mjs';
 import { changeLines, changeJson, changeRow, touchOf, touchLines, countsText, partText, lackText, replacedText } from './changes.mjs';
 import { endOf, endOfTag, endedByText, namedOn } from './ending.mjs';
+import { cardTakes, changeInWay, changesToAgree, choosesWay, pruningInWay } from './yes.mjs';
 import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, textSay, mergeSay, changeSay, laterSay, lookSay, sayLine } from './foryou.mjs';
-import { productLine, NO_PRODUCT, changesProduct, unbacked, isMatter, filedMatter, matterRule, MATTER_PLACE } from './door.mjs';
+import { productLine, NO_PRODUCT, isMatter, filedMatter, matterRule, MATTER_PLACE } from './door.mjs';
 import { renameText, earlierOf, earlierText, isNamed } from './rewording.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { endText, endedLine } from './reviews.mjs';
@@ -201,11 +203,14 @@ function columnCounts(b) {
   return { ...c, blocked, unshaped, outside, batches: b.openBatches().length };
 }
 
+const awayByHim = (c) => c.mark === 'deferred' && c.markBy === 'owner';
+
 // off: the ones he put off, in place of the ones on his list
 const onList = (b, key, off) => (off ? !!b.laterOf(key)?.put : !b.laterOf(key));
 
 export function ownTasks(b, off = false) {
-  return b.cardsIn('owner').filter((c) => onList(b, `task:${c.id}`, off)).map((c) => ({
+  const list = b.cardsIn('owner').filter((c) => onList(b, `task:${c.id}`, off));
+  return [...list, ...(off ? b.cardsIn('parked').filter((c) => c.for === 'owner' && awayByHim(c)) : [])].map((c) => ({
     card: c, proposed: !c.accepted, holds: [...b.cards.values()].filter((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped').sort(compareNos),
   }));
 }
@@ -235,9 +240,11 @@ function laterCandidates(b) {
   const questions = b.questionsOpen().filter((q) => q.to === 'owner').map((q) => ({ kind: 'question', key: `q:${q.id}`, label: `Q${q.no}`, title: q.text, question: q, cards: [], about: [...cardsHeld(b, q).map((c) => c.id), ...(q.card ? [q.card] : [])] }));
   const prs = b.prBatches().filter((x) => b.ownerMerges(x)).map((x) => ({ kind: 'merge', key: `merge:${x.id}`, label: `B${x.no}`, title: `${prTitle(x.pr.url)} ${b.mergeWaitsOnOwner(x) ? 'can be merged' : 'waits to be merged'} (B${x.no})`, cards: x.active }));
   const tasks = b.cardsIn('owner').map((c) => ({ kind: 'task', key: `task:${c.id}`, label: String(c.no), title: c.title, cards: [c.id] }));
-  const changes = b.pendingChanges().map((ch) => ({ kind: 'change', key: `change:${ch.id}`, label: `C${ch.no}`, title: ch.summary, cards: [] }));
-  const prunings = b.pendingPrunings().map((p) => ({ kind: 'pruning', key: `pruning:${p.id}`, label: `X${p.no}`, title: proposalTitle(b, p), cards: [] }));
-  return [...questions, ...prs, ...tasks, ...changes, ...prunings];
+  const changes = changesToAgree(b).filter((ch) => canHold(b, ch)).map((ch) => ({ kind: 'change', key: `change:${ch.id}`, label: `C${ch.no}`, title: ch.summary, cards: [] }));
+  const prunings = b.pendingPrunings().filter((p) => !pruningInWay(b, p)).map((p) => ({ kind: 'pruning', key: `pruning:${p.id}`, label: `X${p.no}`, title: proposalTitle(b, p), cards: [] }));
+  // a finished result waits under the number of its card, as a task of his does, so it is put off under the same key
+  const looks = shownLooks(b).map(({ card: c }) => ({ kind: 'look', key: `task:${c.id}`, label: String(c.no), title: c.title, cards: [c.id] }));
+  return [...questions, ...prs, ...tasks, ...changes, ...prunings, ...looks];
 }
 
 export function laterTarget(ctx, target, lacking = 'to put off') {
@@ -249,7 +256,7 @@ export function laterTarget(ctx, target, lacking = 'to put off') {
   const label = kind === 'change' ? `C${ent.no}` : b.label(ent);
   const candidates = laterCandidates(b);
   const asked = kind === 'task' && !waitsItself(b, ent) ? candidates.find((x) => x.kind === 'question' && x.question?.card === ent.id) : null;
-  const found = candidates.find((x) => x.kind === kind && x.label === label) ?? asked;
+  const found = candidates.find((x) => (x.kind === kind || (kind === 'task' && x.kind === 'look')) && x.label === label) ?? asked;
   const name = kind === 'task' ? `card ${label}` : label;
   if (!found) throw new Refusal(`${name} waits on you with nothing ${lacking}; nothing is recorded`, ctx.cmd('owner'));
   return { name, keys: [found.key], cards: asked ? [ent.id] : found.cards, question: found.question ?? null };
@@ -564,7 +571,7 @@ function requirementLines(ctx, c) {
   const out = [];
   const above = b.staleAbove(c);
   if (above.length && b.suspended(c)) out.push(`stale: agreed under the earlier text of ${above.map((r) => `requirement ${r.no}`).join(', ')}; suspended: no card is built toward it and no reviewer enforces it until it is agreed again (${ctx.m} accept ${c.no} --words "…"), rewritten or pruned`);
-  for (const ch of b.pendingChanges(c.id)) out.push(ch.travels ? `a change waits for the owner's yes: C${ch.no}, ${ch.summary}; the agreed text holds, and it comes into force once he agrees it and its cards land (${ctx.m} show C${ch.no})` : `a change waits: C${ch.no}, ${ch.summary}; the agreed text holds until it is applied (${ctx.m} show C${ch.no})`);
+  for (const ch of b.pendingChanges(c.id)) out.push(changeInWay(b, ch) ? `a change cannot be ${ch.travels ? 'agreed' : 'applied'}: C${ch.no}, ${ch.summary}: ${changeInWay(b, ch).why} (${ctx.m} show C${ch.no})` : ch.travels ? `a change waits for the owner's yes: C${ch.no}, ${ch.summary}; the agreed text holds, and it comes into force once he agrees it and its cards land (${ctx.m} show C${ch.no})` : `a change waits: C${ch.no}, ${ch.summary}; the agreed text holds until it is applied (${ctx.m} show C${ch.no})`);
   if (c.retired) out.push(`retired by C${b.changes.get(c.retired.change)?.no} on ${localDay(c.retired.at)}${c.retired.into.length ? `, replaced by requirement ${c.retired.into.map((id) => b.cards.get(id)?.no).join(' ')}` : ''}: it promises nothing, nobody judges work against it, and it stays in the record with that change (${ctx.m} show C${b.changes.get(c.retired.change)?.no})`);
   if (c.retired && !c.retired.into.length) out.push(...leftCodeLines(ctx, c));
   for (const w of b.onItsWay(c).filter((x) => x.agreed && x.part.what === 'retire')) out.push(`to be retired by C${w.ch.no}${w.part.into?.length ? `, replaced by requirement ${w.part.into.map((id) => b.cards.get(id)?.no).join(' ')}` : ''}: its text holds, and reviewers, proofs and findings read it, until the last of cards ${w.live.map((x) => x.no).join(' ')} that name what C${w.ch.no} adds or rewords lands (${w.landed.length} landed${lackText(b, w.ch) && `; ${lackText(b, w.ch)}`}; ${ctx.m} show C${w.ch.no})`);
@@ -1387,18 +1394,21 @@ function broughtByChange(b) {
   return out;
 }
 
-export function ownerIdeas(b) {
+// what he put away without having taken it: nobody asks him about it, and it stays where he can find it. off: these, in place of the ones on his list
+const putAwayByHim = (c) => awayByHim(c) && !c.accepted && c.for !== 'owner';
+
+export function ownerIdeas(b, off = false) {
   const brought = broughtByChange(b);
-  return b.cardsIn('ideas').filter((c) => {
+  return (off ? b.cardsIn('parked').filter(putAwayByHim) : b.cardsIn('ideas')).filter((c) => {
     if (!c.plain || brought.has(c.id) || b.namesAgreed(c)) return false;
     const matter = filedMatter(b, c);
     // a card from a remark on a pull request is a finding that waits on him or the session that leads the board, not on the list read at the release
     if (c.finding && !matter) return !!c.remark;
     // what a rule of his selects is let in already, whoever takes it into work
     if (matter && matterRule(b, c)) return false;
-    if (isProposal(c) && !b.proposalAsks(c).length) return false;
+    if (isProposal(c) && !off && !b.proposalAsks(c).length) return false;
     // the lead takes in work about what he commissioned, but never a proposed requirement nor a matter
-    return c.kind === 'requirement' || matter || !b.aboutCommissioned(c);
+    return c.kind === 'requirement' || matter || off || !b.aboutCommissioned(c);
   });
 }
 
@@ -1430,11 +1440,15 @@ const OWNER_KIND_ORDER = { question: 0, merge: 1, look: 2, idea: 4, change: 5, t
 
 const SAYS = 'he answers an agent with: ';
 
-// a change above waits on him: only his words apply it
 // one item per change: a change above, a change of a text on its way, and a change that brings a new requirement; one held for its account, or whose account still leaves a candidate unanswered, waits on whoever drafted it
+const canHold = (b, ch) => !changeInWay(b, ch) || choosesWay(b, ch);
+
+export function ownerPrunings(b, off) {
+  return b.pendingPrunings().filter((p) => !pruningInWay(b, p) && onList(b, `pruning:${p.id}`, off));
+}
+
 export function ownerChanges(b, off) {
-  const brings = [...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch?.what === 'new' && !ch.dropped && !ch.inForce && !changeAgreed(b, ch));
-  return [...b.pendingChanges(), ...brings].filter((ch) => !ch.held && !b.overtaken(ch) && onList(b, `change:${ch.id}`, off) && !unanswered(b, ch).length).sort((x, y) => x.no - y.no);
+  return changesToAgree(b).filter((ch) => !ch.held && canHold(b, ch) && onList(b, `change:${ch.id}`, off) && !unanswered(b, ch).length).sort((x, y) => x.no - y.no);
 }
 
 function changeItemParts(b, ch) {
@@ -1455,20 +1469,56 @@ export function shownLooks(b) {
   });
 }
 
-function shownItem(ctx, { card: c, batch: x }) {
+export function lookWaiting(ctx, { card: c, batch: x }) {
   const name = String(c.no);
-  const say = lookSay(name);
   const branch = x.landed.kept;
+  const say = lookSay(name, !!branch);
   const links = x.links ?? [];
   const told = lookTold(ctx.board(), c, links, say, branch);
   return { told, kind: 'look', item: name, label: name, name, say, title: c.title, default: null, options: [], since: c.landed.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, branch, links, line: `${name} · shown result · ${c.title}${branch ? ` · on the branch ${branch}` : ''}${links.length ? ` · to look at: ${links.join(' ')}` : ''}`, cmd: `${ctx.m} see ${c.no} --note "…" --words "…"` };
 }
 
+export function mergeWaiting(ctx, x) {
+  const b = ctx.board();
+  const cards = b.cardsOf(x.active).map((c) => c.no);
+  const look = b.lastLook(x);
+  const say = mergeSay(`B${x.no}`);
+  return { told: mergeTold(b, b.cardsOf(x.active), x.pr.url, say), kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, name: `B${x.no}`, say, title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` };
+}
+
+export function changeWaiting(ctx, ch) {
+  const b = ctx.board();
+  const t = touchOf(b, ch);
+  const name = `C${ch.no}`;
+  const edited = b.cards.get(ch.on);
+  // a change whose work is partly in the product is not dropped as a whole: he narrows or reverts it with its cards
+  const droppable = !changeCards(b, ch).landed.length;
+  const agreeable = !changeInWay(b, ch);
+  const say = changeSay(name, { travels: ch.travels, droppable, agreeable });
+  const parts = changeItemParts(b, ch);
+  const meets = meetsOf(b, ch);
+  const tail = [parts.alters.length ? `also: ${parts.alters.join('; ')}` : null, parts.builds.length ? `built by cards ${parts.builds.join(' ')}` : null, ...meets.map(meetText)].filter(Boolean).join(' · ');
+  const cmd = !agreeable ? `${ctx.m} change drop ${name} --words "…"` : ch.what === 'new' ? `${ctx.m} accept ${edited?.no} --read ${changeMark(b, ch)} --words "…"` : `${ctx.m} change ${ch.travels ? 'agree' : 'apply'} ${name} --read ${changeMark(b, ch)} --words "…"`;
+  return { told: changeTold(b, ch, t, say), kind: 'change', item: name, label: name, name, say, title: ch.summary, why: null, default: null, options: [], since: ch.at, holds: 0, exhibits: [], ref: ch.id, cards: parts.builds, by: ch.by, card: null, droppable, agreeable, ...parts, meets: meets.map((x) => ({ change: `C${x.change.no}`, requirement: x.req.no, cannot: x.cannot })), reaches: [...(edited ? [edited.no] : []), ...t.requirements.map((c) => c.no)], touches: touchLines(b, t), line: `${name} · ${ch.travels ? 'change that travels with cards' : 'change above'}: ${ch.summary} · touches ${countsText(t)}${tail ? ` · ${tail}` : ''}`, cmd, partLines: [...approvesLines(changeApproves(b, ch)), ...(droppable && agreeable ? [`or drop it: ${ctx.m} change drop ${name} --words "…"`] : [])] };
+}
+
+export function pruningWaiting(ctx, p) {
+  const b = ctx.board();
+  const it = proposalWait(ctx, p);
+  return { ...it, partLines: [...approvesLines(pruningApproves(b, p)), ...it.partLines], told: pruneTold(b, p, touchOf(b, { what: 'prune', on: p.on }), it.say) };
+}
+
+// one thing that waits with the sentences it is told in, or null when they cannot be told yet
+export function tellable({ told: t, ...rest }) {
+  if (!t) return rest;
+  return t.told ? { ...rest, told: t.told, about: t.about, fixed: t.fixed, gist: t.gist } : null;
+}
 
 // a thing whose sentences cannot be told yet is held back from the owner and listed for whoever leads the board to write up
 function tell(b, { items, withheld }, it) {
   const { told: t, ...rest } = it;
-  if (!t || t.told) items.push(t ? { ...rest, told: t.told, about: t.about, fixed: t.fixed, gist: t.gist } : rest);
+  const said = tellable(it);
+  if (said) items.push(said);
   else withheld.push({ ...rest, unwritten: t.unwritten, unclear: t.unclear });
 }
 
@@ -1500,35 +1550,27 @@ function ownerWaits(ctx, off = false) {
     items.push({ kind: 'question', item: `Q${q.no}`, label: `Q${q.no}`, name, say: tick ? tickSay(name) : questionSay(name, q.options), tick: tick ? tick.no : null, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete || q.asked ? partsLines(ctx, q) : q.scope ? [scopeLine(b, q)] : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `${name === `Q${q.no}` ? `Q${q.no}: ${tick ? `your tick on card ${tick.no}: ` : ''}` : `${name} · ${tick ? 'your tick, ' : ''}asked as Q${q.no}: `}${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${held.length || (parts.waits?.refs ?? []).length ? ` · holds ${holdsText(parts.waits?.refs ?? [], held)}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: ctx.cmd(`${answerArgs(b, q, pickOwed(b, q) || !q.options.length ? {} : { pick: '<n>' })} --words "…"`), remark: q.remark?.url ?? null, ...(hard.has(q.id) ? { hard: true } : {}), ...(q.unclear ? { unclear: q.unclear } : {}) });
   }
   for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y) && onList(b, `merge:${y.id}`, off))) {
-    const cards = b.cardsOf(x.active).map((c) => c.no);
-    const look = b.lastLook(x);
-    const say = mergeSay(`B${x.no}`);
-    tell(b, acc, { told: mergeTold(b, b.cardsOf(x.active), x.pr.url, say), kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, name: `B${x.no}`, say, title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
+    tell(b, acc, mergeWaiting(ctx, x));
   }
-  // only what `later` takes can be put off
-  for (const x of off ? [] : shownLooks(b)) tell(b, acc, shownItem(ctx, x));
-  for (const ch of ownerChanges(b, off)) {
-    const t = touchOf(b, ch);
-    const name = `C${ch.no}`;
-    const edited = b.cards.get(ch.on);
-    const say = changeSay(name);
-    const parts = changeItemParts(b, ch);
-    const meets = meetsOf(b, ch);
-    const tail = [parts.alters.length ? `also: ${parts.alters.join('; ')}` : null, parts.builds.length ? `built by cards ${parts.builds.join(' ')}` : null, ...meets.map(meetText)].filter(Boolean).join(' · ');
-    const cmd = ch.what === 'new' ? `${ctx.m} accept ${edited?.no} --words "…"` : `${ctx.m} change ${ch.travels ? 'agree' : 'apply'} ${name} --words "…"`;
-    tell(b, acc, { told: changeTold(b, ch, t, say), kind: 'change', item: name, label: name, name, say, title: ch.summary, why: null, default: null, options: [], since: ch.at, holds: 0, exhibits: [], ref: ch.id, cards: parts.builds, by: ch.by, card: null, ...parts, meets: meets.map((x) => ({ change: `C${x.change.no}`, requirement: x.req.no, cannot: x.cannot })), reaches: [...(edited ? [edited.no] : []), ...t.requirements.map((c) => c.no)], touches: touchLines(b, t), line: `${name} · ${ch.travels ? 'change that travels with cards' : 'change above'}: ${ch.summary} · touches ${countsText(t)}${tail ? ` · ${tail}` : ''}`, cmd, partLines: [`or drop it: ${ctx.m} change drop ${name} --words "…"`] });
-  }
-  for (const p of b.pendingPrunings().filter((x) => onList(b, `pruning:${x.id}`, off))) {
-    const it = proposalWait(ctx, p);
-    tell(b, acc, { ...it, told: pruneTold(b, p, touchOf(b, { what: 'prune', on: p.on }), it.say) });
-  }
-  for (const c of off ? [] : ownerIdeas(b)) tell(b, acc, ideaWaiting(ctx, c));
+  for (const x of shownLooks(b).filter((y) => onList(b, `task:${y.card.id}`, off))) tell(b, acc, lookWaiting(ctx, x));
+  for (const ch of ownerChanges(b, off)) tell(b, acc, changeWaiting(ctx, ch));
+  for (const p of ownerPrunings(b, off)) tell(b, acc, pruningWaiting(ctx, p));
+  for (const c of ownerIdeas(b, off)) tell(b, acc, ideaWaiting(ctx, c));
   for (const t of ownTasks(b, off)) items.push(ownWaiting(ctx, t));
   for (const d of off ? [] : openItems(b).filter((x) => !x.agreed)) items.push(textWaiting(ctx, d));
   items.sort((x, y) => !!y.hard - !!x.hard || y.holds - x.holds || OWNER_KIND_ORDER[x.kind] - OWNER_KIND_ORDER[y.kind] || Date.parse(x.since) - Date.parse(y.since));
   const out = { m: ctx.m, items, withheld };
   b.memo.set(kept, out);
   return out;
+}
+
+// what waits for him of this thing, in full or put off by him, or null: { it, off }, off being his putting it off
+export function onHisList(ctx, id) {
+  for (const off of [false, true]) {
+    const it = ownerWaits(ctx, off).items.find((x) => x.ref === id && x.kind !== 'question');
+    if (it) return { it, off: off ? putOffOf(ctx.board(), it) : null };
+  }
+  return null;
 }
 
 const COUNTED = {
@@ -1559,15 +1601,18 @@ const agreedLines = (c) => [...c.criteria.map((x) => `done when: ${x.text}`), ..
 
 export function ideaWaiting(ctx, c) {
   const b = ctx.board();
-  const refused = changesProduct(b) && !!unbacked(b, c, { words: true });
-  const say = ideaSay(`${c.no}`, c.kind === 'requirement', !refused);
-  return { told: refused ? unbackedIdeaTold(b, c, say) : ideaTold(b, c, isProposal(c) ? b.proposalAsks(c) : null, say), kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say, takeable: !refused, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : c.kind === 'requirement' ? 'proposed requirement' : c.remark ? 'asked on a pull request' : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: refused ? `${ctx.m} drop ${c.no} --why "…" --words "…"` : `${ctx.m} accept ${c.no} --read ${cardMark(c)} --words "…"`, partLines: [...agreedLines(c), ...(refused ? [] : [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`])] };
+  const { take, drop: droppable } = cardTakes(b, c);
+  const refused = !take;
+  const say = ideaSay(`${c.no}`, c.kind === 'requirement', take, droppable);
+  return { told: refused ? unbackedIdeaTold(b, c, say) : ideaTold(b, c, isProposal(c) ? b.proposalAsks(c) : null, say), kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say, takeable: take, droppable, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : c.kind === 'requirement' ? 'proposed requirement' : c.remark ? 'asked on a pull request' : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: refused ? `${ctx.m} drop ${c.no} --why "…" --words "…"` : `${ctx.m} accept ${c.no} --read ${cardMark(c)} --words "…"`, partLines: [...agreedLines(c), ...(refused ? [] : [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`])] };
 }
 
 export function ownWaiting(ctx, t) {
   const c = t.card;
+  // one with something still to go out closes by itself once that is out
+  const finishable = !ctx.board().itemsToGo(c).length;
   const cmd = t.proposed ? `${ctx.m} accept ${c.no} --read ${cardMark(c)} --words "…"` : `${ctx.m} tick ${c.no} --words "…"`;
-  return { kind: 'task', item: String(c.no), label: String(c.no), name: String(c.no), say: taskSay(String(c.no), t.proposed), title: c.title, plain: c.plain ?? null, proposed: t.proposed, default: null, options: [], since: c.at, holds: t.holds.length, exhibits: [], ref: c.id, cards: [c.no], by: c.by, card: c.no, line: ownTaskLine(ctx, t), ...(c.asked ? { partLines: partsLinesOf(c.asked), parts: c.asked } : {}), cmd };
+  return { kind: 'task', item: String(c.no), label: String(c.no), name: String(c.no), say: taskSay(String(c.no), t.proposed, finishable), finishable, title: c.title, plain: c.plain ?? null, proposed: t.proposed, default: null, options: [], since: c.at, holds: t.holds.length, exhibits: [], ref: c.id, cards: [c.no], by: c.by, card: c.no, line: ownTaskLine(ctx, t), ...(c.asked ? { partLines: partsLinesOf(c.asked), parts: c.asked } : {}), cmd };
 }
 
 export function textWaiting(ctx, d) {
@@ -1604,7 +1649,15 @@ export function writeUpItems(ctx) {
   ];
 }
 
-const OFF_KEY = { question: 'q', merge: 'merge', task: 'task', change: 'change' };
+const OFF_KEY = { question: 'q', merge: 'merge', task: 'task', look: 'task', change: 'change' };
+
+// his putting off of a thing: one with a day, a card or a tag to wait for, or of a matter or a requirement he put away, which nothing brings back but him
+function putOffOf(b, it) {
+  const card = it.kind === 'idea' || it.kind === 'task' ? b.cards.get(it.ref) : null;
+  if (card && (it.kind === 'idea' || awayByHim(card))) return awayByHim(card) ? { until: null, at: card.markAt, words: card.markAnswer ? null : card.markWhy ?? card.markWords, answer: card.markAnswer } : null;
+  const later = b.laterOf(`${b.prunings.has(it.ref) ? 'pruning' : OFF_KEY[it.kind]}:${it.ref}`);
+  return later?.put ? later : null;
+}
 
 // everything that waits for the owner, in the form another program reads: what he is shown of each thing and the print of it, the most important first,
 // then what he put off
@@ -1613,10 +1666,9 @@ function ownerJson(ctx) {
   const key = b.loop;
   const lead = leadOf(ctx.root)?.title ?? null;
   const asks = (it) => asksOf(b, bearerOf(b, it), lead);
-  const put = (it) => b.laterOf(`${b.prunings.has(it.ref) ? 'pruning' : OFF_KEY[it.kind]}:${it.ref}`);
   return {
     form: 1, at: b.mode === 'shared' ? lastSeen(ctx) : nowIso(), board: { key, name: path.basename(ctx.root) },
-    waits: [...ownerItems(ctx).map((it) => waitOf(b, key, it, asks(it))), ...ownerWaits(ctx, true).items.map((it) => waitOf(b, key, it, asks(it), put(it)))],
+    waits: [...ownerItems(ctx).map((it) => waitOf(b, key, it, asks(it))), ...ownerWaits(ctx, true).items.map((it) => waitOf(b, key, it, asks(it), putOffOf(b, it)))],
   };
 }
 
@@ -1663,9 +1715,11 @@ export function cmdOwner(ctx) {
     for (const x of carried) read.push(`- ${x.no} ${cut(x.title, 80)} · ${carriedText(x).replace(/^carried outside a batch /, 'carried ')}`);
   }
   const put = putOffItems(b);
-  if (put.length) {
+  const away = [...ownerIdeas(b, true).map((c) => [c, ideaWaiting(ctx, c)]), ...ownTasks(b, true).filter((t) => awayByHim(t.card)).map((t) => [t.card, ownWaiting(ctx, t)])];
+  if (put.length || away.length) {
     read.push('put off by you:');
     for (const x of put) read.push(`- ${x.label} ${cut(x.title.replace(/\s+/g, ' '), 100)} · ${x.text}   → bring it back: ${ctx.m} later ${x.label} --back --words "…" (he says ${laterSay(x.label).said})`);
+    for (const [c, it] of away) read.push(`- ${c.no} ${cut(c.title.replace(/\s+/g, ' '), 100)} · put away on ${localDay(c.markAt)}${c.markWhy ? `: ${cut(c.markWhy, 100)}` : ''}   → bring it back: ${ctx.m} reopen ${c.no} --words "…" (he says ${laterSay(c.no).said}); from here he may also answer it: ${sayLine(it.say)}`);
   }
   if (writeUp.length) {
     read.push('to be written up for you, by whoever leads the board:');

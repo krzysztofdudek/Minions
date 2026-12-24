@@ -592,14 +592,14 @@ minions answer <Q> --pick <n>|none --words "…"
 
 #### `say`
 
-Whoever runs the program that shows the owner his list (`owner --json`) and brings his answer back; the console records an answer with `answer`. Records the option he picked on a question (the rule it makes and what the option does), on a text to agree (`O3`: approve or drop it), on a matter or a proposed requirement (the card's number: take or approve it, put it away, drop it) or on a task of his own (done, not mine, take it), as one act: all of it stands, or nothing. On a shared record it is done once the remote has taken it, so `sync.push` has to be on. An agent of the board never calls it.
+Whoever runs the program that shows the owner his list (`owner --json`) and brings his answer back; the console records an answer with `answer`. Records the option he picked on a question (the rule it makes and what the option does), on a text to agree (`O3`: approve or drop it), on a matter or a proposed requirement (the card's number: take or approve it, put it away, drop it) on a task of his own (done, not mine, take it), on a finished result (he has looked, put it off), on a change (`C4`) or a proposed pruning (`X2`: approve it, put it off, drop it) or on a pull request to merge (`B12`: put it off; it never merges), as one act: all of it stands, or nothing. On a shared record it is done once the remote has taken it, so `sync.push` has to be on. An agent of the board never calls it.
 
-`minions say <Q|O|card> --print <print> --pick <n> [--person "<who answered>" --at <moment>] --json`
+`minions say <Q|O|card|C|X|B> --print <print> --pick <n> [--person "<who answered>" --at <moment>] --json`
 
 - `--print <print>`: the `print` the thing had in `owner --json` when he saw it. When it reads otherwise now, nothing is recorded.
 - `--pick <n>`: the option, counted from 1. His own words, files and a signature are not taken yet.
 - `--person "<who answered>"` and `--at <moment>`: who answered and when, both or neither, such as `--at 2030-01-31T10:00:00Z`. Without them it is the git name of this clone and this moment. A moment that has not come yet is refused.
-- Prints one line of JSON, whatever happens. Exit code 0 and `said`, the whole answer, when it is recorded. `said.ends`, on every kind of answer, is false when the thing still waits after it: a task he took, a card put away. Else `code`, `said` and `why`: `answered` (the answer that stands is in `said`, also when the shared record cannot travel now), `gone` (`instead`: the question that took its place), `changed` (`waits`: how it reads now), `no-network` (nothing is recorded, call again later), `unsure` (call again: it says what stands), `stopped` (nothing is recorded and calling again does not help, as when the host lets this clone read and not push: read `why`) or `bad-call`.
+- Prints one line of JSON, whatever happens. Exit code 0 and `said`, the whole answer, when it is recorded. `said.ends`, on every kind of answer, is false when the thing still waits after it: a task he took, a card put away, a thing put off. Else `code`, `said` and `why`: `answered` (the answer that stands is in `said`, also when the shared record cannot travel now), `gone` (`instead`: the question that took its place), `changed` (`waits`: how it reads now), `not-here` (a change or a pruning too large for the page: go through it with him in the chat, where `owner` prints it whole), `no-network` (nothing is recorded, call again later), `unsure` (call again: it says what stands), `stopped` (nothing is recorded and calling again does not help, as when the host lets this clone read and not push: read `why`) or `bad-call`.
 
 #### `people`
 
@@ -629,9 +629,9 @@ His words. Withdraws an open question to the owner that he says nothing needs an
 
 #### `later`
 
-His words (`--words "<his exact words>"`). Puts off an item that waits on him (a tick or an idea has no later and stays listed): a question, a pull request waiting for his merge (`B<n>`), a task of his own (its card number), a proposed pruning (`X<n>`) or, though the usage line leaves it out, a change that waits on him (`C<n>`: the lift of a pruning, or another change of what he gets). The item leaves what waits on him, but what it holds stays held. The latest word on an item wins.
+His words (`--words "<his exact words>"`). Puts off an item that waits on him (a tick or an idea has no later and stays listed): a question, a pull request waiting for his merge (`B<n>`), a task of his own or a finished result to look at (its card number), a proposed pruning (`X<n>`) or a change that waits on him (`C<n>`). The item leaves what waits on him, but what it holds stays held. The latest word on an item wins.
 
-`minions later <Q|B|card|X|C> [--until <a date, a card or a tag> | --back] --words "…"`
+`minions later <Q|B|card|C|X> [--until <a date, a card or a tag> | --back] --words "…"`
 
 - `--until <a date, a card or a tag>`: the item stays away until that date, until that card is done or dropped, or until every card of that tag is. With nothing named, it is back the next day.
 - `--back`: brings the item back at once.
@@ -686,8 +686,8 @@ Console; his words to apply a change that alters what he gets. In the forms belo
 ```
 minions change [list] [--all]
 minions change show <C>
-minions change apply <C> --words "…"
-minions change agree <C> --words "…"
+minions change apply <C> [--read <mark>] --words "…"
+minions change agree <C> [--read <mark>] --words "…"
 minions change drop <C> --why "…"
 ```
 
@@ -696,6 +696,7 @@ minions change drop <C> --why "…"
 - `change account <C> <requirement, D<n> or C<n>>… --as changed|narrowed|retired|untouched [--why "…"]`: answers what the change does to each candidate, `--as` naming what: `changed`, `narrowed` or `retired` only where another change does that to it, `untouched` with `--why`, and one reason may answer a group. Nothing is agreed while a candidate stands unanswered: `change agree`, `change apply` and `accept` of a requirement the change brings are refused. A change filed with his words while its account is open is agreed by the write that answers its last candidate. `show <C>` lists the account.
 - `change apply <C> --words "…"`: applies it with his words; without them it is refused to anyone. The answer names what it touched and each requirement it made stale.
 - `change agree <C> --words "…"`: his yes to a change that travels with cards; it comes into force by itself, as Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>), says, which also covers its parts (`--in C<n>`), `--onto` and dropping its cards.
+- `--read <mark>`, with `apply` and `agree`: the mark of the text he read, as `owner` prints it. When the change reads otherwise now, nothing is recorded: show it to him again. An agent's edit of a change he agreed makes it wait for his yes again.
 - `change drop <C> --why "…"`: his words drop it, or the one who proposed it while he has not agreed it, and the earlier text holds. `--why` is not needed with his words.
 - He sees each change as one item: what the product promises today, what it will promise, what else the change alters, and the cards under it.
 - A worker or a reviewer proposes changes and never applies one. An edit whose requirement changed since it was proposed is refused: drop it and propose it again on the current text. An applied or dropped change is refused either way.
@@ -729,7 +730,7 @@ Console proposes; his words put a pruning in force. The requirement tree and its
 ```
 minions prune <card or tag> "<what is out>" [--branch] --why "…" [--group <name>] [--until <a date, a card, a tag or words>] [--words "…"]
 minions prune <card or tag> "<what is out>" [--branch] --why "…" [--until <a date, a card, a tag or words>] --in C<n>
-minions prune <X>… --words "…"
+minions prune <X>… [--read <mark>] --words "…"
 minions prune --group <name> --words "…"
 minions prune drop <X> --why "…" [--words "…"]
 minions prune lift <X> [--why "…"] --words "…"
@@ -743,7 +744,7 @@ minions prune lift <X> [--why "…"] --words "…"
 - `--until <a date, a card, a tag or words>`: the pruning ends on that date, when that card is done, or when that tag closes. Words that name none of these are only shown, and only his words end the pruning.
 - `--words "…"` on the filing form: his words put it in force at once, instead of a proposal.
 - `--in C<n>` on the filing form: files the pruning as a part of the change `C<n>` on its way. It prunes nothing until that change comes into force, and it is never put in force alone: `prune <X> --words "…"` is refused for it. Dropping the change drops it.
-- `prune <X>… --words "…"`: puts the named proposals in force as one act of his. Nothing else may be put in the call.
+- `prune <X>… --words "…"`: puts the named proposals in force as one act of his. Nothing else may be put in the call but `--read <mark>`, for one proposal: the mark of the text he read, as `owner` prints it. When the proposal reads otherwise now, nothing is recorded.
 - `prune --group <name> --words "…"`: puts every proposal of the group in force as one act. It is refused for an empty group or an unknown name.
 - `prune drop <X> --why "…" [--words "…"]`: drops a proposal. His words drop it, or the one that proposed it; anyone else is refused, the session that leads the board too.
 - `prune lift <X> [--why "…"] --words "…"`: lifts a pruning in force. His words only. Without his words a lift is a change that waits for him, or is refused when nothing stands under the branch.
