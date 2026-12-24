@@ -105,6 +105,18 @@ test('the parts of a change answer what they change, narrow or retire; words it 
   assert.match(e.ok(['change', 'agree', 'C2', '--words', 'tak']), /^C2 agreed/m);
 }));
 
+test('the owner\'s yes a change is held by stays when a new requirement that travels in it is dropped, and agrees the change once its account is answered', withEnv({}, (e) => {
+  tree(e);
+  task(e, 3);
+  assert.match(e.ok(['edit', '3', '--add-c', '[run] a refund names its days', '--with', '7', '--words', 'tak']), /^C1 is not agreed yet: /m);
+  const joined = e.ok(['add', 'the credit note goes by e-mail', '--kind', 'requirement', '--from', '3', '--plain', 'The credit note goes by e-mail.', '--c', '[see] it goes', '--in', 'C1', '--words', 'tak']).match(/^(\d+) /m)[1];
+  e.ok(['drop', joined, '--why', 'not now', '--words', 'tak']);
+  assert.doesNotMatch(e.ok(['add', 'sweep the yard', '--result', 'record', '--plain', 'The yard is swept.', '--why', 'so']), /reads otherwise now/);
+  assert.match(e.ok(['show', 'C1']), /the owner's words it was filed with agree it once every candidate is answered/);
+  const last = e.ok(['change', 'account', 'C1', ...open(e, 'C1').map(String), '--as', 'untouched', '--why', 'the days are only shown']);
+  assert.match(last, /^C1 agreed by the owner's words it was filed with \("tak"\): its account answers every candidate/m);
+}));
+
 test('a requirement its change answers keeps its agreement under the new text; only the owner\'s own edit of a text above leaves one stale', withEnv({}, (e) => {
   tree(e);
   task(e, 3);

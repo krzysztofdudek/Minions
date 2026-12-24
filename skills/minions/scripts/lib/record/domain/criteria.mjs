@@ -8,7 +8,7 @@
 //
 // What a criterion shares with the text of its requirement, its words and its place, is not told again.
 import { mentionOf } from './runs.mjs';
-import { plain } from './shapes.mjs';
+import { plain, still } from './shapes.mjs';
 
 const EMPTY = Object.freeze({ born: null, back: 0, runs: 0, move: null, mended: 0, judged: 0 });
 const PROBE = 'probe';
@@ -87,8 +87,8 @@ export const STANDING = {
   // the marks name what the results and the commands hold, so those have to stand
   last: true,
   read(held, req, board, find) {
-    const { criteria, said, agreed } = held.madeFor ?? req;
-    const slots = (name) => (held[name] ?? []).map(({ c, ...rest }, i) => readSlot(board, req, find, c ?? criteria[i], name === 'now' ? i : null, rest));
+    const { criteria, said, agreed } = held.madeFor ? still(held.madeFor) : req;
+    const slots = (name) => (held[name] ?? []).map(({ c, ...rest }, i) => readSlot(board, req, find, c ? still(c) : criteria[i], name === 'now' ? i : null, rest));
     return { criteria, said, agreed, now: slots('now'), aside: slots('aside'), ...(held.proven === null ? {} : { proven: held.proven }) };
   },
 };

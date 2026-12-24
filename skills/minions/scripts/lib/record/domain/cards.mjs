@@ -137,7 +137,6 @@ const TELLER = teller({
       return;
     }
     card.ticks = new Set(card.ticks);
-    // also of a requirement whose place another one took: a revert puts it back
     card.linked = { ...Object.fromEntries(card.from_cards.map((from) => [from, filedWith(card)])), ...card.linked };
     if (card.whence && !card.named) card.named = namedThere(card.whence);
   },
@@ -149,13 +148,16 @@ const NOT_SO = { repoGiven: (card) => card.repo != null && card.repoGiven == nul
 // a card that has not ended reads as the requirements it brings the code to, and is judged by their criteria, also by those of one that was dropped meanwhile
 const readBy = (req, board) => board.cardsOf([...board.bringing]).some((card) => card.brings.some(({ ref }) => ref === req.id) && !endOf(card, board));
 
+// a change on its way is judged by the criteria of every requirement it is about, and turns or puts back the text of each when it comes into force
+const partOfOpen = (req, board) => [...board.travelling].map((id) => board.changes.get(id)).some((change) => !change.dropped && !change.applied && !change.inForce && [change, ...change.parts].some(({ on }) => on === req.id));
+
 // How a card ended, or null while somebody still has something to do with it: a result shown to a person waits for a look also when its criteria are met.
 function endOf(card, board) {
   if (card.over) return card.over;
   // the texts that go out from a matter stand in its file, so it stays while one of them is still to go
   if (board.itemsToGo(card).length) return null;
   const column = board.column(card);
-  if (column === 'dropped' && card.kind === 'requirement' && readBy(card, board)) return null;
+  if (column === 'dropped' && card.kind === 'requirement' && (readBy(card, board) || partOfOpen(card, board))) return null;
   if (column === 'dropped') return { how: 'dropped', n: card.markN ?? card.n, at: card.markAt ?? card.at };
   if (column !== 'done' || (card.landed?.result === 'show' && !board.ownerLooked(card))) return null;
   const { n, at } = card.landed ?? card.done;
@@ -166,7 +168,7 @@ const brought = (whence, criteria, ref) => whence.flatMap((from, i) => (from.ref
 
 // what a line tells of a card that ended, each field in the form of the board; any other is gone with its file
 const LINE = {
-  kind: 'task', title: '', plain: null, class: 'standard', classGiven: false, difficulty: 'ordinary', area: null, rank: null, priority: null, tags: [], refs: [], caused_by: [], repo: null, repoGiven: null, accepted: null, for: null, result: null, landed: null, done: null, released: null, retired: null, form: null, redTest: null, batch: null, over: null, found: null, twinOf: null, textNames: null,
+  kind: 'task', title: '', plain: null, class: 'standard', classGiven: false, difficulty: 'ordinary', area: null, rank: null, priority: null, tags: [], refs: [], caused_by: [], repo: null, repoGiven: null, accepted: null, for: null, result: null, landed: null, done: null, released: null, retired: null, form: null, redTest: null, batch: null, over: null, found: null, twinOf: null, textNames: null, textN: null,
 };
 // a person who did something to it stands on its line, an agent does not
 const person = (by) => (by === 'owner' ? by : null);
@@ -216,8 +218,8 @@ const LINE_FORMS = {
     write({ from_cards, brings, whence, criteria }) {
       if (!brings) return from_cards.length ? from_cards.map((id) => ({ of: id })) : NONE;
       return servedBy({ from_cards, brings }).map((id) => {
-        const its = brought(whence ?? [], criteria, id);
-        return { of: id, ...(its.length ? { criteria: its } : {}), ...(from_cards.includes(id) ? {} : { only: true }) };
+        const names = brings.some(({ ref }) => ref === id);
+        return { of: id, ...(names ? { criteria: brought(whence ?? [], criteria, id) } : {}), ...(from_cards.includes(id) ? {} : { only: true }) };
       });
     },
     read(list) {

@@ -39,7 +39,6 @@ const COSTLY = {
   'shared-record-acts.test.mjs': { git: 8400 },
   'spawns.test.mjs': { node: 600 },
   'stacked-pr.test.mjs': { git: 2800 },
-  'sync-labels.test.mjs': { git: 4600 },
   'sync.test.mjs': { git: 2600 },
   't3-workflow-checkouts.test.mjs': { node: 600 },
   't3-workflow-runs.test.mjs': { node: 300 },
