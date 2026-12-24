@@ -167,7 +167,8 @@ function withAsked(shown, asked) {
   const all = [...files.map(({ file, ...f }) => f), ...shown.files].filter((f) => !seen.has(f.sha256) && seen.add(f.sha256));
   return {
     ...shown, ...parts, steps: steps ?? shown.steps, files: all.slice(0, LIMITS.pictures), links: [...new Set([...shown.links, ...links])],
-    options: leads ? shown.options.map((o, i) => (i ? o : { ...o, leads })) : shown.options,
+    // what follows is told of his yes to a text or of his Done, whichever place that option has
+    options: leads ? shown.options.map((o) => (o.code === 'approve' || o.code === 'done' ? { ...o, leads } : o)) : shown.options,
   };
 }
 
@@ -226,6 +227,8 @@ export const asksOf = (b, id, lead) => (b.waits.has(id) ? b.waits.get(id).asks :
 
 // what the block of a thing that waits lies on: a pull request has none of its own, so it lies on the card with the lowest number in its batch
 export const bearerOf = (b, it) => (it.kind === 'merge' ? b.cardsOf(b.batches.get(it.ref).active).toSorted(compareNos)[0]?.id : it.ref);
+
+export { cardMark };
 
 export const questionItem = (q) => ({ kind: 'question', item: `Q${q.no}`, ref: q.id, since: q.at });
 

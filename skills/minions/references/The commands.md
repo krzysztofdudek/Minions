@@ -283,11 +283,12 @@ On a board that changes a product, a card that changes the product takes no `--t
 
 His words for an idea of a new feature, a finding an agent filed and a requirement; the console accepts any other card that is neither a finding nor a matter without them, within the owner's rules, asking him where they do not settle it. Takes cards into Ready as one act, however many cards the call names; a requirement goes to agreed instead of Ready. Run his with `--words "<his exact words>"`. The console may accept an idea about work the owner commissioned, with `--note` instead of words. A card from a remark on a pull request is a finding, so it waits for his words or a rule of his (`from:remark`). Only his words agree a requirement: the console, a session beside the board, a worker and a reviewer only propose one, and their `accept` of it is refused. `accept` on a requirement changed since agreed agrees it again, with his words. A refusal names its cause and the move: words missing (quote him, or ask him with `--blocks`), a card with no criterion or probe (shape it with `edit`), a card filed without his words that has no plain line (`edit <card> --plain`).
 
-`minions accept <cards|all> [--select "<selector>"] --words "…"`
+`minions accept <cards|all> [--select "<selector>"] [--read <mark>] --words "…"`
 
 - `<cards|all>`: the cards to accept; `all` takes every idea, so use it only when his words take them all.
 - `--select "<selector>"`: accepts every card the selector covers as one act. Selectors are terms joined by spaces, which mean "and": `kind:<k>` (the kind), `area:<a>`, `tag:<t>` (also tags under it), `by:<name or prefix*>` (who filed it: an agent under the name the tool gave it, or `lead`; a name a caller gives itself with `--by` or `MINIONS_BY` matches no `by:`), `class:<c>`, `ref:<system>` or `ref:<system>:<key>` (a card that carries such a reference), `state:agreed` (agreed requirements), `from:remark` (a card filed from a remark on a pull request), `from:review` (a reviewer's remark, filed from its review). A term that means nothing, such as `colour:red`, is refused. `tick --select` takes the same terms; `decide --accepts` takes them all but `state:agreed`. Example: `minions accept --select "kind:requirement area:billing" --words "billing is agreed"`.
 - `--note "…"`: the lead's reason for taking an idea in.
+- `--read <mark>`: the mark of the text he read, as `owner` prints it, for one card. When the card reads otherwise now, nothing is recorded: show it to him again.
 
 **A matter waits for him.** `accept` without his words of his own task or of a card with `--result show` or `record` is refused, unless a rule of his words selects it.
 
@@ -589,14 +590,14 @@ minions answer <Q> --pick <n>|none --words "…"
 
 #### `say`
 
-Whoever runs the program that shows the owner his list (`owner --json`) and brings his answer back; the console records an answer with `answer`. Records the option he picked on a question (the rule it makes and what the option does), on a text to agree (`O3`: approve or drop it) or on a task of his own (the card's number: done, not mine, take it), as one act: all of it stands, or nothing. On a shared record it is done once the remote has taken it, so `sync.push` has to be on. An agent of the board never calls it.
+Whoever runs the program that shows the owner his list (`owner --json`) and brings his answer back; the console records an answer with `answer`. Records the option he picked on a question (the rule it makes and what the option does), on a text to agree (`O3`: approve or drop it), on a matter or a proposed requirement (the card's number: take or approve it, put it away, drop it) or on a task of his own (done, not mine, take it), as one act: all of it stands, or nothing. On a shared record it is done once the remote has taken it, so `sync.push` has to be on. An agent of the board never calls it.
 
 `minions say <Q|O|card> --print <print> --pick <n> [--person "<who answered>" --at <moment>] --json`
 
 - `--print <print>`: the `print` the thing had in `owner --json` when he saw it. When it reads otherwise now, nothing is recorded.
 - `--pick <n>`: the option, counted from 1. His own words, files and a signature are not taken yet.
 - `--person "<who answered>"` and `--at <moment>`: who answered and when, both or neither, such as `--at 2030-01-31T10:00:00Z`. Without them it is the git name of this clone and this moment. A moment that has not come yet is refused.
-- Prints one line of JSON, whatever happens. Exit code 0 and `said`, the whole answer, when it is recorded. Else `code`, `said` and `why`: `answered` (the answer that stands is in `said`, also when the shared record cannot travel now), `gone` (`instead`: the question that took its place), `changed` (`waits`: how it reads now), `no-network` (nothing is recorded, call again later), `unsure` (call again: it says what stands), `stopped` (nothing is recorded and calling again does not help, as when the host lets this clone read and not push: read `why`) or `bad-call`.
+- Prints one line of JSON, whatever happens. Exit code 0 and `said`, the whole answer, when it is recorded. On a text or a card `said.ends` is false when the thing still waits after it: a task he took, a card put away. Else `code`, `said` and `why`: `answered` (the answer that stands is in `said`, also when the shared record cannot travel now), `gone` (`instead`: the question that took its place), `changed` (`waits`: how it reads now), `no-network` (nothing is recorded, call again later), `unsure` (call again: it says what stands), `stopped` (nothing is recorded and calling again does not help, as when the host lets this clone read and not push: read `why`) or `bad-call`.
 
 #### `people`
 

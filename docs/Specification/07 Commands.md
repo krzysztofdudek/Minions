@@ -89,7 +89,7 @@
   `pick <cards> --clear` takes the pick away.
   A requirement and the owner's own task take none, since no agent is sent to them, and a batch's worker does not pick for its own cards.
   `show` prints each pick (`worker pick: …`), and its JSON carries `pick`.
-- `accept <cards|all> --words "…"`: its line names the class of every accepted card, as `add` does (`accepted 12 13 14: ready · class standard (default): 12 14 · class critical: 13`).
+- `accept <cards|all> [--read <mark>] --words "…"` (`--read`: the mark of the text he read, for one card, as `owner` prints it; another text is refused): its line names the class of every accepted card, as `add` does (`accepted 12 13 14: ready · class standard (default): 12 14 · class critical: 13`).
   On a requirement changed since agreed, or a stale one, it agrees it again (`agreed again 12: …`, 6.1).
   Only the owner's words agree a requirement, a new one or one changed since agreed. The session that leads the board, a worker, a reviewer and the lead raised by the engine only propose one: their `accept` of a requirement is refused (`<who> only proposes a requirement: agreeing requirement 12 takes the owner's words; nothing is recorded`). A requirement the session agreed in an older record keeps that agreement, read as `accepted: session (lead)`. The lead accepts an idea about work the owner commissioned (it came from a batch or from a review of one, or its `caused_by` or `from_cards` names an accepted card) with `--note "…"` instead of `--words`; the tool records it as the lead's decision. Any other idea is accepted by his words only.
   `accept --select <selector> --words "…"` accepts the cards a selector covers as one act of his, the way `tick --select` does: the record holds one act that names the cards it accepted, and his words list shows them under that sentence (`accept --select kind:requirement area:billing --words "billing is agreed"`).
@@ -299,11 +299,12 @@
 
 ### 7.3 Views
 
-- `say <Q|O|card> --print <print> --pick <n> [--person "<who answered>" --at <moment>] --json`: the option a person picked on a question, a text to agree (`O3`) or a task of his own (the card's number) of the owner's list, from the program that showed it to him (`owner --json`).
+- `say <Q|O|card> --print <print> --pick <n> [--person "<who answered>" --at <moment>] --json`: the option a person picked on a question, a text to agree (`O3`), a matter, a proposed requirement or a task of his own (the card's number) of the owner's list, from the program that showed it to him (`owner --json`).
   It records what `answer --pick <n>` records: the answer with the option's text as his words, its rule, and what the act of the option does.
   The answer also keeps who gave it, when, and the `print` it was given to (`said`, 3.4).
   `--person` and `--at` go together. Without them it is the git name of this clone and the moment of the write. A moment that has not come yet is refused.
-  On a text or a task it does what the option's code says, as the command for it does, with the option's name as his words: `approve` agrees the text (`duty agree`), `drop` skips it (`duty skip`), `done` closes the task (`tick`), `not_mine` drops it, `take` accepts a proposed one. The record keeps who and when with that act.
+  On a text or a card it does what the option's code says, as the command for it does, with the option's name as his words. On a text `approve` agrees it (`duty agree`) and `drop` skips it (`duty skip`). On a card `approve` agrees a proposed requirement and `take` takes in a matter or a proposed task (`accept`), `put_away` puts it away (`defer`), `drop` and `not_mine` drop it, and `done` closes a task (`tick`). The record keeps who, when, the print and the pick with that act.
+  A later call with the same print is answered from what that act keeps, so an edit that leaves the answer standing changes nothing about it. What an agent withdrew without his words is `gone`. On a text or a card `said` also holds `ends`: false when the thing still waits after the answer (a task he took, a card put away).
   An agent of the board is refused, and so are his own words (`--words`), files, a signature, a thing of another kind and an option the thing does not have.
   The answer and all that comes of it are one act: a call that is cut off leaves all of it or nothing.
   On a shared record the tool first brings the newest record from the remote, makes the act on it and pushes it, and writes nothing in this clone before the remote has taken it. When another clone was first, it starts again on what that one wrote. So `sync.push` has to be on.
