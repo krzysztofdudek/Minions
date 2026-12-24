@@ -38,12 +38,12 @@ test('only a rule with the owner\'s words, beside his own accept, lets in a find
   e.ok(['tag', 'pass', '--close', ...WORDS]);
   commitFile(e.dir, 'broken.txt', 'x\n', 'the tax breaks');
   e.run(['run', 'fast', '--test', 'tax']);
-  const found = numberOf(e.ok(['add', '--kind', 'defect', '--under', `${taxed}.1`, '--test', 'tax', '--by', 'agentB']));
-  assert.equal(column(e, found), 'ideas');
+  const waiting = numberOf(e.ok(['add', '--kind', 'defect', '--under', `${taxed}.1`, '--test', 'tax', '--by', 'agentB']));
+  assert.equal(column(e, waiting), 'ideas');
   e.run(['run', 'fast']);
-  assert.equal(column(e, found), 'ideas', 'a red result on the target, past no rule, one that does not match and one that ended');
-  git(e.dir, ['rm', '-q', 'broken.txt']);
-  git(e.dir, ['commit', '-qm', 'the tax is mended']);
+  assert.equal(column(e, waiting), 'ideas', 'a red result on the target, past no rule, one that does not match and one that ended');
+  git(e.dir, 'rm', '-q', 'broken.txt');
+  git(e.dir, 'commit', '-qm', 'the tax is mended');
   e.ok(['set', 'land.auto', 'false', ...WORDS]);
   const card = e.card('invoice totals', '[see] the total adds up every line', ['--area', 'a', ...WORDS]);
   const leaf = card - 1;
