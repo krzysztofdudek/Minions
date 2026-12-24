@@ -12,6 +12,7 @@ test('words over an open defect hold on every machine of a shared board, and ove
   const one = onMachine(e, w.one.m, 'Mac');
   const two = onMachine(e, w.two.m, 'Desk');
   one.ok(['set', 'product', 'Workspace', ...WORDS]);
+  one.ok(['set', 'deliver', 'push', ...WORDS]);
   const top = number(one.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'p.', ...WORDS]));
   const req = number(one.ok(['add', 'invoices add up', '--kind', 'requirement', '--from', top, '--plain', 'p.', '--c', '[see] the total adds up', ...WORDS]));
   const card = number(one.ok(['add', '--under', `${req}.1`, ...WORDS]));

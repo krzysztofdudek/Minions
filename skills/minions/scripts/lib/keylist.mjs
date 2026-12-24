@@ -61,6 +61,8 @@ export function placeOf(ctx) {
   if (repo !== undefined) {
     const branch = b.branchOf(repo) ?? own;
     if (b.deliversPr(repo)) return withRemote(place, 'pull-request', b.config.get('deliver.remote'), branch);
+    // his words that send the work of the repository straight onto that branch are the leave for the list too
+    if (b.deliversPush(repo)) return { ...withRemote(place, 'direct', b.config.get('deliver.remote'), branch), leave: true };
     return onBranch(place, branch, [pickRemote(top), b.config.get('deliver.remote')]);
   }
   if (b.mode !== 'shared') return onBranch(place, own, [pickRemote(top)]);

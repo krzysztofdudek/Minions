@@ -30,7 +30,7 @@ export const FIXED = {
   'protect.skips': { type: 'markers' },
   'land.join': { def: 'merge', values: ['merge', 'squash', 'ff'] },
   branches: { def: '{name}', type: 'branches' },
-  deliver: { def: 'local', values: ['local', 'pr'] },
+  deliver: { def: 'local', values: ['local', 'push', 'pr'] },
   'deliver.remote': { def: 'origin' },
   'log.days': { def: 14, type: 'int', min: 1 },
   'sync.timeout': { def: 300, type: 'int' },
@@ -79,7 +79,7 @@ const BRANCH = /^[A-Za-z0-9_][A-Za-z0-9_./-]*$/;
 export const PATTERNS = [
   [/^merge\.by\.[A-Za-z0-9_.-]+$/, { def: 'owner', values: ['owner', 'worker'] }],
   [/^target\.[A-Za-z0-9_.-]+$/, { def: null }],
-  [/^deliver\.[A-Za-z0-9_.-]+$/, { values: ['local', 'pr'] }],
+  [/^deliver\.[A-Za-z0-9_.-]+$/, { values: ['local', 'push', 'pr'] }],
   [/^push\.branch\.[A-Za-z0-9_.-]+$/, { type: 'branch' }],
   [/^land\.join\.[A-Za-z0-9_.-]+$/, { values: ['merge', 'squash', 'ff'] }],
   [/^branches\.[A-Za-z0-9_.-]+$/, { type: 'branches' }],

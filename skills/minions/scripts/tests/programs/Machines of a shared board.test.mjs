@@ -1,19 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { git, makeRepo, withEnv } from '../board.mjs';
+import { git, withEnv } from '../board.mjs';
 import { cloneRepo } from '../helpers.mjs';
+import { codeAtRemote } from '../Two shops kit.mjs';
 import { POSIX } from '../Say kit.mjs';
 import { NO_REPO, WORDS, beaten, sharedBoard } from '../Shared board kit.mjs';
 
 test('of two acts made at the same moment on two machines both stay where they fit, and otherwise the second command is refused, names who was first and leaves nothing', POSIX, withEnv(NO_REPO, (e) => {
   const { origin, machines: [one, two], there } = sharedBoard(e);
-  const code = makeRepo(path.join(e.base, 'code'));
+  const code = codeAtRemote(e);
   for (const m of [one, two]) {
     m.shop = cloneRepo(code, path.join(e.base, `shop of ${m.name}`));
     m.ok('repo', 'add', 'shop', path.join(e.base, `shop of ${m.name}`));
   }
   one.ok('set', 'product', 'shop', ...WORDS);
+  one.ok('set', 'deliver.shop', 'push', ...WORDS);
   const at = { cwd: one.dir };
   const no = one.files('paint the door');
   const work = e.card('The door shuts', '[see] it shuts', [], at);

@@ -11,7 +11,7 @@ import { topLevel, holdsCommit, checkoutOf, forgetAnswers, readAgentMark } from 
 import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords } from './util.mjs';
 import { parseLabel, KINDS } from './ids.mjs';
 import { resourceNames } from './resources.mjs';
-import { matterBatch } from './ownfolder.mjs';
+import { matterBatch, worksInOwnFolder } from './ownfolder.mjs';
 import { forgottenText } from './logs.mjs';
 import { OWNER_ACTS } from './owneracts.mjs';
 import { isOfMachineAlone } from './record/door.mjs';
@@ -426,6 +426,13 @@ export class Ctx {
     if (quiet) return null;
     if (repos[name]) throw new Refusal(`no checkout of ${name} here: its folder ${repos[name]} is gone`, `do: tell the record where ${name} is checked out now: ${this.cmd(`repo add ${name} <its folder>`)}`);
     throw new Refusal(`no repository named ${name} on this machine`, `do: tell the record where ${name} is checked out: ${this.cmd(`repo add ${name} <its folder>`)}`);
+  }
+
+  // whether these cards change a repository that keeps its landings on one machine, on a board whose machines share their code: no other machine would get the work
+  keepsHere(cards) {
+    const [card] = [cards].flat();
+    const b = this.board();
+    return b.sharesCode() && (card.result ?? 'merge') === 'merge' && !b.landsAtRemote(card.repo ?? null) && !worksInOwnFolder(this);
   }
 
   noCheckout(repo) {

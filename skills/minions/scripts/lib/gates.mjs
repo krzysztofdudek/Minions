@@ -7,7 +7,7 @@ import { whenText } from './config.mjs';
 import { markOf } from './record/door.mjs';
 import { cut, short, plural, LockHeld, dirLock, readJson, writeJson, nowIso } from './util.mjs';
 import { backingCards, filedLines, meets, unfiledText, nameCheckCmd, redTags } from './backing.mjs';
-import { pushBranch } from './pushes.mjs';
+import { ciBranch } from './pushes.mjs';
 import { delivery, resultKey } from './lasts.mjs';
 
 const interval = (g) => typeof g.when === 'number';
@@ -280,7 +280,7 @@ function ciChecks(b) {
 // the newest green or red CI result of the branch, when no run of the check that reads it came after that result; a re-run of the same commit that ends again is a new result
 export function ciCheckOwed(b, repo, check) {
   if (!b.config.check(check)?.ci) return null;
-  const branch = pushBranch(b, repo);
+  const branch = ciBranch(b, repo);
   if (!branch) return null;
   const last = delivery(b, repo, branch).concluded;
   return !last || last.read.has(check) ? null : last;

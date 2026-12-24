@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, probeScript, wtOf } from '../board.mjs';
+import { withEnv, script, git, commitFile, makeRepo, probeScript, wtOf } from '../board.mjs';
 
 test('report from stdin files found cards with probes, copies exhibits; refuses uncommitted work', withEnv({}, (e) => {
   const suite = script(e, 'suite.mjs', "process.stdout.write('failed header fits the screen\\n');\n");
@@ -39,7 +39,7 @@ test('report from stdin files found cards with probes, copies exhibits; refuses 
 }));
 
 test('a busy target checkout keeps the batch reported; a cancel with commits removes the branch and keeps the commit on a ref; a shared board closes for writes', withEnv({}, (e) => {
-  e.board('g', ['--shared']);
+  e.board('g');
   const readme = e.card('touch readme', '[see] ok', ['--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', String(readme)]));
   commitFile(wt, 'README.md', 'batch\n', `${readme}: readme`);
@@ -56,9 +56,11 @@ test('a busy target checkout keeps the batch reported; a cancel with commits rem
   commitFile(wt2, 'k.txt', 'k\n', `${keep}: k`);
   assert.match(e.ok(['cancel', 'B2', '--why', 'later']), /^removed the worktree and the branch .*; its 1 commit is kept under refs\/keep\/[0-9a-f]{16}$/m);
   assert.ok(!fs.existsSync(wt2));
-  const more = e.leaf('more', '[see] ok');
-  assert.match(e.ok(['close', '--summary', 'enough', '--words', 'enough']), /the board is closed/);
-  const r = e.run(['add', '--under', `${more}.1`, '--words', 'w']);
+  const shared = { cwd: makeRepo(path.join(e.base, 'shared')) };
+  e.ok(['init', 'g', '--shared', '--words', 'go'], shared);
+  const more = e.leaf('more', '[see] ok', [], shared);
+  assert.match(e.ok(['close', '--summary', 'enough', '--words', 'enough'], shared), /the board is closed/);
+  const r = e.run(['add', '--under', `${more}.1`, '--words', 'w'], shared);
   assert.equal(r.code, 1);
   assert.match(r.err, /the board is closed/);
 }));

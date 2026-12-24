@@ -2,16 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, makeRepo, git, commitFile } from './helpers.mjs';
+import { withEnv, commitFile } from './helpers.mjs';
 import { ENV, clone, world, onMachine } from './sync-kit.mjs';
+import { codeAtRemote } from './Two shops kit.mjs';
 
 test('a reported batch of another machine is not offered to land here, show of its card names that machine, and it lands there', withEnv({ git: false }, (e) => {
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
   const bob = onMachine(e, w.two.m, 'Bob');
-  const code = makeRepo(path.join(e.base, 'code'));
+  const code = codeAtRemote(e);
   mac.ok(['set', 'worktrees', '{repo}.trees/{name}', '--words', 'there']);
   mac.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
+  mac.ok(['set', 'deliver.api', 'push', '--words', 'push']);
   mac.ok(['repo', 'add', 'api', clone(code, path.join(e.base, 'one', 'api'))]);
   bob.ok(['repo', 'add', 'api', clone(code, path.join(e.base, 'two', 'api'))]);
   mac.ok(['add', '--tag', 'feature:work', 'api page', '--c', '[run] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
@@ -36,11 +38,11 @@ test('a batch worked in place on another machine stays that machine\'s to land, 
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
   const bob = onMachine(e, w.two.m, 'Bob');
-  const codeOrigin = path.join(e.base, 'code.git');
-  git(e.base, 'clone', '-q', '--bare', makeRepo(path.join(e.base, 'code')), codeOrigin);
+  const codeOrigin = codeAtRemote(e);
   const same = clone(codeOrigin, path.join(e.base, 'repos', 'api'));
   const apiMac = clone(codeOrigin, path.join(e.base, 'mac api'));
   mac.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
+  mac.ok(['set', 'deliver.api', 'push', '--words', 'push']);
   mac.ok(['repo', 'add', 'api', apiMac]);
   mac.ok(['add', '--tag', 'feature:work', 'api page', '--c', '[see] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
   bob.ok(['sync']);

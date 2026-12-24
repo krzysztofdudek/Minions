@@ -49,9 +49,13 @@ test('a board that names its product repository sends a card that names none int
 
 test('a shared board that names no product repository keeps a card that names none in its record\'s folder and says so once in its digest, with the move that names one', oneLocalDay(withEnv({ git: false }, async (e) => {
   const workspace = makeRepo(path.join(e.base, 'Workspace'));
+  const origin = path.join(e.base, 'workspace.git');
+  git(e.base, 'clone', '-q', '--bare', workspace, origin);
+  git(workspace, 'remote', 'add', 'origin', origin);
   const api = makeRepo(path.join(e.base, 'code', 'api'));
   const m = boardIn(e, workspace);
   m.ok(['init', 'one board per topic', '--words', 'go', '--check', 'fast=node -e 0', '--shared']);
+  m.ok(['set', 'deliver', 'push', '--words', 'push']);
   m.ok(['set', 'worktrees', PATTERN, '--words', 'there']);
   m.ok(['repo', 'add', 'api', api]);
   m.ok(['add', 'topic note', '--c', '[run] the note is there', '--area', 'n', '--words', 'w']);

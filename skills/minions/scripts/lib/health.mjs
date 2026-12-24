@@ -31,7 +31,7 @@ function targetLag(ctx) {
   const b = ctx.board();
   const dir = ctx.repoDir(ctx.board().product, { quiet: true });
   const target = b.branchOf(b.product);
-  if (!dir || !target || !b.deliversPr(b.product)) return null;
+  if (!dir || !target || !b.landsAtRemote(b.product)) return null;
   const name = `${b.config.get('deliver.remote')}/${target}`;
   const r = git(dir, ['rev-list', '--count', `refs/heads/${target}..refs/remotes/${name}`], { allowFail: true });
   const n = r.ok ? Number(r.out) : 0;
