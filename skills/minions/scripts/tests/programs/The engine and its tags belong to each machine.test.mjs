@@ -46,6 +46,7 @@ test('An engine with no tag set takes nothing. Tags set on one clone change noth
   two.ok('set', 'engine.tags', 'feature:beta', ...WORDS);
   assert.deepEqual(one.json('config')['engine.tags'], ['feature:alpha']);
   assert.match(round(two), /A1 worker w1 started on B1/);
+  assert.match(two.ok('next'), /^cards: .*1 outside this machine's tags/m);
   assert.deepEqual(columns(two), [['The window opens (criterion 1)', 'doing']]);
   two.ok('sync');
   one.ok('sync');

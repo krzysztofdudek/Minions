@@ -154,7 +154,7 @@ export const STANDS = ['credit', 'owner', 'gates', 'outside', 'away'];
 // Ready cards the engine's tags leave out, named with the list they are left out of
 export function outsideWaitText(n, list) {
   const verb = n === 1 ? 'waits' : 'wait';
-  return list.length ? `${plural(n, 'ready card')} ${verb} outside this machine's tags (${list.join(' ')})` : `${plural(n, 'ready card')} ${verb} until a tag is listed for the engine`;
+  return list.length ? `${plural(n, 'ready card')} ${verb} outside the engine's tags (${list.join(' ')})` : `${plural(n, 'ready card')} ${verb} until a tag is listed for the engine`;
 }
 
 export function standsOn(ctx) {
