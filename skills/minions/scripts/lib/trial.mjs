@@ -11,8 +11,8 @@ export const TRIAL = 'MINIONS_TEST_PRESENT';
 let handed = null;
 // make(record) gives the module; record is what the door of the record's area hands over, which a tool that nobody hands a module never loads
 export async function handKeeper(make) {
-  const { sharedRecord, pinnedAt, waitingCount, asideOf, refusalOf } = await import('./record/door.mjs');
-  handed = make({ sharedRecord, pinnedAt, waitingCount, asideOf, refusalOf });
+  const { sharedRecord, pinnedAt, waitingCount, asideOf, refusalOf, ownMark, writeOwn } = await import('./record/door.mjs');
+  handed = make({ sharedRecord, pinnedAt, waitingCount, asideOf, refusalOf, ownMark, writeOwn });
 }
 
 // how a thread of this process is started, so that it is handed the same module: a thread takes no --import that came into the environment after

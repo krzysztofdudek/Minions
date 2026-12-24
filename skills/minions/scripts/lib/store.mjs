@@ -101,7 +101,7 @@ function parseEvent(line) {
 
 // the folders in which a file changes with every write of the record
 export function watchedDirs(root) {
-  return isPresent(root) ? [presentKeeper(root).watched(root)] : eventDirs(root);
+  return isPresent(root) ? presentKeeper(root).watched(root) : eventDirs(root);
 }
 
 function eventDirs(root) {
@@ -109,13 +109,13 @@ function eventDirs(root) {
 }
 
 export function eventsMark(root) {
-  if (isPresent(root)) return String(presentKeeper(root).tip(root));
+  if (isPresent(root)) return presentKeeper(root).mark(root);
   return eventFileStats(root).map((s) => `${path.basename(s.file)} ${s.size} ${s.mtimeMs}`).sort().join('\n');
 }
 
 // each event file with how long it is: a view kept beside the record is up to date while no file grew or was replaced
 export function eventFileStats(root) {
-  if (isPresent(root)) return [{ file: path.join(recDir(root), 'record'), ino: 0, size: presentKeeper(root).read(root).n, mtimeMs: 0, acts: true }];
+  if (isPresent(root)) return [{ file: path.join(recDir(root), 'record'), ino: 0, size: presentKeeper(root).read(root).n, mtimeMs: presentKeeper(root).ownMark(root), acts: true }];
   const out = [];
   for (const file of eventFiles(root)) {
     const st = fileStat(file);
@@ -126,7 +126,7 @@ export function eventFileStats(root) {
 
 // each event and log file of the record with its size and time, for a signature that changes with them
 export function eventStamps(root) {
-  if (isPresent(root)) return [`record:${presentKeeper(root).tip(root)}`];
+  if (isPresent(root)) return [`record:${presentKeeper(root).mark(root)}`];
   const out = [];
   for (const dir of eventDirs(root)) {
     let names = [];
@@ -582,14 +582,14 @@ export function readKept(root, { keep, ahead, beforeFold }) {
 
 function readKeptPresent(root, { keep, ahead, beforeFold }) {
   const keeper = presentKeeper(root);
-  const tip = keeper.tip(root);
+  const mark = keeper.mark(root);
   const kept = keep && !ahead.length ? keptBoards.get(root) : null;
-  if (kept?.tip === tip) return kept.board.reused();
+  if (kept?.mark === mark) return kept.board.reused();
   keptBoards.delete(root);
   beforeFold?.();
   const board = keeper.read(root);
   if (ahead.length) return keeper.goOn(board, ahead);
-  if (keep) keptBoards.set(root, { tip, board });
+  if (keep) keptBoards.set(root, { mark, board });
   return board;
 }
 
@@ -623,7 +623,7 @@ function followPresent(root) {
   let facts = null;
   return {
     facts(writer) {
-      const place = keeper.tip(root);
+      const place = keeper.mark(root);
       if (facts?.writer === writer && facts.place === place) return facts;
       const b = keeper.read(root);
       const pushes = Object.entries(b.cfgRaw).filter(([key]) => /^push\.branch(\.|$)/.test(key));
@@ -631,8 +631,8 @@ function followPresent(root) {
       return facts;
     },
     board(was, place) {
-      const tip = keeper.tip(root);
-      return { board: was && place === tip ? was.reused() : keeper.read(root), place: tip };
+      const mark = keeper.mark(root);
+      return { board: was && place === mark ? was.reused() : keeper.read(root), place: mark };
     },
   };
 }
@@ -720,7 +720,9 @@ function appendWhole(file, events) {
 
 // `draft`: the entries of one act so far, which stand nowhere yet. What is built comes after them and is written nowhere either. `here`: on a shared board of the new
 // form the act goes out with the next look and not now, for a program that must not wait for the remote.
-export function appendWith(root, who, build, env = process.env, { dry = false, judge, held = null, draft = null, here = false } = {}) {
+// ofMachine: the act sets only keys this machine holds, which a board of the new form writes beside its record and never into it, so that no share sends them
+export function appendWith(root, who, build, env = process.env, { dry = false, judge, held = null, draft = null, here = false, ofMachine = false } = {}) {
+  if (ofMachine && !dry && !draft && isPresent(root)) return withRecordLock(root, () => keepOfMachine(root, who, build, env));
   if (!dry && !draft && !here) askFirst(root);
   return withRecordLock(root, () => (isPresent(root) ? appendPresent : appendEvents)(root, who, build, env, { dry, judge, held, draft, here }));
 }
@@ -838,6 +840,18 @@ function appendPresent(root, who, build, env, { dry, judge, held, draft, here })
   hear(root, written.said);
   if (written.length) noteWriter(root);
   return shared && !written.length ? [] : planned;
+}
+
+function keepOfMachine(root, who, build, env) {
+  const keeper = presentKeeper(root);
+  const board = keeper.read(root);
+  refuseClosed(board.closed);
+  const items = build(() => board) ?? [];
+  if (items.length && !board.n && sharedLoop(root)) throw unsyncedClone(root);
+  const writer = writerId(root);
+  const written = stamped(items, who, env, { writer, n: board.n, seq: Math.max(draftedSeq(root), board.n), numbers: numbersOf(board) });
+  keeper.keep(root, written);
+  return written;
 }
 
 function appendEvents(root, who, build, env, { dry, judge, held, draft }) {
