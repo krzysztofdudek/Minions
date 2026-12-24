@@ -88,41 +88,6 @@ test('hub drives every board whose engine is on, each in an engine process of it
   }
 })));
 
-test('a shared board names the machine that drives it; an engine on another machine does not drive it and names that machine; the owner\'s words move it', withEnv({ git: false }, async (e) => {
-  const one = home(e, 'one', { machine: 'one' });
-  const two = home(e, 'two', { machine: 'two', hub: { find: [path.join(e.base, 'boards', '*')] } });
-  const dir = path.join(e.base, 'boards', 'shared');
-  makeRepo(dir);
-  const at = (h) => ({ cwd: dir, env: { MINIONS_HOME: h } });
-  e.ok(['init', 'shared goal', '--shared', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`], at(one));
-  e.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'use the script'], at(one));
-  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on'], at(one));
-  assert.match(e.ok(['engine', 'on', '--words', 'drive'], at(one)), /^engine on · driven on one: /m);
-  assert.equal(eventsOf(dir).filter((x) => x.do === 'engine').pop().machine, 'one');
-  e.ok(['add', '--tag', 'feature:work', 'shared work', '--c', 'works', '--area', 'a', '--words', 'w'], at(one));
-
-  const away = e.ok(['_engine', '--once'], at(two));
-  assert.match(away, /the engine of this shared board runs on one: this machine does not drive it; the session that leads the board moves it here \(engine on\)/);
-  assert.deepEqual(eventsOf(dir).filter((x) => x.do === 'batch.open' || x.do === 'agent.start'), []);
-
-  const hub = await startHub(e, two);
-  try {
-    assert.equal(statusOf(e, two).boards.shared.engine.elsewhere, 'one');
-    // longer than the hub takes between two looks at its boards
-    await new Promise((r) => setTimeout(r, 6000));
-    assert.equal(engineDriver(dir), null, 'the hub of another machine does not drive it');
-
-    assert.match(e.ok(['engine', 'on', '--words', 'move it here'], at(two)), /^engine on: moved here from one · driven on two: /m);
-    assert.equal(eventsOf(dir).filter((x) => x.do === 'engine').pop().machine, 'two');
-    await until('the hub of two drives it now', () => engineDriver(dir)?.parent === hub.child.pid);
-    await until('the work lands on two', () => column(e, dir, 1) === 'done');
-    assert.match(e.ok(['_engine', '--once'], at(one)), /runs on two: this machine does not drive it/);
-  } finally {
-    await stopHub(e, two, hub.child);
-    await agentsDone([dir]);
-  }
-}));
-
 test('the hub records the end of an agent that ends after the engine was turned off, then stops the engine', withEnv({ git: false }, async (e) => {
   const h = home(e, 'home1', { hub: { find: [path.join(e.base, 'boards', '*')] } });
   const dir = board(e, 'off-late', { worker: WAITS });

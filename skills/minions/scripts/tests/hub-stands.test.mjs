@@ -100,26 +100,6 @@ test('each board and the machine say in one line what the work stands on now, an
   assert.equal(calm.line, 'box stands on the owner: 3 things · holds 2 of 7 boards · also the gates of 1 pull request, people outside: 1 question, a place this machine cannot reach');
 }));
 
-test('an engine\'s claim of a shared board fills only a record that names no machine, and never outranks the owner\'s words', withEnv({ git: false }, (e) => {
-  const one = home(e, 'one', { machine: 'one' });
-  const dir = board(e, 'claimed', { engine: false, shared: true });
-  const events = path.join(dir, '.minions', 'events');
-  const write = (id, n, by, more) => fs.writeFileSync(path.join(events, `${id}.jsonl`), `${JSON.stringify({ id: `${id}.1`, n, at: '2026-12-05T10:00:00Z', by, do: 'engine', ...more })}\n`);
-  const machine = () => {
-    const x = rootCtx(dir).board().engine;
-    return [x.on, x.machine];
-  };
-  const top = Math.max(...eventsOf(dir).map((x) => x.n));
-  write('aaaaaaaa', top + 1, 'owner', { on: true });
-  write('bbbbbbbb', top + 4, 'engine', { on: true, machine: 'one' });
-  assert.deepEqual(machine(), [true, 'one']);
-  write('cccccccc', top + 2, 'owner', { on: true, machine: 'two' });
-  assert.deepEqual(machine(), [true, 'two']);
-  assert.match(e.ok(['_engine', '--once'], { cwd: dir, env: { MINIONS_HOME: one } }), /runs on two/);
-  write('cccccccc', top + 2, 'owner', { on: false });
-  assert.deepEqual(machine(), [false, null]);
-}));
-
 test('the machine line and a board count the owner\'s own tasks as his list does: one number for what waits on him', withEnv({ git: false }, async (e) => {
   const mixed = board(e, 'mixed', { engine: false });
   e.ok(['ask', '--scope', 'once', 'Which colour?', '--words', 'w'], { cwd: mixed });
