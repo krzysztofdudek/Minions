@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { localDir } from './store.mjs';
-import { actsBetween, tipOf } from './record/door.mjs';
+import { actsBetween, markOf } from './record/door.mjs';
 import { thisCopy } from './copies.mjs';
 import { ageText } from './care.mjs';
 import { realMs } from './clock.mjs';
@@ -35,9 +35,17 @@ export function readPage(root, key) {
   return page && typeof page.text === 'string' && typeof page.mark === 'string' && typeof page.at === 'string' ? page : null;
 }
 
-// a page is up to date when this copy of the tool made it from the record as it stood at the write `mark`, or after it
+// a mark in its two parts: the newest write of the record, and the count of the writes of what this machine keeps of its own
+function partsOf(mark) {
+  const [tip, own] = mark.split(' ');
+  return { tip: tip === 'null' ? null : tip, own: Number(own) };
+}
+
+// a page is up to date when this copy of the tool made it from the board as it stood at `mark`, or after it
 export function upToDate(root, page, mark, code) {
-  return !!page && page.code === code && (page.mark === mark || actsBetween(root, mark, page.mark) !== null);
+  if (!page || page.code !== code) return false;
+  const [of, at] = [page.mark, mark].map(partsOf);
+  return of.own >= at.own && (of.tip === at.tip || actsBetween(root, at.tip, of.tip) !== null);
 }
 
 export function keepPage(root, key, { text, mark, code }) {
@@ -55,8 +63,9 @@ export function keepPage(root, key, { text, mark, code }) {
 
 export function staleNote(root, page, code, tool) {
   // a page of a line that was written anew stands on none of its acts
-  const after = actsBetween(root, page.mark, tipOf(root)) ?? actsBetween(root, null, tipOf(root));
-  const why = page.code !== code ? `another version of the tool made it${after ? `, and ${plural(after, 'event')} came after it` : ''}` : `${plural(after, 'event')} came after it`;
+  const { tip } = partsOf(markOf(root));
+  const after = actsBetween(root, partsOf(page.mark).tip, tip) ?? actsBetween(root, null, tip);
+  const why = page.code !== code ? `another version of the tool made it${after ? `, and ${plural(after, 'event')} came after it` : ''}` : after ? `${plural(after, 'event')} came after it` : 'what this machine keeps of its own changed after it';
   return `This is the page kept ${ageText(page.at)} (${page.at}), not the board as it stands: ${why}. It is being made again for the next start; ${tool} next prints the board as it stands now.`;
 }
 

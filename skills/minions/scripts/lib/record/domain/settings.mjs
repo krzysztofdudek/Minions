@@ -5,6 +5,9 @@ import { fieldOf, plain } from './shapes.mjs';
 const OF_A_MACHINE = /^(?:(?:runner|agents|models|budget)\.|(?:engine\.tags|engine\.gap|wip|credit\.pause|agent\.silent|lead\.silent|shell|worktrees|dispatch\.bring|probes\.container|sift\.cmd|sift\.timeout|surface\.cmd|remote\.pause|remote\.timeout|sync\.timeout|log\.days)$)/;
 export const isOfMachine = (key) => OF_A_MACHINE.test(key);
 
+// the one word for where a key lies, as set and config say it
+export const homeOf = (key) => (isOfMachine(key) ? 'this machine' : 'the board');
+
 const NAME = 'settings';
 
 // ofMachine: whether these are the settings of this machine, which are read after those of the board

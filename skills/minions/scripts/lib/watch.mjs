@@ -1,7 +1,7 @@
 import { waitingOnOwner, ownerItemLines } from './views.mjs';
 import { staleBatches, backReason } from './moves.mjs';
 import { localDir } from './store.mjs';
-import { tipOf } from './record/door.mjs';
+import { markOf } from './record/door.mjs';
 import { realMs, clockNow } from './clock.mjs';
 import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
@@ -65,7 +65,7 @@ async function waitFor(ctx, { name, gather, forMs = null }) {
   for (;;) {
     if (fileOf(ctx, name).waiter !== token) return { replaced: true, items: [] };
     const now = realMs();
-    const next = tipOf(ctx.root);
+    const next = markOf(ctx.root);
     if (now - looked >= (next !== mark ? WAIT.lookMs : WAIT.idleLookMs)) {
       mark = next;
       looked = now;

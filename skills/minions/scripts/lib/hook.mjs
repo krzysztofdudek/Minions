@@ -7,7 +7,7 @@ import { tagProgressText } from './tags.mjs';
 import { groupMoves } from './moves.mjs';
 import { Ctx, SCRIPT } from './context.mjs';
 import { awaitsFirstSync, localDir } from './store.mjs';
-import { sizeOf, tipOf } from './record/door.mjs';
+import { markOf, sizeOf } from './record/door.mjs';
 import { BACKGROUND } from './sync.mjs';
 import { parseArgs } from './args.mjs';
 import { stopIntents } from './live.mjs';
@@ -166,7 +166,7 @@ async function startPage(root, cwd, env, fresh) {
   const head = `${toolLine(hctx)} `;
   const key = pageKey(env, cwd);
   const code = codeStamp();
-  const mark = tipOf(root);
+  const mark = markOf(root);
   if (sizeOf(root) < INLINE_SIZE) return whole(pageBody(hctx));
   const kept = readPage(root, key);
   if (upToDate(root, kept, mark, code)) return whole(kept.text);
@@ -190,7 +190,7 @@ export async function startPageMain([key, root]) {
   const release = takeBuild(root, key);
   if (!release) return 0;
   try {
-    const mark = tipOf(root);
+    const mark = markOf(root);
     const code = codeStamp();
     keepPage(root, key, { text: pageBody(hookCtx(root, process.cwd(), process.env)), mark, code });
   } catch {

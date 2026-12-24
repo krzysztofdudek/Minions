@@ -36,7 +36,7 @@ function callOf(a) {
 // the board with this question on it: one that was answered and has gone from the record is read from its past
 function boardWith(ctx, label) {
   const b = ctx.board();
-  return b.findLabel(label) ? b : b.past?.withGone(`Q${label.no}`) ?? b;
+  return b.findLabel(label) ? b : b.past.withGone(`Q${label.no}`) ?? b;
 }
 
 // the question as it stood when it was answered; what an answer from another program was given to is written with it

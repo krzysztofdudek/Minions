@@ -263,7 +263,7 @@ function t3Checkouts(ctx) {
 
 function wordsHealth(ctx) {
   const b = ctx.board();
-  const acts = b.ownerActsSince(b.since.n);
+  const acts = b.ownerActsSince(b.since);
   const byVia = {};
   for (const e of acts) byVia[e.via ?? '?'] = (byVia[e.via ?? '?'] ?? 0) + 1;
   return { value: acts.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's recorded acts", text: `${acts.length} since the start of today`, cmd: `${ctx.m} owner` };
@@ -587,7 +587,7 @@ export function healthDetail(ctx, key) {
   } else if (key === 'prunings') {
     items = [...b.prunings.values()].filter((p) => b.pruningInForce(p)).map((p) => ({ label: `X${p.no}`, text: `${cut(p.what, 80)}, knocked on ${p.knocks.length}`, knocks: p.knocks.length }));
   } else if (key === 'words') {
-    items = b.ownerSentences(b.since.n).sort((p, q) => q.n - p.n).map((g) => ({ words: g.words, what: g.what.join(', '), covered: [...g.covered], via: g.via, at: g.at, text: `"${cut(g.words ?? '', 80)}": ${g.what.join(', ')}${g.covered.size ? ` on ${[...g.covered].join(' ')}` : ''}` }));
+    items = b.ownerSentences(b.since).sort((p, q) => q.n - p.n).map((g) => ({ words: g.words, what: g.what.join(', '), covered: [...g.covered], via: g.via, at: g.at, text: `"${cut(g.words ?? '', 80)}": ${g.what.join(', ')}${g.covered.size ? ` on ${[...g.covered].join(' ')}` : ''}` }));
   }
   const { cmd, ...indicator } = h[key];
   return { key, indicator, items };

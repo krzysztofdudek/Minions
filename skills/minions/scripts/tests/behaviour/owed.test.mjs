@@ -7,7 +7,19 @@ function board(e) {
   e.board('g', e.passing(check));
 }
 
-const duties = (e, all = false) => e.json(['duties', ...(all ? ['--all'] : [])]).duties;
+const duties = (e) => e.json(['duties']).duties;
+// every duty the board ever owed, the oldest first, each read by its number
+function everOwed(e) {
+  const owed = [];
+  for (let no = 1; ; no++) {
+    const r = e.run(['show', `O${no}`, '--json']);
+    if (r.code) {
+      assert.match(r.err, new RegExp(`there is no duty O${no}`));
+      return owed;
+    }
+    owed.push(JSON.parse(r.out));
+  }
+}
 
 test('the table of what is owed outside is the owner\'s: without his words, or with a moment, column or system that does not exist, nothing is recorded', withEnv({}, (e) => {
   board(e);
@@ -75,9 +87,9 @@ test('the first card of a reference that enters a column owes one duty for the r
   assert.equal(again.code, 1);
   assert.match(again.err, /O1 is done already, by console/);
   assert.deepEqual(duties(e).map((d) => d.label), []);
-  assert.deepEqual(duties(e, true).map((d) => [d.label, d.state]), [['O1', 'done'], ['O2', 'skipped']]);
+  assert.deepEqual(everOwed(e).map((d) => [d.label, d.state]), [['O1', 'done'], ['O2', 'skipped']]);
   assert.match(e.ok(['show', 'O1']), /^done by console at \S+: moved in the tracker$/m);
-  assert.ok(!duties(e, true).some((d) => d.closed?.by === 'minions'), 'the tool closes no duty by itself');
+  assert.ok(!everOwed(e).some((d) => d.closed?.by === 'minions'), 'the tool closes no duty by itself');
 }));
 
 test('a reference whose cards are all done owes its line once, and a line set later does not reach back', withEnv({}, (e) => {
@@ -111,7 +123,7 @@ test('a reference holds one open duty: a newer state replaces it, a revert or a 
   e.ok(['owed', 'jira', 'enter:ready', 'Select {key}', '--words', 'the table']);
   const one = e.card('one', '[run] green', ['--ref', 'jira:A-1', '--words', 'w']);
   const open = () => duties(e).map((d) => d.text);
-  const all = () => duties(e, true).map((d) => d.text);
+  const all = () => everOwed(e).map((d) => d.text);
   assert.deepEqual(open(), ['Select A-1'], 'a reference filed later starts from nothing');
 
   commitFile(e.dir, 'a.txt', '1\n', 'first');
@@ -128,7 +140,7 @@ test('a reference holds one open duty: a newer state replaces it, a revert or a 
   e.ok(['return', String(one), '--words', 'not this']);
   assert.deepEqual(open(), ['Reopen A-1']);
   assert.deepEqual(all(), ['Select A-1', 'Close A-1', 'Reopen A-1', 'Close A-1', 'Reopen A-1']);
-  assert.deepEqual(duties(e, true).slice(0, 4).map((d) => [d.state, d.closed.by]), Array(4).fill(['skipped', 'minions']));
+  assert.deepEqual(everOwed(e).slice(0, 4).map((d) => [d.state, d.closed.by]), Array(4).fill(['skipped', 'minions']));
   e.ok(['list', 'cards']);
   assert.equal(all().length, 5, 'no duty twice for one moment');
 }));
@@ -167,7 +179,7 @@ test('a change of references records no duty, whether a card is pointed at anoth
   e.ok(['edit', String(two), '--replace-ref', 'jira:C-3']);
   e.ok(['edit', String(two), '--replace-ref', '']);
   e.ok(['edit', String(one), '--replace-ref', 'jira:A-1']);
-  assert.deepEqual(duties(e, true), []);
+  assert.deepEqual(everOwed(e), []);
 
   e.ok(['dispatch', String(one), '--here']);
   assert.deepEqual(duties(e).map((d) => d.text), ['Unselect A-1'], 'a card that moves afterwards owes as before');

@@ -4,7 +4,7 @@ import { REC, sharedLoop } from './root.mjs';
 import { splitId, KIND_BY_DO } from './ids.mjs';
 import { machineName } from './machine.mjs';
 import { noteWriter } from './copies.mjs';
-import { append as appendTo, ask, branchOf, forgetBoard, forgetDays, goOn, look, readBoard, sweepRecord, tipOf } from './record/door.mjs';
+import { append as appendTo, ask, branchOf, forgetBoard, forgetDays, goOn, look, readBoard, keepHere, markOf, sweepRecord, tipOf } from './record/door.mjs';
 import { dirLock, ensureDir, nowIso, pidAlive, randomBase36, Refusal, hasWords, processCache, sleepSync } from './util.mjs';
 
 export const NEXT = '+';
@@ -113,7 +113,7 @@ export function lookThere(root, options) {
   return withRecordLock(root, () => hear(root, look(root, waits, options)));
 }
 
-// a reader that keeps its board reads it again only once the record has another write
+// a reader that keeps its board reads it again only once the board has another write
 const keptBoards = processCache();
 
 // while a lane reads a board of its own the record moves under it anyway, and two boards held at once cost more than the readings saved
@@ -124,14 +124,14 @@ export function dropKeptBoard(root) {
 
 // `ahead`: acts an act of this command would record, read as if it had
 export function readKept(root, { keep, ahead, beforeRead }) {
-  const tip = tipOf(root);
+  const mark = markOf(root);
   const kept = keep && !ahead.length ? keptBoards.get(root) : null;
-  if (kept?.tip === tip) return kept.board.reused();
+  if (kept?.mark === mark) return kept.board.reused();
   keptBoards.delete(root);
   beforeRead?.();
   const board = readBoard(root);
   if (ahead.length) return goOn(board, ahead);
-  if (keep) keptBoards.set(root, { tip, board });
+  if (keep) keptBoards.set(root, { mark, board });
   return board;
 }
 
@@ -151,17 +151,17 @@ export function followBoard(root) {
   let facts = null;
   let held = null;
   const board = () => {
-    const tip = tipOf(root);
-    if (held?.tip === tip) return held.board.reused();
+    const mark = markOf(root);
+    if (held?.mark === mark) return held.board.reused();
     held = null;
-    held = { tip, board: readBoard(root) };
+    held = { mark, board: readBoard(root) };
     return held.board;
   };
   return {
     board,
     letGo: () => { held = null; },
     facts(writer) {
-      const place = tipOf(root);
+      const place = markOf(root);
       if (facts?.writer === writer && facts.place === place) return facts;
       const b = board();
       const pushes = Object.entries(b.cfgRaw).filter(([key]) => /^push\.branch(\.|$)/.test(key));
@@ -214,8 +214,10 @@ const refuseClosed = (closed) => {
 };
 
 // `draft`: the entries of one act so far, which stand nowhere yet. What is built comes after them and is written nowhere either. `here`: on a shared board
-// the act goes out with the next look and not now, for a program that must not wait for the remote.
-export function appendWith(root, who, build, env = process.env, { dry = false, judge, held = null, draft = null, here = false } = {}) {
+// the act goes out with the next look and not now, for a program that must not wait for the remote. ofMachine: the act sets only keys this machine holds, which are
+// written beside the record and never into it, so that no share sends them.
+export function appendWith(root, who, build, env = process.env, { dry = false, judge, held = null, draft = null, here = false, ofMachine = false } = {}) {
+  if (ofMachine && !dry && !draft) return withRecordLock(root, () => keepOfMachine(root, who, build, env));
   if (!dry && !draft && !here) askFirst(root);
   return withRecordLock(root, () => appendBuilt(root, who, build, env, { dry, judge, held, draft, here }));
 }
@@ -281,6 +283,17 @@ function onceMade() {
     return now.body;
   };
   return { of: (items) => items.map((item) => (typeof item === 'function' ? again(item) : item)), undo: () => [...made.keys()].forEach(undo) };
+}
+
+function keepOfMachine(root, who, build, env) {
+  const board = readBoard(root);
+  refuseClosed(board.closed);
+  const items = build(() => board) ?? [];
+  if (items.length && !board.n && sharedLoop(root)) throw unsyncedClone(root);
+  const written = stamped(items, who, env, { writer: writerId(root), n: board.n, seq: Math.max(draftedSeq(root), board.n), nextNo: numbersOf(board) });
+  keepHere(root, written);
+  hears?.(root, written);
+  return written;
 }
 
 function appendBuilt(root, who, build, env, { dry, judge, held, draft, here }) {

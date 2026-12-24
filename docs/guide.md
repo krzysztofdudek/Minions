@@ -194,7 +194,7 @@ Put your own paths in place of `/path/to/minions` and of `node` (`which node` pr
 
 The session you talk to leads the board: it is the **console**. You can have other sessions that only feed it and read it, such as a daily pass over your tracker, a pass over your meetings or an analysis. They use the same commands. From a folder outside the board's, each command takes `--root <the board's folder>`.
 
-**Give each one a name.** Set `MINIONS_BY=<name>` in its environment, such as `jira-pass`, or have it add `--by <name>` to every command that records. The board then shows what that session filed and decided, and a rule of yours can pick it. With the variable set, the session is told at its start that it is not the console. Without a name it is recorded as `lead`, like the console.
+**Give each one a name.** Set `MINIONS_BY=<name>` in its environment, such as `jira-pass`, or have it add `--by <name>` to every command that records. The board then shows what that session filed and decided. A rule's `by:` cannot pick it: it matches only the agents the tool named. With the variable set, the session is told at its start that it is not the console. Without a name it is recorded as `lead`, like the console.
 
 **What it does:**
 
@@ -213,7 +213,7 @@ The session you talk to leads the board: it is the **console**. You can have oth
 You decide this once, in your own sentence, such as "Let what the Jira pass files from Jira go into work." Nothing lets them in until you say it. Your agent records your words:
 
 ```
-minions decide "What the Jira pass files from Jira may be worked" --scope lead --accepts "by:jira-pass ref:jira" --words "Let what the Jira pass files from Jira go into work."
+minions decide "What the Jira pass files from Jira may be worked" --scope lead --accepts "ref:jira kind:defect" --words "Let what the Jira pass files from Jira go into work."
 D1 recorded: reaches the lead
 ```
 
@@ -234,7 +234,7 @@ D2 recorded: reaches nobody (recorded once) · replaces D1
 ```
 
 - The rule is read when a card is filed. A card filed before it stays in Ideas, and a card it let in stays accepted after you take it back. `minions show D1` lists the cards it let in, each with its column. To take one out of work: `minions mark <card> deferred --why "…" --words "…"`. A card already handed out needs its batch cancelled first.
-- `by:jira-pass ref:jira` means both: that name and a Jira reference.
+- `ref:jira kind:defect` means both: a Jira reference and a defect. `by:` matches no name a session gives itself, only the agents the tool named.
 
 ## The commands
 

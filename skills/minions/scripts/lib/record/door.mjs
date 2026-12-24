@@ -34,6 +34,8 @@ import { pastLog } from './domain/machine.mjs';
 import { gitStore, newRecord, SEEN } from './adapters/store/git.mjs';
 import { gitRemote } from './adapters/remote/git.mjs';
 
+export { homeOf, isOfMachine } from './domain/settings.mjs';
+
 const local = (root, ...parts) => path.join(root, REC, 'local', ...parts);
 const recordDir = (root) => path.join(root, REC, 'record');
 const waitingFile = (root, id) => local(root, 'waiting', `${id}.json`);
@@ -45,6 +47,23 @@ const ownFile = (root, tip) => local(root, 'own', `${tip}.json`);
 const LOOK_HOLDS = 10_000;
 // how far back the writes of a file are read to say who was first
 const PAST = 50;
+
+// A write of what this machine keeps of its own may leave the tip where it was, so it has a mark of its own: whoever asks whether anything changed asks for both
+const markFile = (root) => local(root, 'own', 'mark');
+
+function ownMark(root) {
+  try {
+    return Number(fs.readFileSync(markFile(root), 'utf8')) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+// parts: what each of these states keeps of its own, by its tip
+function writeOwn(root, parts) {
+  for (const [tip, own] of parts) writeJson(ownFile(root, tip), Object.fromEntries(own));
+  fs.writeFileSync(markFile(root), String(ownMark(root) + 1));
+}
 
 const looks = processCache();
 const carriers = processCache();
@@ -69,13 +88,14 @@ function stateOf(root, store = storeOf(root)) {
   for (;;) {
     const tip = store.tip();
     if (tip === null) return { tip, files: new Map(), own: new Map() };
+    const mark = ownMark(root);
     const held = newest.get(root);
-    if (held?.tip === tip) return held;
+    if (held?.tip === tip && held.mark === mark) return held;
     const { tip: read, files } = store.read();
     const own = readJson(ownFile(root, read), null);
     // on a shared board another machine may have made the newest write, and then nothing here is this machine's own yet
     if (own || (sharedLoop(root) && store.tip() === read)) {
-      const state = { tip: read, files, own: own ? new Map(Object.entries(own)) : writeBoard(fold([])).own };
+      const state = { tip: read, files, own: own ? new Map(Object.entries(own)) : writeBoard(fold([])).own, mark };
       newest.set(root, state);
       return state;
     }
@@ -93,9 +113,9 @@ function withPast(root, board, state) {
   const { tip, files } = state;
   const store = storeOf(root);
   board.past = pastOf({
-    store, tip,
+    store, tip, files,
     boardAt: (then) => boardOf(root, then === null ? { tip: then } : { ...store.read(then), own: writeBoard(fold([])).own }),
-    boardWith: (file, text) => boardOf(root, { ...state, files: new Map(files).set(file, text) }),
+    boardWith: (whole) => boardOf(root, { ...state, files: whole }),
   });
   return board;
 }
@@ -108,6 +128,9 @@ export function tipOf(root) {
   refuseEarlier(root);
   return null;
 }
+
+// changes with every write of the board, of its record or of this machine's own part
+export const markOf = (root) => `${tipOf(root)} ${ownMark(root)}`;
 
 // the process that wrote last still sees what ended with its own write, as a command that tells what it did has to; the first to ask after that write gets the
 // board the write left, and whoever asks then one of its own
@@ -129,8 +152,8 @@ export function forgetBoard(root) {
   if (state) state.board = null;
 }
 
-// the folder in which a file changes with every write
-export const watchedFolder = (root) => path.join(recordDir(root), 'refs', 'heads');
+// the folders in which a file changes with every write
+export const watchedFolders = (root) => [path.join(recordDir(root), 'refs', 'heads'), local(root, 'own')];
 
 // an act as a line of JSON gives it back: a board keeps parts of the acts it takes in, so each board gets its own
 const asRead = (events) => events.map((e) => JSON.parse(JSON.stringify(e)));
@@ -153,7 +176,7 @@ function put(root, { pause, chance }, plan) {
     ...held,
     read: () => (from = stateOf(root, held)),
     move(was, tip) {
-      writeJson(ownFile(root, tip), Object.fromEntries(planned.first.own));
+      writeOwn(root, [[tip, planned.first.own]]);
       return held.move(was, tip);
     },
   };
@@ -163,7 +186,7 @@ function put(root, { pause, chance }, plan) {
   });
   if (gaveUp) throw new Refusal(gaveUp, 'do: run the command again');
   if (tip === undefined) return;
-  newest.set(root, { tip, files: planned.standing.shared, own: planned.first.own, seen: planned.kept.shared, board: planned.board });
+  newest.set(root, { tip, files: planned.standing.shared, own: planned.first.own, seen: planned.kept.shared, mark: ownMark(root), board: planned.board });
   if (from.tip !== null && from.tip !== tip) fs.rmSync(ownFile(root, from.tip), { force: true });
 }
 
@@ -219,8 +242,8 @@ export function forgetDays(root, { isPast, stays }) {
   const going = pastLog([...state.own.keys()], boardOf(root, state), { isPast, stays });
   if (!going.size) return;
   const own = new Map([...state.own].filter(([name]) => !going.has(name)));
-  writeJson(ownFile(root, state.tip), Object.fromEntries(own));
-  newest.set(root, { ...state, own, board: null });
+  writeOwn(root, [[state.tip, own]]);
+  newest.set(root, { ...state, own, mark: ownMark(root), board: null });
 }
 
 // takes away what no write needs any more, with git's own tidying
@@ -250,6 +273,9 @@ export function waitingOn(root) {
 // the acts that waited here and fit no more, each with why
 export const asideOf = (root) => readJson(asideFile(root), []);
 
+// writes entries that only this machine holds beside the record, and nothing of them is sent
+export const keepHere = (root, events) => sharedOf(root).keep(events);
+
 // brings what is new on a shared board and sends what waits; it answers as the use case of a shared act does
 export const look = (root, waits, options = {}) => sharedOf(root, waits, options.limit).run(null, options);
 // looks at the place alone, so that nobody on this machine waits for a place that is slow to answer; the act or the look that follows goes by what it saw
@@ -267,8 +293,8 @@ function sharedOf(root, waits, limit = Infinity) {
   const secs = readBoard(root).config.get('remote.timeout');
   return sharedRecord(root, {
     recordDir: recordDir(root), branch: branchOf(root), limit: Number.isFinite(limit) || secs > 0 ? Math.min(limit, secs > 0 ? secs * 1000 : Infinity) : undefined, store: storeOf(root), seen: () => seenOf(root),
-    kept: (tip) => (newest.get(root)?.tip === tip ? newest.get(root) : null),
-    keep: ({ tip, files, own, seen }) => newest.set(root, { tip, files, own, seen }),
+    kept: (tip) => (newest.get(root)?.tip === tip && newest.get(root).mark === ownMark(root) ? newest.get(root) : null),
+    keep: ({ tip, files, own, seen }) => newest.set(root, { tip, files, own, seen, mark: ownMark(root) }),
     boardOf: (state) => boardOf(root, state), goOn: (board, events, asks) => goOnWaiting(board, asRead(events), asks), ...waits, lineOf: (machine, board) => linesOf(machine, board, personOf(root)),
   });
 }
@@ -349,7 +375,7 @@ function sharedRecord(root, hands) {
   }
 
   const keepOwn = (state) => {
-    if (state.tip !== null && !fs.existsSync(ownFile(root, state.tip))) writeJson(ownFile(root, state.tip), Object.fromEntries(state.own));
+    if (state.tip !== null && !fs.existsSync(ownFile(root, state.tip))) writeOwn(root, [[state.tip, state.own]]);
   };
 
   const store = {
@@ -554,7 +580,21 @@ function sharedRecord(root, hands) {
     return { ...said, here, took, written: said.tip ? written : [], met, nothing: said.refused === '', before: from, there, remote: remote.name, missing: remote.missing, renumbered: [...renumbered.values()].flat() };
   }
 
+  // What only this machine holds is written beside the record and nothing of it is sent. Each state kept here takes it, so that an act that waits, done again
+  // on what others wrote, goes on from a state that has it.
+  function keep(events) {
+    const tip = held.tip();
+    const state = stateAt(tip);
+    const { own } = writeBoard(goOn(boardOf(state), events, null));
+    const changed = [...own].filter(([name, text]) => state.own.get(name) !== text);
+    const after = new Map([...state.own, ...changed]);
+    const older = namesIn(local(root, 'own')).map((name) => name.slice(0, -5)).filter((name) => name !== tip);
+    writeOwn(root, [[tip, after], ...older.map((name) => [name, Object.entries({ ...readJson(ownFile(root, name), {}), ...Object.fromEntries(changed) })])]);
+    hands.keep({ ...state, own: after });
+  }
+
   return {
+    keep,
     run,
     ask({ fresh = false } = {}) {
       if (fresh) looks.delete(root);

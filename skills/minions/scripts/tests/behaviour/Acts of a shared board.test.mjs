@@ -43,7 +43,7 @@ test('a board is shared only with the owner\'s words, by init as by share, and f
     ['decide', 'doors are red', '--scope', 'all', ...WORDS],
     ['ask', 'Which red?', '--to', 'lead', '--blocks', '1'],
     ['answer', 'Q1', 'the dark one'],
-    ['set', 'wip', '4', ...WORDS],
+    ['set', 'rounds', '4', ...WORDS],
     ['drop', '2', '--why', 'the lock is new', ...WORDS],
     ['goal', 'sell red shoes', ...WORDS],
   ];
@@ -119,7 +119,7 @@ const MEANWHILE = {
     away: (m) => m.ok('set', 'rounds', '5', ...WORDS),
     there: (m) => m.ok('set', 'rounds', '6', ...WORDS),
     aside: /the setting rounds reads otherwise since you read it/,
-    holds: (one) => assert.match(one.ok('config'), /^rounds = 6$/m),
+    holds: (one) => assert.match(one.ok('config'), /^rounds = 6 {3}· the board$/m),
   },
 };
 

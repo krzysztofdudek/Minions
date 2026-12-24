@@ -59,7 +59,8 @@ import { todayChanges, todayLines } from './planchanges.mjs';
 import { countCards, paceJson } from './pace.mjs';
 import { untilText } from './later.mjs';
 import { pruningLines, pruningJson, pruningRow, stageText, hangsText, proposalWait, proposalTitle } from './requirements.mjs';
-import { changeLines, changeJson, changeRow, touchOf, touchLines, countsText, partText, lackText } from './changes.mjs';
+import { changeLines, changeJson, changeRow, touchOf, touchLines, countsText, partText, lackText, replacedText } from './changes.mjs';
+import { endOf, endOfTag, endedByText, namedOn } from './ending.mjs';
 import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, textSay, mergeSay, changeSay, laterSay, lookSay, sayLine } from './foryou.mjs';
@@ -168,7 +169,7 @@ function decisionsAboutLines(b, card) {
 }
 
 export function decidedJson(b) {
-  return b.agentDecisionsSince(b.since.n).map((d) => ({ label: `D${d.no}`, text: d.text, by: d.by, at: d.at, scope: b.scopeCardNumbers(d.scope), reach: reachText(b, d), answers: d.answers ? b.label(d.answers) : null, holds: b.heldIfEnded(d.id).length }));
+  return b.agentDecisionsSince(b.since).map((d) => ({ label: `D${d.no}`, text: d.text, by: d.by, at: d.at, scope: b.scopeCardNumbers(d.scope), reach: reachText(b, d), answers: d.answers ? b.label(d.answers) : null, holds: b.heldIfEnded(d.id).length }));
 }
 
 export function consoleRules(b) {
@@ -865,6 +866,7 @@ export function cmdShow(ctx) {
   const b = ctx.board();
   const out = [];
   let json = { label: b.label(ent) };
+  const end = endOf(b, ent);
   switch (ent.kind_) {
     case 'card': {
       const c = ent;
@@ -1049,17 +1051,21 @@ export function cmdShow(ctx) {
     }
     case 'decision':
       out.push(decisionLine(b, ent));
-      out.push(`${b.decisionInForce(ent) ? 'in force' : 'ended'} · ${reachNow(b, ent)}${ent.accepts ? ` · accepts ${ent.accepts}` : ''}`);
-      if (ent.ended) out.push(`ended by the later decision "${cut(b.decisions.get(ent.ended.by)?.text ?? '', 200)}"`);
+      const inForce = !end && b.decisionInForce(ent);
+      out.push(`${inForce ? 'in force' : 'ended'} · ${reachNow(b, ent)}${ent.accepts ? ` · accepts ${ent.accepts}` : ''}`);
+      const dropped = ent.ended ? b.changes.get(ent.ended.by) : null;
+      if (dropped) out.push(`ended with C${dropped.no}, which it was a part of and which was dropped`);
+      else if (ent.ended) out.push(`ended by the later decision "${cut(b.decisions.get(ent.ended.by)?.text ?? '', 200)}"`);
+      if (ent.ended && !dropped) out.push(replacedText(b, ent));
       const ender = ent.ended ? b.decisions.get(ent.ended.by) : null;
       if (ender?.by === 'owner' && ender.words) out.push(`ended with the owner's words "${cut(ender.words, 200)}"`);
-      if (ent.overturns) out.push(`overturns the earlier decision "${cut(b.decisions.get(ent.overturns)?.text ?? '', 200)}"`);
+      if (ent.overturns) out.push(`overturns the earlier decision "${cut(namedOn(b, ent.overturns)?.thing.text ?? '', 200)}"`);
       if (ent.over?.length) out.push(`holds over ${ent.over.map((id) => b.label(id)).join(' ')} where they contradict each other`);
       if (b.givesWayTo(ent).length) out.push(`gives way to ${b.givesWayTo(ent).map((x) => `D${x.no}`).join(' ')} where they contradict each other`);
       if (b.builtUnder(ent.id).length) out.push(`built under it: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
       const letIn = [...b.cards.values()].filter((c) => c.accepted?.rule === 'decision' && c.accepted.decision === ent.id).sort(compareNos);
       if (letIn.length) out.push(`let in ${plural(letIn.length, 'card')}:`, ...letIn.map((c) => `  ${cardShort(b, c)} (${b.column(c)})`));
-      json = { ...json, letIn: letIn.map((c) => ({ no: c.no, title: c.title, column: b.column(c) })), text: ent.text, scope: b.scopeCardNumbers(ent.scope), by: ent.by, words: ent.words ?? null, inForce: b.decisionInForce(ent), overturns: ent.overturns ? b.label(ent.overturns) : null, over: (ent.over ?? []).map((id) => b.label(id)), givesWayTo: b.givesWayTo(ent).map((x) => `D${x.no}`), ground: groundText(b, ent) || null, builtUnder: b.builtUnder(ent.id).map((x) => `B${x.no}`) };
+      json = { ...json, letIn: letIn.map((c) => ({ no: c.no, title: c.title, column: b.column(c) })), text: ent.text, scope: b.scopeCardNumbers(ent.scope), by: ent.by, words: ent.words ?? null, inForce, overturns: ent.overturns ? b.label(ent.overturns) : null, over: (ent.over ?? []).map((id) => b.label(id)), givesWayTo: b.givesWayTo(ent).map((x) => `D${x.no}`), ground: groundText(b, ent) || null, builtUnder: b.builtUnder(ent.id).map((x) => `B${x.no}`) };
       break;
     case 'question':
       out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
@@ -1086,7 +1092,7 @@ export function cmdShow(ctx) {
       const withdrawn = b.withdrawnOf(ent);
       if (withdrawn) out.push(`withdrawn: ${withdrawn.why}${!withdrawn.final && !namesNothing(b, ent) ? '; it comes back when a card it holds is reopened' : ''}`);
       out.push(...siftedLines(b, ent.id));
-      json = { ...json, ...(b.siftsOn(ent.id).length ? { sifted: siftedJson(b, ent.id) } : {}), text: ent.text, default: ent.default, options: ent.options, parts: partsJson(b, ent), rewrites: ent.rewrites ? `Q${b.questions.get(ent.rewrites)?.no}` : null, answer: ent.answer, to: ent.to, who: ent.who, withdrawn: withdrawn?.why ?? null, unclear: ent.unclear };
+      json = { ...json, ...(b.siftsOn(ent.id).length ? { sifted: siftedJson(b, ent.id) } : {}), text: ent.text, default: ent.default, options: ent.options, parts: partsJson(b, ent), rewrites: ent.rewrites ? b.label(ent.rewrites) : null, answer: ent.answer, to: ent.to, who: ent.who, withdrawn: withdrawn?.why ?? null, unclear: ent.unclear };
       break;
     case 'agent':
       out.push(`A${ent.no} ${ent.role} on ${b.label(ent.ref)} · ${ent.state} · model ${ent.model ?? '?'} · pid ${ent.pid}${ent.secs != null ? ` · ${secs(ent.secs)}` : ''}`);
@@ -1121,8 +1127,9 @@ export function cmdShow(ctx) {
       break;
     }
   }
-  if (ctx.json) return json;
+  if (ctx.json) return end ? { ...json, ended: end } : json;
   out.forEach((l) => ctx.out(l));
+  if (end) ctx.out(endedByText(end));
 }
 
 const COLUMNS = ['ideas', 'ready', 'owner', 'doing', 'checking', 'done', 'agreed', 'delivered', 'parked', 'dropped'];
@@ -1208,8 +1215,10 @@ export function showTag(ctx, tag) {
   const children = tagTree(b, tag);
   const listed = (b.engineTags() ?? []).includes(tag);
   const offered = b.proposalsInTag(tag);
-  if (ctx.json) return { ...facts, declared: !!s?.declared, done: p.done, total: p.total, ...(offered.length ? { proposed: offered.map((c) => c.no) } : {}), by: s?.by ?? null, words: s?.words ?? null, parent: ancestors[0] ?? null, ancestors, children, cards: cards.map((c) => c.no), history, engineTag: listed };
+  const end = endOfTag(b, tag);
+  if (ctx.json) return { ...facts, ...(end ? { ended: end } : {}), declared: !!s?.declared, done: p.done, total: p.total, ...(offered.length ? { proposed: offered.map((c) => c.no) } : {}), by: s?.by ?? null, words: s?.words ?? null, parent: ancestors[0] ?? null, ancestors, children, cards: cards.map((c) => c.no), history, engineTag: listed };
   ctx.out(`${tag}${facts.title ? ` (${facts.title})` : ''} ${p.done}/${p.total} · ${facts.state}${listed ? " · in the engine's tags" : ''}`);
+  if (end) ctx.out(endedByText(end));
   if (ancestors.length) ctx.out(`under: ${[...ancestors].reverse().join(' › ')} › ${tag}`);
   if (s?.window) ctx.out(`window ${s.window}`);
   if (children.length) ctx.out('tags under it:');
@@ -1297,7 +1306,9 @@ export function cmdList(ctx) {
   } else if (what === 'reviews') {
     for (const r of b.reviews.values()) rows.push({ line: `V${r.no} ${r.kind === 'batch' ? b.label(r.batch) : 'debt'} round ${r.round} · ${r.reviewer} · ${r.verdict?.verdict ?? 'open'}`, json: { label: `V${r.no}`, kind: r.kind, verdict: r.verdict?.verdict ?? null } });
   } else if (what === 'decisions') {
-    for (const d of a.bool('all') ? [...b.decisions.values()] : b.openRules()) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'} · ${reachNow(b, d)}${d.by !== 'owner' && b.decisionInForce(d) ? `   → ${ctx.m} overturn D${d.no} --words "…" ["<what holds instead>"]` : ''}`, json: { label: `D${d.no}`, text: d.text, scope: b.scopeCardNumbers(d.scope), inForce: b.decisionInForce(d), by: d.by, words: d.words ?? null, reaches: reachNow(b, d) } });
+    const on = a.bool('all') ? b.past.withEveryRule() : b;
+    const holds = (d) => b.decisions.has(d.id) && b.decisionInForce(d);
+    for (const d of a.bool('all') ? [...on.decisions.values()].sort((x, y) => x.no - y.no) : b.openRules()) rows.push({ line: `${decisionLine(on, d)}${holds(d) ? '' : ' (ended)'} · ${reachNow(on, d)}${d.by !== 'owner' && holds(d) ? `   → ${ctx.m} overturn D${d.no} --words "…" ["<what holds instead>"]` : ''}`, json: { label: `D${d.no}`, text: d.text, scope: b.scopeCardNumbers(d.scope), inForce: holds(d), by: d.by, words: d.words ?? null, reaches: reachNow(on, d) } });
   } else if (what === 'prunings') {
     for (const p of [...b.prunings.values()].filter((x) => a.bool('all') || b.pruningInForce(x) || x.proposed)) rows.push(pruningRow(b, p));
   } else if (what === 'changes') {
@@ -1597,8 +1608,7 @@ export function cmdOwner(ctx) {
   const items = ownerItems(ctx);
   const m = merges(b);
   const writeUp = writeUpItems(ctx);
-  const since = b.since.n;
-  const words = b.ownerSentences(since);
+  const words = b.ownerSentences(b.since);
   const reviews = openReviewList(b);
   const outside = outsideItems(ctx);
   const held = holdLines(b);

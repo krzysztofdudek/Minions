@@ -2,7 +2,7 @@ import { bearerOf, questionItem, sinceOf, waitOf } from './shown.mjs';
 import { openItems } from './owed.mjs';
 import { ownTasks, ownerChanges, ownerIdeas, shownLooks } from './views.mjs';
 
-// What a board that holds only what stands keeps with each thing that waits for a person: which kind of request it is, since when, and the title of the lead's thread
+// What a board keeps with each thing that waits for a person: which kind of request it is, since when, and the title of the lead's thread
 // that asked. The act that begins the waiting writes it, so a lead who takes the board over later does not become the one who asked. An answer adds what the person was
 // shown, with its print, because the thing itself may read otherwise a moment later.
 

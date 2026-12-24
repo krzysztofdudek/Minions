@@ -5,6 +5,7 @@ import { criterionText, parseCards, parseCriteria } from './input.mjs';
 import { agreedText, changeCards, changeAgreed, changeParts, changeWaits, partOn, partBase, readsAgain, readAgainText } from './state.mjs';
 import { textOf, leaves, sameText, sameWords, meets } from './rebase.mjs';
 import { Refusal, UsageError, hasWords, cut, plural, localDay, lineDiff } from './util.mjs';
+import { namedOn } from './ending.mjs';
 import * as B from './cmd-board.mjs';
 import * as R from './requirements.mjs';
 import { siftChange, siftedLines, siftedJson } from './sift.mjs';
@@ -182,7 +183,7 @@ export function partsText(keys) {
 
 const whose = (x) => `by ${x.by === 'owner' ? 'the owner' : x.by}${x.words ? ` ("${x.words}")` : ''}`;
 
-function replacedText(b, old) {
+export function replacedText(b, old) {
   const heir = b.heirOf(old);
   if (heir === old) return `D${old.no} is not in force: no rule holds in its place`;
   if (!b.endsWithNothing(heir) && !b.decisionInForce(heir)) return `D${old.no} is no longer in force: nothing holds in its place, since D${heir.no}, which replaced it, ${whose(heir)}, has run out`;
@@ -190,26 +191,26 @@ function replacedText(b, old) {
   return `D${old.no} is no longer in force: D${heir.no} holds now in its place: "${heir.text}", ${whose(heir)}`;
 }
 
+// what holds in the place of a rule that ended, also of one that has gone from the board
+function noLonger(b, id) {
+  const { on, thing } = namedOn(b, id);
+  return replacedText(on, thing);
+}
+
 // A rule is replaced once: the first yes holds. `held` asks for a rule in force, which a yes to an earlier proposal or to a part needs;
 // without it a rule that ran out by its own tag, card or date may still be written again.
 export function refuseReplaced(ctx, olds, { held = false, change = null, yes = true, drop = null } = {}) {
   const b = ctx.board();
   for (const old of olds) {
-    if (old.ended || (held && !b.decisionInForce(old))) {
-      throw new Refusal(`${replacedText(b, old)}; ${NONE}`, drop ? `do: drop it, and propose again on the rule that holds now if it should still change: ${ctx.cmd(`change drop C${drop.no} --why "D${old.no} has ended since"`)}` : ctx.cmd('list decisions'));
+    if (old.ended || (held && !(b.decisions.has(old.id) && b.decisionInForce(old)))) {
+      throw new Refusal(`${noLonger(b, `D${old.no}`)}; ${NONE}`, drop ? `do: drop it, and propose again on the rule that holds now if it should still change: ${ctx.cmd(`change drop C${drop.no} --why "D${old.no} has ended since"`)}` : ctx.cmd('list decisions'));
     }
     const claim = yes ? b.claimOn(old.id, change) : null;
     if (claim) throw new Refusal(`D${old.no} holds as written until C${claim.ch.no} comes into force, and then D${claim.rule.no} takes its place: "${claim.rule.text}", by the yes to C${claim.ch.no} already given ${whose(claim.yes)}; ${NONE}`, ctx.cmd(`show C${claim.ch.no}`));
   }
 }
 
-// an ended rule stays on no board that holds only what stands
-function refuseGone(ctx, ch) {
-  const gone = (ch.rules ?? []).find((id) => !ctx.board().decisions.has(id));
-  if (gone) throw new Refusal(`${ctx.board().label(gone)} no longer holds, so C${ch.no} can only be dropped; ${NONE}`, ctx.cmd(`change drop C${ch.no} --why "…"`));
-}
-
-const rulesOfParts = (b, ch) => changeParts(ch).filter((p) => p.what === 'rule').flatMap((p) => b.decisions.get(p.decision)?.replaces ?? []).map((id) => b.decisions.get(id));
+const rulesOfParts = (b, ch) => changeParts(ch).filter((p) => p.what === 'rule').flatMap((p) => b.decisions.get(p.decision)?.replaces ?? []).map((id) => namedOn(b, id).thing);
 
 // a part that replaces or ends a rule: one change does that to a rule once, and on a change already agreed it is a yes like any other
 export function refuseReplacedInPart(ctx, ch, olds) {
@@ -689,7 +690,7 @@ export function waitsAsProposal(ctx, ch) {
 
 function stateText(ch, b) {
   if (ch.travels && b) return travelState(b, ch);
-  if (b && b.overtaken(ch)) return `cannot be applied: ${ch.rules.filter((id) => !b.ruleStands(id)).map((id) => (b.decisions.has(id) ? replacedText(b, b.decisions.get(id)) : `${b.label(id)} no longer holds`)).join('; ')}. Drop it`;
+  if (b && b.overtaken(ch)) return `cannot be applied: ${ch.rules.filter((id) => !b.ruleStands(id)).map((id) => noLonger(b, id)).join('; ')}. Drop it`;
   if (ch.applied) return `applied by ${ch.applied.by}${ch.applied.words ? ` ("${ch.applied.words}")` : ''} on ${localDay(ch.applied.at)}`;
   if (ch.dropped) return `dropped by ${ch.dropped.by}${ch.dropped.words ? ` ("${ch.dropped.words}")` : ''} on ${localDay(ch.dropped.at)}${ch.dropped.why ? `: ${ch.dropped.why}` : ''}: the earlier text holds`;
   return 'proposed: it waits, and the earlier text holds';
@@ -849,8 +850,7 @@ function cmdApply(ctx, ch) {
     }
     throw new Refusal(`${label} is the owner's: it ${{ prune: 'prunes a branch', lift: 'lifts a pruning', edit: 'changes the text of an agreed requirement', rule: 'changes a rule, which only his words change' }[ch.what]}; ${NONE}`, `do: ask him one question with what it touches, and apply it on his yes: ${ctx.cmd(`change apply ${label} --words "<his exact words>"`)}`);
   }
-  if (ch.what === 'rule') refuseGone(ctx, ch);
-  if (ch.what === 'rule') refuseReplaced(ctx, (ch.rules ?? []).map((id) => ctx.board().decisions.get(id)), { held: true, drop: ch });
+  if (ch.what === 'rule') refuseReplaced(ctx, (ch.rules ?? []).map((id) => namedOn(ctx.board(), id).thing), { held: true, drop: ch });
   if (ch.what !== 'edit') openAccount(ctx, ch, 'applied');
   const before = readingAgainKeys(ctx.board());
   const lines = ch.what === 'edit' ? applyEdit(ctx, ch) : replay(ctx, ch);

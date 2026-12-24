@@ -47,7 +47,7 @@ test('the worked example of the part runs as it is written', withEnv({}, (e) => 
   const skill = skillPart(PART.slice(3));
   const guide = fs.readFileSync(path.join(path.dirname(SCRIPT), '..', '..', '..', 'docs', 'guide.md'), 'utf8');
   const argv = (line) => [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]).slice(1);
-  const blocks = (text) => [...text.matchAll(/```\n(minions [^\n]+)\n([^\n]+)\n```/g)].map((m) => ({ cmd: m[1], says: m[2] })).filter((b) => /jira-pass|--replaces D1/i.test(b.cmd));
+  const blocks = (text) => [...text.matchAll(/```\n(minions [^\n]+)\n([^\n]+)\n```/g)].map((m) => ({ cmd: m[1], says: m[2] })).filter((b) => /jira-pass|ref:jira|--replaces D1/i.test(b.cmd));
   const steps = blocks(skill);
   assert.equal(steps.length, 3);
   assert.deepEqual(blocks(guide), steps);

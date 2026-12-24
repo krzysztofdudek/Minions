@@ -6,7 +6,7 @@ import { Ctx } from './context.mjs';
 import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 import { parseArgs } from './args.mjs';
 import { dropKeptBoard } from './store.mjs';
-import { tipOf, watchedFolder } from './record/door.mjs';
+import { markOf, watchedFolders } from './record/door.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, removedRunnerLine, resumeTold, AGENT_TOKEN } from './runners.mjs';
 import { waitsNews, toldNews, newsSince, turnStart, waitsUnreproduced } from './news.mjs';
@@ -789,7 +789,7 @@ export class Tick {
       const dir = this.ctx.repoDir(repo, { quiet: true });
       return [repo, dir ? revParse(dir, `refs/heads/${this.b.branchOf(repo)}`) : null];
     }));
-    return { tips, mark: `${tipOf(this.ctx.root)}\n${[...tips.values()].join(' ')}` };
+    return { tips, mark: `${markOf(this.ctx.root)}\n${[...tips.values()].join(' ')}` };
   }
 
   // a landing pass has work with a batch the engine may land or a tip not pushed; the probes a sweep runs write the record often, and none of them lands anything
@@ -1138,7 +1138,7 @@ export async function engineLoop(root, { log = () => {}, signal, parent, parentP
   };
   const lander = new Lander(root, { log, ended: () => passEnded(lander) });
   const sweeper = new Lander(root, { log, lane: 'sweep', stopFile: path.join(root, '.minions', 'local', 'sweep.stop'), ended: () => passEnded(sweeper) });
-  for (const d of [watchedFolder(root), path.join(root, '.minions', 'local', 'agents')]) {
+  for (const d of [...watchedFolders(root), path.join(root, '.minions', 'local', 'agents')]) {
     try {
       fs.mkdirSync(d, { recursive: true });
       watchers.push(fs.watch(d, soon));
