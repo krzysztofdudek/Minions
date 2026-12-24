@@ -161,7 +161,7 @@ test("an idea on For you carries the reason its agent gave, from the owner list 
   for (const { waiting } of [e.owner(), e.state()]) {
     const idea = waiting.find((w) => w.kind === 'idea');
     assert.equal(idea.why, 'the list forgets them');
-    assert.deepEqual(idea.say.map((x) => x.said), ['1: accept', '1: put away', '1: drop']);
+    assert.deepEqual(idea.say.map((x) => x.said), ['1: 1', '1: 2', '1: 3']);
   }
 }));
 

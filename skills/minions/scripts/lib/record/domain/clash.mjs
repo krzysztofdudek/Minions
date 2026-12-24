@@ -394,7 +394,9 @@ export function clashes({ seen, meant, now, after, events }) {
     }
     const here = [];
     differ(of.slice(0, 3), [], here, kind);
-    for (const met of here) add(id, { how: 'changed', path, inside, thing, ...met });
+    // an edit made while the requirement was proposed takes back a yes given meanwhile to the text before it: the yes stands in no way of the edit
+    const takesBack = events.some((e) => e.do === 'card.edit' && e.proposed && e.card === id);
+    for (const met of here) if (!takesBack || met.place[0] !== 'accepted') add(id, { how: 'changed', path, inside, thing, ...met });
     if (left) add(id, { inside, thing, ...asLeft(left, () => ({ path }), changed(was, is, kind)) });
   }
   for (const [part, { at, of }] of parts) {
