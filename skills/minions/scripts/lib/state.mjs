@@ -3,6 +3,7 @@
 import { KINDS, label, compareNos, parseLabel, splitId, newNumbering, keepNumbering, numberingOf } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 import { localDay, startOfDay } from './util.mjs';
+import { markOf } from './print.mjs';
 import { tickedTag, tagAncestors, sortTags, familyOf, actName, tagEventText } from './tags.mjs';
 import { splitOption } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
@@ -3283,6 +3284,18 @@ function agreedParts(card, keys = AGREED_PARTS) {
   return Object.fromEntries(keys.map((k) => [k, k === 'criteria' ? fixed([...card.criteria]) : card[k] ?? null]));
 }
 
+// every part his yes agrees, as a person is shown it: what he reads, its print, its mark and the agreement all go by this one list
+export const agreedShown = (card) => Object.fromEntries(AGREED_PARTS.map((k) => [k, k === 'criteria' ? card.criteria.map((x) => ({ by: x.by, check: x.check ?? null, text: x.text })) : card[k] ?? null]));
+
+export const textMark = (card) => markOf(agreedShown(card));
+
+// a yes that was given to another text than the one that stands agrees nothing: the requirement waits for him again
+function unagree(c, e, was = c.accepted) {
+  c.demoted = { was, by: e.by, n: e.n, at: e.at, text: true };
+  c.accepted = null;
+  c.agreed = null;
+}
+
 function pinAgreed(card, e, again = false, keys = AGREED_PARTS) {
   if (card.kind !== 'requirement' || !card.accepted || (!again && card.agreed)) return;
   const before = card.agreed ?? null;
@@ -4114,7 +4127,10 @@ const HANDLERS = {
     const owned = c.for === 'owner';
     const { kind } = c;
     if ('from_cards' in e.set) relink(c, e);
+    const before = e.proposed && c.accepted?.by === 'owner' ? textMark(c) : null;
     setCard(b, c, set);
+    // its writer saw it proposed, so the yes that stands was given without this text
+    if (before && before !== textMark(c)) unagree(c, e);
     if ('from' in set) about.filedForAnswer(b, c);
     c.result = resultAfter({ for: owned ? 'owner' : null }, c);
     // handed back before he took it, it still waits for him
@@ -4199,6 +4215,10 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       const waited = c && !c.accepted;
+      if (waited && c.kind === 'requirement' && e.texts?.[id] && e.texts[id] !== textMark(c)) {
+        unagree(c, e, { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n });
+        continue;
+      }
       if (c && !c.accepted && c.shelved) c.accepted = c.shelved;
       if (c) c.shelved = null;
       const rule = e.by === 'owner' ? null : e.let_in?.[id];

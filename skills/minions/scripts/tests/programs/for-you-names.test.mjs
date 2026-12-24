@@ -45,9 +45,9 @@ test('owner and the session start print each thing that waits on the owner with 
   for (const line of [
     /^\d\. Q1: Which mail service sends the invoices\? .*\n(?: {3}.*\n)* {3}he answers an agent with: Q1: 1 · Q1: 2 · Q1: <your words> · Q1: later$/m,
     new RegExp(String.raw`^\d\. ${tick} · your tick, asked as Q2: Does the header read like the paper invoice\? .*\n(?: {3}.*\n)* {3}he answers an agent with: ${tick}: tick · ${tick}: back <what is wrong> · ${tick}: later$`, 'm'),
-    new RegExp(String.raw`^\d\. ${idea} {3}→ .*\n {3}A new idea, not agreed yet: The page glares at night\.\n(?: {3}.*\n)* {3}he answers an agent with: ${idea}: accept · ${idea}: put away · ${idea}: drop$`, 'm'),
+    new RegExp(String.raw`^\d\. ${idea} {3}→ .*\n {3}A new idea, not agreed yet: The page glares at night\.\n(?: {3}.*\n)* {3}he answers an agent with: ${idea}: 1 · ${idea}: 2 · ${idea}: 3$`, 'm'),
     /^\d\. B1 {3}→ merge it on the forge.*\n {3}A pull request is ready for you to merge\. It brings: Each invoice gets its own number\.\n/m,
-    new RegExp(String.raw`^\d\. ${own} Sign the contract with the printer .*\n {3}(?:.*\n {3})?he answers an agent with: ${own}: done · ${own}: not mine · ${own}: later$`, 'm'),
+    new RegExp(String.raw`^\d\. ${own} Sign the contract with the printer .*\n {3}(?:.*\n {3})?he answers an agent with: ${own}: 1 · ${own}: 2 · ${own}: later$`, 'm'),
   ]) assert.match(owner, line);
   const out = e.ok(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.dir }) });
   const context = JSON.parse(out).hookSpecificOutput.additionalContext;

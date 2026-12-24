@@ -17,12 +17,15 @@ export function tickSay(name) {
   ];
 }
 
+// the answers of a thing that has options are numbered as the options are, so a number said in the chat is the option of that number
+const numbered = (name, means) => means.map((m, i) => one(`${name}: ${i + 1}`, m));
+
 export function ideaSay(name, proposal = false, takeable = true) {
-  return [
-    ...(takeable ? [one(`${name}: accept`, proposal ? 'it is agreed, and cards can be cut from it' : 'it goes into the work that is ready to start')] : []),
-    one(`${name}: put away`, 'nobody works on it until you bring it back'),
-    one(`${name}: drop`, 'it leaves the board'),
-  ];
+  return numbered(name, [
+    ...(takeable ? [proposal ? 'it is agreed, and cards can be cut from it' : 'it goes into the work that is ready to start'] : []),
+    'nobody works on it until you bring it back',
+    'it leaves the board',
+  ]);
 }
 
 export function changeSay(name) {
@@ -43,17 +46,13 @@ export function proposalSay(name) {
 
 export function taskSay(name, proposed) {
   return [
-    proposed ? one(`${name}: accept`, 'it becomes your task') : one(`${name}: done`, 'you did it; the cards that wait for it go on'),
-    one(`${name}: not mine`, 'the card is dropped'),
+    ...numbered(name, [proposed ? 'it becomes your task' : 'you did it; the cards that wait for it go on', 'the card is dropped']),
     one(`${name}: later`, 'it waits until you can do it'),
   ];
 }
 
 export function textSay(name) {
-  return [
-    one(`${name}: yes`, 'exactly this text may go out to this place'),
-    one(`${name}: drop`, 'it does not go out'),
-  ];
+  return numbered(name, ['exactly this text may go out to this place', 'it does not go out']);
 }
 
 export function mergeSay(name) {

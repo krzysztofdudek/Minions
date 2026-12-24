@@ -72,6 +72,7 @@ function everythingTheOwnerIsTold(e, say, name) {
     .sort((a, b) => b[1].length - a[1].length);
   const fixed = slots.reduce((text, [key, words]) => text.replaceAll(words, `<${key}>`), printed)
     .replaceAll(cwd, '<folder>')
+    .replace(/--read [0-9a-f]{8}/g, '--read <mark>')
     .replace(/\d{4}-\d{2}-\d{2}[T ][\d:.]+Z?/g, '<time>');
   return { fixed, kinds: owner.waiting.map((x) => x.kind).sort() };
 }
