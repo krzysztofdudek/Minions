@@ -51,7 +51,7 @@ test('every file of a board, cut in half, no JSON or with a value of another kin
     const held = JSON.parse(first);
     for (const [field, value] of Object.entries(held)) {
       if (value === null) continue;
-      const line = JSON.stringify({ ...held, [field]: typeof value === 'number' ? 'paint' : 5 });
+      const line = JSON.stringify({ ...held, [field]: typeof value === 'number' ? true : 5 });
       if (reads(file, file.endsWith('.jsonl') ? [line, ...rest, ''].join('\n') : line)) missed.push(`${file} ${field}`);
     }
   }

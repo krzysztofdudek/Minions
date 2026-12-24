@@ -3,7 +3,7 @@ import { KINDS, MACHINE, NOT_WRITTEN, workOut } from './kinds.mjs';
 import { passText } from './gate.mjs';
 import { isTexts, placesOf } from './machine.mjs';
 import { namesOf } from './names.mjs';
-import { takersOf, undeclared, unsound } from './reads.mjs';
+import { takersOf, unsound } from './reads.mjs';
 import { finderOf } from './runs.mjs';
 import { reader, speller } from './spelling.mjs';
 
@@ -79,8 +79,6 @@ export function writeBoard(board, unknown = () => {}, wholes = null) {
     passText(name, text, names, unknown);
     const why = unsound(name, text);
     if (why) unknown(`${name}, which would not read, since ${why}`);
-    const odd = undeclared(name, text);
-    if (odd.length) unknown(`${name} has ${odd.join(', ')}, and no shape says what kind of value that is`);
   }
   return files;
 }

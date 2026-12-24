@@ -56,14 +56,6 @@ export function unsound(name, text) {
   return null;
 }
 
-// the fields of a file that no shape says the kind of
-export function undeclared(name, text) {
-  const takers = shared(name);
-  if (!takers || takers.some(({ part }) => part === 'ownerActs') || unsound(name, text)) return [];
-  const table = tableOf(name, takers);
-  return [...new Set(linesOf(name, text).flatMap((held) => Object.keys(held).filter((field) => !table[field])))];
-}
-
 const numbered = ({ kind, letter }, no) => ({ kind, no, label: `${letter}${no}` });
 
 // the numbered things that a file is of; of a file of lines, told by the text of a version of it that reads
