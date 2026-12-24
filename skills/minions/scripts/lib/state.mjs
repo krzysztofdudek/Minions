@@ -28,6 +28,8 @@ import { newTally, keepTally, triesUsed, backsCharged, greenKey, twinKey, knownB
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // what the owner agrees of an item that goes out: the exact text, the place and whom it goes to
 export const ITEM_PARTS = ['text', 'place', 'to'];
+// the files that leave with a text, as a yes to it holds them
+export const goingOut = (d) => (d.asked?.files ?? []).filter((f) => f.goes_out).map((f) => [f.name, f.sha256]);
 // a batch sent back for what its worker did not cause costs it no attempt
 const FREE_BACKS = new Set(['below', 'question', 'criteria', 'wording']);
 // an edit that gives an agent something new to work to: a card's criteria or why, changed by the owner or by the session that leads the board,
@@ -3305,7 +3307,7 @@ function followTitle(b, c, e) {
   }
 }
 
-const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'far_from', 'far_related', 'repo', 'rank', 'doc', 'for', 'needs', 'result', 'on', 'out', 'pick', 'window'];
+const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'far_from', 'far_related', 'repo', 'rank', 'doc', 'for', 'needs', 'result', 'on', 'out', 'pick', 'window', 'asked'];
 const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related', 'far_from', 'far_related', 'needs'];
 const CARD_LISTS = ['refs', 'about'];
 
@@ -4133,7 +4135,7 @@ const HANDLERS = {
       if (c && !c.accepted && e.under) c.accepted = { rule: 'under', by: e.by, n: e.n };
       // a requirement moved from another board keeps the words and days of his yes there, not those of the move
       const said = e.said?.[id];
-      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(said?.first ?? {}) };
+      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(e.answer ? { answer: e.answer } : {}), ...(said?.first ?? {}) };
       if (c && c.kind === 'idea' && (e.tasks ?? []).includes(id)) c.kind = 'task';
       if (waited) c.thing = thingOf(b, c);
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
@@ -4182,6 +4184,8 @@ const HANDLERS = {
       c.markWords = e.words ?? null;
       c.markAt = e.at;
       c.markN = e.n;
+      if (e.answer) c.markAnswer = e.answer;
+      else delete c.markAnswer;
     }
     const ch = e.settle ? b.changes.get(e.settle.change) : null;
     if (ch?.travels && !ch.dropped && !ch.inForce && ['narrow', 'revert'].includes(e.settle.way)) {
@@ -4213,7 +4217,7 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       if (!c) continue;
-      c.done = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
+      c.done = { by: e.by, note: e.note ?? null, n: e.n, at: e.at, ...(e.answer ? { answer: e.answer } : {}) };
       c.carried = null;
     }
   },
@@ -5136,21 +5140,23 @@ const HANDLERS = {
   },
   duty(b, e) {
     const d = b.create('duty', e, { system: e.system ?? null, moment: e.moment ?? null, ref: e.ref ?? null, text: e.text ?? '', line: e.line ?? null, cards: e.cards ?? [], state: 'open', closed: null });
-    if (e.card) Object.assign(d, { card: e.card, place: e.place ?? '', to: e.to ?? '', agreed: null, out: null });
+    if (e.card) Object.assign(d, { card: e.card, place: e.place ?? '', to: e.to ?? '', agreed: null, out: null, ...(e.asked ? { asked: e.asked } : {}) });
     if (e.card) b.cards.get(e.card)?.items.push(d.id);
   },
   // his yes holds for what he read: a change of the text, the place or whom it goes to takes it back
   'duty.edit'(b, e) {
     const d = b.duties.get(e.duty);
     if (!d?.card || d.state !== 'open') return;
-    const was = ITEM_PARTS.map((k) => d[k]);
+    const reads = () => JSON.stringify([ITEM_PARTS.map((k) => d[k]), goingOut(d)]);
+    const was = reads();
     for (const k of ITEM_PARTS) if (typeof e[k] === 'string') d[k] = e[k];
-    if (ITEM_PARTS.some((k, i) => d[k] !== was[i])) Object.assign(d, { agreed: null, edited: e.at });
+    if (e.asked) d.asked = e.asked;
+    if (reads() !== was) Object.assign(d, { agreed: null, edited: e.at });
   },
   'duty.agree'(b, e) {
     const d = b.duties.get(e.duty);
-    if (!d?.card || d.state !== 'open' || e.by !== 'owner' || ITEM_PARTS.some((k) => d[k] !== e[k])) return;
-    d.agreed = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+    if (!d?.card || d.state !== 'open' || e.by !== 'owner' || ITEM_PARTS.some((k) => d[k] !== e[k]) || JSON.stringify(goingOut(d)) !== JSON.stringify(e.files ?? [])) return;
+    d.agreed = { by: e.by, words: e.words ?? null, n: e.n, at: e.at, ...(e.answer ? { answer: e.answer } : {}) };
   },
   'duty.done'(b, e) {
     const d = b.duties.get(e.duty);
@@ -5177,7 +5183,7 @@ function closeDuty(b, e, state, note) {
   const d = b.duties.get(e.duty);
   if (!d || d.state !== 'open') return;
   d.state = state;
-  d.closed = { by: e.by, note: note ?? null, words: e.words ?? null, n: e.n, at: e.at };
+  d.closed = { by: e.by, note: note ?? null, words: e.words ?? null, n: e.n, at: e.at, ...(e.answer ? { answer: e.answer } : {}) };
 }
 
 // a matter closes in the write that leaves every item of it out; with each one turned down nothing went out, and it closes as any other matter
