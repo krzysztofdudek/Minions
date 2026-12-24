@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { REC } from './root.mjs';
 import { compareEvents, splitId, maxNumbers, KINDS, KIND_BY_DO, numberingWriter, labelBlock, LABEL_BLOCK, aliasPrefix, aliasSeq, aliasStem } from './ids.mjs';
-import { fold, engineApplies } from './state.mjs';
+import { fold } from './state.mjs';
 import { machineName } from './machine.mjs';
 import { noteWriter } from './copies.mjs';
 import { isPresent, makePresent, presentKeeper } from './trial.mjs';
@@ -593,18 +593,15 @@ function readKeptPresent(root, { keep, ahead, beforeFold }) {
   return board;
 }
 
-const newFacts = (writer) => ({ writer, place: null, mode: 'local', on: false, machine: null, pushes: new Map(), logDays: null, open: new Set() });
+const newFacts = (writer) => ({ writer, place: null, mode: 'local', on: false, pushes: new Map(), logDays: null, open: new Set() });
 
 // what the hub has to know of a board to drive it and to clear its logs, without the whole board
 function note(f, e) {
   const own = (id) => f.writer != null && String(id).startsWith(`${f.writer}.`);
   if (e.do === 'init') f.mode = e.mode ?? f.mode;
   else if (e.do === 'share') f.mode = 'shared';
-  else if (e.do === 'engine') {
-    if (!engineApplies(f, e)) return;
-    f.on = !!e.on;
-    f.machine = e.machine ?? null;
-  } else if (e.do === 'config') {
+  else if (e.do === 'engine') f.on = !!e.on;
+  else if (e.do === 'config') {
     if (/^push\.branch(\.|$)/.test(e.key)) f.pushes.set(e.key, e.value);
     if (e.key === 'log.days') f.logDays = e.value;
   } else if ((e.do === 'agent.start' || (e.do === 'run' && e.state === 'running')) && own(e.id)) f.open.add(e.id);
@@ -627,7 +624,7 @@ function followPresent(root) {
       if (facts?.writer === writer && facts.place === place) return facts;
       const b = keeper.read(root);
       const pushes = Object.entries(b.cfgRaw).filter(([key]) => /^push\.branch(\.|$)/.test(key));
-      facts = { writer, place, mode: b.mode, on: b.engine.on, machine: b.engine.machine, pushes: new Map(pushes), logDays: b.cfgRaw['log.days'] ?? null, open: new Set([...own(writer, b.agents), ...own(writer, b.runs)]) };
+      facts = { writer, place, mode: b.mode, on: b.engine.on, pushes: new Map(pushes), logDays: b.cfgRaw['log.days'] ?? null, open: new Set([...own(writer, b.agents), ...own(writer, b.runs)]) };
       return facts;
     },
     board(was, place) {

@@ -429,6 +429,20 @@ export function stopAgentTree(ctx, a, why = 'stopped by Minions', { run = true }
 // The prompt is built before its agent has a number, so it carries this token where the number goes. Building it later would change which refusal comes first.
 export const AGENT_TOKEN = '{agent-number}';
 
+// The last look before the engine starts anything, on the board as it stands under the record's lock, where a stop and `engine off` are written too:
+// whatever step began before them, nothing starts after them
+export function appendStart(ctx, items, check) {
+  let now = null;
+  const guarded = (item) => (...at) => (!now.engine.on || now.paused ? null : typeof item === 'function' ? item(...at) : item);
+  return ctx.append(items.map(guarded), undefined, { check: (b) => { check?.(b); now = b; } });
+}
+
+// what has no number of its own is made once, however often the act is worked out again
+const once = (make) => {
+  let made = null;
+  return () => (made ??= make());
+};
+
 export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt, code, before = [], repo, gitRef, root, title, key, note = '' }) {
   const b = ctx.board();
   const runner = runnerOf(b, role);
@@ -437,7 +451,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
   refuseWorkflowsOff(ctx, runner.cmd, `the ${role} runner starts agents as T3 workflows, and they are off`);
   const dir = ownerOnlyDir(ctx.local('agents'));
   for (const old of b.agents.values()) if (ref && old.ref === ref && old.state === 'running') stopAgentTree(ctx, old, `${b.label(ref)} gets its next attempt`);
-  const written = ctx.append([...before, (prev, nextNo) => {
+  const written = appendStart(ctx, [...before, (prev, nextNo, takeBack) => {
     const no = nextNo('agent');
     const log = logPath(ctx.root, `A${no}.log`);
     const agent = `${writerId(ctx.root)}-A${no}`;
@@ -465,9 +479,10 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
     if (code) childEnv.MINIONS_REVIEW_CODE = code;
     const child = spawn(process.execPath, [SCRIPT, '_exec', `A${no}`], { cwd, detached: true, stdio: 'ignore', windowsHide: true, env: childEnv });
     child.unref();
+    takeBack?.(() => child.kill('SIGKILL'));
     return { do: 'agent.start', no: NEXT, role, ref, runner: runner.cmd, model: choice?.model || undefined, pid: child.pid, attempt: attempt ?? 1, key: key ?? undefined };
   }]);
-  return ctx.board().agents.get(written[written.length - 1].id);
+  return written.length ? ctx.board().agents.get(written[written.length - 1].id) : null;
 }
 
 function leftWork(b, a) {
@@ -587,15 +602,18 @@ function resumeInThread(ctx, a, specFile, { message = RESUME_MESSAGE, stopped = 
   const text = agentText(ctx.root, a);
   const thread = threadOfLog(env, runner, text);
   if (!thread || threadInfo(env, thread).state !== 'found') return null;
-  stopAgentTree(ctx, a, 'its wrapper is gone, so what its group still holds is stopped before its thread is resumed', { run: false });
-  const launch = launchSpec(['t3', 'thread', 'send', thread, '-', '--wait', '--json'], env);
-  const log = agentLogPath(ctx.root, a);
-  writeJson(specFile, { ...spec, log, argv: launch.argv, verbatim: launch.verbatim, input: message, code: false }, { mode: 0o600 });
-  fs.rmSync(spec.result, { force: true });
-  fs.appendFileSync(log, `${JSON.stringify({ minions: 'resume', agent: `A${a.first}`, thread, at: new Date(realMs()).toISOString() })}\n`);
-  const child = spawn(process.execPath, [SCRIPT, '_exec', `A${a.first}`], { cwd: spec.cwd, detached: true, stdio: 'ignore', windowsHide: true, env: withoutCode({ ...env, MINIONS_ROOT: ctx.root }) });
-  child.unref();
-  return { do: 'agent.resume', agent: a.id, pid: child.pid, thread, ...(stopped ? { again: true } : {}) };
+  const make = () => {
+    stopAgentTree(ctx, a, 'its wrapper is gone, so what its group still holds is stopped before its thread is resumed', { run: false });
+    const launch = launchSpec(['t3', 'thread', 'send', thread, '-', '--wait', '--json'], env);
+    const log = agentLogPath(ctx.root, a);
+    writeJson(specFile, { ...spec, log, argv: launch.argv, verbatim: launch.verbatim, input: message, code: false }, { mode: 0o600 });
+    fs.rmSync(spec.result, { force: true });
+    fs.appendFileSync(log, `${JSON.stringify({ minions: 'resume', agent: `A${a.first}`, thread, at: new Date(realMs()).toISOString() })}\n`);
+    const child = spawn(process.execPath, [SCRIPT, '_exec', `A${a.first}`], { cwd: spec.cwd, detached: true, stdio: 'ignore', windowsHide: true, env: withoutCode({ ...env, MINIONS_ROOT: ctx.root }) });
+    child.unref();
+    return { do: 'agent.resume', agent: a.id, pid: child.pid, thread, ...(stopped ? { again: true } : {}) };
+  };
+  return { agent: a.id, thread, make };
 }
 
 function backText(b, f) {
@@ -625,22 +643,24 @@ export function resumeTold(ctx, a, told, batch) {
     ctx.append([{ do: 'agent.gone', agent: a.id, thread }]);
     return 'gone';
   }
-  const dir = ownerOnlyDir(ctx.local('agents'));
-  const no = a.first;
-  const log = logPath(ctx.root, `A${no}.log`);
-  const result = path.join(dir, `A${no}.result.json`);
-  const launch = launchSpec(['t3', 'thread', 'send', thread, '-', '--wait', '--json'], env);
-  const where = batch.worktree && fs.existsSync(batch.worktree) ? batch.worktree : ctx.root;
-  const answered = told.answers.map((q) => `Q${q.no}`);
-  writeJson(path.join(dir, `A${no}.json`), {
-    argv: launch.argv, verbatim: launch.verbatim, input: toldMessage(b, batch, told), cwd: where, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: batch.worker ?? 'worker', MINIONS_AGENT: `${writerId(ctx.root)}-A${no}` }, bin: BIN, log, result, timeout: runner.timeout,
-    pidFile: path.join(dir, `A${no}.pid`), code: false, group: true,
-  }, { mode: 0o600 });
-  fs.rmSync(result, { force: true });
-  fs.appendFileSync(log, `${JSON.stringify({ minions: 'resume', agent: `A${no}`, thread, answered: answered.length ? answered : undefined, back: told.back?.kind, at: new Date(realMs()).toISOString() })}\n`);
-  const child = spawn(process.execPath, [SCRIPT, '_exec', `A${no}`], { cwd: where, detached: true, stdio: 'ignore', windowsHide: true, env: withoutCode({ ...env, MINIONS_ROOT: ctx.root }) });
-  child.unref();
-  return ctx.append([{ do: 'agent.resume', agent: a.id, pid: child.pid, thread, again: true, answered: told.answers.length ? told.answers.map((q) => q.id) : undefined, back: told.back?.kind, news: told.news && told.news.kind !== 'answer' ? told.news.text : undefined }])[0];
+  return appendStart(ctx, [once(() => {
+    const dir = ownerOnlyDir(ctx.local('agents'));
+    const no = a.first;
+    const log = logPath(ctx.root, `A${no}.log`);
+    const result = path.join(dir, `A${no}.result.json`);
+    const launch = launchSpec(['t3', 'thread', 'send', thread, '-', '--wait', '--json'], env);
+    const where = batch.worktree && fs.existsSync(batch.worktree) ? batch.worktree : ctx.root;
+    const answered = told.answers.map((q) => `Q${q.no}`);
+    writeJson(path.join(dir, `A${no}.json`), {
+      argv: launch.argv, verbatim: launch.verbatim, input: toldMessage(b, batch, told), cwd: where, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: batch.worker ?? 'worker', MINIONS_AGENT: `${writerId(ctx.root)}-A${no}` }, bin: BIN, log, result, timeout: runner.timeout,
+      pidFile: path.join(dir, `A${no}.pid`), code: false, group: true,
+    }, { mode: 0o600 });
+    fs.rmSync(result, { force: true });
+    fs.appendFileSync(log, `${JSON.stringify({ minions: 'resume', agent: `A${no}`, thread, answered: answered.length ? answered : undefined, back: told.back?.kind, at: new Date(realMs()).toISOString() })}\n`);
+    const child = spawn(process.execPath, [SCRIPT, '_exec', `A${no}`], { cwd: where, detached: true, stdio: 'ignore', windowsHide: true, env: withoutCode({ ...env, MINIONS_ROOT: ctx.root }) });
+    child.unref();
+    return { do: 'agent.resume', agent: a.id, pid: child.pid, thread, again: true, answered: told.answers.length ? told.answers.map((q) => q.id) : undefined, back: told.back?.kind, news: told.news && told.news.kind !== 'answer' ? told.news.text : undefined };
+  })])[0] ?? null;
 }
 
 // an agent the board's stop ended goes on in its own thread when the board starts again; null when its thread is gone, and a new agent then takes its work from its checkout
@@ -707,8 +727,14 @@ export function reconcileAgents(ctx) {
       fs.rmSync(agentPidFile(ctx, a), { force: true });
     }
   }
-  if (ends.length || resumes.length) ctx.append([...resumes, ...ends]);
-  for (const r of resumes) ctx.out?.(`A${ctx.board().agents.get(r.agent)?.no ?? '?'} is resumed in its T3 thread ${r.thread}: its wrapper was gone and the thread is still there`);
+  // an agent is not taken back on a stopped board: it stays as it is until the stop reaches it, while what ended is written all the same
+  let now = null;
+  const back = resumes.map((r) => {
+    const made = once(r.make);
+    return () => (now.paused ? null : made());
+  });
+  const written = ends.length || resumes.length ? ctx.append([...back, ...ends], undefined, { check: (b) => { now = b; } }) : [];
+  for (const r of written.filter((e) => e.do === 'agent.resume')) ctx.out?.(`A${ctx.board().agents.get(r.agent)?.no ?? '?'} is resumed in its T3 thread ${r.thread}: its wrapper was gone and the thread is still there`);
   freeAgentSeats(ctx.env, ctx.root, ends.map((end) => end.agent));
   for (const end of ends) {
     const a = ctx.board().agents.get(end.agent);

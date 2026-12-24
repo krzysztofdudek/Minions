@@ -285,6 +285,6 @@ export function markDoorStart(ctx) {
   const dir = ctx.repoDir(b.product, { quiet: true });
   const branch = b.branchOf(b.product);
   const commit = dir && branch ? revParse(dir, `refs/heads/${branch}`) : null;
-  ctx.append([{ do: 'door.start', commit: commit ?? undefined }]);
+  ctx.append([{ do: 'door.start', commit: commit ?? undefined, by: 'engine' }]);
   return `the rule that work stands under an agreed requirement holds from now${commit ? ` (${branch} at ${commit.slice(0, 7)})` : ''}: cards in work finish as they are`;
 }
