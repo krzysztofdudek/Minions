@@ -29,7 +29,7 @@ const WORKED_OUT = new Set([
   // two acts that bring lines of a source are both kept, matched by their words
   'copies', 'context', 'overrides',
   // what is left to do about an answer, and the tick that waits for a card
-  'owes', 'tickAfter', 'askedUntil', 'reopened', 'owedAt',
+  'owes', 'filed', 'tickAfter', 'askedUntil', 'reopened', 'owedAt',
   // that a thing waits for a person, and the questions that were passed on to one
   'waits', 'joined',
 ]);

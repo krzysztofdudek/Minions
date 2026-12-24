@@ -71,6 +71,24 @@ test('what he said to a tick in his own words stays until a card is filed for wh
   assert.deepEqual(questions(e), ['questions/0/4.json']);
 }));
 
+test('the tick he answered in his own words waits for every card filed from that answer, and is asked for again once the last of them is done', withEnv(onTrial, (e) => {
+  const page = shop(e);
+  e.ok(['tag', 'spring', '--title', 'Spring', '--c', '[owner] it looks right', ...YES]);
+  e.ok(['edit', page, '--tag', 'spring', ...YES]);
+  e.ok(['done', page, '--note', 'made', ...YES]);
+  e.ok(['ask', 'Does the spring page look right?', ...TWO_WAYS, '--tag', 'spring']);
+  const said = 'the title is too small and the colour is wrong';
+  e.ok(['answer', 'Q1', said, '--words', said], AT_LEAD);
+  const filed = (what) => e.ok(['add', what, '--result', 'record', '--plain', 'It is.', '--why', 'he said so', '--from', 'Q1', ...YES]).match(/^(\d+) /m)[1];
+  const waiting = [filed('a bigger title'), filed('another colour'), filed('a wider page')];
+  for (const card of waiting) {
+    assert.doesNotMatch(e.ok(['next']), /the owner's tick/, `card ${card} is still to be done`);
+    e.ok(['done', card, '--note', 'made', ...YES]);
+  }
+  assert.match(e.ok(['next']), /the tag spring waits for the owner's tick/);
+  assert.deepEqual(questions(e), []);
+}));
+
 test('an answer against the default the work went on with stays, with a move, until a card is filed for what must be undone or whoever leads the board says that nothing is', withEnv(onTrial, (e) => {
   const page = shop(e);
   const against = (no) => {
