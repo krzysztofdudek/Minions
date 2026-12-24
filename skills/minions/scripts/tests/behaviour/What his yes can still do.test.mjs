@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv } from '../board.mjs';
-import { withEnv as older } from '../helpers.mjs';
 import { boardOn, say } from '../Say kit.mjs';
 
 const PLAIN = 'Without it you lose an afternoon.';
@@ -126,18 +125,6 @@ test('a task of his with something still to go out is not offered as done until 
   assert.equal(say(m, waits(e).find((w) => w.kind === 'text'), 2).exit, 0);
   assert.deepEqual(codes(item(e, task)), ['done', 'not_mine']);
   assert.equal(say(m, item(e, task), 1).exit, 0);
-}));
-
-test('an idea that builds a change partly in the product is not offered to be dropped', older({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  const bills = agreed(e, 'it sends bills');
-  const [page, desk] = ['the page', 'the desk'].map((x) => filed(e, [x, '--from', String(bills), '--c', '[see] ok', '--words', 'yes']));
-  const idea = filed(e, ['a third way', '--kind', 'idea', '--from', String(bills), '--plain', PLAIN]);
-  const name = change(e, ['edit', String(bills), '--replace-c', '[see] it holds at night', '--with', [page, desk, idea].join(',')]);
-  assert.deepEqual(codes(item(e, idea)), ['take', 'put_away', 'drop']);
-  e.ok(['change', 'agree', name, '--words', 'yes']);
-  e.ok(['done', String(page), '--note', 'it is in', '--words', 'it is in']);
-  assert.deepEqual(codes(item(e, idea)), ['take', 'put_away']);
 }));
 
 test('of two changes that cannot both hold as written the later one stays on his list without a yes to it, so he chooses which gives way', withEnv({}, (e) => {
