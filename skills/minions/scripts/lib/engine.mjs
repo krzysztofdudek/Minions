@@ -682,7 +682,7 @@ export class Tick {
       const here = !this.ctx.repoDir(p.repo, { quiet: true });
       let batch;
       try {
-        batch = dispatch(this.ctx, p.cards, { here }).batch;
+        batch = dispatch(this.ctx, p.cards, { here, engine: true }).batch;
       } catch (e) {
         freeSeat(this.ctx.env, seat);
         if (!(e instanceof Refusal)) throw e;
@@ -694,6 +694,10 @@ export class Tick {
         }
         this.say(`could not dispatch ${p.cards.map((c) => c.no).join(' ')}: ${e.message}`);
         this.blocked = e.message;
+        return;
+      }
+      if (!batch) {
+        freeSeat(this.ctx.env, seat);
         return;
       }
       this.say(`B${batch.no} dispatched: ${plural(p.cards.length, 'card')}`);

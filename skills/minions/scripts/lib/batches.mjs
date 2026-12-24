@@ -33,7 +33,7 @@ import { forceText, lackText, rewriteLines, tellReadAgain, readingAgainKeys, cha
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { engineDriver, engineStartsText } from './engine.mjs';
 import { turnText } from './turns.mjs';
-import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingeringThreadOf } from './runners.mjs';
+import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingeringThreadOf, appendStart } from './runners.mjs';
 import { gatesAfter } from './gates.mjs';
 import { dropBranch, keepCommits, onNoOtherBranch, keptText, refsText, staysText } from './branches.mjs';
 import { CHANGELOG, noCardLine, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
@@ -189,7 +189,7 @@ export function refuseBlocked(ctx, c, bl) {
   if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => blockerText(x)).join(', ')}`, ctx.cmd(`show ${bl[0].card ? bl[0].card.no : bl[0].question ? 'Q' + bl[0].question.no : c.no}`));
 }
 
-export function dispatch(ctx, cards, { worker, model, here, bring, force, carrier } = {}) {
+export function dispatch(ctx, cards, { worker, model, here, bring, force, carrier, engine = false } = {}) {
   cards = cards.map((c) => ctx.board().cards.get(c.id) ?? c);
   const b = ctx.board();
   carrier = carrierArg(ctx, carrier);
@@ -265,7 +265,8 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   const t = here ? null : freshTarget(ctx, repoDir, { repo });
   if (t && !t.tip) throw noTarget(ctx, t, repoDir);
   const seen = b.n;
-  const [ev] = ctx.append([(prev, nextNo, takeBack) => {
+  // the engine takes no card on a stopped board or once it is off
+  const [ev] = (engine ? appendStart.bind(null, ctx) : (items, check) => ctx.append(items, undefined, { check }))([(prev, nextNo, takeBack) => {
     const no = nextNo('batch');
     const w = worker ?? `w${no}`;
     if (bring) {
@@ -291,7 +292,8 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
     const rules = b.decisionsFor('worker', cards);
     const built = { decisions: [...rules.boundaries, ...rules.rules].map((d) => d.id), defaults: b.defaultsFor(cards).map((q) => q.id) };
     return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, machine: b.mode === 'shared' && worktree ? machineName(ctx.env) : undefined, here: !!here, own: own || undefined, snapshot: own ? folderSnapshot(matter ? worktree : ctx.root) : undefined, bring: bring || undefined, on: on?.id, on_tip: on?.tip ?? undefined, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined, carrier: carrier ?? undefined };
-  }], undefined, { check: (now) => refuseTakenSince(ctx, seen, now, cards) });
+  }], (now) => refuseTakenSince(ctx, seen, now, cards));
+  if (!ev) return { batch: null, lines };
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
   firstCheckout(ctx, batch, repoDir);

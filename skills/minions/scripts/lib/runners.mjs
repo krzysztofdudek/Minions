@@ -431,10 +431,10 @@ export const AGENT_TOKEN = '{agent-number}';
 
 // The last look before the engine starts anything, on the board as it stands under the record's lock, where a stop and `engine off` are written too:
 // whatever step began before them, nothing starts after them
-export function appendStart(ctx, items) {
+export function appendStart(ctx, items, check) {
   let now = null;
   const guarded = (item) => (...at) => (!now.engine.on || now.paused ? null : typeof item === 'function' ? item(...at) : item);
-  return ctx.append(items.map(guarded), undefined, { check: (b) => { now = b; } });
+  return ctx.append(items.map(guarded), undefined, { check: (b) => { check?.(b); now = b; } });
 }
 
 // what has no number of its own is made once, however often the act is worked out again

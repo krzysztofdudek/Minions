@@ -137,6 +137,7 @@ for (const [given, during] of [
     asked();
     assert.doesNotMatch(said, /started on/);
     assert.deepEqual(agentsOf(two), []);
+    assert.deepEqual(columns(two), [['The window opens (criterion 1)', 'ready']], 'and takes no card');
     two.ok('stop', '--hard', ...WORDS);
   }));
 }
