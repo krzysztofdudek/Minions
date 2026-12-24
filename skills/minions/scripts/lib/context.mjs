@@ -220,7 +220,7 @@ export class Ctx {
     const list = Array.isArray(items) ? items : [items];
     const read = this.readBefore(list);
     const held = this.heldChanges();
-    const ofMachine = list.every((e) => e?.do === 'config' && isOfMachine(e.key));
+    const ofMachine = list.every((e) => e?.do === 'engine' || (e?.do === 'config' && isOfMachine(e.key)));
     const evs = this.write((latest) => (check?.(latest()), list), who, { here, ofMachine });
     if (evs.length) this.wrote = true;
     else this.invalidate();

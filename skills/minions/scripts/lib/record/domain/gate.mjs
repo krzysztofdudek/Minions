@@ -15,13 +15,13 @@ const BOARD_ACTS = [
   'answer', 'answer.act', 'answer.read', 'branch.set', 'card.accept', 'card.add', 'card.agree', 'card.carry', 'card.changelog', 'card.confirm', 'card.consider', 'card.cut', 'card.demote', 'card.done', 'card.edit',
   'card.finding', 'card.form', 'card.home', 'card.mark', 'card.priority', 'card.rank', 'card.return', 'card.see', 'card.source', 'card.under', 'change', 'change.account', 'change.agree', 'change.apply', 'change.cut',
   'change.drop', 'change.hold', 'change.join', 'change.part', 'change.rewrite', 'ci', 'ci.seen', 'clone', 'close', 'config', 'criterion.tests', 'decision', 'door.start', 'duty', 'duty.agree', 'duty.done', 'duty.edit',
-  'duty.skip', 'engine', 'exhibit', 'fine', 'gate.over', 'goal', 'init', 'later', 'number', 'numbers.hand', 'numbers.take', 'outside.take', 'outside.taken', 'owed.line', 'pause', 'phrase', 'probe.add', 'probe.attach',
+  'duty.skip', 'exhibit', 'fine', 'gate.over', 'goal', 'init', 'later', 'number', 'numbers.hand', 'numbers.take', 'outside.take', 'outside.taken', 'owed.line', 'pause', 'phrase', 'probe.add', 'probe.attach',
   'probe.detach', 'probe.repair', 'probe.retire', 'probe.unretire', 'prune', 'prune.accept', 'prune.drop', 'prune.knock', 'prune.lift', 'prune.outside', 'question', 'quote', 'ref.state', 'release', 'renumber', 'seen',
   'series', 'share', 'source.context', 'source.copy', 'source.override', 'source.under', 'tag', 'tick', 'trace', 'withdraw',
 ];
 const WORK_ACTS = [
   'agent.end', 'agent.gone', 'agent.resume', 'agent.start', 'answer.taken', 'batch.adopt', 'batch.cancel', 'batch.fail', 'batch.green', 'batch.join', 'batch.keep', 'batch.land', 'batch.landing', 'batch.mark', 'batch.open',
-  'batch.pr', 'batch.report', 'batch.retry', 'batch.revert', 'batch.reverting', 'batch.stand', 'batch.sweep', 'batch.takeover', 'batch.unreverting', 'batch.unshown', 'finding.end', 'gate', 'lead.close', 'lead.open',
+  'batch.pr', 'batch.report', 'batch.retry', 'batch.revert', 'batch.reverting', 'batch.stand', 'batch.sweep', 'batch.takeover', 'batch.unreverting', 'batch.unshown', 'engine', 'finding.end', 'gate', 'lead.close', 'lead.open',
   'pr.blind', 'pr.seen', 'pr.wake', 'push', 'push.held', 'remote.down', 'remote.up', 'review.code', 'review.open', 'review.settle', 'review.verdict', 'run', 'run.end', 'runner.fail', 'sift', 'visit.checkout',
 ];
 // the name of each act, and whether it is about the work of one machine

@@ -97,10 +97,6 @@ function markerFiles(f) {
   return [...new Set(found.map((m) => m.replace(/:\d+$/, '')))];
 }
 
-export function engineApplies(state, e) {
-  return e.by !== 'engine' || (!!state.on && !state.machine);
-}
-
 const SHARED = new Set(['run', 'run.end']);
 // The owner's acts are read on every machine of the board. Of one that is about the work of one machine they say that he did it, when and in which words.
 // The record refuses such an act with more than that (lib/record/domain/gate.mjs), and one that is on neither list.
@@ -255,7 +251,7 @@ export class Board {
     this.dups = [];
     this.series = new Map();
     this.loopedParents = new Set();
-    this.engine = { on: false, at: null, machine: null };
+    this.engine = { on: false, at: null };
     this.paused = null;
     this.landing = new Set();
     this.ownerActs = [];
@@ -5094,10 +5090,9 @@ const HANDLERS = {
     if (e.taken) r.taken = true;
   },
   engine(b, e) {
-    if (!engineApplies(b.engine, e)) return;
     // switched off a second time: since when, by whom and why stay those of the first
     if (!e.on && !b.engine.on && b.engine.at) return;
-    b.engine = { on: !!e.on, at: e.at, n: e.n, machine: e.machine ?? null, ...(e.on ? {} : { by: e.by ?? null, why: e.why ?? null }) };
+    b.engine = { on: !!e.on, at: e.at, n: e.n, ...(e.on ? {} : { by: e.by ?? null, why: e.why ?? null }) };
   },
   // a hard stop after a soft one keeps the moment the board stopped, so its start still finds every agent either one ended
   pause(b, e) {

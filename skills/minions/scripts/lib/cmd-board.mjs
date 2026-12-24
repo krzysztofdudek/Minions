@@ -391,12 +391,13 @@ export function cmdEngine(ctx) {
     if (removedRunnerLine(ctx)) throw new Refusal(`${removedRunnerLine(ctx)}; the engine stays off`, ctx.cmd(SWITCH));
   }
   if (v === 'off') return engineOff(ctx, b);
-  const machine = machineName(ctx.env);
-  const moved = b.engine.on && b.engine.machine && b.engine.machine !== machine ? b.engine.machine : null;
-  if (!b.engine.on || b.engine.machine !== machine) ctx.append([{ do: 'engine', on: true, machine }]);
+  // a record of entries is one for all its clones and only one of them gives the numbers: there the act names the machine that takes them over
+  const entries = b.mode === 'shared' && !isPresent(ctx.root);
+  const numbers = entries && (b.numbering?.pending?.writer ?? b.numbering?.writer) !== writerId(ctx.root);
+  if (!b.engine.on || numbers) ctx.append([{ do: 'engine', on: true, ...(entries ? { machine: machineName(ctx.env) } : {}) }]);
   const day = markDoorStart(ctx);
   const swept = sweepT3Checkouts(ctx);
-  ctx.out(`engine on${moved ? `: moved here from ${moved}` : ''}${b.mode === 'shared' ? ` · driven on ${machine}` : ''}: it runs while ${ctx.m} hub runs`);
+  ctx.out(`engine on${b.mode === 'shared' ? ' on this machine' : ''}: it runs while ${ctx.m} hub runs`);
   if (swept && (swept.removed || swept.stays)) ctx.out(sweptText(swept));
   if (day) ctx.out(day);
 }

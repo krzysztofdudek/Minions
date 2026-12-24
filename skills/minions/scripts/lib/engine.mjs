@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { obeyBoardStop } from './halting.mjs';
 import { matterBatch } from './ownfolder.mjs';
 import { Worker } from 'node:worker_threads';
 import path from 'node:path';
@@ -720,16 +721,6 @@ export class Tick {
   // each yield stands between two steps: the engine's loop looks there whether it was told to stop, and a round ended there runs its finally.
   // No yield stands where a lock or a seat is held
   *run() {
-    this.claim();
-    const away = drivenElsewhere(this.b, this.ctx.env);
-    if (away) {
-      reconcileRuns(this.ctx);
-      for (const e of reconcileAgents(this.ctx)) {
-        this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
-        if (e.note) this.say(e.note);
-      }
-      return { done: this.done, started: 0, stop: 'elsewhere', machine: away };
-    }
     beginRound(this.ctx);
     try {
       return yield* this.round();
@@ -737,14 +728,6 @@ export class Tick {
       endRound(this.ctx, this.lander?.busy);
       if (!this.full) leaveLine(this.ctx.env, this.ctx.root);
     }
-  }
-
-  claim() {
-    const b = this.b;
-    if (b.mode !== 'shared' || !b.engine.on || b.engine.machine) return;
-    const machine = machineName(this.ctx.env);
-    this.ctx.append([{ do: 'engine', on: true, machine }]);
-    this.say(`the engine of this shared board is driven on ${machine}: the record named no machine`);
   }
 
   *lands({ sweeps = true } = {}) {
@@ -848,6 +831,7 @@ export class Tick {
     const given = giveNumbers(this.ctx);
     if (given.length) this.say(`numbered: ${given.join(', ')}`);
     this.reconcile();
+    for (const line of obeyBoardStop(this.ctx)) this.say(line);
     this.leftovers();
     this.withdrawOwnAsked();
     this.withdrawStanding();
@@ -949,11 +933,6 @@ async function engineRound(ctx, lander, sweeper, ends, log) {
   }
 }
 
-export function drivenElsewhere(b, env = process.env) {
-  if (b.mode !== 'shared' || !b.engine.on || !b.engine.machine) return null;
-  return b.engine.machine === machineName(env) ? null : b.engine.machine;
-}
-
 export function engineLockDir(root) {
   return path.join(root, '.minions', 'local', 'engine.lock');
 }
@@ -1004,8 +983,8 @@ export function startedList(env) {
   return out;
 }
 
-export function engineStartsText(ctx, b, what) {
-  if (engineDriver(ctx.root) || drivenElsewhere(b, ctx.env)) return `the engine starts its ${what} on its next round`;
+export function engineStartsText(ctx, what) {
+  if (engineDriver(ctx.root)) return `the engine starts its ${what} on its next round`;
   return `the engine is on, but no hub drives it now: its ${what} starts only once one does (${ctx.m} hub)`;
 }
 
@@ -1058,7 +1037,6 @@ function enginePass(root, { log = () => {} } = {}) {
   const r = engineTick(ctx);
   leaveLine(ctx.env, root);
   r.done.forEach((l) => log(l));
-  if (r.stop === 'elsewhere') log(elsewhereText(r.machine));
   return r;
 }
 
@@ -1084,7 +1062,6 @@ export async function engineLoop(root, { log = () => {}, signal, parent, parentP
   let running = false;
   let stopped = false;
   let paused = false;
-  let lastStop = null;
   const watchers = [];
   const tick = async () => {
     if (stopped || paused) return;
@@ -1099,13 +1076,10 @@ export async function engineLoop(root, { log = () => {}, signal, parent, parentP
     }
     running = true;
     try {
-      const r = await engineRound(engineCtx(root, process.env, { keep: true }), lander, sweeper, () => {
+      await engineRound(engineCtx(root, process.env, { keep: true }), lander, sweeper, () => {
         if (parent && !pidAlive(parent)) stop();
         return stopped || paused;
       }, log);
-      const said = r?.stop === 'elsewhere' ? elsewhereText(r.machine) : null;
-      if (said && said !== lastStop) log(said);
-      lastStop = said;
     } catch (e) {
       log(`engine: ${e.message}`);
     }
@@ -1214,10 +1188,6 @@ export function cmdEngineLoop(ctx) {
   const log = (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`);
   if (ctx.args.bool('once')) return enginePass(root, { log });
   return engineLoop(root, { parent, parentPipe: ctx.args.bool('parent-pipe') ? process.stdin : null, via: ctx.args.get('via') ?? null, url: ctx.args.get('url') ?? null, log });
-}
-
-function elsewhereText(machine) {
-  return `the engine of this shared board runs on ${machine}: this machine does not drive it; the session that leads the board moves it here (engine on)`;
 }
 
 function repoKeys(b) {

@@ -31,7 +31,7 @@ import { notIntegratedLine } from './health.mjs';
 import { isProposal, carriedText, twoCarriersText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, changeCards, changeParts } from './state.mjs';
 import { forceText, lackText, rewriteLines, tellReadAgain, readingAgainKeys, changesOfCard } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
-import { engineDriver, drivenElsewhere, engineStartsText } from './engine.mjs';
+import { engineDriver, engineStartsText } from './engine.mjs';
 import { turnText } from './turns.mjs';
 import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingeringThreadOf } from './runners.mjs';
 import { gatesAfter } from './gates.mjs';
@@ -2624,7 +2624,7 @@ function endSweepFolder(ctx, repoDir, wt) {
 // an engine driven on another machine lands no batch whose checkout is here, so the report lands it
 export function engineLands(ctx, repo = null) {
   const b = ctx.board();
-  return !!b.engine.on && !!b.config.get('land.auto') && !deliversPr(b, repo) && !!engineDriver(ctx.root) && !drivenElsewhere(b, ctx.env);
+  return !!b.engine.on && !!b.config.get('land.auto') && !deliversPr(b, repo) && !!engineDriver(ctx.root);
 }
 
 // while the landing runs, its area stays held: a card of that area must not start from the code without this landing
@@ -3951,7 +3951,7 @@ export function takeover(ctx, batch, { worker, model, why, hand = false, carrier
   const head = `B${x.no} taken over by ${w} · cards ${cardsNos(b.cardsOf(x.active))} · ${waitsForCheckout(x) ? "waits for its worker's checkout" : x.worktree}`;
   const told = (lines) => (remade ? [lines[0], remade, ...lines.slice(1)] : lines);
   if (nb.engine.on && !hand) {
-    return told([head, `${engineStartsText(ctx, nb, `worker ${w}`)}: raise no agent for it yourself; to have a helper this session raises carry it, take it over with --hand instead`]);
+    return told([head, `${engineStartsText(ctx, `worker ${w}`)}: raise no agent for it yourself; to have a helper this session raises carry it, take it over with --hand instead`]);
   }
   return told(spawnLines(ctx, {
     head, model, cards: b.cardsOf(x.active), role: 'worker', lbl: `B${x.no}`, dir: x.worktree,

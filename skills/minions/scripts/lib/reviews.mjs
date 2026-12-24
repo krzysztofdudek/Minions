@@ -330,7 +330,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   const r = ctx.board().reviews.get(ev.id);
   const cards = [...d.batches.flatMap((x) => b.cardsOf(x.active)), ...d.looks];
   const head = `V${r.no} open: the debt of ${plural(d.batches.length, 'batch', 'batches')} (${plural(d.cards - d.looks.length, 'card')}, ${plural(d.lines, 'line')})${d.looks.length ? ` and ${plural(d.looks.length, 'card')} outside them that ${d.looks.length > 1 ? 'wait' : 'waits'} for a look` : ''} · reviewer ${r.reviewer} · ${r.worktree}`;
-  const lines = byEngine && !engine ? [head, `${engineStartsText(ctx, b, 'reviewer')}: raise no agent for it yourself`] : spawnLines(ctx, { head, model, cards, role: 'reviewer', lbl: `V${r.no}`, prompt: reviewerPrompt(ctx, r, code, d.batches) });
+  const lines = byEngine && !engine ? [head, `${engineStartsText(ctx, 'reviewer')}: raise no agent for it yourself`] : spawnLines(ctx, { head, model, cards, role: 'reviewer', lbl: `V${r.no}`, prompt: reviewerPrompt(ctx, r, code, d.batches) });
   if (t?.unfetched) lines.splice(1, 0, `git could not fetch ${t.branch} from ${t.remote} (${t.unfetched}): the review opens on ${t.name} as fetched before, at ${short(to)}`);
   return Object.assign(lines, { review: r, code });
 }
