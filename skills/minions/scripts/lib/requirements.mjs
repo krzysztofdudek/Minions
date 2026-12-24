@@ -6,6 +6,7 @@ import { byRank, isProposal } from './state.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { proposeChange, waitsAsProposal, replayArgv, touchOf, touchLines, countsText, inChange, addPart } from './changes.mjs';
 import { pruningMark, untilWords } from './agreed.mjs';
+import { pruningInWay } from './yes.mjs';
 import { linesText, copyOf } from './sources.mjs';
 import { proposalSay } from './foryou.mjs';
 import { deliveryJson } from './cmd-board.mjs';
@@ -103,6 +104,10 @@ function putInForce(ctx, list, group) {
   if (read !== undefined) {
     if (list.length > 1) throw new Refusal(`--read names the text of one pruning: put that one in force alone; ${NONE}`, ctx.cmd('owner'));
     if (String(read).trim() !== pruningMark(ctx.board(), list[0])) throw new Refusal(`X${list[0].no} does not read as he read it; ${NONE}`, `do: show it to him as it reads now (${ctx.cmd('owner')}) and record his yes to that`);
+  }
+  for (const p of list) {
+    const inWay = pruningInWay(ctx.board(), p);
+    if (inWay) throw new Refusal(`X${p.no} cannot be put in force: ${inWay.why}; ${NONE}`, inWay.step ? `do: ${inWay.step}: ${ctx.cmd(inWay.args)}` : ctx.cmd(inWay.args));
   }
   ctx.requireOwner('prune', list.length > 1 ? `putting ${list.map((p) => `X${p.no}`).join(' ')} in force` : `putting X${list[0].no} in force`);
   ctx.append([list.length > 1 || group ? { do: 'prune.accept', prunings: list.map((p) => p.id), group: group ?? undefined } : { do: 'prune.accept', pruning: list[0].id }]);

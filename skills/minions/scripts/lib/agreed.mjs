@@ -1,5 +1,5 @@
 import { agreedShown, changeParts, partBase } from './state.mjs';
-import { compareNos } from './ids.mjs';
+import { compareNos, parseLabel } from './ids.mjs';
 import { markOf } from './print.mjs';
 import { leaves, textOf } from './rebase.mjs';
 
@@ -10,7 +10,7 @@ import { leaves, textOf } from './rebase.mjs';
 //   of       requirement, card, tag or rule: what the part is about
 //   title    what that is called, null for a rule
 //   before   its text as it holds now, and after, as it holds with his yes, each { title, plain, criteria, doc }; null where there is none. A rule has its text in plain
-//   says     what of the part stands in no text: the reason, what takes its place, how long it lasts. Of a pruning first what goes, in its own words
+//   says     what of the part stands in no text: the reason, what takes its place, whom a rule reaches and until when, as it holds now and as it would. Of a pruning first what goes, in its own words
 
 const ROLES = { all: 'everybody', lead: 'the lead', worker: 'every worker', reviewer: 'every reviewer' };
 const GROUND = { card: 'card', tag: 'the tag', area: 'the area', ref: 'the reference' };
@@ -60,17 +60,42 @@ const held = ({ scope, until, boundary, accepts }) => [
   scope ? `It holds for ${scopeText(scope)}` : null, until ? `It holds ${until}` : null, boundary ? 'No other rule holds against it' : null, accepts ? `It lets in by itself what is ${accepts}` : null,
 ];
 
+const standing = (b, d) => ({ scope: b.scopeCardNumbers(d.scope), until: d.until ? untilWords(b, d.until) : null, boundary: !!d.boundary, accepts: d.accepts ?? null });
+const reach = ({ scope, until, boundary }) => `for ${scopeText(scope)}${until ? `, ${until},` : ''}${boundary ? ' and above every other rule' : ''}`.replace(/,$/, '');
+const sameReach = (x, y) => reach(x) === reach(y);
+
+// whom a rule reaches, until when and whether it stands above the others, as it holds now and as it would: nothing of it stands in the texts before and after
+function turns(b, olds, now) {
+  const were = olds.map((d) => ({ d, ...standing(b, d) }));
+  const one = were.every((x) => sameReach(x, were[0]));
+  const before = one ? [`Until now it held ${reach(were[0])}`] : were.map((x) => `Until now “${x.d.text}” held ${reach(x)}`);
+  const letIn = were.filter((x) => x.accepts && x.accepts !== now?.accepts).map((x) => `Until now it let in by itself what is ${x.accepts}`);
+  if (!now) return sentences([...before, ...letIn]);
+  if (one && sameReach(were[0], now)) return sentences([...held(now), ...letIn]);
+  const ends = !now.until && were.some((x) => x.until) ? ', with no end' : '';
+  const falls = !now.boundary && were.some((x) => x.boundary) ? `${ends ? ' and' : ','} no longer above the other rules` : '';
+  const after = `rom now on ${reach(now)}${ends}${falls}`;
+  return sentences([...(one ? [`${before[0]}; f${after}`] : [...before, `F${after}`]), now.accepts ? `It lets in by itself what is ${now.accepts}` : null, ...letIn]);
+}
+
 function rule(b, olds, text, more) {
   const before = olds.length ? ruleSays(olds.map((d) => d.text).join('\n\n')) : null;
   const what = text === null ? 'retires' : before ? 'rewords' : 'adds';
-  return [part({ what, of: 'rule', before, after: text === null ? null : ruleSays(text), says: text === null ? null : sentences(held(more)) })];
+  return [part({ what, of: 'rule', before, after: text === null ? null : ruleSays(text), says: before ? turns(b, olds, text === null ? null : more) : sentences(held(more)) })];
 }
 
 function rulePart(b, p) {
   const d = b.decisions.get(p.decision);
   if (!d) return [];
   const olds = d.replaces.map((id) => b.decisions.get(id)).filter(Boolean);
-  return rule(b, olds, b.endsWithNothing(d) ? null : d.text, { scope: b.scopeCardNumbers(d.scope), until: d.until ? untilWords(b, d.until) : null, boundary: d.boundary, accepts: d.accepts });
+  return rule(b, olds, b.endsWithNothing(d) ? null : d.text, standing(b, d));
+}
+
+// `--until` as it was typed, kept as a rule keeps it
+function untilTyped(b, typed) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(typed)) return `date:${typed}`;
+  const label = parseLabel(typed);
+  return (label?.kind === 'card' ? b.findLabel(label)?.id : null) ?? `tag:${typed}`;
 }
 
 // a change of a rule above keeps the command it was proposed with, which is made again when it is applied
@@ -83,7 +108,7 @@ function ruleAbove(b, ch) {
   const [old] = olds;
   const kept = olds.length === 1 && old.until ? untilWords(b, old.until) : null;
   return rule(b, olds, text, {
-    scope: b.scopeCardNumbers(verb === 'overturn' ? old?.scope : ch.scope), until: flag('until') ? `until ${flag('until')}` : kept,
+    scope: b.scopeCardNumbers(verb === 'overturn' ? old?.scope : ch.scope), until: flag('until') ? untilWords(b, untilTyped(b, flag('until'))) : kept,
     boundary: verb === 'overturn' ? !!old?.boundary : rest.includes('--boundary'), accepts: verb === 'overturn' ? null : flag('accepts') ?? (olds.length === 1 ? old.accepts : null),
   });
 }

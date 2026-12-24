@@ -134,11 +134,11 @@ function cardOptions(b, it, c) {
   const away = ['put_away', 'Put it away', ['put away', ref], `puts away ${it_}`];
   if (it.kind === 'look') return written(it, [['looked', 'I have looked', ['looked', ref], `marks ${it_} as looked at`], notYet(it)]);
   if (it.kind === 'task') {
-    const mine = it.proposed ? ['take', 'Take it', ['accept', ref], `makes ${it_} your task`] : ['done', 'Done', ['done', ref], `marks ${it_} as done`];
-    return written(it, [mine, ['not_mine', 'Not mine', ['drop', ref], `drops ${it_}`]]);
+    const mine = it.proposed ? [['take', 'Take it', ['accept', ref], `makes ${it_} your task`]] : it.finishable ? [['done', 'Done', ['done', ref], `marks ${it_} as done`]] : [];
+    return written(it, [...mine, ['not_mine', 'Not mine', ['drop', ref], `drops ${it_}`]]);
   }
-  if (isRequirement(c)) return written(it, [...(it.takeable ? [['approve', 'Approve it', ['agree', ref], `agrees ${it_}`]] : []), away, drop]);
-  return written(it, [...(it.takeable ? [['take', 'Take it in', ['accept', ref], `lets ${it_} into work`]] : []), away, drop]);
+  if (isRequirement(c)) return written(it, [...(it.takeable ? [['approve', 'Approve it', ['agree', ref], `agrees ${it_}`]] : []), away, ...(it.droppable ? [drop] : [])]);
+  return written(it, [...(it.takeable ? [['take', 'Take it in', ['accept', ref], `lets ${it_} into work`]] : []), away, ...(it.droppable ? [drop] : [])]);
 }
 
 const kindOf = (b, it) => {
@@ -187,7 +187,7 @@ function shownOf(b, it) {
   if (tooLargeForPage(approves)) return whole({ ...words, context: `${words.context} ${NOT_HERE}` });
   return whole({
     ...words, approves,
-    options: written(it, [['approve', 'Approve it', ['agree', ref], `agrees ${what}`], notYet(it), ...(it.droppable ? [['drop', 'Drop it', ['drop', ref], `drops ${what}`]] : [])]),
+    options: written(it, [...(it.agreeable === false ? [] : [['approve', 'Approve it', ['agree', ref], `agrees ${what}`]]), notYet(it), ...(it.droppable ? [['drop', 'Drop it', ['drop', ref], `drops ${what}`]] : [])]),
   });
 }
 

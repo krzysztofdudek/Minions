@@ -9,6 +9,7 @@ import { namedOn } from './ending.mjs';
 import * as B from './cmd-board.mjs';
 import * as R from './requirements.mjs';
 import { changeMark } from './agreed.mjs';
+import { changeInWay } from './yes.mjs';
 import { siftChange, siftedLines, siftedJson } from './sift.mjs';
 import { candidatesOf, candidateLines, candidatesJson } from './candidates.mjs';
 import { ANSWERS, accountOf, unanswered, candidateName, answerText, accountLines, accountJson } from './account.mjs';
@@ -222,17 +223,24 @@ export function refuseReplacedInPart(ctx, ch, olds) {
   }
 }
 
-// one yes that agrees several changes at once takes no two of them that replace the same rule
-export function refuseSameRule(ctx, changes) {
-  const b = ctx.board();
+// one yes that agrees several changes at once takes no two of them that replace the same rule: the first two that do, with the rule, or null
+export function twiceReplaced(b, changes) {
   const taken = new Map();
   for (const ch of changes) {
     for (const old of rulesOfParts(b, ch)) {
       const first = taken.get(old.id);
-      if (first && first !== ch) throw new Refusal(`C${first.no} and C${ch.no} both replace or end D${old.no}, and a rule is replaced once: agree one and drop the other; ${NONE}`, ctx.cmd(`show C${first.no}`));
+      if (first && first !== ch) return { first, ch, old };
       taken.set(old.id, ch);
     }
   }
+  return null;
+}
+
+export function refuseSameRule(ctx, changes) {
+  const twice = twiceReplaced(ctx.board(), changes);
+  if (!twice) return;
+  const { first, ch, old } = twice;
+  throw new Refusal(`C${first.no} and C${ch.no} both replace or end D${old.no}, and a rule is replaced once: agree one and drop the other; ${NONE}`, ctx.cmd(`show C${first.no}`));
 }
 
 const addsWords = (base, set) => leaves(base, set).criteria.some((c) => !base.criteria.some((x) => sameWords(x, c)));
@@ -351,7 +359,9 @@ export function refuseOpenNew(ctx, cards) {
   const b = ctx.board();
   for (const c of cards) {
     const ch = [...b.travelling].map((id) => b.changes.get(id)).find((x) => x && x.what === 'new' && x.on === c.id && !x.dropped && !x.inForce);
-    if (ch && !c.accepted) openAccount(ctx, ch, `agreed by accepting requirement ${c.no}, which it brings,`);
+    if (!ch || c.accepted) continue;
+    refuseInWay(ctx, ch);
+    openAccount(ctx, ch, `agreed by accepting requirement ${c.no}, which it brings,`);
   }
 }
 
@@ -485,6 +495,7 @@ export function travelState(b, ch) {
   const lacks = lackText(b, ch);
   if (lacks) parts.push(lacks);
   if (ch.held) parts.push(`waits for its account: the owner's words it was filed with agree it once every candidate is answered`);
+  else if (!agreed && !ch.readAgain?.length && changeInWay(b, ch)) parts.push(`cannot be agreed: ${changeInWay(b, ch).why}`);
   else if (!agreed) parts.push(ch.what === 'new' ? `waits for the owner's yes on requirement ${req?.no}` : "waits for the owner's yes");
   const first = waitsFor(b, ch);
   if (first.length) parts.push(`comes into force after ${first.map((x) => `C${x.no}`).join(' ')}`);
@@ -596,18 +607,27 @@ function openUnder(b, ch, req) {
   return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && !c.landed && !c.done && c.from_cards.includes(req.id) && !ch.cards.includes(c.id)).sort((x, y) => x.no - y.no);
 }
 
-function unplaced(b, ch, p) {
+export function unplaced(b, ch, p) {
   const req = b.cards.get(p.on);
   if (!req || (p.into ?? []).length === 1) return [];
   return openUnder(b, ch, req).filter((c) => !p.place?.[c.id]);
 }
 
-function unplacedRefusal(ctx, b, ch, p, cards) {
+// why cards still to land stand in the way of a part that retires their requirement, and the command that places them
+export function placing(b, ch, p, cards) {
   const req = b.cards.get(p.on);
   const to = (p.into ?? []).map((id) => reqNo(b, id));
   const what = to.length ? `a split of requirement ${req.no} into requirement ${to.join(' ')}` : `retiring requirement ${req.no}`;
-  const fix = to.length ? ctx.cmd(`retire ${req.no} --in C${ch.no} ${to.map((n) => `--into ${n}`).join(' ')} ${cards.map((c) => `--place ${c.no}:<${to.join(' or ')}>`).join(' ')}`) : ctx.cmd(`retire ${req.no} --in C${ch.no} --into <the requirement that carries it on> ${cards.map((c) => `--place ${c.no}:<requirement>`).join(' ')}`);
-  return new Refusal(`${what} would leave card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')}, still to land, under a requirement that promises nothing: each is placed under the requirement that carries its work on; ${NONE}`, `do: ${fix}; or drop ${cards.length > 1 ? 'them' : 'it'}`);
+  const into = to.length ? to.map((n) => `--into ${n}`).join(' ') : '--into <the requirement that carries it on>';
+  return {
+    why: `${what} would leave card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')}, still to land, under a requirement that promises nothing`,
+    args: `retire ${req.no} --in C${ch.no} ${into} ${cards.map((c) => `--place ${c.no}:<${to.length ? to.join(' or ') : 'requirement'}>`).join(' ')}`,
+  };
+}
+
+function unplacedRefusal(ctx, b, ch, p, cards) {
+  const { why, args } = placing(b, ch, p, cards);
+  return new Refusal(`${why}: each is placed under the requirement that carries its work on; ${NONE}`, `do: ${ctx.cmd(args)}; or drop ${cards.length > 1 ? 'them' : 'it'}`);
 }
 
 // which tests named on the criteria of a retired requirement go with them, and which stay with it
@@ -691,7 +711,9 @@ export function waitsAsProposal(ctx, ch) {
 
 function stateText(ch, b) {
   if (ch.travels && b) return travelState(b, ch);
-  if (b && b.overtaken(ch)) return `cannot be applied: ${ch.rules.filter((id) => !b.ruleStands(id)).map((id) => noLonger(b, id)).join('; ')}. Drop it`;
+  const inWay = b && !ch.applied && !ch.dropped ? changeInWay(b, ch) : null;
+  if (inWay && !b.overtaken(ch)) return `cannot be applied: ${inWay.why}${inWay.step ? `; ${inWay.step}` : ''}`;
+  if (inWay) return `cannot be applied: ${ch.rules.filter((id) => !b.ruleStands(id)).map((id) => noLonger(b, id)).join('; ')}. Drop it`;
   if (ch.applied) return `applied by ${ch.applied.by}${ch.applied.words ? ` ("${ch.applied.words}")` : ''} on ${localDay(ch.applied.at)}`;
   if (ch.dropped) return `dropped by ${ch.dropped.by}${ch.dropped.words ? ` ("${ch.dropped.words}")` : ''} on ${localDay(ch.dropped.at)}${ch.dropped.why ? `: ${ch.dropped.why}` : ''}: the earlier text holds`;
   return 'proposed: it waits, and the earlier text holds';
@@ -804,10 +826,6 @@ function replay(ctx, ch) {
 function applyEdit(ctx, ch) {
   const b = ctx.board();
   const card = b.cards.get(ch.on);
-  if (!card || !live(card)) throw new Refusal(`the requirement C${ch.no} changes is no longer on the board; ${NONE}`, ctx.cmd(`change drop C${ch.no} --why "…"`));
-  const agreed = card.agreed ?? card.accepted;
-  if (ch.base != null && agreedText(card) !== ch.base) throw new Refusal(`requirement ${card.no} changed since C${ch.no} was proposed: applied now, it would undo that change without a word. It holds now as "${agreedText(card).split('\n').join(' · ')}"${agreed ? `, agreed ${whose(agreed)}` : ''}; ${NONE}`, `do: drop it and propose the change again on the text as it reads now: ${ctx.cmd(`change drop C${ch.no} --why "requirement ${card.no} changed since"`)}`);
-  openAccount(ctx, ch, 'applied');
   const staleBefore = new Set(below(b, card).filter((c) => b.suspended(c)).map((c) => c.id));
   const carriedBelow = b.dropsCarriedCriteria(card, ch.set);
   const untouched = untouchedUnder(b, b.changes.get(ch.id) ?? ch, card);
@@ -859,8 +877,8 @@ function cmdApply(ctx, ch) {
     }
     throw new Refusal(`${label} is the owner's: it ${{ prune: 'prunes a branch', lift: 'lifts a pruning', edit: 'changes the text of an agreed requirement', rule: 'changes a rule, which only his words change' }[ch.what]}; ${NONE}`, `do: ask him one question with what it touches, and apply it on his yes: ${ctx.cmd(`change apply ${label} --words "<his exact words>"`)}`);
   }
-  if (ch.what === 'rule') refuseReplaced(ctx, (ch.rules ?? []).map((id) => namedOn(ctx.board(), id).thing), { held: true, drop: ch });
-  if (ch.what !== 'edit') openAccount(ctx, ch, 'applied');
+  refuseInWay(ctx, ch);
+  openAccount(ctx, ch, 'applied');
   const before = readingAgainKeys(ctx.board());
   const lines = ch.what === 'edit' ? applyEdit(ctx, ch) : replay(ctx, ch);
   ctx.append([{ do: 'change.apply', change: ch.id }]);
@@ -888,13 +906,17 @@ function cmdDrop(ctx, ch) {
 
 // what the owner's yes on a change that travels with cards needs first: every candidate of its account answered, and every requirement it retires placed
 export function readyToAgree(ctx, ch) {
-  const b = ctx.board();
-  refuseReplaced(ctx, rulesOfParts(b, ch), { held: true, change: ch.id });
+  refuseInWay(ctx, ch);
   openAccount(ctx, ch, 'agreed');
-  for (const p of ch.parts ?? []) {
-    const left = p.what === 'retire' ? unplaced(b, ch, p) : [];
-    if (left.length) throw unplacedRefusal(ctx, b, ch, p, left);
-  }
+}
+
+// his yes is taken only while it can do what it says: his list offers it by the same answer (yes.mjs)
+function refuseInWay(ctx, ch) {
+  const inWay = changeInWay(ctx.board(), ch);
+  if (!inWay) return;
+  if (inWay.rules) refuseReplaced(ctx, inWay.rules.map((id) => namedOn(ctx.board(), id).thing), { held: true, change: ch.id, drop: ch.travels ? null : ch });
+  const move = ctx.cmd(inWay.args);
+  throw new Refusal(`${inWay.why}${inWay.more ?? ''}; ${NONE}`, inWay.step ? `do: ${inWay.step}: ${move}` : move);
 }
 
 function cmdAgree(ctx, ch) {

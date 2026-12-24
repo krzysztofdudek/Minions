@@ -41,6 +41,9 @@ export function ownName(env = process.env) {
   return longName(SCRIPT);
 }
 
+// the acts of his that name the text he was shown
+const YES = new Set(['change.agree', 'prune.accept', 'card.accept']);
+
 export class Ctx {
   constructor({ args, cwd, env, stdin, command, wordsFilter = false }) {
     forgetAnswers();
@@ -242,10 +245,10 @@ export class Ctx {
     };
     return list.map((e) => {
       if (e.do === 'card.edit' && proposed(e.card)) return { ...e, proposed: true };
+      if (!YES.has(e.do) || e.held) return e;
       const b = this.board();
-      if (e.do === 'change.agree' && !e.held) return { ...e, text: changeMark(b, b.changes.get(e.change)) };
+      if (e.do === 'change.agree') return { ...e, text: changeMark(b, b.changes.get(e.change)) };
       if (e.do === 'prune.accept') return { ...e, texts: Object.fromEntries((e.prunings ?? [e.pruning]).map((id) => [id, pruningMark(b, b.prunings.get(id))])) };
-      if (e.do !== 'card.accept') return e;
       const cards = (e.cards ?? []).map(proposed).filter(Boolean);
       const brought = cards.map((c) => [c.id, changeBringing(b, c)]).filter(([, ch]) => ch).map(([id, ch]) => [id, changeMark(b, ch)]);
       return cards.length ? { ...e, texts: Object.fromEntries(cards.map((c) => [c.id, textMark(c)])), ...(brought.length ? { change_texts: Object.fromEntries(brought) } : {}) } : e;

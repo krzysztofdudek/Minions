@@ -15,6 +15,7 @@ import { asksOf, bearerOf, cardMark, NOT_HERE, questionItem, waitOf } from './sh
 import { appendDraft, boardBefore, withRecordLock } from './store.mjs';
 import { writeAtRemote } from './sync.mjs';
 import { leadOf } from './watch.mjs';
+import { changeInWay, pruningInWay } from './yes.mjs';
 import { LockHeld, nowIso, UsageError } from './util.mjs';
 
 // The option a person picked in another program on one thing of the owner's list. The answer is the one the command for that thing makes, drafted whole and then written as
@@ -236,7 +237,10 @@ function refusalOfThing(ctx, call) {
   const said = answeredThing(ctx, call);
   if (said) return { code: 'answered', said, why: `${call.item} has an answer already` };
   const waits = waitingNow(ctx, b, x);
-  if (!waits) return no('gone', `${call.item} waits for nothing any more`, { instead: null });
+  if (!waits) {
+    const inWay = { change: changeInWay, pruning: pruningInWay }[call.label.kind]?.(b, x);
+    return no('gone', inWay ? `${call.item} waits for his yes no more: ${inWay.why}` : `${call.item} waits for nothing any more`, { instead: null });
+  }
   if (waits.print !== call.print) return no('changed', `${call.item} reads otherwise than in this print`, { waits });
   if (!waits.shown.options.length) return no('not-here', NOT_HERE);
   return refusedPick(call, waits.shown.options.length);

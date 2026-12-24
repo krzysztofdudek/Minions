@@ -47,6 +47,7 @@ import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optac
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
 import { changedSinceAgreed, agreedRequirement, carriedText, blockerText, byRank, agreedText, OWN_TESTS, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText, newCriteria, partOn, partBase } from './state.mjs';
 import { earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
+import { partlyIn } from './yes.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, forceRule, lackText, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
 import { accountLines } from './account.mjs';
@@ -2030,9 +2031,7 @@ function settleOnDrop(ctx, cards) {
   const b = ctx.board();
   const stakes = [];
   for (const c of cards) {
-    for (const ch of changesOfCard(b, c)) {
-      const { live, landed } = changeCards(b, ch);
-      if (!landed.length || landed.includes(c)) continue;
+    for (const { ch, live, landed } of partlyIn(b, c)) {
       const x = stakes.find((y) => y.ch === ch) ?? stakes[stakes.push({ ch, live, landed, cards: [] }) - 1];
       x.cards.push(c);
     }
@@ -3257,7 +3256,8 @@ export function cmdTick(ctx) {
     if (card.for === 'owner' && !card.done && !card.landed && idx == null) {
       if (card.mark === 'dropped') throw new Refusal(`card ${card.no} is dropped`, ctx.cmd(`reopen ${card.no} --why "…" --words "…"`));
       refuseUnsent(ctx, card);
-      ctx.append([...(card.accepted ? [] : [{ do: 'card.accept', cards: [card.id] }]), ...(owners.length ? [{ do: 'tick', card: card.id, index: null }] : []), { do: 'card.done', cards: [card.id], note: ctx.who.words }]);
+      // what he had put away comes back with the same words
+      ctx.append([...(card.mark === 'deferred' && card.markBy === 'owner' ? [{ do: 'card.mark', cards: [card.id], state: 'open' }] : []), ...(card.accepted ? [] : [{ do: 'card.accept', cards: [card.id] }]), ...(owners.length ? [{ do: 'tick', card: card.id, index: null }] : []), { do: 'card.done', cards: [card.id], note: ctx.who.words }]);
       ctx.out(`ticked: ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
       return;
     }
