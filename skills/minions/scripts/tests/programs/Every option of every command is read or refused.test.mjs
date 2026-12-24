@@ -7,6 +7,8 @@ import { parseArgs } from '../../lib/args.mjs';
 import { COMMANDS, droppedFlags, flagsOf } from '../../lib/commands.mjs';
 import { codeOf, commitFile, git, script, withEnv, wtOf } from '../board.mjs';
 import { PRESENT } from '../sync-kit.mjs';
+import { ON_TRIAL, sharedBoard } from '../Shared present kit.mjs';
+import '../present.mjs';
 
 // options every command hands to the tool itself, which reads them for all of them
 const OF_THE_TOOL = new Set(['root', 'record', 'by', 'json', 'help', 'version']);
@@ -137,6 +139,15 @@ const shared = (e, n, m) => {
   e.ok(['share', '--words', 'w'], { cwd: dir });
   return dir;
 };
+// {held}: a card that another machine of a shared board carries
+const elsewhere = (e, n, m) => {
+  const onTrial = (how) => (args, opts) => e[how](args, { ...opts, env: { ...opts.env, ...ON_TRIAL.env } });
+  const carries = (one) => {
+    m.held = String(one.files('sweep the floor'));
+    one.ok('carry', m.held, '--carrier', 'x', '--progress', 'progress.md');
+  };
+  return sharedBoard({ ...e, run: onTrial('run'), ok: onTrial('ok'), json: onTrial('json') }, undefined, carries).machines[1].dir;
+};
 const committed = (e, n, m) => {
   const dir = from(shared, e, n, m);
   const repo = path.join(e.base, 'ws');
@@ -196,21 +207,9 @@ const pred = (e, n, m) => {
   approve(e, m);
 };
 const opened = (e, n, m) => { from(pred, e, n, m); e.ok(['pr', m.batch, 'https://forge.example/pull/1']); };
-const waiting = (e, n, m) => { from(reviewed, e, n, m); m.own = true; e.ok(['set', 'land.auto', 'false', '--words', 'w']); approve(e, m); };
-const unreviewed = (e, n, m) => {
-  from(open, e, n, m);
-  m.own = true;
-  e.ok(['mode', 'fast', '--words', 'w']);
-  e.ok(['report', m.batch, '--done', 'all'], { cwd: m.wt });
-};
-// a batch that took lines out of a test, which its reviewer may doubt
-function trimmed(e, n, m) {
-  commitFile(e.dir, 'tests/a.test.mjs', 'one\ntwo\nthree\nfour\n', 'tests');
-  e.ok(['set', 'review.clears', 'true', '--words', 'w']);
-  open(e, n, m);
-  commitFile(m.wt, 'tests/a.test.mjs', 'one\n', 'trim the test');
-  e.ok(['report', m.batch, '--done', 'all'], { cwd: m.wt });
-}
+// under review on a board where nothing lands by itself
+const held = (e, n, m) => { from(reviewed, e, n, m); e.ok(['set', 'land.auto', 'false', '--words', 'w']); };
+const waiting = (e, n, m) => { from(held, e, n, m); approve(e, m); };
 const verdict = (data) => (e, n, m) => {
   from(reviewed, e, n, m);
   m.file = path.join(e.base, 'verdict.json');
@@ -226,11 +225,19 @@ const found = (e, n, m) => {
   m.use = e.card('gate', '[see] shut tight', ['--class', 'critical', '--area', 'gate']);
   gives({ findings: [{ title: 'the hinge', plain: 'It creaks.', why: 'anyone hears it', blocks: true, about: m.use, breaks: { card: m.use, quote: 'shut tight' }, done: ['[see] quiet'] }] })(e, n, m);
 };
-const drifted = gives({ findings: [], drift: [{ question: 'A page changed: keep it?', context: 'The work needs this settled.', options: ['leave it => it stays', 'undo it => it goes back'], recommend: 1, because: 'nothing broke' }] });
-const doubted = (e, n, m) => {
-  trimmed(e, n, m);
-  const d = e.ok(['review', m.batch]);
-  e.ok(['verdict', 'V1', '--code', codeOf(d), '-'], { input: JSON.stringify({ findings: [], flags: [{ flag: m.batch, doubt: 'A test lost lines.' }] }) });
+const drifted = (e, n, m) => {
+  from(held, e, n, m);
+  e.ok(['verdict', 'V1', '--code', m.code, '-'], { input: JSON.stringify({ findings: [], drift: [{ question: 'A page changed: keep it?', context: 'The work needs this settled.', options: ['leave it => it stays', 'undo it => it goes back'], recommend: 1, because: 'nothing broke' }] }) });
+};
+// a landing that took lines out of a test, which the review of the debt doubts
+const doubted = (e, n) => {
+  e.ok(['mode', 'fast', '--words', 'w']);
+  const start = commitFile(e.dir, 'tests/a.test.mjs', 'one\ntwo\nthree\nfour\n', 'tests');
+  e.ok(['set', 'review.clears', 'true', '--words', 'w']);
+  commitFile(e.dir, 'tests/a.test.mjs', 'one\n', 'trim the test');
+  e.ok(['land', '--here', String(n.card), '--since', start]);
+  const code = codeOf(e.ok(['review', '--debt', '--by', 'r1']));
+  e.ok(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ findings: [], flags: [{ flag: 'B1', doubt: 'A test lost lines.' }] }) });
 };
 const CALLS = {
   "init": [["g --words w --root {fresh}", fresh]],
@@ -302,7 +309,7 @@ const CALLS = {
   "brief": [["B1", open]],
   "ended": [["B1 --said x", open]],
   "takeover": [["B1 --why w", open]],
-  "cancel": [["B1 --why w", open]],
+  "cancel": [["B1 --why w", open], ["{held} --why w", elsewhere, true], ["{held} --why w --words w", elsewhere]],
   "tidy": [["", null], ["--dry", null]],
   "run": [["fast", null], ["other --cmd \"{check}\"", null]],
   "runs": [["", null]],
@@ -312,8 +319,8 @@ const CALLS = {
   "keep": [["B1", reported, true]],
   "pr": [["B1 https://forge.example/pull/1", pred], ["B1 --seen --gates green --mergeable yes --note w --remark https://forge.example/r/1", opened], ["B1 --closed --why w", opened], ["B1 --wake --why w", opened]],
   "visit": [["B1", opened]],
-  "revert": [["B1 --why w", drifted]],
-  "review": [["B1", reported], ["--debt", unreviewed], ["B1 --finding V1.1 --why w", found, true]],
+  "revert": [["B1 --why w", partly]],
+  "review": [["B1", reported], ["--debt --by r1", partly], ["B1 --finding V1.1 --why w", found, true]],
   "verdict": [["V1 --code {code} --file {file}", judged]],
   "finding": [["V1.1 --end --note w --words w", found]],
   "drift": [["V1 1 --words \"kept\" --note w", drifted]],

@@ -2,6 +2,7 @@ import { agentLogPath, goneText, logOf } from './logs.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, remadeCopy, recordPr, closedPr, tidyFinished, catchUpOf, catchUpText } from './batches.mjs';
+import { freedLines, freeing, holdersOf, sameHolders } from './freeing.mjs';
 import { leftovers } from './leftovers.mjs';
 import { openReview, openFindingReview, openDebtReview, verdict, checkCode, reviewCode, findingArg, endFindingEvents } from './reviews.mjs';
 import { brief, visitBrief } from './briefs.mjs';
@@ -118,9 +119,20 @@ export function cmdTakeover(ctx) {
   lines.forEach((l) => ctx.out(l));
 }
 
+// a batch by its number, or by a card it holds: a batch of another machine has no number here
 export function cmdCancel(ctx) {
-  const batch = batchArg(ctx);
-  cancel(ctx, batch, ctx.args.get('why')).forEach((l) => ctx.out(l));
+  const t = ctx.args.pos[0];
+  if (!t) throw new UsageError('which batch?', ctx.retry('B<n>'));
+  const why = ctx.args.get('why');
+  const b = ctx.board();
+  const ent = ctx.resolve(t, ['batch', 'card']);
+  if (ent.kind_ === 'batch') return cancel(ctx, ent, why).forEach((l) => ctx.out(l));
+  if (b.inOpenBatch(ent)) return cancel(ctx, b.batchOf(ent), why).forEach((l) => ctx.out(l));
+  const events = freeing(ctx, [ent], why);
+  if (!events.length) throw new Refusal(`card ${ent.no} is in no open batch: there is nothing to cancel`, ctx.cmd(ent.carried ? `carry ${ent.no} --off --why "…"` : `show ${ent.no}`));
+  const was = holdersOf(ctx, events);
+  ctx.append(events, undefined, { check: sameHolders(ctx, [ent]) });
+  freedLines(ctx, was).forEach((l) => ctx.out(l));
 }
 
 export function cmdTidy(ctx) {

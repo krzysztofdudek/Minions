@@ -9,7 +9,7 @@ export const AREAS = {
 
 export const REASONS = {
   asked: 'only the way it sets its question up goes with the old form: another test asks the same on a board of the new form, and ASKED names it',
-  held: 'it asks what another machine is told of a batch or a run that one machine holds, and no card says yet who holds it and where',
+  held: 'it asks one machine about a batch or a run of another by its number: a card says there who holds it, on which machine and since when, and nothing says the number',
   gone: 'it asks for what a shared board of the new form does away with: labels of a machine, sync.push and sync.keep, merged files, a batch that another machine goes on with',
   setting: 'it sets a setting that the new form does not have',
   asks: 'who asks stays with a question as it was when it was asked, and the test wants the name the lead has now',

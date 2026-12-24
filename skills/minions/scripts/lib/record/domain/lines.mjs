@@ -11,6 +11,8 @@ const TOLD = {
   'card.rank': ['card', 'cards'],
   'card.priority': ['card', 'cards'],
   'card.return': ['card'],
+  'card.carry': ['cards'],
+  'batch.cancel': ['cards'],
   tag: ['tag', 'declare', 'title', 'state', 'parent', 'why', 'criteria'],
   tick: ['tag', 'index'],
 };

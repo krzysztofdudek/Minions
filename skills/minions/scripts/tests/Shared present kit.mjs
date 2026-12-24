@@ -82,11 +82,12 @@ export function sharedBoard(e, names, before = null) {
   return { origin, machines, there: () => tipAt(origin) };
 }
 
-// while the next push is on its way, the other machine runs this command to its end
-export function beaten(e, origin, by, args) {
+// while the next push is on its way, or the first one for which this line of shell holds, the other machine runs this command, or each of a list, to its end
+export function beaten(e, origin, by, args, when = ':') {
+  const commands = (Array.isArray(args[0]) ? args : [args]).map((x) => quoted([process.execPath, SCRIPT, ...x])).join(' && ');
   const mark = path.join(e.base, 'beaten');
   fs.rmSync(mark, { force: true });
-  hook(origin, 'pre-receive', `[ -f ${quoted([mark])} ] && exit 0\n: > ${quoted([mark])}\n(unset GIT_DIR GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES; cd ${quoted([by.dir])} && ${quoted([process.execPath, SCRIPT, ...args])}) >${quoted([`${mark}.said`])} 2>&1\nexit 0`);
+  hook(origin, 'pre-receive', `[ -f ${quoted([mark])} ] && exit 0\n${when} || exit 0\n: > ${quoted([mark])}\n(unset GIT_DIR GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES; cd ${quoted([by.dir])} && ${commands}) >${quoted([`${mark}.said`])} 2>&1\nexit 0`);
   return () => {
     unhook(origin, 'pre-receive');
     assert.ok(fs.existsSync(mark), 'the other machine was first');

@@ -6,6 +6,7 @@ import { git, dirtyFiles, revParse, isAncestor, topLevel, deadlineOf } from './g
 import { reviewCheckout } from './reviews.mjs';
 import { breaksText } from './breaks.mjs';
 import { targetOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText, deliversPr } from './batches.mjs';
+import { endedText } from './freeing.mjs';
 import { runLine, substitute, verdictWord, probeBox, probeContainer, commandInContainer } from './runs.mjs';
 import { showsFault } from './probes.mjs';
 import { findingText, batchFindingTexts, checkoutOfBatch } from './faultshown.mjs';
@@ -374,7 +375,7 @@ function standsOnLines(ctx, batch) {
   const cards = b.cardsOf(x.active).map((c) => c.no).join(' ');
   if (x.landed) return [mergeInLine(ctx, batch, x)];
   const orphan = orphanText(ctx, batch);
-  if (orphan) return [`B${x.no} (cards ${cards}), which this batch started on, was ${x.state}: ${orphan.text}. The tool takes no report of this batch now: stop, and end with this line; the console cancels it and its cards start again from ${targetOf(b, batch.repo ?? null).name}.`];
+  if (orphan) return [`B${x.no} (cards ${cards}), which this batch started on, was ${endedText(b, x)}: ${orphan.text}. The tool takes no report of this batch now: stop, and end with this line; the console cancels it and its cards start again from ${targetOf(b, batch.repo ?? null).name}.`];
   if (!b.isOpenBatch(x)) return [];
   const pr = x.pr ? `its pull request ${x.pr.url}` : 'its pull request';
   const lines = [`B${x.no} (cards ${cards}) waits in ${pr}, not merged yet. This batch starts from its branch ${x.branch} at ${short(x.tip)}: branch from there and leave B${x.no}'s work as it is; what it needs goes into found.`];

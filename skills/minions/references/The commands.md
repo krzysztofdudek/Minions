@@ -936,11 +936,11 @@ Console, or the carrier of a carried card. Declares cards done when they leave n
 Console. Shows a card in Ready worked outside a batch, such as by a child thread, as in work. The card stands in Doing, no batch takes it, and `dispatch` refuses it until `done` or `--off`. A card not in Ready, in a batch, a requirement (cut a task from it and carry that) or his own task is refused.
 
 `minions carry <card> --carrier "<thread or agent>" --progress <path>`
-`minions carry <card> --off --why "…"`
+`minions carry <card> --off --why "…" [--words "…"]`
 
 - `--carrier "<thread or agent>"`: who works the card. Carrying again names a new carrier or file.
 - `--progress <path>`: the file where the carrier writes its progress, kept as an absolute path.
-- `--off`: puts the card back in Ready.
+- `--off`: puts the card back in Ready. A card carried on another machine takes his words too (see `cancel`).
 - `--why "…"`: the reason for `--off`.
 
 #### `takeover`
@@ -963,8 +963,10 @@ After `takeovers` takeovers (default 2) it is refused, also with `--hand`, and p
 Console. Closes a batch without landing it. Its cards go back to Ready and a running engine may take them again at once. The worktree and branch are removed, and commits beyond the base are kept under a ref the answer names. A worktree with uncommitted changes stays, named in the answer: look at what it holds, then remove it yourself or file what is worth keeping. An agent whose thread still works is not stopped (Minions cannot stop a T3 thread): stop the thread in T3, then run `minions tidy`.
 
 `minions cancel <B> --why "…"`
+`minions cancel <card> --why "…" [--words "…"]`
 
 - `<B>`: the batch.
+- `<card>`: a card in work, which names its batch. On a shared board a card that another machine holds is named only so, and freeing it takes his words: the refusal says who holds it on which machine and since when. The whole batch is freed, and the work on that machine is not used: the next batch starts from the target. When that work had reached the target before, its landing is recorded all the same and finishes the card. Ask for the words only when a person ordered it, never because a card has stood for long. `drop`, `defer`, `done` and `carry --off` of such a card take his words the same way and free it in the same act.
 - `--why "…"`: the reason. Required. `show <B>` prints it, also after the batch is gone from the lists.
 
 #### `revert`

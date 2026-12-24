@@ -24,7 +24,7 @@ export function twoShops(e, { deliver = 'push', before = () => {} } = {}) {
   const { origin, machines: [one, two], there } = sharedBoard(e, ['one', 'two'], (m) => {
     opensShop(m);
     m.ok('set', 'product', 'shop', ...WORDS);
-    m.ok('set', 'deliver.shop', deliver, ...WORDS);
+    m.ok('set', 'deliver', deliver, ...WORDS);
     m.ok('set', 'checks.fast.cmd', script(e, 'fast.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('opens.txt') ? 0 : 1);\n"), ...WORDS);
     m.ok('set', 'checks.fast.outcomes', `command ${lists}`, ...WORDS);
     before(m);
@@ -70,7 +70,12 @@ export const shopsWithCard = (e) => {
   return { ...shops, card };
 };
 // how a machine is told who holds a card it asked for
-export const heldBy = (card, person) => new RegExp(`card ${card} is held by ${person} on \\S+ since \\S+: no batch here takes it`);
+export const heldBy = (card, person, then = ': no batch here takes it') => new RegExp(`card ${card} is held by ${person} on \\S+ since \\S+${then}`);
+// who holds a card now, as every machine says it
+export const heldNow = (m, card) => {
+  const { person, machine, since } = m.card(card).held;
+  return `held by ${person} on ${machine} since ${since}`;
+};
 // the folder of a batch
 export const checkoutOf = (m, no) => m.json('show', `B${no}`).worktree;
 // the same shops with two cards in Ready that both have read

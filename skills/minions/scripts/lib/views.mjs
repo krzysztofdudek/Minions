@@ -19,6 +19,7 @@ import { treeIndex, homeOf, homeText, homeJson } from './tree.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, groupMoves, consoleMoves, backReason, heldText, prText, checkoutWait } from './moves.mjs';
 import { holderLine, proofLine } from './waits.mjs';
+import { freedState, freesLines, heldByText, heldJson, holding } from './freeing.mjs';
 import { folderHolds, holdText } from './use.mjs';
 import { stopState, handedList, offText } from './live.mjs';
 import { engineDriver } from './engine.mjs';
@@ -53,7 +54,7 @@ import { waitingByBranch, waitingJson, waitingCount } from './requirements.mjs';
 import { placesOf } from './places.mjs';
 import { unreadText } from './history.mjs';
 import { holds, holdLines } from './holds.mjs';
-import { freshTarget } from './batches.mjs';
+import { freshTarget, recordReached } from './batches.mjs';
 import { isAncestor } from './git.mjs';
 import { lookText, lookParts, ageText, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod, clockSilent } from './care.mjs';
 import { entryLabel } from './flags.mjs';
@@ -421,7 +422,12 @@ export function digest(ctx, { withRules = true } = {}) {
   const k = columnCounts(b);
   const ready = `${k.ready} ready${k.blocked || k.unshaped || k.outside ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : '', k.outside ? `${k.outside} outside ${b.mode === 'shared' ? "this machine's" : "the engine's"} tags` : ''].filter(Boolean).join(', ')})` : ''}`;
   const cards = [`cards: ${k.ideas} ideas · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'}${carriedCards(b).length ? ` (${carriedCards(b).length} carried outside one)` : ''} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`];
-  for (const c of carriedCards(b)) cards.push(`in work outside a batch: card ${c.no} (${cut(c.title, 60)}), ${carriedText(c).replace(/^carried outside a batch /, 'carried ')}     → ${ctx.m} done ${c.no} --note "…"`);
+  const held = new Map(b.cardsIn('doing').map((c) => [c, holding(ctx, c)]).filter(([, h]) => h));
+  for (const c of carriedCards(b)) {
+    const h = held.get(c);
+    cards.push(`in work outside a batch: card ${c.no} (${cut(c.title, 60)}), ${carriedText(c).replace(/^carried outside a batch /, 'carried ')}${h ? `, ${heldByText({ ...h, carrier: null })}` : ''}${h && !h.here ? '' : `     → ${ctx.m} done ${c.no} --note "…"`}`);
+  }
+  for (const [c, h] of held) if (!h.carrier) cards.push(`in work: card ${c.no} (${cut(c.title, 60)}), ${heldByText(h)}`);
   const engineTags = [];
   const engineTagLine = b.engineTagsLine();
   if (engineTagLine) engineTags.push(engineTagLine);
@@ -499,7 +505,7 @@ export function digest(ctx, { withRules = true } = {}) {
     work: [...cards, ...workLines],
     moves: movesLines,
   };
-  return { lines, moves, counts: k, owner: o, health: h, reviews, outside, owed: openDuties(b).length, handed, waiting: waitingJson(waiting), parts };
+  return { lines, moves, counts: k, held: [...held].map(([c]) => ({ no: c.no, title: c.title, ...heldJson(ctx, c).held })), owner: o, health: h, reviews, outside, owed: openDuties(b).length, handed, waiting: waitingJson(waiting), parts };
 }
 
 function requirementEvidence(ctx, card) {
@@ -719,6 +725,7 @@ export function cardJson(ctx, card) {
     ...(card.remark ? { remark: card.remark.url } : {}),
     ...(card.asked ? { parts: card.asked } : {}),
     ...(card.carried ? { carried: carriedJson(card) } : {}),
+    ...heldJson(ctx, card),
     ...(twoCarriers(b, card) ? { carriers: [`B${twoCarriers(b, card).batch.no}`, card.carried.carrier] } : {}),
     ...((card.findings ?? []).length ? { findings: card.findings.map((f) => ({ title: f.title, plain: f.plain, why: f.why, from: f.from ? b.label(f.from) : null, by: f.by, ...breaksJson(b, f) })) } : {}),
     ...breaksJson(b, card),
@@ -782,7 +789,7 @@ function cardShort(b, c, { everyClass = false } = {}) {
 
 export function cmdNext(ctx) {
   if (!ctx.args.bool('check')) ctx.shortName();
-  const ci = ctx.args.bool('check') ? [] : followCiByHand(ctx);
+  const ci = ctx.args.bool('check') ? [] : [...followCiByHand(ctx), ...recordReached(ctx, null, { fetch: false })];
   const d = digest(ctx);
   if (ctx.args.bool('check')) {
     // setting the lead thread is a move of the session, not work of the board that a loop driven by next --check would wait on
@@ -794,7 +801,7 @@ export function cmdNext(ctx) {
   const heard = ctx.heardWith?.(null) ?? [];
   const answers = answerEvents(ctx).filter((x) => heard.some((y) => y.question === x.question)).map((x) => x.line);
   if (heard.length) ctx.append(heard, undefined, { here: true });
-  if (ctx.json) return { ci, ...(answers.length ? { answers } : {}), lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews, outside: d.outside, handed: d.handed, waiting: d.waiting };
+  if (ctx.json) return { ci, ...(answers.length ? { answers } : {}), lines: d.lines, moves: d.moves, counts: d.counts, ...(d.held.length ? { held: d.held } : {}), owner: d.owner, reviews: d.reviews, outside: d.outside, handed: d.handed, waiting: d.waiting };
   [...ci, ...answers, ...d.lines].forEach((l) => ctx.out(l));
 }
 
@@ -805,7 +812,8 @@ function batchLine(ctx, x) {
   if (x.state === 'back') state = `back: ${backReason(b, x)}`;
   if (x.state === 'reported') state = b.needsReview(x) ? 'reported, waits for a review' : `reported, ${heldText(ctx, x) ?? prText(b, x) ?? 'ready to land'}`;
   if (x.state === 'landed') state = x.landed.result === 'show' ? `shown${x.landed.kept ? ` on the branch ${x.landed.kept}${x.sweep ? ' (removed)' : x.kept ? ` (kept by the ${x.kept.by === 'owner' ? 'owner' : 'lead'})` : ''}` : ''}` : x.landed.result === 'record' ? 'recorded' : x.landed.result === 'report' ? 'finished by its report' : `landed at ${short(x.landed.commit)}${x.reverting ? (x.reverting.branch ? `, its revert waits for its pull request on ${x.reverting.branch}` : ', the push of its revert got no answer') : ''}`;
-  if (x.state === 'open' && checkoutWait(x)) state = `open, ${checkoutWait(x)}`;
+  if (b.isFreed(x)) state = freedState(b, x);
+  else if (x.state === 'open' && checkoutWait(x)) state = `open, ${checkoutWait(x)}`;
   return `B${x.no} ${state} · cards ${cards} · worker ${x.worker}${x.area ? ` · area ${x.area}` : ''}`;
 }
 
@@ -936,7 +944,10 @@ export function cmdShow(ctx) {
       out.push(...unreadLines(ctx, c));
       out.push(...partsLinesOf(c.asked));
       if (c.batch) out.push(b.batches.has(c.batch) ? `batch: ${batchLine(ctx, b.batches.get(c.batch))}` : `${b.label(c.batch)}: it lies on the machine that made it`);
-      if (c.carried) out.push(`in work: ${carriedText(c)}, since ${c.carried.at}`);
+      const at = holding(ctx, c);
+      if (at) out.push(`in work: ${heldByText(at)}${at.carrier && c.carried.progress ? `, progress in ${c.carried.progress}` : ''}`);
+      else if (c.carried) out.push(`in work: ${carriedText(c)}, since ${c.carried.at}`);
+      out.push(...freesLines(b, c));
       if (twoCarriers(b, c)) out.push(`${twoCarriersText(b, c)}: no further batch is given it; one of them lets it go: ${ctx.cmd(`carry ${c.no} --off --why "…"`)} or ${ctx.cmd(`cancel B${twoCarriers(b, c).batch.no} --why "…"`)}`);
       if (c.stuck && !b.inOpenBatch(c)) out.push(`came back from ${b.label(c.stuck.batch)}: ${c.stuck.state}${c.stuck.note ? `: ${c.stuck.note}` : ''}`);
       out.push(...sentBackLines(b, c), ...b.endedOf(({ finding }) => finding.about === c.id).map((y) => `finding ${endedLine(b, y)}`));
@@ -1315,7 +1326,7 @@ export function cmdList(ctx) {
       const src = ctx.resolve(String(a.get('from')), ['card']);
       cards = cards.filter((c) => c.from_cards.includes(src.id));
     }
-    for (const c of cards) rows.push({ line: `${cardShort(b, c, { everyClass: true })} · ${b.column(c)}${b.blocked(c) ? ' (blocked)' : ''}${['agreed', 'delivered'].includes(b.column(c)) ? `: ${requirementText(b, c)}` : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
+    for (const c of cards) rows.push({ line: `${cardShort(b, c, { everyClass: true })} · ${b.column(c)}${b.blocked(c) ? ' (blocked)' : ''}${['agreed', 'delivered'].includes(b.column(c)) ? `: ${requirementText(b, c)}` : ''}${holding(ctx, c) ? `, ${heldByText(holding(ctx, c))}` : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
   } else if (what === 'findings') {
     for (const c of b.findingsWaiting()) rows.push({ line: `${cardShort(b, c, { everyClass: true })}${c.plain ? ` · ${c.plain}` : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
   } else if (what === 'batches') {

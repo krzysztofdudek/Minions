@@ -107,6 +107,7 @@ One table holds his acts, and these always need his words:
 - putting a pruning in force, and lifting one;
 - moving another board's requirements and cards onto this one, and the table of what is owed outside (6.8);
 - agreeing what goes out from a matter, for exactly its text, and taking back an item he agreed (6.8);
+- freeing a card that another machine of a shared board holds, and with it whatever ends such a card (7.8);
 - his tick, sending back what he did not tick, and removing or changing an `[owner]` criterion of an accepted card;
 - his answer to a question or another item on his list (`later`, not yet and now, and `withdraw` among them).
 

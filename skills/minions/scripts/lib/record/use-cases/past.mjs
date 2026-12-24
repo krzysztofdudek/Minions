@@ -6,6 +6,7 @@
 //   tip              the write the board was read from
 //   acts()           every act before this board was read, the oldest first, as far as its line tells it (lines.mjs)
 //   writer(fact)     { person, machine } of the act that made a thing of another machine, which the board has by its fact (names.mjs), or null
+//   frees(card)      { person, machine, at, n, words } of each act that took a card from the machine that held it, the oldest first
 //   upTo(n)          { key, then }: the board after the act of this number, then() reading it, and a key that stays while the acts up to it do
 //   whole(thing, board)   a thing of which the board has only the line, whole as it was when it ended, read for that board
 //   brought          the texts of all that was asked whole, by the file each had
@@ -33,6 +34,7 @@ export function pastOf({ store, tip, files, boardAt, boardWith }) {
       const line = lines().find((one) => one.n === n && one.at === at);
       return line ? { person: line.person, machine: line.machine } : null;
     },
+    frees: ({ id }) => lines().filter(({ act, of }) => ['batch.cancel', 'card.carry'].includes(act) && of?.cards?.includes(id)).map(({ person, machine, at, n, words }) => ({ person, machine, at, n, words })),
     upTo(n) {
       const last = lines().findLast((line) => line.n <= n);
       // an act may stand in two writes, and the board after it is that of the second

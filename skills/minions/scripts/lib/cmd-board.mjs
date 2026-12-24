@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile, makeRecord, lookThere } from './store.mjs';
 import { isPresent } from './trial.mjs';
+import { elsewhereText, freedLines, freeing, holdersOf, sameHolders, takerHere } from './freeing.mjs';
 import { machineName } from './machine.mjs';
 import { LOCAL_IGNORES } from './ownfolder.mjs';
 import { notMetJson, notMetText, itemsMet, itemsText, namesCheck } from './outcomes.mjs';
@@ -636,7 +637,7 @@ export function cardLine(ctx, card) {
     const extra = [];
     const bl = b.holdingBack(card).filter((x) => x.kind !== 'release');
     if (b.waitsForRelease(card)) extra.push('waits for the release');
-    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' || x.kind === 'two' || x.kind === 'lands' || x.kind === 'pruned' || x.kind === 'unbacked' || x.kind === 'beyond' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
+    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' || x.kind === 'two' || x.kind === 'lands' || x.kind === 'reached' || x.kind === 'pruned' || x.kind === 'unbacked' || x.kind === 'beyond' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
     if (b.unshaped(card)) extra.push('unshaped: no criterion');
     if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);
     for (const n of ctx.lacks(card)) extra.push(`needs ${n}: this machine cannot reach it`);
@@ -2003,11 +2004,14 @@ export function cmdMark(ctx, forced) {
   }
   if (state === 'open') for (const c of cards) refuseClosedCard(ctx, c, 'be reopened');
   if (state !== 'open') for (const c of cards) if (state === 'dropped' || c.for !== 'owner') refuseUnread(ctx, c);
+  const frees = state === 'open' ? [] : freeing(ctx, cards, a.get('why'));
+  const freed = holdersOf(ctx, frees);
   const settle = state === 'dropped' ? settleOnDrop(ctx, cards) : null;
   const before = state === 'dropped' ? new Map(cards.flatMap((c) => changesOfCard(b, c)).map((ch) => [ch.id, ch])) : new Map();
   const reading = readingAgainKeys(b);
-  ctx.append([{ do: 'card.mark', cards: cards.map((c) => c.id), state, why: a.get('why'), ...(settle ? { settle } : {}) }]);
+  ctx.append([...frees, { do: 'card.mark', cards: cards.map((c) => c.id), state, why: a.get('why'), ...(settle ? { settle } : {}) }], undefined, { check: state === 'open' ? undefined : sameHolders(ctx, cards) });
   const nb = ctx.board();
+  freedLines(ctx, freed).forEach((l) => ctx.out(l));
   ctx.out(`${cards.map((c) => c.no).join(' ')} ${state === 'open' ? 'reopened' : state}: ${[...new Set(cards.map((c) => nb.column(nb.cards.get(c.id))))].join(', ')}`);
   for (const id of before.keys()) {
     const ch = nb.changes.get(id);
@@ -3202,7 +3206,11 @@ export function cmdDone(ctx) {
     if (c.mark === 'dropped') throw new Refusal(`card ${c.no} is dropped`, ctx.cmd(`reopen ${c.no}`));
   }
   const take = cards.filter((c) => c.for === 'owner' && !c.accepted).map((c) => c.id);
-  ctx.append([...(take.length ? [{ do: 'card.accept', cards: take }] : []), { do: 'card.done', cards: cards.map((c) => c.id), note: a.get('note') ?? ctx.who.words ?? undefined }]);
+  const note = a.get('note') ?? ctx.who.words ?? undefined;
+  const frees = freeing(ctx, cards, note);
+  const freed = holdersOf(ctx, frees);
+  ctx.append([...frees, ...(take.length ? [{ do: 'card.accept', cards: take }] : []), { do: 'card.done', cards: cards.map((c) => c.id), note }], undefined, { check: sameHolders(ctx, cards) });
+  freedLines(ctx, freed).forEach((l) => ctx.out(l));
   const listed = listStranded(ctx, cards.flatMap((c) => b.findingsOn(c.id)), 'its card was closed with no batch');
   for (const c of cards) ctx.out(cardLine(ctx, ctx.board().cards.get(c.id)));
   listed.forEach((l) => ctx.out(l));
@@ -3219,24 +3227,31 @@ export function cmdCarry(ctx) {
   if (a.bool('off')) {
     if (!c.carried) throw new Refusal(`card ${c.no} is carried by nobody; nothing is recorded`, ctx.cmd(`show ${c.no}`));
     if (!hasWords(a.get('why'))) throw new UsageError(`taking card ${c.no} from ${c.carried.carrier} needs --why "…"`, ctx.retry('--why "…"'));
-    ctx.append([{ do: 'card.carry', card: c.id, off: true, why: a.get('why') }]);
+    const frees = freeing(ctx, [c], a.get('why'));
+    const freed = holdersOf(ctx, frees);
+    ctx.append(frees.length ? frees : [{ do: 'card.carry', card: c.id, off: true, why: a.get('why') }], undefined, { check: sameHolders(ctx, [c]) });
+    freedLines(ctx, freed).forEach((l) => ctx.out(l));
     ctx.out(`card ${c.no} is carried by nobody now: ${b.column(ctx.board().cards.get(c.id))} again`);
     return;
   }
   if (notWorked(b, c)) throw new Refusal(notWorked(b, c), ctx.cmd(`show ${c.no}`));
   if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}, whose worker carries it; nothing is recorded`, ctx.cmd(`show B${b.batchOf(c).no}`));
+  const elsewhere = elsewhereText(ctx, c);
+  if (elsewhere) throw new Refusal(`${elsewhere}: nobody here carries it; nothing is recorded`, ctx.cmd('next'));
   const col = b.column(c);
   if (!c.carried && col !== 'ready') throw new Refusal(`card ${c.no} is ${col}: only a card in Ready is taken into work; nothing is recorded`, ctx.cmd(`show ${c.no}`));
   // carry puts product work into work like a hand-out, so it asks the door too
-  if (!c.carried) refuseBlocked(ctx, c, b.dispatchBlockers(c).filter((x) => ['unbacked', 'requirement', 'stale', 'pruned', 'readagain'].includes(x.kind)));
+  if (!c.carried) refuseBlocked(ctx, c, b.dispatchBlockers(c).filter((x) => ['reached', 'unbacked', 'requirement', 'stale', 'pruned', 'readagain'].includes(x.kind)));
   const carrier = String(a.get('carrier') ?? '').trim();
   if (!carrier) throw new UsageError(`carry ${c.no} needs who carries it: --carrier "<thread or agent>"`, ctx.retry('--carrier "<thread or agent>"'));
   const raw = a.get('progress');
   if (raw == null || raw === true || !String(raw).trim()) throw new UsageError(`carry ${c.no} needs the file its progress is written to: --progress <path>`, ctx.retry('--progress <path>'));
   const progress = path.resolve(ctx.cwd, String(raw).trim());
   const seen = b.n;
-  ctx.append([{ do: 'card.carry', card: c.id, carrier, progress }], undefined, {
+  ctx.append([{ do: 'card.carry', card: c.id, carrier, progress, ...takerHere(ctx) }], undefined, {
     check: (now) => {
+      const held = now.cards.has(c.id) ? elsewhereText(ctx, now.cards.get(c.id), now) : null;
+      if (held) throw new Refusal(`${held}: nobody here carries it; nothing is recorded`, ctx.cmd('next'));
       const late = now.takenSince(seen, [c.id]).find((x) => x.batch);
       if (late) throw new Refusal(`card ${c.no} was given to B${late.batch} while this carry was being recorded, and its worker carries it; nothing is recorded`, ctx.cmd(`show B${late.batch}`));
     },

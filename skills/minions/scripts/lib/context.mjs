@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canClose, judgeClosing } from './closing.mjs';
 import { readKept, dropKeptBoard, eventsMark, forgetEvents, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
-import { changeAgreed, textMark, MOVES_LEAVES } from './state.mjs';
+import { changeAgreed, textMark, MOVES_LEAVES, looksWith } from './state.mjs';
 import { namedCriteria, namedBacks } from './criteria.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, holdsCommit, checkoutOf, forgetAnswers, readAgentMark } from './git.mjs';
@@ -12,6 +12,7 @@ import { parseLabel, KINDS, splitId } from './ids.mjs';
 import { machineName } from './machine.mjs';
 import { resourceNames } from './resources.mjs';
 import { matterBatch, worksInOwnFolder } from './ownfolder.mjs';
+import { reachedTarget } from './freeing.mjs';
 import { OWNER_ACTS } from './owneracts.mjs';
 import { isOfMachine } from './record/door.mjs';
 import { refuseInRun } from './ofrun.mjs';
@@ -106,6 +107,7 @@ export class Ctx {
     };
     b.ender = this.endsAgents ? writerId(this.root) : null;
     b.landing = landingIds(this.root);
+    looksWith(b, (batch) => reachedTarget(this, batch, b));
     this._board = b;
     return b;
   }
@@ -170,11 +172,12 @@ export class Ctx {
 
   batchHere() {
     const b = this.board();
-    const matter = b.openBatches().find((x) => matterBatch(x) && !insidePath(this.root, x.worktree) && insidePath(this.cwd, x.worktree));
+    const at = [...b.openBatches(), ...b.freedBatches()];
+    const matter = at.find((x) => matterBatch(x) && !insidePath(this.root, x.worktree) && insidePath(this.cwd, x.worktree));
     if (matter) return matter;
     const top = topLevel(this.cwd);
     if (!top) return null;
-    return b.openBatches().find((x) => !x.here && x.worktree && samePath(x.worktree, top)) ?? null;
+    return at.find((x) => !x.here && x.worktree && samePath(x.worktree, top)) ?? null;
   }
 
   // The agent of this board that makes the call, or null: known by what the engine set in its environment, by its name, or by its checkout.
