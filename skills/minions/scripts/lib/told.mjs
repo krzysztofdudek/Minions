@@ -1,6 +1,6 @@
 import { plainProblem } from './plain.mjs';
 import { plural } from './util.mjs';
-import { namedOn } from './ending.mjs';
+import { parseLabel } from './ids.mjs';
 import { changeParts, changeCards, meetsOf, partOn } from './state.mjs';
 
 // The owner reads what waits on him without opening anything: each thing is told from the plain lines of its cards, never from titles, labels or file names.
@@ -37,7 +37,7 @@ export function ideaTold(b, c, asks, say) {
   const why = asks.map((x) => {
     if (x.kind === 'stops') return line('Work you ordered cannot be finished until it is decided: {1}', plains(stopped));
     if (x.kind === 'again') return `Agents have come back to it ${plural(x.times, 'time')}`;
-    const words = x.refs.map((l) => namedOn(b, l)?.thing).filter(Boolean).map((e) => e.kind_ === 'question' ? e.answer?.words ?? e.answer?.text : e.words).filter(Boolean);
+    const words = x.refs.map((l) => b.findLabel(parseLabel(l))).filter(Boolean).map((e) => e.kind_ === 'question' ? e.answer?.words ?? e.answer?.text : e.words).filter(Boolean);
     return words.length ? line('It goes against what you said: {1}', words.map((w) => `"${w}"`).join(', ')) : 'It goes against one of your own rules';
   });
   return told([c, ...stopped], [line('A proposed requirement, not agreed yet: {1}', c.plain), ...why], say, c.plain);

@@ -102,13 +102,13 @@ function namedOf(b, x, key) {
 
 function whatText(b, x) {
   if (x.test != null) return `the test "${cut(x.test, 200)}"`;
-  const ent = b.entity(x.ref);
+  const ent = b.entity(x.ref) ?? namedOn(b, x.ref)?.thing;
   return !ent ? 'something gone' : ent.kind_ === 'card' ? (x.criterion ? `criterion ${x.criterion} of ${ent.kind === 'requirement' ? 'requirement' : 'card'} ${ent.no}` : `requirement ${ent.no}`) : `the owner's words in ${b.label(ent)}`;
 }
 
 function whatJson(b, x) {
   if (x.test != null) return { test: x.test };
-  const ent = b.entity(x.ref);
+  const ent = b.entity(x.ref) ?? namedOn(b, x.ref)?.thing;
   return { ...(ent ? { [ent.kind_ === 'card' ? (x.criterion ? 'card' : 'requirement') : 'owner']: ent.kind_ === 'card' ? ent.no : b.label(ent) } : {}), ...(x.criterion ? { criterion: x.criterion } : {}), quote: x.quote };
 }
 

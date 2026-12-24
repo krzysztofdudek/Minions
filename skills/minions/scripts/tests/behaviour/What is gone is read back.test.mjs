@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile } from '../board.mjs';
 import { ON_TRIAL, sharedBoard } from '../Shared present kit.mjs';
+import { engineCtx } from '../../lib/engine.mjs';
+import { breaksJson, breaksOf, breaksText } from '../../lib/breaks.mjs';
 import { keptBy } from '../Board on files kit.mjs';
 
 const TWO_WAYS = ['--context', 'There are two ways.', '--option', 'left => they go left', '--option', 'right => they go right', '--recommend', '1', '--because', 'it is shorter'];
@@ -108,7 +110,7 @@ test('a retired requirement, an applied and a dropped change and a text that wen
   assert.match(e.ok(['show', 'O1']), /^owed outside: Select A-1$/m);
 }));
 
-test('a command that is given the number of a question or a duty that has gone says what became of it, and not that there is none', withEnv({ env: { MINIONS_TEST_PRESENT: '1' } }, (e) => {
+test('what names a question, a rule or a duty that has gone is answered with what became of it, and not that there is none', withEnv({ env: { MINIONS_TEST_PRESENT: '1' } }, (e) => {
   e.board('a shop');
   const page = String(e.matter('the export page'));
   e.ok(['ask', 'Which way does the page go?', ...TWO_WAYS, '--blocks', page]);
@@ -118,6 +120,22 @@ test('a command that is given the number of a question or a duty that has gone s
   const passed = e.run(['answer', 'Q2', 'asked the owner: Q1']);
   assert.equal(passed.code, 1);
   assert.match(passed.err, /^minions: Q2 is passed only to an open question to the owner, and Q1 is answered: "right"; nothing is recorded$/m);
+
+  e.ok(['decide', 'prices are whole', '--scope', 'all', '--words', 'whole prices']);
+  e.ok(['overturn', 'D2', '--words', 'no more']);
+  const b = engineCtx(e.dir, e.env()).board();
+  for (const [owner, quote] of [['D2', 'whole prices'], ['Q1', 'to the right']]) {
+    const { breaks } = breaksOf(b, { breaks: { owner, quote } });
+    assert.equal(breaksText(b, { breaks }), `breaks the owner's words in ${owner}: "${quote}"`);
+    assert.deepEqual(breaksJson(b, { breaks }), { breaks: { owner, quote } });
+  }
+
+  e.ok(['owed', 'jira', 'enter:ready', 'Select {key}', '--words', 'the table']);
+  e.matter('one', ['--ref', 'jira:A-1']);
+  e.ok(['duty', 'done', 'O1', '--note', 'selected in the tracker']);
+  const twice = e.run(['duty', 'done', 'O1', '--note', 'again']);
+  assert.equal(twice.code, 1);
+  assert.match(twice.err, /^minions: O1 is done already, by /m);
 }));
 
 test('filed --all prints his sentences since the start of today with what each made, on a board where all of it has ended, from the lines of the history', withEnv({ env: { MINIONS_TEST_PRESENT: '1' } }, (e) => {
