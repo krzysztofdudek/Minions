@@ -14,7 +14,7 @@ import { spawnLines, workerPrompt, placeRoot, notLandedLines, worktreePath, remo
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath, hasWords } from './util.mjs';
 import { leavesNamed, brokenAt, notAgreed, shownBy } from './bring.mjs';
 import { liveAgent, reviewCall } from './moves.mjs';
-import { runnerOf } from './runners.mjs';
+import { runnerOf, appendStart } from './runners.mjs';
 import { boardFolder } from './health.mjs';
 import { reviewersClear, debtFlags, flagAuthors, flagBatches, flagSettled, unjudgedItems, entryLabel } from './flags.mjs';
 import { protection, protectRules, ownChecks } from './batches.mjs';
@@ -118,7 +118,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   const flags = reviewersClear(b) ? batchFlags(ctx, batch, dir) : [];
   const folder = batch.own ? folderChanges(ctx, batch) : undefined;
   const code = engine ? null : newCode();
-  const [ev] = ctx.append([(written, nextNo) => {
+  const [ev] = (engine ? appendStart.bind(null, ctx) : ctx.append.bind(ctx))([(written, nextNo) => {
     const no = nextNo('review');
     const name = reviewer ?? `r${no}`;
     if (batch.workers.includes(name)) throw new Refusal(`${name} worked B${batch.no}: a reviewer judges work it did not write`, ctx.retry(`--reviewer r${no}`, { drop: ['reviewer'] }));
@@ -128,6 +128,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
       passed: pass ? { review: pass.review.id, tip: pass.tip, probes: pass.probes || undefined, swaps: pass.swaps || undefined } : undefined, merged: scope.merged ?? undefined, flags: flags.length ? flags : undefined, folder: folder ?? undefined,
     };
   }, ...(code ? [codeEvent(code)] : [])]);
+  if (!ev) return null;
   ensureDir(ctx.local('inbox'));
   const r = ctx.board().reviews.get(ev.id);
   const lines = spawnLines(ctx, {
@@ -308,7 +309,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   // with the engine on and a reviewer runner set, the engine starts this review's reviewer and makes its code; a code printed to the opener here would be refused once it does
   const byEngine = engine || (b.engine.on && !!runnerOf(b, 'reviewer'));
   const code = byEngine ? null : newCode();
-  const [ev] = ctx.append([(written, nextNo, takeBack) => {
+  const [ev] = (engine ? appendStart.bind(null, ctx) : ctx.append.bind(ctx))([(written, nextNo, takeBack) => {
     const no = nextNo('review');
     const name = reviewer ?? `r${no}`;
     if (workers.has(name)) throw new Refusal(`${name} worked a batch in scope or made a change it would judge, or finished a card in scope: a reviewer judges work it did not write`, ctx.retry(`--reviewer r${no}`, { drop: ['reviewer'] }));
@@ -326,11 +327,12 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
     }
     return { do: 'review.open', no: NEXT, kind: 'debt', repo: repo ?? undefined, from, to, paths: paths ?? undefined, area: area ?? undefined, reviewer: name, model: model ?? undefined, worktree: wt, borrowed: own ? true : undefined, round: 1, looks: d.looks.length ? d.looks.map((c) => c.id) : undefined, flags: flags.length ? flags : undefined };
   }, ...(code ? [codeEvent(code)] : [])]);
+  if (!ev) return null;
   ensureDir(ctx.local('inbox'));
   const r = ctx.board().reviews.get(ev.id);
   const cards = [...d.batches.flatMap((x) => b.cardsOf(x.active)), ...d.looks];
   const head = `V${r.no} open: the debt of ${plural(d.batches.length, 'batch', 'batches')} (${plural(d.cards - d.looks.length, 'card')}, ${plural(d.lines, 'line')})${d.looks.length ? ` and ${plural(d.looks.length, 'card')} outside them that ${d.looks.length > 1 ? 'wait' : 'waits'} for a look` : ''} · reviewer ${r.reviewer} · ${r.worktree}`;
-  const lines = byEngine && !engine ? [head, `${engineStartsText(ctx, b, 'reviewer')}: raise no agent for it yourself`] : spawnLines(ctx, { head, model, cards, role: 'reviewer', lbl: `V${r.no}`, prompt: reviewerPrompt(ctx, r, code, d.batches) });
+  const lines = byEngine && !engine ? [head, `${engineStartsText(ctx, 'reviewer')}: raise no agent for it yourself`] : spawnLines(ctx, { head, model, cards, role: 'reviewer', lbl: `V${r.no}`, prompt: reviewerPrompt(ctx, r, code, d.batches) });
   if (t?.unfetched) lines.splice(1, 0, `git could not fetch ${t.branch} from ${t.remote} (${t.unfetched}): the review opens on ${t.name} as fetched before, at ${short(to)}`);
   return Object.assign(lines, { review: r, code });
 }
