@@ -1,7 +1,6 @@
 // Who holds a card in work on a board that several machines share, and what frees it from a machine that is not this one. The work of the machine that held it is not
 // used then, so only the words of a person free a card, and whatever ends a card that is held elsewhere frees it in the same act.
 import { git } from './git.mjs';
-import { splitId } from './ids.mjs';
 import { machineName } from './machine.mjs';
 import { writerId } from './store.mjs';
 import { isPresent } from './trial.mjs';
@@ -32,7 +31,7 @@ export function holding(ctx, card, b = ctx.board()) {
   return told(card.carried, `batch of ${at}, act ${n}`, { since: at, here: !clone || isMine(ctx, clone), carrier });
 }
 
-export const heldElsewhere = (ctx, card, b = ctx.board()) => {
+const heldElsewhere = (ctx, card, b = ctx.board()) => {
   const h = holding(ctx, card, b);
   return h && !h.here ? h : null;
 };
@@ -89,7 +88,7 @@ export function freedLines(ctx, was) {
 }
 
 const freedBy = ({ person, machine, at, words }) => `freed by ${person} on ${machine} at ${at}${words ? `, in the words "${words}"` : ''}`;
-export const freesOf = (b, card) => (b.mode === 'shared' && b.past ? b.past.frees(card) : []);
+const freesOf = (b, card) => (b.mode === 'shared' && b.past ? b.past.frees(card) : []);
 export const freesLines = (b, card) => freesOf(b, card).map(freedBy);
 
 // why a batch of this machine is over though its file still reads as open: its cards were freed on another machine

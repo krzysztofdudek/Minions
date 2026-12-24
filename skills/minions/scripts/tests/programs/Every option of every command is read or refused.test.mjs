@@ -7,6 +7,8 @@ import { parseArgs } from '../../lib/args.mjs';
 import { COMMANDS, droppedFlags, flagsOf } from '../../lib/commands.mjs';
 import { codeOf, commitFile, git, script, withEnv, wtOf } from '../board.mjs';
 import { PRESENT } from '../sync-kit.mjs';
+import { ON_TRIAL, sharedBoard } from '../Shared present kit.mjs';
+import '../present.mjs';
 
 // options every command hands to the tool itself, which reads them for all of them
 const OF_THE_TOOL = new Set(['root', 'record', 'by', 'json', 'help', 'version']);
@@ -136,6 +138,16 @@ const shared = (e) => {
   const dir = shareable(e);
   e.ok(['share', '--words', 'w'], { cwd: dir });
   return dir;
+};
+// {held}: a card that another machine of a shared board carries
+const elsewhere = (e, n, m) => {
+  const onTrial = (how) => (args, opts) => e[how](args, { ...opts, env: { ...opts.env, ...ON_TRIAL.env } });
+  const { machines: [one, two] } = sharedBoard({ ...e, run: onTrial('run'), ok: onTrial('ok'), json: onTrial('json') });
+  m.held = String(one.files('sweep the floor'));
+  two.ok('sync');
+  two.ok('carry', m.held, '--carrier', 'x', '--progress', 'progress.md');
+  one.ok('sync');
+  return one.dir;
 };
 const committed = (e) => {
   const dir = shared(e);
@@ -307,7 +319,7 @@ const CALLS = {
   "brief": [["B1", open]],
   "ended": [["B1 --said x", open]],
   "takeover": [["B1 --why w", open]],
-  "cancel": [["B1 --why w", open]],
+  "cancel": [["B1 --why w", open], ["{held} --why w", elsewhere, true], ["{held} --why w --words w", elsewhere]],
   "tidy": [["", null], ["--dry", null]],
   "run": [["fast", null], ["other --cmd \"{check}\"", null]],
   "runs": [["", null]],
