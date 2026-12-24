@@ -64,15 +64,15 @@ test('a withdrawn question, a finished matter and a tag that was closed say who 
   e.ok(['withdraw', 'Q1', '--why', 'it is settled', '--words', 'take it back']);
   const withdrawn = e.ok(['show', 'Q1']);
   assert.match(withdrawn, /^withdrawn: it is settled$/m);
-  assert.match(ended(withdrawn), endedBy('owner', '\\S+', '\\(\\S+\\): "take it back"'));
+  assert.match(ended(withdrawn), endedBy('Test', '\\S+', '\\(\\S+\\): "take it back"'));
 
   e.ok(['done', page, '--note', 'it is up', '--words', 'it is done']);
-  assert.match(ended(e.ok(['show', page])), endedBy('owner', '\\S+', '\\(card\\.done\\): "it is done"'));
+  assert.match(ended(e.ok(['show', page])), endedBy('Test', '\\S+', '\\(card\\.done\\): "it is done"'));
 
   e.ok(['tag', 'web', '--close', '--words', 'close the web']);
-  assert.match(ended(e.ok(['show', 'tag:web'])), endedBy('owner', '\\S+', '\\(tag\\): "close the web"'));
+  assert.match(ended(e.ok(['show', 'tag:web'])), endedBy('Test', '\\S+', '\\(tag\\): "close the web"'));
   e.ok(['tag', 'web', '--title', 'the web shop', '--words', 'name it']);
-  assert.match(ended(e.ok(['show', 'tag:web'])), endedBy('owner', '\\S+', '\\(tag\\): "close the web"'), 'a new title ends nothing');
+  assert.match(ended(e.ok(['show', 'tag:web'])), endedBy('Test', '\\S+', '\\(tag\\): "close the web"'), 'a new title ends nothing');
 
   for (const [never, name] of [['Q7', 'question'], ['D7', 'decision'], ['O7', 'duty'], ['7', 'card']]) {
     const said = e.run(['show', never]);
@@ -103,9 +103,9 @@ test('a retired requirement, an applied and a dropped change and a text that wen
   e.ok(['duty', 'done', 'O1', '--note', 'selected in the tracker']);
   assert.deepEqual(folder(e, 'duties'), []);
   const last = (label) => ended(e.ok(['show', label]));
-  assert.match(last('C2'), endedBy('owner', '\\S+', '\\(\\S+\\): "cents again"'));
-  assert.match(last('C3'), endedBy('owner', '\\S+', '\\(change\\.drop\\): "not round"'));
-  for (const label of ['C1', '2']) assert.match(last(label), endedBy('lead', '\\S+', '\\(batch\\.land\\)'), 'both ended when the last card of the change landed');
+  assert.match(last('C2'), endedBy('Test', '\\S+', '\\(\\S+\\): "cents again"'));
+  assert.match(last('C3'), endedBy('Test', '\\S+', '\\(change\\.drop\\): "not round"'));
+  for (const label of ['C1', '2']) assert.match(last(label), endedBy('Test', '\\S+', '\\(batch\\.land\\)'), 'both ended when the last card of the change landed');
   assert.match(last('O1'), endedBy('\\S+', '\\S+', '\\(duty\\.done\\)'));
   assert.match(e.ok(['show', 'O1']), /^owed outside: Select A-1$/m);
 }));
@@ -199,11 +199,11 @@ test('a rule and a pruning that were parts of a dropped change say who dropped i
   assert.equal(ended(e.ok(['show', 'D2'])), undefined, 'a rule that waits with its change has not ended');
   e.ok(['change', 'drop', 'C1', '--why', 'not now', '--words', 'leave it']);
   const rule = e.ok(['show', 'D2']);
-  assert.match(ended(rule), endedBy('owner', '\\S+', '\\(change\\.drop\\): "leave it"'));
+  assert.match(ended(rule), endedBy('Test', '\\S+', '\\(change\\.drop\\): "leave it"'));
   assert.match(rule, /^ended with C1, which it was a part of and which was dropped$/m);
   assert.doesNotMatch(rule, /later decision|in its place/);
   const { person, act, words } = e.json(['show', 'D2']).ended;
-  assert.deepEqual([person, act, words], ['owner', 'change.drop', 'leave it']);
+  assert.deepEqual([person, act, words], ['Test', 'change.drop', 'leave it']);
   assert.equal(ended(e.ok(['show', 'D1'])), undefined, 'the rule it was to replace holds');
 }));
 
@@ -217,7 +217,7 @@ test('a rule with a last day that went earlier with its card says so after that 
   e.ok(['reopen', door, '--words', 'we need it']);
   const last = (label) => e.ok(['show', label]).trim().split('\n').at(-1);
   const before = last('D1');
-  assert.match(before, endedBy('owner', '\\S+', `\\(card\\.mark\\), with card ${page}: "drop it"`));
+  assert.match(before, endedBy('Test', '\\S+', `\\(card\\.mark\\), with card ${page}: "drop it"`));
   e.clock.shift(10 * 86_400_000);
   assert.equal(last('D1'), before);
   assert.equal(last('D2'), `ran out by itself on ${until}`);
