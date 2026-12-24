@@ -545,9 +545,15 @@ boundaries and rules for you:
    `next` offers that as one move of the owner's for each repository, and the engine takes no such card.
    On such a board `--here` is refused with `deliver pr` too, since work done in the target checkout goes through no pull request.
    There a dispatch is also refused while the target cannot be fetched from its remote, so that no card starts from code older than what other machines landed.
+   With `deliver push` or `pr`, on any board, a dispatch by hand or by the engine is refused while the fetched target lacks the commit of a landed card of that repository, such as one that landed before the owner's words set `push` or `pr`, or one on a branch somebody moved back: `origin/main at 1a2b3c4 does not hold 2 landed cards: card 12 (abc1234, B3), card 14 (def5678, bob on laptop); whoever starts from it starts without that work: card 21 stays in Ready`.
+   The `do:` line gives the command that brings the branch there: a push of the landing that holds the others, or a merge of the target and then a push when the branch went its own way, with the commits no card brought that would go along; for a landing this machine does not have it names the push for the machine that does.
+   A landing brought to the remote by a squash or a rewritten history is not on the branch, so its history is merged once.
+   Git is asked once, in one call for all landings, and the answer is kept in `local/landed-there.json` until the target's tip or the set of landings changes. The engine says the refusal and starts nothing of that repository; it goes on with the others.
+   `set deliver` and `set deliver.<name>` ask the same at once and print the same lines; the setting is taken all the same.
+   A target the remote does not have, though it answers, is told as that, with the command that makes it: `origin answers and has no branch work`.
 2. Without `--here`: creates a branch named by the `branches` setting (4), with `{name}` the slug of the first card's title cut to 40 characters and `-2`, `-3`… added when an open batch, a local branch or a branch of `deliver.remote` has that name already, from the target's tip (for a batch that stands on another, from that batch's reported tip, 7.7.1 item 8) and a worktree at the configured path (`{name}` is `<loop>-B<no>-<slug>`), and writes `minions-root` into the worktree's git directory.
    `dispatch` and `review` also make sure the directory `local/inbox/` exists, because the brief sends the agent there.
-   With `--here`: no branch; the base is the current HEAD of the target checkout, which with `deliver push` is first taken to the fetched target (a checkout that cannot go there is refused); the work happens in that checkout. The spawn prompt has the same form as without it: a separate worker does the work, and whoever leads the board never does.
+   With `--here`: no branch; the base is the current HEAD of the target checkout, which with `deliver push` is first taken to the fetched target (a checkout that cannot go there is refused, and so is one that holds commits the target lacks, which the refusal names, since the landing would push them); the work happens in that checkout. The spawn prompt has the same form as without it: a separate worker does the work, and whoever leads the board never does.
    On a board with no code repository every card is worked in place, with or without `--here`: no branch, no base, and no worktree; the work happens in the checkout the record's folder sits in, or in that folder when it is in no repository. A board has no code repository when it names none (no `product`, no card with `--repo`, no `repo add` on this machine) and its folder is in no git repository or in one that carries its record, as a workspace does (`sync`, 7.11). The spawn prompt then carries `--root <root>` when the record's folder is not that checkout's top, so the worker's commands find the record. Its brief asks for no changelog line.
 3. Runs every probe of the cards in the new worktree and records the runs (`expect: fail`).
    A probe that passes here is reported: `P4 passes before any work: card 21 may be done already`.
@@ -1000,6 +1006,7 @@ A red result is recorded and nothing is reset.
 
 `land --here <cards> [--since <commit>]` attaches work that already sits on the target to cards in one move: it opens a batch in place whose base is `--since` (default: the newest commit the board already knows: the last landing, else the commit of `init`) and lands it at once. It records that each commit since the base, other than what another batch brought, serves the cards, as a batch's report does.
 It refuses a card that an open question holds.
+With `deliver push` it is refused, with the commits named and nothing pushed, when the checkout holds a commit below `--since` that the fetched target lacks, and without `--since` when it holds more than one such commit, since any of them may be somebody's own; `--since <remote>/<target>` says that all of them are the work.
 
 When the folder of a batch's worktree is gone and its branch is intact, `land` makes the worktree again.
 
@@ -1012,7 +1019,7 @@ A batch on a branch whose commits were on the target before it landed has no mer
 It records `batch.revert` and returns the cards to Ready.
 A probe that the batch's twin replaced comes back on guard, and the twin leaves guard, when the twin retired that probe (6.4).
 The owner's staged and unstaged work is never part of it.
-With `deliver push` the revert is made on the fetched target and pushed onto its branch, as a landing is (7.7.2).
+With `deliver push` the revert is made on the fetched target and pushed onto its branch, as a landing is (7.7.2): `batch.reverting` is recorded before the push, and a revert whose push got no answer is recorded by the next command that takes the landing lock, the same `revert <B>` included, once the branch holds it.
 With `deliver pr` the revert moves nothing: it waits on a branch of its own for a pull request, and the cards go back to Ready only once the fetched target holds it (7.7.1, item 7).
 
 **Gates on an interval.**
@@ -1211,12 +1218,15 @@ A landing goes as in 7.7, with these differences:
 3. The tool pushes the checked commit onto the branch, never by force. Whether it went in is read from the branch, not from the words of the host.
    - The branch moved meanwhile: the batch is merged onto the new tip and checked again. After three moves the batch stays reported and waits for the next round, and nobody is asked: `B3 green, not landed: other machines landed on origin/main three times while it was checked; …`.
    - The remote refuses the push (a protected branch, no right to push): the landing is refused in one sentence with what the host said and the two ways out, the right to push there or `deliver pr`. No `batch.land` and no `batch.fail` is recorded.
+   - A hook of this machine (`pre-push`) stops the push: the refusal says that it was this machine's hook and what it said.
    - The remote gives no answer: the landing is refused, nobody knows yet whether the push went in, and the next landing looks at the branch first.
 4. `batch.land` is recorded, and a `push` of the target's branch with it. The CI of that branch is followed through `push.ci` as the CI of `push.branch` is (11.1, step 2b).
 5. The local branch `<target>` moves forward to the landing. When it holds commits of its own, or its checkout has uncommitted changes, it stays, and a line says so: `main in <folder> stays at abc1234, behind origin/main: it has uncommitted changes`.
 
-A landing that was pushed and cut off before its record is recorded by the next command that takes the landing lock, when the branch still stands at the commit that `batch.landing` named.
+A landing that was pushed and cut off before its record is recorded by the next command that takes the landing lock, when the branch holds the commit that `batch.landing` named.
 A batch opened with `--here` lands by a push of the target checkout's commit, and is refused while that checkout does not hold what `<remote>/<target>` holds.
+
+A push takes the batch's work alone. When it would take along a commit the target lacks and the batch did not make (one that lay on this machine's branch before the batch started or came in with a merge of that branch, or for a batch opened with `--here` one made in the checkout after its report), the batch goes back with kind `foreign` before anything is pushed: the answer names those commits and the commands that keep them on a branch apart. They stay on this machine.
 
 ### 7.8 Closing work that has no commits
 

@@ -301,7 +301,7 @@ When a round comes more than `engine.gap` minutes after the end of the one befor
 
 **An unreachable remote** (with `deliver push` or `pr`).
 A fetch of the target that fails while `git ls-remote <remote>` fails too records `remote.down`.
-A remote that answers and refuses the fetch, for example for a branch it lacks, is no hold.
+A remote that answers and refuses the fetch, for example for a branch it lacks, is no hold, and ends one that is recorded.
 A fetch that gets no answer within `remote.timeout` seconds records `remote.down` at once, with `no answer within <n> s`; git and what it started for the remote (ssh, a remote helper, a credential helper) are stopped.
 Every git call to a remote that the tool makes has that limit, so a remote that hangs never holds the engine's round longer.
 The next fetch that succeeds, whoever makes it, records `remote.up` and lifts the hold.

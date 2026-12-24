@@ -109,7 +109,7 @@ export function backReason(b, batch) {
   if (f.kind === 'closed') return `its pull request was closed: ${f.detail}`;
   if (f.kind === 'ruling') return f.detail;
   if (f.kind === 'criteria' || f.kind === 'wording' || f.kind === 'readagain') return f.detail;
-  if (f.kind === 'below') return f.detail;
+  if (f.kind === 'below' || f.kind === 'foreign') return f.detail;
   if (f.kind === 'left') return f.detail;
   if (f.kind === 'question') {
     const w = b.answerWait(batch);
@@ -414,7 +414,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
     else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: b.config.get('land.auto') && !b.deliversPr(x.repo ?? null) });
   }
   for (const x of b.batches.values()) {
-    if (x.state === 'landed' && x.reverting) add(`B${x.no}'s revert waits for its pull request on ${x.reverting.branch}; its cards stay landed until the target holds it`, `${m} revert B${x.no}`, { engine: false });
+    if (x.state === 'landed' && x.reverting && !x.reverting.branch) add(`the push of B${x.no}'s revert got no answer, so nobody knows yet whether it went in`, `${m} revert B${x.no}`, { engine: false });
+    else if (x.state === 'landed' && x.reverting) add(`B${x.no}'s revert waits for its pull request on ${x.reverting.branch}; its cards stay landed until the target holds it`, `${m} revert B${x.no}`, { engine: false });
   }
   // what only the lead decides, the same matters the watch sends to its thread: a thing of 7.3 with its own moves, the rest as the watch says it; a wait other than a card's is told by its own move above
   for (const t of consoleThings(ctx)) {

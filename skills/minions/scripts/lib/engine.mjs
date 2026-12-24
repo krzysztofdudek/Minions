@@ -671,13 +671,14 @@ export class Tick {
   // a card the door holds at the hand-out waits in Ready this round
   *dispatches() {
     const held = new Set();
+    const behind = new Set();
     for (;;) {
       yield;
       const b = this.b;
       if (!b.dispatchSlots()) return;
       const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) })
         .map((x) => ({ ...x, cards: x.cards.filter((c) => !held.has(c.id) && !waitsUnreproduced(b, c)) }))
-        .find((x) => x.cards.length && !x.shut && !this.away(x.repo) && !this.ctx.lacks(x.cards).length && !checkoutRests(b, x.repo) && !this.ctx.keepsHere(x.cards));
+        .find((x) => x.cards.length && !x.shut && !this.away(x.repo) && !this.ctx.lacks(x.cards).length && !checkoutRests(b, x.repo) && !this.ctx.keepsHere(x.cards) && !behind.has(b.repoKey(x.repo)));
       if (!p) return;
       if (!this.canStart()) return;
       const seat = this.seat(null);
@@ -693,6 +694,13 @@ export class Tick {
           e.held.forEach((id) => held.add(id));
           if (e.unread) silent = true;
           this.say(`held in Ready: ${e.message}`);
+          continue;
+        }
+        if (e.behind) {
+          const key = `${this.ctx.root}\0behind\0${b.repoKey(p.repo)}`;
+          if (lookedAt.get(key) !== e.behind) this.say(`nothing of ${p.repo ?? b.product ?? 'this repository'} starts: ${e.behind}; ${e.hint}`);
+          lookedAt.set(key, e.behind);
+          behind.add(b.repoKey(p.repo));
           continue;
         }
         this.say(`could not dispatch ${p.cards.map((c) => c.no).join(' ')}: ${e.message}`);

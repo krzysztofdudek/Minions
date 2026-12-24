@@ -81,3 +81,5 @@ export function shopsWithTwoCards(e, deliver) {
 }
 export const tipOf = (dir) => git(dir, 'rev-parse', 'refs/heads/main');
 export const holds = (dir, file, ref = 'HEAD') => git(dir, 'ls-tree', '--name-only', ref).split('\n').includes(file);
+// the calls of git a refusal prints in its line of what to do, each as its arguments
+export const gitCalls = (all) => (/^do: .*$/m.exec(all)?.[0].split(/[;:]? (?:then |or )?(?=git -C )/).slice(1) ?? []).map((call) => call.replace(/(,|;| or name| when).*$/, '').match(/"[^"]*"|\S+/g).slice(1).map((x) => x.replace(/^"|"$/g, '')));
