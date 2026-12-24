@@ -1306,7 +1306,7 @@ export function cmdList(ctx) {
   } else if (what === 'reviews') {
     for (const r of b.reviews.values()) rows.push({ line: `V${r.no} ${r.kind === 'batch' ? b.label(r.batch) : 'debt'} round ${r.round} · ${r.reviewer} · ${r.verdict?.verdict ?? 'open'}`, json: { label: `V${r.no}`, kind: r.kind, verdict: r.verdict?.verdict ?? null } });
   } else if (what === 'decisions') {
-    const on = a.bool('all') ? b.past.withEveryRule() : b;
+    const on = a.bool('all') ? b.past.withEvery('decisions') : b;
     const holds = (d) => b.decisions.has(d.id) && b.decisionInForce(d);
     for (const d of a.bool('all') ? [...on.decisions.values()].sort((x, y) => x.no - y.no) : b.openRules()) rows.push({ line: `${decisionLine(on, d)}${holds(d) ? '' : ' (ended)'} · ${reachNow(on, d)}${d.by !== 'owner' && holds(d) ? `   → ${ctx.m} overturn D${d.no} --words "…" ["<what holds instead>"]` : ''}`, json: { label: `D${d.no}`, text: d.text, scope: b.scopeCardNumbers(d.scope), inForce: holds(d), by: d.by, words: d.words ?? null, reaches: reachNow(on, d) } });
   } else if (what === 'prunings') {

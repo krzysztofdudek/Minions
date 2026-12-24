@@ -300,8 +300,8 @@ export function owedLines(ctx, { max = 5, agreedOnly = false } = {}) {
 }
 
 export function cmdDuties(ctx) {
-  const b = ctx.board();
   const all = ctx.args.bool('all');
+  const b = all ? ctx.take(ctx.board().past.withEvery('duties')) : ctx.board();
   if (all) for (const card of b.cards.values()) if (card.textNames) b.wholeOf(card);
   const list = all ? standing(b) : [...openDuties(b), ...openItems(b)].sort((x, y) => x.n - y.n);
   if (ctx.json) return { duties: list.map((d) => dutyJson(b, d)) };

@@ -8,18 +8,8 @@ function board(e) {
 }
 
 const duties = (e) => e.json(['duties']).duties;
-// every duty the board ever owed, the oldest first, each read by its number
-function everOwed(e) {
-  const owed = [];
-  for (let no = 1; ; no++) {
-    const r = e.run(['show', `O${no}`, '--json']);
-    if (r.code) {
-      assert.match(r.err, new RegExp(`there is no duty O${no}`));
-      return owed;
-    }
-    owed.push(JSON.parse(r.out));
-  }
-}
+// every duty the board ever owed, the oldest first
+const everOwed = (e) => e.json(['duties', '--all']).duties;
 
 test('the table of what is owed outside is the owner\'s: without his words, or with a moment, column or system that does not exist, nothing is recorded', withEnv({}, (e) => {
   board(e);

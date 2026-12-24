@@ -138,7 +138,8 @@ export function fileOfLabel(label) {
   return letter ? `${FOLDER[PART[letter]]}/${Math.floor(no / HUNDRED)}/${no}.json` : null;
 }
 
-export const isRule = (label) => /^D\d+$/.test(label);
+// the part of the board a thing with this label is of
+export const partOf = (label) => PART[label[0]];
 
 // whether a file is of a kind that leaves the record when it ends
 export const mayGo = (file) => Object.values(FOLDER).some((folder) => file.startsWith(`${folder}/`));

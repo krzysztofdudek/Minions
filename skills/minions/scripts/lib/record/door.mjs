@@ -8,6 +8,7 @@
 //   own/<tip>.json       what this machine keeps of its own for the state of that write, written before the write is sent or the board's tip moves there, so that a
 //                        reader finds both parts of one write, or looks again when another write came between the two. The state of a write that another machine
 //                        made goes on with what stood at the nearest write under it that this machine has such a file for.
+//   own/mark             how often what this machine keeps of its own was written, since that may happen while the board's tip stays where it was
 //   waiting/<id>.json    an act that waits: its entries, the write it was made on and the title of the thread that led the board then, so that it can be done
 //                        again on another state
 //   aside.json           the acts that waited and fit no more, each with why
@@ -48,7 +49,6 @@ const LOOK_HOLDS = 10_000;
 // how far back the writes of a file are read to say who was first
 const PAST = 50;
 
-// A write of what this machine keeps of its own may leave the tip where it was, so it has a mark of its own: whoever asks whether anything changed asks for both
 const markFile = (root) => local(root, 'own', 'mark');
 
 function ownMark(root) {

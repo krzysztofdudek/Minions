@@ -77,8 +77,9 @@ test('a run is one entry in the log of the machine that made it, with its commit
   fs.writeFileSync(path.join(cwd, 'state.txt'), 'red');
   assert.equal(e.run(['run', 'fast'], { cwd }).code, 1);
   const own = path.join(e.dir, '.minions', 'local', 'own');
-  assert.equal(fs.readdirSync(own).length, 1);
-  const kept = JSON.parse(fs.readFileSync(path.join(own, fs.readdirSync(own)[0]), 'utf8'));
+  const files = fs.readdirSync(own).filter((name) => name.endsWith('.json'));
+  assert.equal(files.length, 1);
+  const kept = JSON.parse(fs.readFileSync(path.join(own, files[0]), 'utf8'));
   const runs = Object.entries(kept).filter(([name]) => /\/R\d+\.json$/.test(name)).map(([, text]) => JSON.parse(text)).sort((a, b) => a.no - b.no);
   assert.deepEqual(runs.map((run) => [run.no, run.commit, !!run.dirty, run.exit]), [[1, commit, false, 0], [2, commit, true, 3]]);
   for (const run of runs) assert.equal(typeof run.secs, 'number');

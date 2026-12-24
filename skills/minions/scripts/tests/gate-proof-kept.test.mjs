@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, wtOf, codeOf } from './helpers.mjs';
-import { changeActs } from './record.mjs';
 
 const reasonsOf = (out) => out.match(/^not ready: (.*)$/m)?.[1] ?? '';
 const idOf = (e, title) => e.events().find((x) => x.do === 'card.add' && x.title === title).id;
@@ -15,50 +14,28 @@ function landCard(e, no, file, wt = wtOf(e.ok(['dispatch', String(no)]))) {
   return { batch, out: e.ok(['land', batch]) };
 }
 
-const rewriteRecord = (e, change) => changeActs(e.dir, change);
-
-function deliveredBoard(e) {
-  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
+test('the gate is ready with work landed with no requirement behind it on the board, and prints a line for it', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows the tax', '--words', 'agreed']);
-  e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
-  landCard(e, 2, 'tax.txt');
-  e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
-  e.ok(['see', '1', '--note', 'an invoice shows the tax', '--by', 'tester']);
-  assert.equal(e.json(['show', '1']).column, 'delivered');
-  e.ok(['add', 'the tax rounding', '--c', '[see] ok', '--words', 'w']);
-}
-
-const FORMER = [
-  ['the gate is ready with work landed with no requirement behind it on the board, and prints a line for it', (e) => {
-    e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-      e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Every page has a footer.', '--words', 'w']);
-    // handed out before the board traced its work: a card with no requirement behind it goes out to nobody once it does, and one in work finishes as it is
-    const wt = wtOf(e.ok(['dispatch', '1']));
-    tree(e);
-    e.ok(['set', 'runner.worker.cmd', 'node -e 0 {prompt}', '--words', 'w']);
-    e.ok(['engine', 'on', '--words', 'w']);
-    e.ok(['engine', 'off', '--words', 'w']);
-    landCard(e, 1, 'footer.txt', wt);
-    e.ok(['see', '1', '--note', 'looked', '--by', 'tester']);
-    const debt = e.ok(['review', '--debt']);
-    const label = debt.match(/^(V\d+) open/m)[1];
-    fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'inbox'), { recursive: true });
-    fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', `${label}.json`), JSON.stringify({ covered: 'all', not_covered: 'none', findings: [] }));
-    e.ok(['verdict', label, '--code', codeOf(debt)]);
-  }, /^landed with no requirement behind it, holding nothing: 1 \(the footer\)$/m],
-];
-
-for (const [name, make, line] of FORMER) {
-  test(name, withEnv({}, (e) => {
-    e.ok(['init', 'g', '--words', 'go']);
-    make(e);
-    const gate = e.run(['gate']);
-    assert.equal(gate.code, 0, gate.all);
-    assert.match(gate.all, line);
-    assert.match(gate.all, /^ready$/m);
-  }));
-}
+  e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Every page has a footer.', '--words', 'w']);
+  // handed out before the board traced its work: a card with no requirement behind it goes out to nobody once it does, and one in work finishes as it is
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  tree(e);
+  e.ok(['set', 'runner.worker.cmd', 'node -e 0 {prompt}', '--words', 'w']);
+  e.ok(['engine', 'on', '--words', 'w']);
+  e.ok(['engine', 'off', '--words', 'w']);
+  landCard(e, 1, 'footer.txt', wt);
+  e.ok(['see', '1', '--note', 'looked', '--by', 'tester']);
+  const debt = e.ok(['review', '--debt']);
+  const label = debt.match(/^(V\d+) open/m)[1];
+  fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'inbox'), { recursive: true });
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', `${label}.json`), JSON.stringify({ covered: 'all', not_covered: 'none', findings: [] }));
+  e.ok(['verdict', label, '--code', codeOf(debt)]);
+  const gate = e.run(['gate']);
+  assert.equal(gate.code, 0, gate.all);
+  assert.match(gate.all, /^landed with no requirement behind it, holding nothing: 1 \(the footer\)$/m);
+  assert.match(gate.all, /^ready$/m);
+}));
 
 test('on a board that traces its work, a defect naming the card that caused it and the requirement it breaks is handed out and lands', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
