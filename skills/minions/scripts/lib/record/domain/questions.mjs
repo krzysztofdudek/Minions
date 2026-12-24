@@ -12,6 +12,7 @@ import { idOf, idsOf, labelOf, labelsOf, scopeMeant, scopeSaid } from './labels.
 import { actMeant, actSaid, shownAct, shownActMeant, unmarked } from './options.mjs';
 import { laterMeant, laterSaid } from './put-offs.mjs';
 import { moreOf } from './rules.mjs';
+import { MADE_HOLDS, holding } from './holds.mjs';
 import { told } from './shapes.mjs';
 import { alike, asUsual, headOf, madeOf, tellOdd, unusual } from './usual.mjs';
 
@@ -125,4 +126,13 @@ function hear(held, board) {
   };
 }
 
-export const QUESTIONS = told({ kind_: 'question', tell, hear });
+const HOLDS = holding({
+  s: 'to who review about detail',
+  o: 'waits said answer holds goes_on later more withdrawn',
+  a: 'joined',
+  b: 'finished',
+  n: 'refused',
+  'o s': 'lead remark',
+  'o s b n a': 'read unclear',
+});
+export const QUESTIONS = told({ kind_: 'question', tell, hear, holds: { ...MADE_HOLDS, ...HOLDS } });

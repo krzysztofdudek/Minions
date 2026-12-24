@@ -725,6 +725,12 @@ export function appendWith(root, who, build, env = process.env, { dry = false, j
   return withRecordLock(root, () => (isPresent(root) ? appendPresent : appendEvents)(root, who, build, env, { dry, judge, held, draft, here }));
 }
 
+// why the record would not take the write of these entries, or null: a command asks before it does what only the write would tell of
+export function recordRefusal(root, who, items, env = process.env) {
+  if (!isPresent(root)) return null;
+  return presentKeeper(root).refusal?.(root, appendWith(root, who, () => items, env, { dry: true })) ?? null;
+}
+
 // The entries of an act, each with its id, its number on the board, its moment and who made it. numbers gives an entry its label: next(kind, taken) the next one
 // that is free, counted as taken when it is asked to be, and kindOf(id) what kind of thing an entry is about.
 function stamped(items, who, env, { writer, n, seq, numbers }) {

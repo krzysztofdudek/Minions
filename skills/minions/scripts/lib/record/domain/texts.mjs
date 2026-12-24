@@ -3,6 +3,7 @@
 import { besideThe } from './beside.mjs';
 import { labelsOf, idsOf, labelOf, idOf } from './labels.mjs';
 import { moreOf } from './rules.mjs';
+import { MADE_HOLDS, holding } from './holds.mjs';
 import { before, told } from './shapes.mjs';
 import { asUsual, headOf, madeOf, tellOdd, unusual } from './usual.mjs';
 
@@ -37,7 +38,14 @@ const besideCards = (shape) => besideThe('cards', shape, 'texts', (texts, board)
   return [...lists];
 }, () => {});
 
-const owed = told({ kind_: 'duty', tell, hear });
+const HOLDS = holding({
+  s: 'text system moment ref state card place to',
+  as: 'cards',
+  o: 'closed agreed out waits more',
+  's n': 'line',
+  'o s n b': 'edited',
+});
+const owed = told({ kind_: 'duty', tell, hear, holds: { ...MADE_HOLDS, ...HOLDS } });
 
 export const OWED = { ...owed, write: (kind, map, speller, at) => owed.write(kind, new Map([...map].filter(([, one]) => !ofMatter(at.board)(one))), speller, at) };
 
@@ -46,6 +54,7 @@ export function TEXTS(shape) {
   return {
     folder: true,
     ...(beside.takes ? { takes: beside.takes } : {}),
+    holds: beside.holds,
     write(kind, texts, speller, at) {
       for (const [id, one] of [...texts].filter(([, x]) => ofMatter(at.board)(x) && at.homes.has(x.card))) {
         speller.stands(one, ['duties', id]);

@@ -657,7 +657,16 @@ export class Tick {
 
   // a card the door holds at the hand-out waits in Ready this round
   *dispatches() {
+    // a card whose file does not read is left out of what is taken, so the others are started
     const held = new Set();
+    for (const { file, of } of this.b.unread ?? []) {
+      for (const { kind, no, label } of of) {
+        const card = kind === 'card' ? [...this.b.cards.values()].find((c) => c.no === no) : null;
+        if (!card) continue;
+        held.add(card.id);
+        this.sayOnce(`${label} is left out: the file ${file} of the record does not read (${this.ctx.cmd('doctor')})`);
+      }
+    }
     for (;;) {
       yield;
       const b = this.b;

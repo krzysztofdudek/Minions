@@ -2007,6 +2007,7 @@ export function cmdToday(ctx) {
   const ch = todayChanges(b, tag ? (c) => c.tags.includes(tag) : undefined);
   if (ctx.json) return ch;
   todayLines(b, ch).forEach((l) => ctx.out(l));
+  for (const [file, why] of b.past?.unread ?? []) ctx.out(`an earlier state of the record was read without ${file} as it then stood, which does not read (${why})`);
 }
 
 

@@ -12,6 +12,7 @@ const landedHere = (board) => new Set([...board.batches.values()].map((batch) =>
 const stem = (name) => nameIn(name.split('/').at(-1).replace(/\.json$/, ''));
 
 export const FLAGS = {
+  holds: { repo: 's', doubt: 's o', items: 'a', cards: 'as', at: 's' },
   write({ file, place }, elsewhere, { spell }, { board }) {
     const all = new Map([...elsewhere].map(([commit, flag]) => [commit, [flag]]));
     for (const { commit, ...flag } of board.landedToJudge().flags) all.set(commit, [...all.get(commit) ?? [], flag]);
@@ -29,6 +30,7 @@ export const FLAGS = {
 };
 
 export const DEBT = {
+  holds: { owed: 'ao' },
   write({ file, place }, elsewhere, { spell }, { board }) {
     const all = new Map([...elsewhere].map(([repo, owed]) => [repo, [...owed]]));
     for (const { repo, ...owed } of board.landedToJudge().debt) all.set(repo, [...all.get(repo) ?? [], owed]);
@@ -59,6 +61,7 @@ const shared = (board, gap) => {
 };
 
 export const LET_OUT = {
+  holds: { letOut: 'a' },
   write: ({ part, file, place }, lists, { spell }, { board }) => [[file, part, spell(plain([...lists].map(([key, list]) => [key, [...list.values()].map(({ gap, words }) => ({ gap: shared(board, gap), words }))])), place)]],
   read({ part, file }, files, { value, after }) {
     const lists = new Map();

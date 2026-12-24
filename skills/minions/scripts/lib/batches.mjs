@@ -2170,6 +2170,15 @@ function targetRef(b, repo = null) {
   return `refs/heads/${b.branchOf(repo)}`;
 }
 
+// Asked before the target moves: once it has, the act of the landing has to be taken. Each of these lands as its own entry.
+function recordWouldRefuse(ctx, landings) {
+  const b = ctx.board();
+  return ctx.recordRefusal(landings.flatMap(({ batch, commit, from }) => [
+    { do: 'batch.landing', batch: batch.id, commit, from },
+    { do: 'batch.land', batch: batch.id, commit, auto: false, protect: [], lines: 0, req: b.batchRequirement(b.batches.get(batch.id)) },
+  ]));
+}
+
 function moveTarget(ctx, repoDir, commit, from, repo = null) {
   const b = ctx.board();
   const tc = checkoutOf(repoDir, b.branchOf(repo));
@@ -2462,6 +2471,11 @@ function landInWorktree(ctx, batch, { repoDir, auto, turn }) {
     if (ahead) {
       backToBranch(wt, batch.branch);
       return { lines: [...lines, `B${batch.no} green, not landed: ${turnText(ahead)}`, ...known], batch: ctx.board().batches.get(batch.id), yielded: true };
+    }
+    const refused = recordWouldRefuse(ctx, [{ batch, commit, from: tip }]);
+    if (refused) {
+      backToBranch(wt, batch.branch);
+      throw new Refusal(`B${batch.no} not landed: ${refused}; ${target} was not moved`, ctx.cmd('doctor'));
     }
     // the record knows the landing before the target moves, so a landing cut short is found again by its commit
     ctx.append([{ do: 'batch.landing', batch: batch.id, commit, from: tip, commits: commits ?? undefined }]);
@@ -2950,6 +2964,11 @@ function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
       const ahead = turn?.(ctx.board().batches.get(m.batch.id));
       if (!ahead) continue;
       lines.push(`${names} together: green, not landed: ${turnText(ahead)}, and B${m.batch.no} changes that file too`);
+      return { lines, rest: [] };
+    }
+    const refused = recordWouldRefuse(ctx, members.map((m) => ({ batch: m.batch, commit: m.commit, from: m.parent })));
+    if (refused) {
+      lines.push(`${names} together: green, but ${refused}; ${target} was not moved`);
       return { lines, rest: [] };
     }
     ctx.append(members.map((m) => ({ do: 'batch.landing', batch: m.batch.id, commit: m.commit, from: m.parent, commits: m.commits ?? undefined, checked: m.commit === candidate ? undefined : candidate, group: m.commit === candidate ? members.map((x) => x.batch.id) : undefined })));

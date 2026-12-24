@@ -219,7 +219,7 @@ export function sharedRecord(root, hands) {
 
   // the board of a state taken further by these entries, as the two writes of an act leave it
   function standsAfter(state, board, events, asks) {
-    const steps = { boardOf: ({ shared, own }) => boardOf({ ...state, files: shared, own }), goOn: (one, acts) => goOn(one, acts, asks), past: board.past };
+    const steps = { boardOf: ({ shared, own }) => boardOf({ ...state, files: shared, own }), goOn: (one, acts) => goOn(one, acts, asks), past: board.past, bad: state.bad };
     return standingAfter(steps, { shared: state.files, own: state.own }, events, board);
   }
 

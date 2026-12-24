@@ -11,6 +11,7 @@ import { plain } from './shapes.mjs';
 // part: whose things have the files, and shape, which writes and reads these. pairsOf(value, board) -> [id, what the field says]; hear(id, held, board) puts it back
 // on the board. What stands beside a thing that has ended went with its file, and is in the last one it had
 export const besideThe = (part, shape, name, pairsOf, hear, empty) => ({
+  holds: { [name]: name === 'texts' ? 'ao' : 'o' },
   write(kind, value, { spell }, { board, homes, wholes }) {
     const pieces = [];
     for (const [id, held] of pairsOf(value, board)) {
@@ -51,6 +52,7 @@ const isHeld = (board, key) => {
   return prefix === 'merge' ? cardOfMerge(board, key) !== null : board[HOLDER[prefix]]?.has(id) ?? false;
 };
 export const LATER_OF_NOTHING = {
+  holds: { later: 'a' },
   write({ file }, laters, { spell }, { board }) {
     const odd = [...laters].filter(([key]) => !isHeld(board, key)).map(([key, one]) => ({ key, ...laterText(board, one) }));
     return odd.length ? [[file, 'later', spell(plain(odd), ['laters'])]] : [];

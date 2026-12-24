@@ -18,8 +18,8 @@ const AN_AGENT = 'agent';
 
 // The numbers of the things an act is about, as a person names them. A batch, a run, a review, an agent and a call of a lead have numbers of one machine alone,
 // so an act about one of them names the cards it is for.
-const FIELDS = ['id', 'card', 'question', 'decision', 'change', 'pruning', 'duty', 'probe', 'batch', 'review', 'agent', 'run', 'lead', 'ref', 'on', 'target'];
-const LISTS = ['cards', 'prunings'];
+const FIELDS = ['id', 'card', 'question', 'decision', 'change', 'pruning', 'duty', 'probe', 'batch', 'review', 'agent', 'run', 'lead', 'ref', 'on', 'target', 'overturns'];
+const LISTS = ['cards', 'prunings', 'replaces', 'over'];
 // what was put off is named by its sort and its id
 const PUT_OFF = /^(?:q|task|change|pruning):(.+)$/;
 const OF_A_MACHINE = { batch: (x) => x.cards, review: (x) => [x.batch], run: (x) => [x.batch], agent: (x) => [x.ref], lead: (x) => [x.ref] };

@@ -494,7 +494,7 @@ export function cmdClose(ctx) {
 // a file of the record that does not read, with the last version of it that did and the command that shows that one
 function unreadLine({ file, why, good, store }) {
   const by = good?.line ? ` as ${good.line.person} left it on ${good.line.machine} at ${good.line.at}` : '';
-  const last = good ? `it last read${by}: git --git-dir=${quote(store)} show ${good.tip}:${file}` : 'no version of it ever read';
+  const last = good ? `it last read${by}: git --git-dir=${quote(store)} show ${quote(`${good.tip}:${file}`)}` : 'no version of it ever read';
   return `the file ${file} of the record does not read: ${why}; no act changes it; ${last}`;
 }
 

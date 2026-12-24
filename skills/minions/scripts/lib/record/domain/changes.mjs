@@ -15,7 +15,14 @@ const FIELDS = {
   what: null, on: null, summary: '', set: null, base: null, baseParts: null, after: null, parts: [], cards: [], travels: false, rules: [], scope: [], touched: null, argv: null, account: {}, ahead: [], quotes: null,
   agreed: null, held: null, his: false, awaitsProof: false, readAgain: null, rewrites: [], settle: null, inForce: null, was: null, outs: [], applied: null, dropped: null, over: null, tookOver: null,
 };
+const HOLDS = {
+  s: 'what on base change after',
+  o: 'set baseParts touched account agreed held settle inForce was applied dropped over tookOver',
+  a: 'quotes argv',
+  'o b n': 'readAgain',
+};
 const CHANGE = teller({
+  holds: HOLDS,
   kind: 'change',
   fields: FIELDS,
   forms: {
@@ -46,7 +53,7 @@ const ENDING = leavingLines({
   kind: 'change',
   fields: FIELDS,
   teller: CHANGE,
-  line: { fields: LINE, forms: { agreed: block('agreed'), applied: block('applied'), dropped: block('dropped'), parts: { of: ['parts'], write: ({ parts }) => (parts.length ? parts.map(partOf) : NONE), read: (parts) => ({ parts }) } } },
+  line: { fields: LINE, holds: { ...HOLDS, a: `${HOLDS.a} parts`, 'o a': 'tookOver' }, forms: { agreed: block('agreed'), applied: block('applied'), dropped: block('dropped'), parts: { of: ['parts'], write: ({ parts }) => (parts.length ? parts.map(partOf) : NONE), read: (parts) => ({ parts }) } } },
   endOf,
   // the criteria a requirement took over from one that the change retired are not among those the change brought
   lineOf: (change, board) => ({ ...change, tookOver: change.tookOver ?? board.takenOver(change) }),
@@ -79,6 +86,7 @@ export function closedCards(board) {
 export const pruningKept = (pruning) => ({ ...pruning, knocks: pruning.knocks.map((x) => (x.card && x.standing ? { card: x.card, n: x.n } : x)) });
 
 export const PRUNING = teller({
+  holds: { s: 'on what why until group change', a: 'outside quotes cuts reaches knocks', o: 'proposal accepted dropped lifted' },
   kind: 'pruning',
   fields: {
     on: null, branch: false, what: '', why: '', until: null, group: null, outside: null, change: null, quotes: null, proposed: false, proposal: null, accepted: null, dropped: null, lifted: null, cuts: null, knocks: [],

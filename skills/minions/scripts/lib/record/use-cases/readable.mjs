@@ -1,6 +1,6 @@
 // The record as the tool may read it. A file that does not read is left as it stands in the store, and its last version that did read, when there is one, stands
 // in for it, so everything about other things goes on. An act that would change such a file is refused.
-import { thingOfFile, unsound } from '../domain/sound.mjs';
+import { thingsOfFile, unsound } from '../domain/reads.mjs';
 
 // how far back a file is read for a version that does
 const PAST = 50;
@@ -16,7 +16,7 @@ export function readable(store, { files, tip }) {
     const good = lastGood(store, name, tip);
     if (good) usable.set(name, good.text);
     else usable.delete(name);
-    bad.push({ file: name, of: thingOfFile(name), why, good: good && { tip: good.tip, line: good.lines.at(-1) ?? null } });
+    bad.push({ file: name, of: thingsOfFile(name, good?.text ?? null), why, good: good && { tip: good.tip, line: good.lines.at(-1) ?? null } });
   }
   return { files: usable, bad };
 }

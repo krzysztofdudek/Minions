@@ -3,7 +3,7 @@ import { KINDS, MACHINE, NOT_WRITTEN, workOut } from './kinds.mjs';
 import { passText } from './gate.mjs';
 import { isTexts, placesOf } from './machine.mjs';
 import { namesOf } from './names.mjs';
-import { unsound } from './sound.mjs';
+import { takersOf, undeclared, unsound } from './reads.mjs';
 import { finderOf } from './runs.mjs';
 import { reader, speller } from './spelling.mjs';
 
@@ -32,28 +32,6 @@ function fileOf([part, piece]) {
 
 // what this machine alone has, and the facts that stand for it
 export const namesOn = (board) => namesOf(Object.fromEntries(MACHINE.map((part) => [part, board[part]])));
-
-// the kinds of the files that lie here, by the file they share, by the folder that is theirs or by the names they take
-function takersOf(lies) {
-  const files = new Map();
-  const folders = new Map();
-  const here = KINDS.filter((one) => one.lies === lies);
-  const picky = here.filter(({ shape }) => shape.takes);
-  for (const kind of here.filter(({ shape }) => !shape.takes)) {
-    const into = kind.shape.folder ? folders : files;
-    into.set(kind.file, [...into.get(kind.file) ?? [], kind]);
-  }
-  const folderOf = (name) => {
-    for (let at = name.indexOf('/'); at >= 0; at = name.indexOf('/', at + 1)) if (folders.has(name.slice(0, at))) return folders.get(name.slice(0, at));
-    return null;
-  };
-  return (name) => {
-    const kinds = files.get(name) ?? folderOf(name);
-    if (kinds) return kinds;
-    const takers = picky.filter(({ shape }) => shape.takes(name));
-    return takers.length ? takers : null;
-  };
-}
 
 const joined = (name, pieces) => (name.endsWith('.jsonl')
   ? `${pieces.map(([, text]) => text).join('\n')}\n`
@@ -101,6 +79,8 @@ export function writeBoard(board, unknown = () => {}, wholes = null) {
     passText(name, text, names, unknown);
     const why = unsound(name, text);
     if (why) unknown(`${name}, which would not read, since ${why}`);
+    const odd = undeclared(name, text);
+    if (odd.length) unknown(`${name} has ${odd.join(', ')}, and no shape says what kind of value that is`);
   }
   return files;
 }

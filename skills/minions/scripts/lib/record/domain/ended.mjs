@@ -20,7 +20,7 @@ import { same, teller as tellerOf } from './told.mjs';
 const NOTHING_AFTER = { after() {} };
 export function leavingLines({ kind, fields: all, here = {}, teller, line, endOf, lineOf = (thing) => thing, files, takes, ended, linesIn, lineOnly = ['over'], labelled = [], more = null }) {
   const ownForms = new Set(Object.values(line.forms).flatMap(({ of }) => of));
-  const lines = tellerOf({ kind, fields: { ...all, ...line.fields }, forms: line.forms, here, implied: (key, thing) => !Object.hasOwn(line.fields, key) || !!line.implied?.(key, thing), settle: line.settle });
+  const lines = tellerOf({ kind, fields: { ...all, ...line.fields }, forms: line.forms, here, implied: (key, thing) => !Object.hasOwn(line.fields, key) || !!line.implied?.(key, thing), settle: line.settle, holds: line.holds });
   const onLine = new Set([...Object.keys(line.fields), ...Object.values(line.forms).flatMap(({ of }) => of), ...line.quiet ?? []]);
   const tellLine = (thing, over, board) => lines.tell({ ...lineOf(thing, board), over }, board);
   const byLabel = (said, board) => ({ ...said, ...Object.fromEntries(labelled.filter((key) => said[key]).map((key) => [key, labelsOf(board, said[key])])) });
@@ -48,6 +48,8 @@ export function leavingLines({ kind, fields: all, here = {}, teller, line, endOf
     readWhole,
     shape: {
       folder: true,
+      holds: { ...teller.holds, ...more?.holds },
+      lineHolds: lines.holds,
       takes,
       write({ part, place }, map, { fields, spell, stands }, { board, unknown, wholes, homes }) {
         const named = fileNames();

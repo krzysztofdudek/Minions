@@ -81,7 +81,7 @@ const textAt = (dir, file) => gitStore(recordOf(dir)).read().files.get(file);
 const FAULTS = [
   ['cut in half', (text) => text.slice(0, text.length / 2), 'it is no JSON'],
   ['not JSON', () => 'paint\n', 'it is no JSON'],
-  ['a field of the wrong kind', (text) => text.replace(/"title": "[^"]*"/, '"title": ["paint"]'), 'its field title holds a list and not a string'],
+  ['a field of the wrong kind', (text) => text.replace(/"title": "[^"]*"/, '"title": ["paint"]'), 'its field title holds another kind of value'],
 ];
 
 function toldAndKept(run, dir, no, other, why, broken, good) {
