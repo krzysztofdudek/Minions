@@ -37,6 +37,22 @@ for (const [form, on] of FORMS) {
   }));
 }
 
+for (const [form, on] of FORMS) {
+  test(`an answer that next had no room for and that turns out to ask back is heard no more, and the watch tells its new wording once, on a board that holds ${form}`, withEnv(on, async (e) => {
+    e.board('g');
+    const lead = (...args) => e.ok(args, { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+    for (const [i, short] of ['door', 'lamp'].entries()) {
+      e.ok(ask(short));
+      e.ok(['answer', `Q${i + 1}`, `Which ${short} is meant? ${'Say more. '.repeat(500)}`, ...WORDS]);
+    }
+    e.ok(['watch', 'thread', 'thread-lead']);
+    assert.match(lead('next'), /^1 more answer waits to be heard \(Q2\)/m);
+    assert.match(lead('ask', 'Which colour does the lamp at the gate get?', '--instead', 'Q2'), /^Q3 asked .* in place of Q2/);
+    assert.doesNotMatch(lead('next'), /answered/);
+    assert.deepEqual([await watch(e), await watch(e)], [['lamp'], []]);
+  }));
+}
+
 test('a question, an idea and a tick that stopped waiting and wait again are told once more, and a thing that waited all the time is not', withEnv(ON_TRIAL, async (e) => {
   e.board('g');
   e.ok(['watch', 'thread', 'thread-lead']);
