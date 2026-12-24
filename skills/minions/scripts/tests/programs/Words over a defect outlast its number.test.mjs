@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, commitFile, git } from '../board.mjs';
-import { world, onMachine, letPush } from '../sync-kit.mjs';
+import { world, onMachine } from '../sync-kit.mjs';
 
 const WORDS = ['--words', 'go'];
 const number = (out) => out.match(/^(\S+) (?:ready|agreed|ideas)/m)[1];
@@ -11,7 +11,6 @@ test('words over an open defect still hold after the shared board gives the defe
   const w = world(e);
   const one = onMachine(e, w.one.m, 'Mac');
   const two = onMachine(e, w.two.m, 'Desk');
-  letPush(one);
   one.ok(['set', 'product', 'Workspace', ...WORDS]);
   const top = number(one.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'p.', ...WORDS]));
   const req = number(one.ok(['add', 'invoices add up', '--kind', 'requirement', '--from', top, '--plain', 'p.', '--c', '[see] the total adds up', ...WORDS]));

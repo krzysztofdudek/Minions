@@ -4,7 +4,8 @@ import { git, remoteGit, revParse, isAncestor, commitInfo } from './git.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { sortRedTests, fileTestCards, fileResults, checkCardNeeded, checkBackers, backingCards, unnamedLine, openTestCard, openResultCard, resultText, sameTest, testBackers, unfiledText, waitsAsFinding, redTags, gainTags } from './backing.mjs';
 import { clockMs, realMs } from './clock.mjs';
-import { eventsMark, writerId } from './store.mjs';
+import { writerId } from './store.mjs';
+import { tipOf } from './record/door.mjs';
 import { cut, short, plural, processCache, dirLock, readJson, writeJson, LockHeld } from './util.mjs';
 import { compareNos } from './ids.mjs';
 import { expandTemplates, readySettings } from './ready.mjs';
@@ -540,7 +541,7 @@ export function followCi(ctx, repo) {
     throw e;
   }
   try {
-    if (ctx.boardMark !== eventsMark(ctx.root)) ctx.invalidate();
+    if (ctx.boardMark !== tipOf(ctx.root)) ctx.invalidate();
     return readCi(ctx, repo, branch, dir);
   } finally {
     release();

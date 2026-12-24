@@ -31,7 +31,6 @@ const OWNER = [
   [['set', 'mode', 'strict'], 'setting'],
   [['set', 'runner.worker.cmd', 'node -e 0'], 'setting'],
   [['set', 'checks.fast.cmd', 'node -e 0'], 'setting'],
-  [['set', 'sync.push', 'true'], 'setting'],
   [['set', 'engine.tags', 'rel'], 'setting'],
   [['set', 'push.branch', 'next'], 'setting'],
   [['set', 'deliver.remote', 'origin'], 'setting'],
@@ -69,5 +68,5 @@ test('the console does each console act without his words, recorded as acts of t
   const agreeing = e.run(['accept', req]);
   assert.equal(agreeing.code, 1, agreeing.all);
   assert.match(agreeing.err, new RegExp(`only proposes a requirement: agreeing requirement ${req} takes the owner's words; nothing is recorded`), 'agreeing what a requirement promises stays his');
-  assert.deepEqual(['sync.push', 'engine.tags', 'push.branch', 'push.ci', 'deliver', 'deliver.remote', 'deliver.api', 'merge.by', 'merge.by.api', 'mode', 'checks.fast.cmd', 'pr.status', 'protect.paths', 'wip'].map(keyAct), ['owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'free']);
+  assert.deepEqual(['sync.timeout', 'engine.tags', 'push.branch', 'push.ci', 'deliver', 'deliver.remote', 'deliver.api', 'merge.by', 'merge.by.api', 'mode', 'checks.fast.cmd', 'pr.status', 'protect.paths', 'wip'].map(keyAct), ['owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'free']);
 }));

@@ -15,7 +15,6 @@ import { ruleOfWords } from './flags.mjs';
 import { limitInLog, limitOf } from './credit.mjs';
 import { gapEndedAcross } from './rounds.mjs';
 import { freshTarget, releaseBatchEnvironment } from './batches.mjs';
-import { splitId } from './ids.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cut, cutTail, Refusal, UsageError, nowIso, processCache } from './util.mjs';
 import { clockMs, realMs } from './clock.mjs';
@@ -311,16 +310,6 @@ export function agentPidFile(ctx, a) {
   return ctx.local('agents', `A${a.first}.pid`);
 }
 
-// a process number means something only on the machine that started the agent: another clone's agent is stopped there
-export function startedElsewhere(ctx, a) {
-  return splitId(a.id)[0] !== writerId(ctx.root);
-}
-
-export function machineOfAgent(ctx, a) {
-  const writer = splitId(a.id)[0];
-  return ctx.board().machineOf(writer);
-}
-
 // a process number is given out again on Windows, so a stop record names what runs under the number when the stop is made
 export function whatRunsUnder(pid) {
   return runsUnder(pid).text;
@@ -401,7 +390,6 @@ function seenUnder(pid) {
 }
 
 export function stopAgentTree(ctx, a, why = 'stopped by Minions', { run = true } = {}) {
-  if (startedElsewhere(ctx, a)) return;
   const pidFile = agentPidFile(ctx, a);
   let child = null;
   try {
@@ -617,7 +605,7 @@ function toldMessage(b, batch, { answers, news, back }) {
 export function resumeTold(ctx, a, told, batch) {
   const b = ctx.board();
   const runner = runnerOf(b, a.role);
-  if (!runner || !isT3Runner(runner.cmd) || splitId(a.id)[0] !== writerId(ctx.root)) return null;
+  if (!runner || !isT3Runner(runner.cmd)) return null;
   const env = { ...process.env, ...ctx.env };
   const thread = agentThread(ctx, a);
   if (!thread) return null;
@@ -675,7 +663,7 @@ export function reconcileAgents(ctx) {
   const ends = [];
   const resumes = [];
   for (const a of b.agents.values()) {
-    if (a.state !== 'running' || splitId(a.id)[0] !== writer) continue;
+    if (a.state !== 'running') continue;
     const specFile = ctx.local('agents', `A${a.first}.json`);
     const resultFile = ctx.local('agents', `A${a.first}.result.json`);
     const res = readJson(resultFile, null);

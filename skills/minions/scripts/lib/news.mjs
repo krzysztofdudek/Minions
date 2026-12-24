@@ -4,8 +4,6 @@ import { git } from './git.mjs';
 import { cut, processCache } from './util.mjs';
 import { targetOf } from './batches.mjs';
 import { agentThread } from './runners.mjs';
-import { writerId } from './store.mjs';
-import { splitId } from './ids.mjs';
 
 export const NEWS_WAIT = 'something new: an answer that decides, a landed commit it waits on or that touches its files, an edit of the criteria or why of one of its cards by the owner or the lead, a change of the agreed text of a criterion one of its cards names, or a rule that starts or stops reaching one of its cards';
 
@@ -146,7 +144,7 @@ export function waitsNews(b, batch, ctx = null) {
 
 // a worker's own thread that can still be told something: its runner keeps threads, this machine raised it, and no telling found it gone
 function ownThread(ctx, a) {
-  if (!ctx || a.gone || a.state === 'running' || splitId(a.id)[0] !== writerId(ctx.root)) return null;
+  if (!ctx || a.gone || a.state === 'running') return null;
   return agentThread(ctx, a);
 }
 

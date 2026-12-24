@@ -7,11 +7,12 @@ import { tagProgressText } from './tags.mjs';
 import { groupMoves } from './moves.mjs';
 import { Ctx, SCRIPT } from './context.mjs';
 import { awaitsFirstSync, localDir } from './store.mjs';
+import { sizeOf, tipOf } from './record/door.mjs';
 import { BACKGROUND } from './sync.mjs';
 import { parseArgs } from './args.mjs';
 import { stopIntents } from './live.mjs';
 import { realMs } from './clock.mjs';
-import { pageKey, recordMark, codeStamp, readPage, upToDate, keepPage, staleNote, building, takeBuild } from './startpage.mjs';
+import { pageKey, codeStamp, readPage, upToDate, keepPage, staleNote, building, takeBuild } from './startpage.mjs';
 
 const ENVELOPES = {
   claude: (t) => ({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: t } }),
@@ -136,8 +137,8 @@ export function sessionContext(ctx) {
 // the platform waits for the session start; the page is printed by two seconds after the process began
 const READY_BY_MS = 1500;
 const POLL_MS = 20;
-// a record this small folds in a fraction of a second, so its page is made in the session start itself
-const INLINE_BYTES = 1 << 20;
+// a board this small is read in a fraction of a second, so its page is made in the session start itself
+const INLINE_SIZE = 1 << 20;
 
 function hookCtx(root, cwd, env) {
   const hctx = new Ctx({ args: parseArgs([]), cwd, env, stdin: () => '', command: 'hook' });
@@ -165,16 +166,16 @@ async function startPage(root, cwd, env, fresh) {
   const head = `${toolLine(hctx)} `;
   const key = pageKey(env, cwd);
   const code = codeStamp();
-  const mark = recordMark(root);
-  if (mark.reduce((sum, m) => sum + m.size, 0) < INLINE_BYTES) return whole(pageBody(hctx));
+  const mark = tipOf(root);
+  if (sizeOf(root) < INLINE_SIZE) return whole(pageBody(hctx));
   const kept = readPage(root, key);
-  if (upToDate(kept, mark, code)) return whole(kept.text);
+  if (upToDate(root, kept, mark, code)) return whole(kept.text);
   const own = building(root, key) ? null : startBuild(root, cwd, env, key);
   const end = realMs() + READY_BY_MS - process.uptime() * 1000;
   for (;;) {
     const ended = own?.done;
     const page = readPage(root, key);
-    if (upToDate(page, mark, code)) return whole(page.text);
+    if (upToDate(root, page, mark, code)) return whole(page.text);
     if (ended || realMs() >= end) break;
     await new Promise((r) => setTimeout(r, POLL_MS));
   }
@@ -189,7 +190,7 @@ export async function startPageMain([key, root]) {
   const release = takeBuild(root, key);
   if (!release) return 0;
   try {
-    const mark = recordMark(root);
+    const mark = tipOf(root);
     const code = codeStamp();
     keepPage(root, key, { text: pageBody(hookCtx(root, process.cwd(), process.env)), mark, code });
   } catch {

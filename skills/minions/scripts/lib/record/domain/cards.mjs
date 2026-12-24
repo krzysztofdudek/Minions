@@ -95,7 +95,7 @@ const FORMS = {
     of: ['holder', 'carried'],
     write(card, board) {
       const batch = board.inOpenBatch(card) ? board.batchOf(card) : null;
-      const at = batch ? { batch: batch.id, clone: batch.id.slice(0, batch.id.lastIndexOf('.')), machine: batch.machine ?? board.machineOf(batch.id.slice(0, batch.id.lastIndexOf('.'))), since: batch.at } : card.holder;
+      const at = batch ? { batch: batch.id, clone: batch.id.slice(0, batch.id.lastIndexOf('.')), machine: batch.machine, since: batch.at } : card.holder;
       return at || card.carried ? { ...at, ...(card.carried ? { carried: card.carried } : {}) } : NONE;
     },
     read({ carried = null, ...at }, card, board) {

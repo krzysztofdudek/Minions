@@ -162,7 +162,7 @@ function lift(ctx, rest) {
 function branchOf(ctx, raw) {
   const b = ctx.board();
   const p = parseLabel(raw);
-  if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
+  if (p?.kind === 'card') {
     const card = ctx.resolve(raw, ['card']);
     if (card.mark === 'dropped') throw new Refusal(`card ${card.no} is dropped: nothing hangs under it to prune; ${NONE}`, ctx.cmd(`show ${card.no}`));
     return card.id;
@@ -184,7 +184,7 @@ function untilOf(ctx, raw) {
     return `date:${text}`;
   }
   const p = parseLabel(text);
-  if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) return ctx.resolve(text, ['card']).id;
+  if (p?.kind === 'card') return ctx.resolve(text, ['card']).id;
   if (!/\s/.test(text)) {
     let tag = null;
     try {
@@ -346,7 +346,7 @@ export function cmdRequirements(ctx) {
     roots = [...tops.map(tagNode), ...reqs.filter((r) => !b.requirementParent(r)).map(cardNode)];
   } else {
     const p = parseLabel(raw);
-    if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
+    if (p?.kind === 'card') {
       const c = ctx.resolve(raw, ['card']);
       if (isMatter(c)) {
         if (ctx.json) return { card: c.no, matter: true, under: [] };
@@ -475,7 +475,7 @@ function underArg(ctx, b) {
   let where = '';
   if (raw) {
     const p = parseLabel(raw);
-    if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
+    if (p?.kind === 'card') {
       const c = ctx.resolve(raw, ['card']);
       under = (r) => b.lineage(r).has(c.id);
       where = ` under ${branchText(b, c.id)}`;

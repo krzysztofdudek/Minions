@@ -77,20 +77,14 @@ export const KINDS = Object.freeze([
   kind('cfgRaw', 'settings.json', SETTINGS(true), OWN),
   kind('engine', 'work/engine.json', FIELD, OWN),
 
-  kind('dups', 'numbers.json', FIELD, SHARED),
-  kind('numbers', 'numbers.json', FIELD, SHARED),
   kind('nos.batch', 'work/numbers.json', GIVEN('batches'), OWN),
   kind('nos.review', 'work/numbers.json', GIVEN('reviews'), OWN),
   kind('nos.run', 'work/numbers.json', GIVEN('runs'), OWN),
   kind('nos.agent', 'work/numbers.json', GIVEN('agents'), OWN),
   kind('nos.lead', 'work/numbers.json', GIVEN('leads'), OWN),
 
-  kind('writers', 'clones.json', FIELD, SHARED),
-  kind('machinesOf', 'clones.json', FIELD, SHARED),
-  kind('landedBy', 'work/batches.json', FIELD, OWN),
   // it names the agents that wrote, and every act changes it
   kind('actsBy', 'work/counts.json', FIELD, OWN),
-  kind('dutyAt', 'duties.json', FIELD, SHARED),
 
   kind('laters', 'later.json', LATER_OF_NOTHING, SHARED),
   kind('laters', 'cards', LATER('cards', CARDS), SHARED),
@@ -162,7 +156,6 @@ export const NOT_WRITTEN = Object.freeze({
   past: 'what answers for the past entries',
   config: 'worked out again from the settings',
   cfgHistory: 'the past settings, which only tell apart what an older version wrote',
-  trace: 'that a board once switched its tree on, which nobody asks for any more',
   loopedParents: 'which of the past entries gave a tag no parent',
   siftIdx: 'worked out again from the sifts',
   travelling: 'worked out again from the changes',

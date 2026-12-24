@@ -291,8 +291,6 @@ export class Holders {
     if (on) return on;
     if (reportInFlight(ctx.root, x.id)) return held('its report, which is being taken in');
     const at = this.batchAt(x);
-    const away = ctx.awayBatch(x);
-    if (away) return this.due(`the next step of B${x.no} on ${away}`, [at]);
     const lower = b.orphanOf(x);
     if (lower) return none(`someone to cancel it: B${lower.no}, which it stands on, was ${lower.state}`, { move: ctx.cmd(`cancel B${x.no} --why "…"`) });
     return x.state === 'reported' ? this.reported(x, at) : this.working(x, at);

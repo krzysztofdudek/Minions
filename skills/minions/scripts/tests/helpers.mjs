@@ -16,7 +16,6 @@ import { forgetProcessCaches, pidAlive, stopGroup } from '../lib/util.mjs';
 import { forgetAnswers } from '../lib/git.mjs';
 import { killTree } from '../lib/runs.mjs';
 import { stopsFile } from '../lib/runners.mjs';
-import { TRIAL } from '../lib/trial.mjs';
 import { testClock } from '../lib/clock.mjs';
 import { simulatedDocker, withoutSimulatedDocker } from './sim/docker/docker.mjs';
 import { everyActWritten } from './Every act written kit.mjs';
@@ -60,11 +59,10 @@ export const PATIENCE = 180000;
 
 // MINIONS_TEST_PROCESSES=1 starts the tool as a process for every command: the check full and CI set it
 export const PROCESSES = !!process.env.MINIONS_TEST_PROCESSES;
-// a command that runs as a program of its own knows the new form of the record only when it is handed the module that keeps it
-const KEEPER = `--import=${pathToFileURL(path.join(HERE, 'present.mjs'))}`;
-// and so does one that a test starts with the environment of its own process
-if (process.env[TRIAL]) process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, KEEPER].filter(Boolean).join(' ');
-const RECORDS = ['events', 'record'];
+// a command that runs as a program of its own tells its acts too, also one that a test starts with the environment of its own process
+const HEARS = `--import=${pathToFileURL(path.join(HERE, 'Acts heard.mjs'))}`;
+const hearing = (options) => (options?.includes(HEARS) ? options : [options, HEARS].filter(Boolean).join(' '));
+process.env.NODE_OPTIONS = hearing(process.env.NODE_OPTIONS);
 const KEEPS_RUNNING = new Set(['hub', 'hook', '_exec']);
 // also with processes: older() and olderAdd() run the tool inside the test
 await prepareAll();
@@ -564,7 +562,7 @@ export class Env {
     delete base.T3CODE_THREAD_ID;
     const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), [STARTED_IN]: this.base, ...ownHome(path.join(this.base, 'user')), ...this.fixed, ...extra };
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete e[k];
-    if (e[TRIAL] && !e.NODE_OPTIONS?.includes(KEEPER)) e.NODE_OPTIONS = [e.NODE_OPTIONS, KEEPER].filter(Boolean).join(' ');
+    e.NODE_OPTIONS = hearing(e.NODE_OPTIONS);
     return e;
   }
   run(args, opts = {}) {
@@ -572,7 +570,7 @@ export class Env {
     // a board that init makes stands as one written before a board named its product, unless the test asks for a new one with traces: true
     const at = args.indexOf('--root');
     const dir = at >= 0 && args[at + 1] ? path.resolve(opts.cwd ?? this.dir, args[at + 1]) : (opts.cwd ?? this.dir);
-    if (args[0] === 'init' && r.code === 0 && !this.traces && RECORDS.some((name) => fs.existsSync(path.join(dir, '.minions', name)))) beforeProduct(dir);
+    if (args[0] === 'init' && r.code === 0 && !this.traces && fs.existsSync(path.join(dir, '.minions', 'record'))) beforeProduct(dir);
     return r;
   }
   runCommand(args, { cwd = this.dir, input, env = {}, processes = this.processes } = {}) {
@@ -848,14 +846,6 @@ export function heldByHub(dir) {
 export async function stopServer(e, child, ms) {
   if (child.exitCode != null || child.signalCode != null) return;
   await stopByCommand(e, child, ['hub', '--stop'], undefined, ms);
-}
-
-// A shared record started before its folder ignored events/: git still tracks its event files.
-export function trackEvents(repo, recordDir) {
-  const rec = path.join(recordDir, '.minions');
-  fs.writeFileSync(path.join(rec, '.gitignore'), 'local/\n');
-  fs.rmSync(path.join(rec, 'loop'));
-  git(repo, 'add', '--', rec);
 }
 
 // a record written before a board named its product: the setting that init writes is taken out

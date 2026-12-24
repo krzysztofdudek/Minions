@@ -6,7 +6,6 @@ import { isMatter, filedMatter, matterRule, ideaStep } from './door.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
 import { splitId } from './ids.mjs';
-import { writerId } from './store.mjs';
 import { pidAlive, cut, plural, personAt, quote } from './util.mjs';
 import { notRunOf, notRunReason } from './runs.mjs';
 import { pickKey } from './agents.mjs';
@@ -202,7 +201,7 @@ function checkoutSeen(b, dir) {
 
 // a batch whose checkout and branch were both removed under it, as a tidy-up of merged worktrees does: nothing is left to report, finish or take over, and only cancel moves it
 export function workGone(ctx, batch) {
-  if (batch.here || !batch.worktree || fs.existsSync(batch.worktree) || ctx.awayBatch(batch)) return false;
+  if (batch.here || !batch.worktree || fs.existsSync(batch.worktree)) return false;
   if (!batch.branch) return true;
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   return !!repoDir && !revParse(repoDir, `refs/heads/${batch.branch}`);
@@ -322,7 +321,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
   }
   for (const p of b.pendingPrunings().filter((x) => !b.laterOf(`pruning:${x.id}`))) add(`X${p.no} waits: proposed prune of ${cut(p.what, 100)}; it is the owner's: one question to him`, `${m} show X${p.no}`, { owner: true, engine: false });
   for (const x of b.openBatches()) {
-    if (x.state !== 'back' || ctx.awayBatch(x)) continue;
+    if (x.state !== 'back') continue;
     if (b.markersWaiting(x)) continue;
     const wait = b.answerWait(x);
     if (wait) {
@@ -354,8 +353,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
   }
   const reviewer = !!b.config.get('runner.reviewer.cmd');
   for (const x of b.openBatches()) {
-    const away = ctx.awayBatch(x);
-    if (x.state !== 'reported' || (away && !(b.inPr(x) && !b.needsReview(x)))) continue;
+    if (x.state !== 'reported') continue;
     if (b.needsReview(x)) {
       const open = b.openReview(x);
       if (ctx.noCheckout(x.repo) && askedAbout(b, b.cardsOf(x.active))) continue;
@@ -367,7 +365,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     } else if (b.batchHold(x)) {
       add(`B${x.no} ${heldText(ctx, x)}`, `${m} show Q${b.batchHold(x).question.no}`, { engine: true });
     } else if (prText(b, x)) {
-      const visited = !!b.config.get('runner.worker.cmd') && !x.here && !away;
+      const visited = !!b.config.get('runner.worker.cmd') && !x.here;
       const silent = clockSilent(b, x);
       if (b.mergeWaitsOnOwner(x)) add(`B${x.no} can be merged, ${lookWho(b.lastLook(x))}: ${x.pr.url}; the owner merges it`, `${m} land B${x.no}`, { owner: true, engine: visited && !silent });
       else if (silent) add(`B${x.no} is ${prText(b, x)}; no visit comes on the clock: only a card joining it or a platform wake brings the next one`, `${m} show B${x.no}`, { engine: false });
@@ -399,7 +397,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const lower = b.orphanOf(x);
     add(`B${x.no} stands on B${lower.no}, which was ${lower.state}, and holds its work: cancel it so its cards start again from the target`, `${m} cancel B${x.no} --why "B${lower.no}, which it stood on, was ${lower.state}"`, { engine: false });
   }
-  for (const x of staleBatches(b).filter((y) => !ctx.awayBatch(y))) {
+  for (const x of staleBatches(b)) {
     const hand = handHolder(b, x);
     // one handed out by hand is the lead's to decide, among the matters above
     if (hand && escalationWhy(ctx, b, x)) continue;
@@ -471,11 +469,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const what = `${p.cards.length} ready card${p.cards.length > 1 ? 's' : ''}${p.critical ? ' (critical)' : ''}`;
     add(p.area ? `${what} in area ${p.area}${b.otherRepo(p.repo) ? ` of ${p.repo}` : ''}` : `${what}, no area: collisions are not checked`, `${m} dispatch ${nos}`, { engine: true });
   }
-  const numberer = b.numbering;
-  const waiting = b.mode === 'shared' ? [...b.cards.values()].filter((c) => typeof c.no === 'string') : [];
-  if (waiting.length && numberer && numberer.writer === writerId(ctx.root)) add(`card${waiting.length > 1 ? 's' : ''} ${waiting.map((c) => c.no).join(' ')} filed in another clone wait${waiting.length > 1 ? '' : 's'} for a number`, `${m} renumber`, { engine: true });
   for (const t of b.twinBatches()) add(twinText(t), `${m} cancel B${twinToCancel(t).no} --why "…"`, { engine: false });
-  if (b.dups.length) add(`${b.dups.length} duplicate number${b.dups.length > 1 ? 's' : ''} from two writers`, `${m} renumber`, { engine: false });
   if (engineOn) return moves.filter((x) => !x.engine);
   return moves;
 }
@@ -528,9 +522,4 @@ export function groupMoves(ctx, moves) {
 function reviewShut(b, x, open) {
   if (open && (liveAgent(b, open.id) || !engineStarts(b, open))) return null;
   return b.shut(b.cardsOf(x.active));
-}
-
-export function dupWarning(b, m) {
-  if (!b.dups.length) return null;
-  return `warning: duplicate numbers ${b.dups.map((d) => b.label(d)).join(', ')} from two writers: ${m} renumber`;
 }

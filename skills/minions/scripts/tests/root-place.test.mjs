@@ -10,7 +10,7 @@ import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 
 function record(dir) {
-  fs.mkdirSync(path.join(dir, '.minions', 'events'), { recursive: true });
+  fs.mkdirSync(path.join(dir, '.minions', 'record'), { recursive: true });
   return fs.realpathSync.native(dir);
 }
 

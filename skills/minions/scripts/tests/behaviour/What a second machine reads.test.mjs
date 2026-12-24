@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { codeOf, commitFile, inlineScript, withEnv, wtOf } from '../board.mjs';
-import { ON_TRIAL, WORDS } from '../Shared present kit.mjs';
+import { NO_REPO, WORDS } from '../Shared board kit.mjs';
 import { check, twoShops } from '../Two shops kit.mjs';
 
 const KINDS = ['cards', 'findings', 'batches', 'runs', 'probes', 'reviews', 'decisions', 'prunings', 'changes', 'questions', 'agents', 'tags', 'areas', 'refs', 'sources'];
@@ -44,7 +44,7 @@ function workedThrough(e, m) {
   return door;
 }
 
-test('every command that reads the board works on a machine that did none of the work', withEnv(ON_TRIAL, (e) => {
+test('every command that reads the board works on a machine that did none of the work', withEnv(NO_REPO, (e) => {
   const { one, two } = twoShops(e);
   const door = workedThrough(e, one);
   one.ok('ask', 'Which colour?', '--to', 'lead', '--option', 'red', '--option', 'blue', '--default', 'red');

@@ -1,4 +1,4 @@
-import { readBoard } from '../lib/store.mjs';
+import { readBoard } from '../lib/boards.mjs';
 
 export const words = ['--words', 'yes'];
 

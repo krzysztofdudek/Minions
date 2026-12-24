@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { Ctx } from './context.mjs';
 import { parseArgs } from './args.mjs';
 import { pidAlive, readJson, Refusal, sleepSync } from './util.mjs';
-import { eventStamps } from './store.mjs';
+import { tipOf } from './record/door.mjs';
 
 export function send(res, status, body, type = 'text/plain; charset=utf-8') {
   res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
@@ -36,7 +36,7 @@ export function rootCtx(root) {
   return ctx;
 }
 
-// The record a board is read from: its runs folder, its events and the list of its repositories.
+// The record a board is read from: its runs folder, its newest write and the list of its repositories.
 export function recordSignature(root) {
   const parts = [];
   // A board keeps every run's log for good, tens of thousands of them; listing them on each tick stalls the hub.
@@ -45,7 +45,7 @@ export function recordSignature(root) {
     const st = fs.statSync(path.join(root, '.minions', 'local', 'runs'));
     parts.push(`runs:${st.mtimeMs}`);
   } catch {}
-  parts.push(...eventStamps(root));
+  parts.push(`record:${tipOf(root)}`);
   try {
     const st = fs.statSync(path.join(root, '.minions', 'local', 'repos.json'));
     parts.push(`repos:${st.size}:${st.mtimeMs}`);

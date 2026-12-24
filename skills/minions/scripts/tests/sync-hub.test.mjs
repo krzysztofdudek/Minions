@@ -5,11 +5,10 @@ import path from 'node:path';
 import { withEnv, git, script, PATIENCE, pidsWhenWhole } from './helpers.mjs';
 import { makeHub } from '../lib/hub.mjs';
 import { startHub, stopHub } from './hub-drive-kit.mjs';
-import { ENV, world, letPush } from './sync-kit.mjs';
+import { ENV, world } from './sync-kit.mjs';
 
 test('the hub runs sync for the shared boards it holds, on the period it is given, so a clone sees what another one filed', withEnv({ git: false }, async (e) => {
   const { one, two } = world(e);
-  letPush(one.m);
   one.m.ok(['sync']);
   e.ok(['hub', 'find', 'add', path.join(e.base, 'two', 'Workspace', 'Topics', '*')], { cwd: e.base, env: ENV });
   const { server } = makeHub({ env: e.env(ENV), syncEvery: 300 });
@@ -28,7 +27,6 @@ test('the hub runs sync for the shared boards it holds, on the period it is give
 
 test('a background sync of the hub that hangs is stopped after its time limit: the board stands unsynced with why, nothing it started runs on, and the next period carries the board again', withEnv({ git: false }, async (e) => {
   const { one, two } = world(e);
-  letPush(one.m);
   one.m.ok(['sync']);
   two.m.ok(['sync']);
   const pids = path.join(e.base, 'ssh-pids');
@@ -78,7 +76,6 @@ test('a background sync of the hub that hangs is stopped after its time limit: t
 
 test('the hub runs sync for every shared board it holds on the period hub --sync-every <seconds> gives it, and 0 turns it off', withEnv({ git: false }, async (e) => {
   const { one, two, three } = world(e, ['one', 'two', 'three']);
-  letPush(one.m);
   one.m.ok(['sync']);
   for (const name of ['two', 'three']) e.ok(['hub', 'find', 'add', path.join(e.base, name, 'Workspace', 'Topics', '*')], { cwd: e.base, env: ENV });
   one.m.ok(['add', 'filed on one', '--c', '[run] there', '--area', 'a', '--words', 'w']);

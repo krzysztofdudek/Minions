@@ -5,10 +5,9 @@ import path from 'node:path';
 import { withEnv } from '../board.mjs';
 import { POSIX, hook } from '../Say kit.mjs';
 import { dice } from '../Random orders kit.mjs';
-import { actsGiven } from '../present.mjs';
 import { gitStore } from '../../lib/record/adapters/store/git.mjs';
 import { eachCase } from '../Cases kit.mjs';
-import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
+import { NO_REPO, WORDS, sharedBoard } from '../Shared board kit.mjs';
 
 const TITLES = ['red', 'green', 'blue', 'grey', 'black'];
 
@@ -62,7 +61,7 @@ function play(e, seed, acts) {
 test('three machines that act in any order, with pushes cut off and a remote that goes away and comes back, end on one board, where each act stands once or is set aside on the machine that made it', POSIX, async (t) => {
   let setAside = 0;
   const met = [];
-  await eachCase([1, 2, 3].map((seed) => [`order ${seed}`, seed]), (seed) => withEnv(ON_TRIAL, (e) => {
+  await eachCase([1, 2, 3].map((seed) => [`order ${seed}`, seed]), (seed) => withEnv(NO_REPO, (e) => {
     const { machines, there, log } = play(e, seed, 26);
     for (let i = 0; i < 2; i++) for (const m of machines) m.ok('sync');
     const said = log.join('\n');
@@ -77,7 +76,7 @@ test('three machines that act in any order, with pushes cut off and a remote tha
       return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).flatMap(({ events }) => events.map(({ id }) => id)) : [];
     });
     setAside += aside.length;
-    const written = machines.flatMap((m) => actsGiven(m.dir).map(({ id }) => id));
+    const written = machines.flatMap((m) => m.told());
     assert.deepEqual([...line, ...aside].sort(), written.sort(), said);
     met.push(...log);
   })(t));

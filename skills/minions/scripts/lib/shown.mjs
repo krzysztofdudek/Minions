@@ -210,7 +210,7 @@ function heldBy(b, it) {
 }
 
 // the title of the lead's thread that asked, kept with what waits; a board that keeps none tells who leads it now
-export const asksOf = (b, id, lead) => (b.waits.has(id) ? b.waits.get(id).asks : lead);
+export const asksOf = (b, id) => b.waits.get(id)?.asks ?? null;
 
 // what the block of a thing that waits lies on: a pull request has none of its own, so it lies on the card with the lowest number in its batch
 export const bearerOf = (b, it) => (it.kind === 'merge' ? b.cardsOf(b.batches.get(it.ref).active).toSorted(compareNos)[0]?.id : it.ref);

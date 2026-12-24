@@ -1,6 +1,6 @@
 // The board: what its acts make of it. A new part of it, in the constructor of Board below, needs its line in the list of kinds (record/domain/kinds.mjs), which
 // says how it is written down; without one no board can be written, and tests/behaviour/Board on files.test.mjs is red. Run that test with the change.
-import { KINDS, label, compareNos, parseLabel, splitId, newNumbering, keepNumbering, numberingOf } from './ids.mjs';
+import { KINDS, label, compareNos, parseLabel } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 import { localDay, startOfDay } from './util.mjs';
 import { tickedTag, tagAncestors, sortTags, familyOf, actName, tagEventText } from './tags.mjs';
@@ -95,7 +95,7 @@ function markerFiles(f) {
   return [...new Set(found.map((m) => m.replace(/:\d+$/, '')))];
 }
 
-export function engineApplies(state, e) {
+function engineApplies(state, e) {
   return e.by !== 'engine' || (!!state.on && !state.machine);
 }
 
@@ -117,25 +117,16 @@ function touched(e) {
   return [e.card, ...(e.cards ?? [])].filter(Boolean);
 }
 
-// what is asked about the writing of the record itself: who wrote, from which machine, and when a thing was last written about
+// what is asked about the writing of the record itself: who wrote, and how much
 function keepWritten(b, e) {
-  keepNumbering(b.numbers, e);
-  const writer = splitId(e.id)[0];
-  b.writers.add(writer);
   b.actsBy.set(e.by, (b.actsBy.get(e.by) ?? 0) + 1);
-  if (e.do === 'clone' && e.machine) {
-    const known = b.machinesOf.get(writer) ?? b.machinesOf.set(writer, { all: new Set(), last: null }).get(writer);
-    known.all.add(e.machine);
-    known.last = e.machine;
-  } else if (e.do === 'run.end') b.endedRuns.add(e.run);
-  else if (e.do === 'batch.land' && !b.landedBy.has(e.batch)) b.landedBy.set(e.batch, writer);
-  if (e.duty !== undefined) b.dutyAt.set(e.duty, e.n);
+  if (e.do === 'run.end') b.endedRuns.add(e.run);
 }
 
 // The acts that change a card or a change of the plan which may have ended, and the fields that name it. Of such a thing the board has only a line, so the whole
 // of it comes back from the history before the act.
-const REACHES = /^(?:card\.(?!add$)|tick$|exhibit$|criterion\.tests$|quote$|probe\.(?:add|attach|detach)$|batch\.(?:open|join|land|report|adopt)$|change|prune\.knock$|duty|number$|renumber$|finding)/;
-const NAMES = ['card', 'cards', 'change', 'on', 'target'];
+const REACHES = /^(?:card\.(?!add$)|tick$|exhibit$|criterion\.tests$|quote$|probe\.(?:add|attach|detach)$|batch\.(?:open|join|land|report|adopt)$|change|prune\.knock$|duty|finding)/;
+const NAMES = ['card', 'cards', 'change', 'on'];
 function makeWhole(b, thing) {
   // the versions that took it with them, and the tags it got, came after its last whole form; what only this machine knows of it is in no history
   const { released, tags, proof, stuck, verdicts } = thing;
@@ -230,12 +221,7 @@ export class Board {
   constructor() {
     this.folding = true;
     this.events = [];
-    this.numbers = newNumbering();
-    this.writers = new Set();
-    this.machinesOf = new Map();
     this.endedRuns = new Set();
-    this.landedBy = new Map();
-    this.dutyAt = new Map();
     this.actsBy = new Map();
     this.byId = new Map();
     // a board read from a record that holds only what stands has no past entries: who reads it sets what answers for them
@@ -250,7 +236,6 @@ export class Board {
     this.config = new Config(this.cfgRaw, this.cfgHistory);
     for (const k of Object.values(KINDS)) this[k.map] = new Map();
     this.nos = Object.fromEntries(Object.keys(KINDS).map((k) => [k, new Map()]));
-    this.dups = [];
     this.series = new Map();
     this.loopedParents = new Set();
     this.engine = { on: false, at: null, machine: null };
@@ -272,7 +257,6 @@ export class Board {
     this.refStates = new Map();
     this.repointed = new Map();
     this.remotes = new Map();
-    this.trace = null;
     this.doorStart = null;
     this.pushes = new Map();
     this.pushHolds = new Map();
@@ -385,14 +369,7 @@ export class Board {
     if (e.words != null) obj.words = e.words;
     if (e.via != null) obj.via = e.via;
     map.set(e.id, obj);
-    const nos = this.nos[kind];
-    if (typeof e.no === 'string') {
-      obj.alias = e.no;
-      if (!nos.has(e.no)) nos.set(e.no, e.id);
-    } else if (nos.has(e.no)) {
-      obj.dup = true;
-      this.dups.push(obj);
-    } else nos.set(e.no, e.id);
+    this.nos[kind].set(e.no, e.id);
     return obj;
   }
 
@@ -431,7 +408,7 @@ export class Board {
   }
 
   findLabel(p) {
-    return p ? this.find(p.kind, p.no) ?? (p.alt != null ? this.find(p.kind, p.alt) : null) : null;
+    return p ? this.find(p.kind, p.no) : null;
   }
 
   cardOf(text) {
@@ -459,16 +436,8 @@ export class Board {
     return this._since;
   }
 
-  get numbering() {
-    return numberingOf(this.numbers);
-  }
-
   get actCount() {
     return [...this.actsBy.values()].reduce((sum, count) => sum + count, 0);
-  }
-
-  machineOf(writer) {
-    return this.machinesOf.get(writer)?.last ?? null;
   }
 
   // every act of the board, the oldest first: of those before a board that was read only what the history says of them (lib/record/domain/lines.mjs)
@@ -4053,7 +4022,7 @@ const HANDLERS = {
   'card.add'(b, e) {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
-      caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), priority: Number.isInteger(e.priority) ? e.priority : null, window: null, for: null, needs: [], result: null, on: null, pick: null,
+      caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? e.no, priority: Number.isInteger(e.priority) ? e.priority : null, window: null, for: null, needs: [], result: null, on: null, pick: null,
       doc: null, out: null, shelved: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, markN: null, batch: null, landed: null, done: null, items: [], sees: [], ticks: new Set(), probes: [], verdicts: [],
       exhibits: [], returns: [], findings: [], proof: null, released: null, stuck: null, resetN: 0, backN: 0, tickN: {}, tickWhen: {},
     };
@@ -4370,9 +4339,6 @@ const HANDLERS = {
   },
   // the owner's words release over what the gate showed them
   'gate.over': takeWords,
-  trace(b, e) {
-    if (['start', 'out'].includes(e.state)) b.trace = { state: e.state, by: e.by, words: e.words ?? null, req: e.req ?? null, n: e.n, at: e.at };
-  },
   change(b, e) {
     const cards = Array.isArray(e.cards) ? [...new Set(e.cards)] : [];
     const travels = cards.length > 0;
@@ -4461,7 +4427,7 @@ const HANDLERS = {
   },
   sift(b, e) {
     if (e.on == null) return;
-    const s = { task: e.task ?? null, on: e.on, finding: e.finding ?? null, file: e.file ?? null, run: e.run ?? null, copy: e.copy ?? null, asked: e.asked ?? 0, answers: e.answers && typeof e.answers === 'object' ? e.answers : {}, tokens: Number.isFinite(e.tokens) ? e.tokens : null, secs: e.secs ?? null, failed: e.failed ?? null, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, ...(typeof e.step === 'string' ? { step: e.step } : {}), ...(e.refused ? { refused: e.refused } : {}), ...(typeof e.key === 'string' ? { key: e.key } : {}), ...(Array.isArray(e.reqs) ? { reqs: e.reqs } : {}), by: e.by, n: e.n, at: e.at, writer: splitId(e.id)[0], machine: e.machine ?? null };
+    const s = { task: e.task ?? null, on: e.on, finding: e.finding ?? null, file: e.file ?? null, run: e.run ?? null, copy: e.copy ?? null, asked: e.asked ?? 0, answers: e.answers && typeof e.answers === 'object' ? e.answers : {}, tokens: Number.isFinite(e.tokens) ? e.tokens : null, secs: e.secs ?? null, failed: e.failed ?? null, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, ...(typeof e.step === 'string' ? { step: e.step } : {}), ...(e.refused ? { refused: e.refused } : {}), ...(typeof e.key === 'string' ? { key: e.key } : {}), ...(Array.isArray(e.reqs) ? { reqs: e.reqs } : {}), by: e.by, n: e.n, at: e.at };
     b.sifts.push(s);
     const list = b.siftIdx.get(e.on);
     if (list) list.push(s);
@@ -4539,7 +4505,7 @@ const HANDLERS = {
     }
   },
   exhibit(b, e) {
-    b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, bytes: e.bytes ?? null, writer: splitId(e.id)[0] });
+    b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, bytes: e.bytes ?? null });
   },
   'probe.add'(b, e) {
     const p = b.create('probe', e, { card: e.card, cmd: e.cmd, run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, criterion: Number.isInteger(e.criterion) ? e.criterion : null, batch: e.batch ?? null, attached: [] });
@@ -4650,7 +4616,7 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     if (e.carrier && !batch.carrier) batch.carrier = { name: e.carrier, n: e.n, at: e.at };
-    batch.reports.push({ n: e.n, writer: splitId(e.id)[0], machine: e.machine ?? null, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], disputes: Array.isArray(e.disputes) ? e.disputes : [], empty: !!e.empty, ruling: e.ruling ?? null, links: Array.isArray(e.links) ? e.links : [], commits: e.commits && typeof e.commits === 'object' ? e.commits : null, message: typeof e.message === 'string' ? e.message : null, placed: Array.isArray(e.placed) ? e.placed : [], accounts: Array.isArray(e.test_accounts) ? e.test_accounts : [], renames: Array.isArray(e.renames) ? e.renames : [], edits: Array.isArray(e.edits_named) ? e.edits_named : [] });
+    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], disputes: Array.isArray(e.disputes) ? e.disputes : [], empty: !!e.empty, ruling: e.ruling ?? null, links: Array.isArray(e.links) ? e.links : [], commits: e.commits && typeof e.commits === 'object' ? e.commits : null, message: typeof e.message === 'string' ? e.message : null, placed: Array.isArray(e.placed) ? e.placed : [], accounts: Array.isArray(e.test_accounts) ? e.test_accounts : [], renames: Array.isArray(e.renames) ? e.renames : [], edits: Array.isArray(e.edits_named) ? e.edits_named : [] });
     batch.landing = null;
     batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
@@ -4868,7 +4834,7 @@ const HANDLERS = {
       check: e.check ?? null, cmd: e.cmd ?? null, repo: e.repo ?? null, where: e.where ?? 'other', batch: e.batch ?? null, group: Array.isArray(e.group) ? e.group : null, review: e.review ?? null,
       probe: e.probe ?? null, commit: e.commit ?? null, depth: e.depth ?? null, lacks: e.lacks ?? null, dirty: !!e.dirty, state: e.state ?? 'done', exit: e.exit ?? null, secs: e.secs ?? null,
       tail: e.tail ?? '', not_covered: e.not_covered ?? null, pid: e.pid ?? null, expect: e.expect ?? 'pass', flaky: !!e.flaky,
-      refused: e.refused ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null, failing: Array.isArray(e.failing) ? e.failing : null, machine: e.machine ?? null,
+      refused: e.refused ?? null, detached: e.state === 'running', endCommit: null, log: e.log ?? null, failing: Array.isArray(e.failing) ? e.failing : null, machine: e.machine ?? null,
       configured: !e.probe && !e.asked && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,
       asked: Array.isArray(e.asked) ? e.asked : null, began: e.began ?? e.n, tests: Array.isArray(e.tests) ? e.tests : null, tests_note: e.tests_note ?? null, ciBranch: e.ci_branch ?? null,
     });
@@ -4911,7 +4877,7 @@ const HANDLERS = {
   'review.verdict'(b, e) {
     const r = b.reviews.get(e.review);
     if (!r) return;
-    r.verdict = { ...(r.finding ? { says: e.says ?? null, because: e.because ?? null } : {}), verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], flags: Array.isArray(e.flags) ? e.flags : [], n: e.n, at: e.at, writer: splitId(e.id)[0], machine: e.machine ?? null };
+    r.verdict = { ...(r.finding ? { says: e.says ?? null, because: e.because ?? null } : {}), verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], flags: Array.isArray(e.flags) ? e.flags : [], n: e.n, at: e.at };
     // an older verdict left its drift entries and doubts to the calls opened after it, or asked them of the owner at once
     if (e.entries) {
       r.verdict.drift.forEach((d, i) => openEntry(b, r.id, 'drift', i + 1, e));
@@ -5023,33 +4989,6 @@ const HANDLERS = {
     q.answer.pick = pick ?? q.answer.pick;
     q.answer.act = pick && q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : 'none';
     q.answer.refused = e.refused ?? null;
-  },
-  renumber(b, e) {
-    const ent = b.entity(e.target);
-    if (!ent) return;
-    const nos = b.nos[ent.kind_];
-    if (ent.kind_ === 'card') b.treeMoved();
-    if (!ent.dup && nos.get(ent.no) === ent.id) nos.delete(ent.no);
-    ent.no = e.no;
-    if (!nos.has(e.no)) {
-      nos.set(e.no, ent.id);
-      if (ent.dup) {
-        delete ent.dup;
-        b.dups = b.dups.filter((x) => x !== ent);
-      }
-    }
-  },
-  number(b, e) {
-    const ent = b.entity(e.target);
-    if (!ent || typeof ent.no === 'number' || typeof e.no !== 'number') return;
-    const nos = b.nos[ent.kind_];
-    if (ent.kind_ === 'card') b.treeMoved();
-    ent.no = e.no;
-    ent.numbered = { n: e.n, at: e.at };
-    if (nos.has(e.no)) {
-      ent.dup = true;
-      b.dups.push(ent);
-    } else nos.set(e.no, ent.id);
   },
   fine(b, e) {
     if (!['owner', 'lead', 'console'].includes(e.by) || !e.ref) return;

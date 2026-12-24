@@ -3,7 +3,6 @@ import { cardsHeld, runsOnDefault } from './about.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git, revParse, commitInfo, firstParents, anyBetween, worktreeList, dirtyFiles } from './git.mjs';
-import { damagedLines } from './store.mjs';
 import { staleBatches } from './moves.mjs';
 import { reviewStalled } from './engine.mjs';
 import { MARKERS_REVIEWED } from './state.mjs';
@@ -319,11 +318,7 @@ export function health(ctx) {
   const ov = b.debtOver(debt);
   const reqs = [...b.cardsIn('agreed'), ...b.cardsIn('delivered')].map((c) => ({ card: c, ...b.requirementState(c) }));
   const rk = { nothingCut: reqs.filter((x) => !x.cut.length), inWork: reqs.filter((x) => x.cut.length && !x.delivered), delivered: reqs.filter((x) => x.delivered) };
-  const broken = damagedLines(ctx.root);
   const t3 = t3Checkouts(ctx);
-  const damaged = broken.length ? {
-    damaged: { value: broken.length, level: 'bad', detail: broken.slice(0, 10).map((d) => `${d.file} line ${d.line}`).join(', '), label: 'damaged lines', text: `${broken.length}, skipped`, cmd: `${m} doctor` },
-  } : {};
   const requirements = reqs.length ? {
     requirements: {
       value: reqs.length, nothingCut: rk.nothingCut.length, inWork: rk.inWork.length, delivered: rk.delivered.length, level: rk.nothingCut.length ? 'warn' : 'plain',
@@ -374,7 +369,6 @@ export function health(ctx) {
     checkouts: { value: t3.length, level: t3.length ? 'plain' : 'ok', label: 'T3 checkouts with no batch', text: String(t3.length), detail: '', cmd: `${m} health checkouts` },
     words: wordsHealth(ctx),
     ...(record ? { record } : {}),
-    ...damaged,
     ...loose,
     ...requirements,
     findings: {
@@ -534,8 +528,6 @@ export function healthDetail(ctx, key) {
   let items = [];
   if (key === 'unnamed_checks') {
     items = unnamedChecks(b).map((c) => ({ label: c, text: nameCheckCmd(ctx, c) }));
-  } else if (key === 'damaged') {
-    items = damagedLines(ctx.root);
   } else if (key === 'side_work') {
     const dir = ctx.repoDir(ctx.board().product, { quiet: true });
     items = sideWork(ctx).commits.map((hash) => {

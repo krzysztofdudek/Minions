@@ -7,7 +7,7 @@ import { RESOURCE_RE, SUITES, suitesCap, resourcesOf, keeperOf, unreachableOf } 
 import { realMs, clockNow } from './clock.mjs';
 import { locateRoot } from './root.mjs';
 import { topLevel } from './git.mjs';
-import { readBoard } from './store.mjs';
+import { readBoard } from './record/door.mjs';
 import { ownName } from './context.mjs';
 import { commandHelp } from './commands.mjs';
 import { RUN_MARK, runMarkFor, markedPids, signalMarked } from './marks.mjs';

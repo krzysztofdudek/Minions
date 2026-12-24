@@ -3,7 +3,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { NEXT, markLanding, readBoard, writerId, localDir } from './store.mjs';
+import { NEXT, markLanding, localDir } from './store.mjs';
+import { readBoard } from './record/door.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, keepRef, dropKeptRef, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents, depthOf } from './git.mjs';
 import { containersHolding, removeDevContainers, removeDevImages } from './containers.mjs';
@@ -286,7 +287,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
     }
     const rules = b.decisionsFor('worker', cards);
     const built = { decisions: [...rules.boundaries, ...rules.rules].map((d) => d.id), defaults: b.defaultsFor(cards).map((q) => q.id) };
-    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), prior: priorOf(cards), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, machine: b.mode === 'shared' && worktree ? machineName(ctx.env) : undefined, here: !!here, own: own || undefined, snapshot: own ? folderSnapshot(matter ? worktree : ctx.root) : undefined, bring: bring || undefined, on: on?.id, on_tip: on?.tip ?? undefined, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined, carrier: carrier ?? undefined };
+    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), prior: priorOf(cards), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, machine: b.mode === 'shared' ? machineName(ctx.env) : undefined, here: !!here, own: own || undefined, snapshot: own ? folderSnapshot(matter ? worktree : ctx.root) : undefined, bring: bring || undefined, on: on?.id, on_tip: on?.tip ?? undefined, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined, carrier: carrier ?? undefined };
   }], undefined, { check: (now) => refuseTakenSince(ctx, seen, now, cards) });
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
@@ -1582,38 +1583,6 @@ function openUserOf(b, dir, branch) {
   return b.openBatches().find((y) => !y.here && ((dir && y.worktree && samePath(y.worktree, dir)) || (branch && y.branch === branch))) ?? null;
 }
 
-export function tidyLandedElsewhere(ctx) {
-  const b = ctx.board();
-  if (b.mode !== 'shared') return [];
-  const me = writerId(ctx.root);
-  const machine = machineName(ctx.env);
-  const lines = [];
-  for (const x of b.batches.values()) {
-    if (x.state !== 'landed' || x.here || !x.worktree || x.machine !== machine || !fs.existsSync(x.worktree)) continue;
-    const landedBy = b.landedBy.get(x.id);
-    if (!landedBy || landedBy === me) continue;
-    const repoDir = ctx.repoDir(x.repo ?? null, { quiet: true });
-    const own = repoDir && commonDir(x.worktree);
-    if (!own || !samePath(own, commonDir(repoDir))) continue;
-    const user = openUserOf(b, x.worktree, x.branch);
-    if (user) {
-      lines.push(`B${x.no} landed from another clone: kept ${goneText(x.worktree, x.branch)}, which B${user.no} works in now`);
-      continue;
-    }
-    releaseBatchEnvironment(ctx, x);
-    const dirty = dirtyFiles(x.worktree, [ctx.rec]);
-    if (dirty.length) {
-      lines.push(`B${x.no} landed from another clone; its checkout ${x.worktree}${x.branch ? ` and branch ${x.branch}` : ''} stay here, holding uncommitted changes (${filesShown(dirty)}): take what you need, then git -C ${quote(repoDir)} worktree remove --force ${quote(x.worktree)}${x.branch ? ` and git -C ${quote(repoDir)} branch -D ${x.branch}` : ''}`);
-      continue;
-    }
-    const res = retireCheckout(ctx, x, repoDir, x.worktree);
-    const gone = !res.failed && res.dropped.state !== 'stays';
-    const kept = res.kept ? `; ${keptNote(repoDir, x, res.kept)}` : '';
-    lines.push(gone ? `B${x.no} landed from another clone: its checkout ${x.worktree}${x.branch ? ` and branch ${x.branch}` : ''} removed here${kept}` : `B${x.no} landed from another clone: ${retiredLine(x, res)}`);
-  }
-  return lines;
-}
-
 // The commits a cancelled batch made that no other branch holds. Null when none is left; { error } when git cannot count them.
 function heldNowhere(repoDir, dir, branch) {
   const tips = [branch ? revParse(repoDir, `refs/heads/${branch}`) : null, dir && fs.existsSync(dir) ? head(dir) : null].filter(Boolean);
@@ -2150,7 +2119,7 @@ function waitingConflicts(ctx, landed, repoDir) {
   const lines = [];
   for (const x of b.openBatches()) {
     if (x.id === landed.id || x.state !== 'reported' || !b.sameRepo(x.repo, repo) || x.here || (x.result ?? 'merge') !== 'merge' || !x.tip || !x.branch) continue;
-    if (x.busy || b.landing?.has(x.id) || b.batchHold(x) || b.orphanOf(x) || b.standsOn(x) || ctx.awayBatch(x) || !revParse(repoDir, x.tip)) continue;
+    if (x.busy || b.landing?.has(x.id) || b.batchHold(x) || b.orphanOf(x) || b.standsOn(x) || !revParse(repoDir, x.tip)) continue;
     const r = git(repoDir, ['merge-tree', '--write-tree', '--name-only', '--no-messages', tip, x.tip], { allowFail: true });
     if (r.code !== 1) continue;
     const files = [...new Set(r.out.split('\n').slice(1).map((l) => l.trim()).filter(Boolean))];
@@ -2301,7 +2270,7 @@ function remakeWorktree(ctx, batch, repoDir, { not = 'not landed', again = null 
 }
 
 export function remadeCopy(ctx, batch, opts = {}) {
-  if ((batch.state !== 'open' && batch.state !== 'back') || batch.here || batch.own || !batch.worktree || !batch.branch || ctx.awayBatch(batch)) return null;
+  if ((batch.state !== 'open' && batch.state !== 'back') || batch.here || batch.own || !batch.worktree || !batch.branch) return null;
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   return repoDir ? remakeWorktree(ctx, batch, repoDir, opts) : null;
 }
@@ -2485,17 +2454,6 @@ function holdRefusal(ctx, batch, hold) {
   return new Refusal(`B${batch.no} not landed: card ${hold.card.no} is held by Q${hold.question.no}: it waits for the answer`, ctx.cmd(`show Q${hold.question.no}`));
 }
 
-function awayRefusal(ctx, batch, away) {
-  return new Refusal(`B${batch.no} not landed here: its checkout ${batch.worktree} is on ${away}${batch.adopted ? '' : ', the clone that opened it'}, and it lands there`, `do: land it on ${away}: ${ctx.cmd(`land B${batch.no}`)}`);
-}
-
-export function bringTip(ctx, batch, repoDir, t) {
-  if (!batch.tip || !batch.branch || revParse(repoDir, batch.tip)) return;
-  const ref = keepRef(ctx.board().loop, `B${batch.no}-pushed`);
-  remoteGit(ctx.board(), repoDir, ['fetch', '-q', '--no-write-fetch-head', t.remote, `+refs/heads/${batch.branch}:${ref}`]);
-  git(repoDir, ['update-ref', '-d', ref], { allowFail: true });
-}
-
 export function checkApart(ctx, batch, repoDir, commit, lines = []) {
   const wt = landingPlace(ctx, repoDir, `${ctx.board().loop}-B${batch.no}-landing`);
   recordCheckout(repoDir, wt, true);
@@ -2646,16 +2604,13 @@ function landBatch(ctx, batch, { auto = false, named = null, lockWait, turn, hel
   const twin = ctx.board().twinBatches().find((t) => t.open.some((x) => x.id === batch.id));
   if (twin) throw new Refusal(twinText(twin), ctx.cmd(`cancel B${twinToCancel(twin).no} --why "…"`));
   refuseOrphan(ctx, batch, 'not landed');
-  const away = ctx.awayBatch(batch);
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
-  const fromForge = deliversPr(ctx.board(), batch.repo ?? null) && !batch.here && !!repoDir && (batch.result ?? 'merge') === 'merge';
-  if (away && !fromForge) throw awayRefusal(ctx, batch, away);
   if ((batch.result ?? 'merge') !== 'merge') return keepResult(ctx, batch, { repoDir, auto });
   const hold = ctx.board().batchHold(batch);
   if (hold && !(deliversPr(ctx.board(), batch.repo ?? null) && !batch.here && repoDir)) throw holdRefusal(ctx, batch, hold);
   if (batch.own) return finishOwn(ctx, batch, { auto });
   if (!repoDir) return landPlain(ctx, batch, { auto });
-  const locked = () => landLocked(ctx, batch, { repoDir, auto, named, away, lockWait, turn });
+  const locked = () => landLocked(ctx, batch, { repoDir, auto, named, lockWait, turn });
   // --here and --commit say which work and where it stands, which the process of another landing is not told
   if (held || batch.here || named) return locked();
   const entry = lockWait == null ? askLanding(repoDir, { root: ctx.root, batch: batch.id, by: ctx.who.by, auto }) : null;
@@ -2667,7 +2622,7 @@ function landBatch(ctx, batch, { auto = false, named = null, lockWait, turn, hel
   return inTurn(ctx, repoDir, release, entry, locked);
 }
 
-function landLocked(ctx, batch, { repoDir, auto, named, away, lockWait, turn }) {
+function landLocked(ctx, batch, { repoDir, auto, named, lockWait, turn }) {
   const release = landLock(ctx, repoDir, lockWait == null ? {} : { waitMs: lockWait });
   try {
     const recovered = recoverLanding(ctx, repoDir, batch.repo ?? null);
@@ -2780,7 +2735,7 @@ function reportedAt(x) {
 function joins(ctx, batch, repoDir) {
   const b = ctx.board();
   if (batch.state !== 'reported' || batch.here || (batch.result ?? 'merge') !== 'merge' || batch.busy || !batch.tip || !batch.branch) return false;
-  if (b.needsReview(batch) || b.batchHold(batch) || b.orphanOf(batch) || b.standsOn(batch) || ctx.awayBatch(batch)) return false;
+  if (b.needsReview(batch) || b.batchHold(batch) || b.orphanOf(batch) || b.standsOn(batch)) return false;
   if (b.twinBatches().some((t) => t.open.some((x) => x.id === batch.id))) return false;
   if (!batch.worktree || !fs.existsSync(batch.worktree) || uncommitted(ctx, batch).length || !revParse(repoDir, batch.tip)) return false;
   return !leftCommits(b, batch, repoDir, batch.tip).length;
@@ -3342,17 +3297,15 @@ function landPrSteps(ctx, batch, { repoDir, auto, named, away }, lines) {
   const target = ctx.board().branchOf(batch.repo ?? null);
   const kept = keptRef(ctx.board(), batch);
   const landSize = ctx.board().config.get('land.size');
-  const remade = away ? null : remakeWorktree(ctx, batch, repoDir);
+  const remade = remakeWorktree(ctx, batch, repoDir);
   if (remade) lines.push(remade);
-  const dirty = away ? [] : uncommitted(ctx, batch);
+  const dirty = uncommitted(ctx, batch);
   const t = fetchTarget(ctx, batch, repoDir);
   if (!t.tip) throw new Refusal(`B${batch.no} not landed: ${t.remote} has no branch ${target}`, targetHint(ctx, batch.repo ?? null));
-  if (away) bringTip(ctx, batch, repoDir, t);
   const green = batch.green && batch.green.tip === batch.tip ? batch.green : null;
   const hold = ctx.board().batchHold(batch);
   if (hold && !named && !isAncestor(repoDir, batch.tip, t.tip)) throw holdRefusal(ctx, batch, hold);
   if (!green && !named && !isAncestor(repoDir, batch.tip, t.tip)) {
-    if (away) throw awayRefusal(ctx, batch, away);
     const reported = batch.tip ?? batch.branch;
     const m = mergeChecked(ctx, batch, { repoDir, tip: t.tip, reported, target: t.name });
     if (m.answer) return { ...m.answer, lines: [...lines, ...m.answer.lines] };
@@ -3944,7 +3897,7 @@ export function takeover(ctx, batch, { worker, model, why, hand = false, carrier
   if (batch.workers.includes(w)) throw new Refusal(`${w} worked B${batch.no} already: name a fresh worker`, ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));
   if (workGone(ctx, batch)) throw new Refusal(`B${batch.no} cannot be taken over: ${workGoneText(batch)}; cancel it, and its cards go back to Ready to start again from ${targetOf(b, batch.repo ?? null).name}`, workGoneMove(ctx, batch));
   const repoDir = !batch.here && !batch.own && batch.worktree && batch.branch ? ctx.repoDir(batch.repo ?? null, { quiet: true }) : null;
-  const remade = repoDir && !ctx.awayBatch(batch) ? remakeWorktree(ctx, batch, repoDir, { not: 'not taken over', again: ctx.retry() }) : null;
+  const remade = repoDir ? remakeWorktree(ctx, batch, repoDir, { not: 'not taken over', again: ctx.retry() }) : null;
   ctx.append([{ do: 'batch.takeover', batch: batch.id, worker: w, model: model ?? undefined, why, hand: hand || undefined, carrier: carrier ?? undefined }]);
   const nb = ctx.board();
   const x = nb.batches.get(batch.id);
@@ -3961,21 +3914,14 @@ export function takeover(ctx, batch, { worker, model, why, hand = false, carrier
 
 // stopped before the copy is read: a write after that read would be lost
 // not the agent that makes this call: a worker that reports a batch left with no card cancels it from its own process
-// the pid of another writer's agent means nothing on this machine: only this writer's agents are stopped
 function stopAgentsOn(ctx, batch, why) {
   const self = String(ctx.env.MINIONS_AGENT ?? '');
-  const mine = writerId(ctx.root);
   const running = [...ctx.board().agents.values()].filter((a) => a.ref === batch.id && a.state === 'running' && `${splitId(a.id)[0]}-A${a.first}` !== self);
-  const here = running.filter((a) => splitId(a.id)[0] === mine);
-  const working = here.filter((a) => lingeringThreadOf(ctx, a));
-  const stopped = here.filter((a) => !working.includes(a));
+  const working = running.filter((a) => lingeringThreadOf(ctx, a));
+  const stopped = running.filter((a) => !working.includes(a));
   for (const a of stopped) stopAgentTree(ctx, a, why);
   if (stopped.length) reconcileAgents(ctx);
-  return { stopped, working, elsewhere: running.filter((a) => splitId(a.id)[0] !== mine) };
-}
-
-function machineOfWriter(root, writer) {
-  return readBoard(root).machineOf(writer) ?? 'another machine';
+  return { stopped, working };
 }
 
 export function cancel(ctx, batch, why) {
@@ -3985,7 +3931,7 @@ export function cancel(ctx, batch, why) {
   ctx.append([{ do: 'batch.cancel', batch: batch.id, why }]);
   haltRuns(ctx, batch.id);
   const listed = listStranded(ctx, stood, `B${batch.no} was cancelled, and no card holds it`);
-  const { stopped, working, elsewhere } = stopAgentsOn(ctx, batch, `B${batch.no} was cancelled${why ? `: ${why}` : ''}`);
+  const { stopped, working } = stopAgentsOn(ctx, batch, `B${batch.no} was cancelled${why ? `: ${why}` : ''}`);
   releaseBatchEnvironment(ctx, batch);
   dropScopeRefs(b, batch, ctx.repoDir(batch.repo ?? null, { quiet: true }));
   if (batch.busy) {
@@ -3995,7 +3941,6 @@ export function cancel(ctx, batch, why) {
   const lines = [`B${batch.no} cancelled: cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...listed];
   for (const a of stopped) lines.push(`${b.label(a)} stopped: it worked on B${batch.no}, which is cancelled`);
   for (const a of working) lines.push(`${b.label(a)} is not stopped: it worked on B${batch.no}, which is cancelled; its run in T3 has ended, but its thread still works, and Minions cannot stop a T3 thread: stop its thread in T3; ${b.label(a)} ends when the thread does`);
-  for (const a of elsewhere) lines.push(`${b.label(a)} is not stopped here: it worked on B${batch.no}, which is cancelled, and still runs on ${machineOfWriter(ctx.root, splitId(a.id)[0])}`);
   for (const x of b.openBatches().filter((y) => y.on === batch.id)) lines.push(`B${x.no} stands on B${batch.no} and holds its work: it cannot be reported, recorded or landed now; ${ctx.cmd(`cancel B${x.no} --why "B${batch.no}, which it stood on, was cancelled"`)} sends its cards back to Ready to start again from ${targetOf(b, batch.repo ?? null).name}`);
   const taken = b.cardsOf(batch.active).filter((c) => b.engine.on && b.inEngineTags(c));
   if (taken.length) lines.push(`the engine is on and will take card${taken.length > 1 ? 's' : ''} ${cardsNos(taken)} again at once, since ${taken.length > 1 ? 'their tags are' : 'its tags are'} on its list: to keep ${taken.length > 1 ? 'them' : 'it'} out of its reach, put ${taken.length > 1 ? 'them' : 'it'} away, which takes his words: ${ctx.cmd(`defer ${cardsNos(taken)} --why "…" --words "<his exact words>"`)}`);

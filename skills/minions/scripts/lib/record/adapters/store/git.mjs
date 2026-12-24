@@ -216,6 +216,9 @@ export function takeOldLock(dir, name, age = OLD.lock) {
   }
 }
 
+// the newest tip of each record that git has said is there, though in a pack
+const packed = new Map();
+
 // the store of the record in dir
 export function gitStore(dir, { old = OLD, start = startGit } = {}) {
   // git starts in no folder that is gone, and the one a command was called from may be: it can be a checkout that this command has just taken away
@@ -314,10 +317,13 @@ export function gitStore(dir, { old = OLD, start = startGit } = {}) {
       }
     },
     read,
-    // the file of the branch says it with no start of git; a tip that a sweep has packed is asked of git
+    // the file of the branch says it with no start of git; a tip that a sweep has packed is asked of git, once
     tip() {
       const named = textOf(TIP)?.trim() ?? null;
-      return named !== null && textOf(`objects/${named.slice(0, 2)}/${named.slice(2)}`) !== null ? named : newest()[0];
+      if (named !== null && (packed.get(dir) === named || textOf(`objects/${named.slice(0, 2)}/${named.slice(2)}`) !== null)) return named;
+      const [tip] = newest();
+      if (tip !== null) packed.set(dir, tip);
+      return tip;
     },
     lines(after = null, to = undefined) {
       if ([after, to ?? null].some((tip) => tip !== null && !ID.test(tip))) return null;

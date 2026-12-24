@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv } from '../board.mjs';
-import { ON_TRIAL } from '../Shared present kit.mjs';
+import { NO_REPO } from '../Shared board kit.mjs';
 import { holdsBoth, meetings } from '../Meeting acts kit.mjs';
 
-test('of the acts that one machine makes without the remote, each that the board does not take after what the other machine wrote is set aside with who was first and named by next, and every other stands, whichever of the two was first', withEnv(ON_TRIAL, (e) => {
+test('of the acts that one machine makes without the remote, each that the board does not take after what the other machine wrote is set aside with who was first and named by next, and every other stands, whichever of the two was first', withEnv(NO_REPO, (e) => {
   const { apart, pairs } = meetings(e);
   for (const swapped of [false, true]) {
     const { machines: [one, two], there } = apart(`first ${swapped ? 'b' : 'a'}`);

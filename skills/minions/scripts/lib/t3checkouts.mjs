@@ -5,7 +5,7 @@ import path from 'node:path';
 import { git, worktreeList, dirtyFiles } from './git.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { threadInfo, threadAlive, runThreadInfo, usesWorkflows } from './t3flow.mjs';
-import { threadEnd, startedElsewhere } from './runners.mjs';
+import { threadEnd } from './runners.mjs';
 import { realpath, plural } from './util.mjs';
 import { realMs } from './clock.mjs';
 
@@ -138,7 +138,7 @@ export function sweepT3Checkouts(ctx) {
   let removed = 0;
   let stays = 0;
   for (const a of b.agents.values()) {
-    if (a.state === 'running' || a.checkout || startedElsewhere(ctx, a)) continue;
+    if (a.state === 'running' || a.checkout) continue;
     const text = agentText(ctx.root, a, LOG_LIMIT);
     if (!text || finalHere(text)) continue;
     const r = dropEnded(ctx, a, text);

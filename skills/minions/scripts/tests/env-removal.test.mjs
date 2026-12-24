@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { actsFile } from './Acts heard.mjs';
 import { Env, PATIENCE, firstPid, tmpDir, until, withEnv } from './helpers.mjs';
 import { killTree } from '../lib/runs.mjs';
 
@@ -35,14 +36,13 @@ test('env: removing a folder ends an agent that is still starting, and no proces
   const record = path.join(e.dir, '.minions');
   const agents = path.join(record, 'local', 'agents');
   fs.mkdirSync(agents, { recursive: true });
-  fs.mkdirSync(path.join(record, 'events'));
   const idle = () => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: process.platform !== 'win32', stdio: 'ignore', windowsHide: true });
   const running = (child) => child.exitCode === null && child.signalCode === null;
   const [numbered, labelled, bystander] = [idle(), idle(), idle()];
   try {
     const start = (no, child) => JSON.stringify({ do: 'agent.start', no, role: 'worker', pid: child.pid });
-    fs.writeFileSync(path.join(record, 'events', 'a.jsonl'), `${start(1, numbered)}\n${start('gaia-a1', labelled)}\n${start(2, bystander)}\n`);
-    for (const a of ['A1', 'Agaia-a1']) fs.writeFileSync(path.join(agents, `${a}.json`), '{}');
+    fs.writeFileSync(actsFile(e.dir), `${start(1, numbered)}\n${start('bob-a1', labelled)}\n${start(2, bystander)}\n`);
+    for (const a of ['A1', 'Abob-a1']) fs.writeFileSync(path.join(agents, `${a}.json`), '{}');
     await e.cleanup();
     await until('the starting agents have ended', () => !running(numbered) && !running(labelled), 3000);
     assert.ok(running(bystander), 'a process with no start file was ended');

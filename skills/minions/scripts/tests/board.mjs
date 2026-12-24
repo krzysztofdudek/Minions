@@ -73,7 +73,7 @@ const clock = {
 const listOf = (criteria) => [criteria].flat();
 const spoken = (flags) => (flags.includes('--words') ? flags : [...flags, '--words', 'do it']);
 
-// the records of all boards under this folder: all of each .minions but what is this machine's own, and the lines a shared board keeps on this machine until it sends them
+// the records of all boards under this folder: all of each .minions but what is this machine's own
 function recordFiles(base) {
   const files = new Map();
   const entries = (at) => {
@@ -98,15 +98,10 @@ function recordFiles(base) {
       const dir = path.join(at, entry.name);
       if (entry.name !== '.minions') find(dir);
       else {
-        // of the new form the record is what its branch stands on: a write that was made and not taken is no part of it
+        // the record is what its branch stands on: a write that was made and not taken is no part of it
         const store = path.join(dir, 'record');
-        if (fs.existsSync(store)) {
-          read(path.join(store, 'refs', 'heads'));
-          read(dir, path.join(dir, 'local'), store);
-          continue;
-        }
-        read(dir, path.join(dir, 'local'));
-        read(path.join(dir, 'local', 'shared', 'events'));
+        read(path.join(store, 'refs', 'heads'));
+        read(dir, path.join(dir, 'local'), store);
       }
     }
   };

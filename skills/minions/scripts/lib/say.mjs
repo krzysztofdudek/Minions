@@ -6,7 +6,7 @@ import { parseLabel } from './ids.mjs';
 import { git } from './git.mjs';
 import { momentOf } from './question-form.mjs';
 import { asksOf, questionItem, waitOf } from './shown.mjs';
-import { appendDraft, boardBefore } from './store.mjs';
+import { appendDraft } from './store.mjs';
 import { writeAtRemote } from './sync.mjs';
 import { leadOf } from './watch.mjs';
 import { LockHeld, UsageError } from './util.mjs';
@@ -38,12 +38,7 @@ function boardWith(ctx, label) {
 }
 
 // the question as it stood when it was answered; what an answer from another program was given to is written with it
-function printAtAnswer(ctx, q, now) {
-  if (q.answer.said) return q.answer.said.print;
-  if (now.past) return now.waits.get(q.id)?.print ?? null;
-  const b = boardBefore(ctx.root, q.answer);
-  return waitOf(b, b.loop, questionItem(b.questions.get(q.id))).print;
-}
+const printAtAnswer = (q, now) => (q.answer.said ? q.answer.said.print : now.waits.get(q.id)?.print ?? null);
 
 function saidOf(q, print) {
   const a = q.answer;
@@ -59,7 +54,7 @@ function answered(ctx, call) {
   const b = boardWith(ctx, call.label);
   const q = b.findLabel(call.label);
   if (!q?.answer || q.answer.rewritten || q.to !== 'owner') return null;
-  const print = printAtAnswer(ctx, q, b);
+  const print = printAtAnswer(q, b);
   return print === call.print ? saidOf(q, print) : null;
 }
 

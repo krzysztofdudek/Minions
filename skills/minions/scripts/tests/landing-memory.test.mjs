@@ -6,7 +6,6 @@ import { commitFile, withEnv } from './board.mjs';
 import { board, sentBack, mend, PASSES } from './Mended findings kit.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { land } from '../lib/batches.mjs';
-import { forgetEvents } from '../lib/store.mjs';
 import { forgetProcessCaches } from '../lib/util.mjs';
 import { Board } from '../lib/state.mjs';
 
@@ -65,13 +64,11 @@ function landingWaits(e, act) {
   // a test that ran before in this process leaves its record in the process's caches; in process mode (MINIONS_TEST_PROCESSES) no command clears them, so this test starts without them
   forgetProcessCaches();
   const ctx = engineCtx(e.dir, e.env());
-  forgetEvents(e.dir);
   marking(() => ctx.board());
   heapAfterGc();
   const held = { boards: live(Board), reads: live(Read) };
   assert.ok(held.boards > 0 && held.reads > 0, `the board and its read of the record are not counted while held (${held.boards} boards, ${held.reads} events)`);
   ctx.invalidate();
-  forgetEvents(e.dir);
   ctx.freeWhileWaiting = true;
   const waited = [];
   const before = ctx.beforeWait.bind(ctx);

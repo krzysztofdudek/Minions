@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { makeRepo, script } from './board.mjs';
 import { cloneRepo } from './helpers.mjs';
-import { WORDS, sharedBoard } from './Shared present kit.mjs';
+import { WORDS, sharedBoard } from './Shared board kit.mjs';
 
 // their shop, with a check that says whether its door opens and whether it shuts
 export function twoShops(e) {

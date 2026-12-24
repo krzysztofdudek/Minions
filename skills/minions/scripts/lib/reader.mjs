@@ -19,11 +19,10 @@ function ownWriter(root) {
   }
 }
 
-// The one reader of the records in a hub: whatever asks about a board asks it, so an entry is read when it comes and never again. It adds what came to what it
-// holds, and starts a board again only when the record was rewritten or an entry came that belongs before the last. A record that did not change is not read.
+// The one reader of the records in a hub: whatever asks about a board asks it, so a board is read once for each write, and one that did not change is not read.
 export function makeReader({ env = process.env } = {}) {
   const held = new Map();
-  const of = (root) => held.get(root) ?? held.set(root, { record: followBoard(root), sig: null, wanted: null, board: null, place: null }).get(root);
+  const of = (root) => held.get(root) ?? held.set(root, { record: followBoard(root), sig: null, wanted: null }).get(root);
 
   // whether the hub runs an engine on the board, whether what lands is pushed, and how many of its own agents and runs are open
   const wanted = (root) => {
@@ -37,32 +36,20 @@ export function makeReader({ env = process.env } = {}) {
       f = null;
     }
     x.sig = sig;
+    x.logDays = f?.logDays ?? keySpec('log.days').def;
     x.wanted = f
       ? { sig, on: f.on, pushes: [...f.pushes.values()].some(Boolean), elsewhere: drivenElsewhere({ mode: f.mode, engine: f }, env), own: f.open.size }
       : { sig, on: false, pushes: false, elsewhere: null, own: 0 };
     return x.wanted;
   };
 
-  const letGo = (root) => {
-    const x = of(root);
-    x.board = null;
-    x.place = null;
-  };
-
-  const board = (root) => {
-    const x = of(root);
-    const { board: was, place } = x;
-    // a board that failed halfway through what came is not the board of any record
-    letGo(root);
-    const { board: b, place: at } = x.record.board(was, place);
-    x.board = b;
-    x.place = at;
-    return b;
-  };
+  const letGo = (root) => of(root).record.letGo();
+  const board = (root) => of(root).record.board();
 
   const sweep = (root) => {
     wanted(root);
-    if (sweepDue(root, of(root).facts?.logDays ?? keySpec('log.days').def)) sweepLogs(root, board(root));
+    const x = of(root);
+    if (sweepDue(root, x.logDays)) sweepLogs(root, board(root));
   };
 
   // a board that left the hub is let go of

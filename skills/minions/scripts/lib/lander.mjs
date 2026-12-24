@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { spawnLock, releaseSpawnLock } from './spawns.mjs';
 import { clockMs } from './clock.mjs';
-import { threadKeeper } from './trial.mjs';
 
 // A pass folds the whole board in its thread, a second on a long record, so a lane runs one only for work it has: when what it
 // reads changed since its last pass began (the record, a target's tip) and the engine's board shows work there, when that pass
@@ -31,7 +30,7 @@ export class Lander {
   }
 
   open() {
-    const w = new Worker(new URL('./lane-thread.mjs', import.meta.url), { workerData: { root: this.root, told: this.told, lane: this.lane, stopFile: this.stopFile, spawnLock }, ...threadKeeper() });
+    const w = new Worker(new URL('./lane-thread.mjs', import.meta.url), { workerData: { root: this.root, told: this.told, lane: this.lane, stopFile: this.stopFile, spawnLock } });
     const thread = w.threadId;
     this.thread = thread;
     w.on('message', (m) => {

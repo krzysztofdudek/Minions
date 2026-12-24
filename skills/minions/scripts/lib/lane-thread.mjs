@@ -1,6 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { Tick, engineCtx, collectGarbage } from './engine.mjs';
-import { forgetEvents } from './store.mjs';
+import { forgetRecord } from './record/door.mjs';
 
 function pass() {
   let t = null;
@@ -26,7 +26,7 @@ function pass() {
 // the pass runs in a function of its own: its board is out of reach only once that function has returned
 parentPort?.on('message', () => {
   pass();
-  forgetEvents(workerData.root);
+  forgetRecord(workerData.root);
   collectGarbage();
   parentPort.postMessage({ ended: true });
 });

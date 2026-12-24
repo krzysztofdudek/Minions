@@ -3,7 +3,7 @@ import path from 'node:path';
 import { aboutOf, answerArgs, cardsAbout, cardsHeld, meanwhileOf, namesNothing, pickOwed } from './about.mjs';
 import { runLogFile } from './carried.mjs';
 import { readText, quote, personAt, runLabel, runName } from './util.mjs';
-import { goneText, logOf, reportLog, siftLog } from './logs.mjs';
+import { forgottenText, goneText, logElsewhere, logOf, reportLog, siftLog } from './logs.mjs';
 import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals, entryOpenedText, codeUnreadLine } from './outside.mjs';
 import { rulelessLines } from './news.mjs';
 import { commitsReleasedOver, wordsOver } from './gaps.mjs';
@@ -12,7 +12,6 @@ import { compareNos, parseLabel } from './ids.mjs';
 import { asideLines } from './heard.mjs';
 import { syncState, unsyncedLine, lastSeen } from './sync.mjs';
 import { asksOf, bearerOf, waitOf } from './shown.mjs';
-import { leadOf } from './watch.mjs';
 import { treeIndex, homeOf, homeText, homeJson } from './tree.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, groupMoves, consoleMoves, backReason, heldText, prText, checkoutWait } from './moves.mjs';
@@ -804,7 +803,7 @@ function placesLines(p) {
 }
 
 function logLine(log) {
-  return log.gone ? goneText(log.days) : log.there ? `its log is on ${log.there} until ${log.goes}` : 'no log here';
+  return log.gone ? goneText(log.days) : 'no log here';
 }
 
 // what the log holds about the batches and the cards named: a line for each place and day
@@ -823,8 +822,8 @@ function logLines(ctx, batches, cards = []) {
   const places = new Map();
   for (const [x, name, label] of entries) {
     const log = logOf(ctx, x, name);
-    if (!log.gone && !log.there && !log.file) continue;
-    const head = log.gone ? `log gone after ${log.days} days` : log.there ? `log on ${log.there}, goes ${log.goes}` : `log here, goes ${log.goes}`;
+    if (!log.gone && !log.file) continue;
+    const head = log.gone ? `log gone after ${log.days} days` : `log here, goes ${log.goes}`;
     places.set(head, [...(places.get(head) ?? []), label]);
   }
   return [...places].map(([head, labels]) => `${head}: ${labels.join(' ')}`);
@@ -852,6 +851,15 @@ export function cmdShow(ctx) {
   if (tag) {
     ofCard();
     return showTag(ctx, tag);
+  }
+  const named = parseLabel(t);
+  const went = named && forgottenText(ctx.board(), named);
+  if (went) {
+    ofCard();
+    if (ctx.json) return { label: ctx.board().label({ kind_: named.kind, no: named.no }), gone: went };
+    ctx.out(`${ctx.board().label({ kind_: named.kind, no: named.no })}, no longer kept on this machine`);
+    ctx.out(went);
+    return;
   }
   const ent = ctx.resolve(t);
   if (ent.kind_ !== 'card') ofCard();
@@ -918,7 +926,10 @@ export function cmdShow(ctx) {
       if (!notToWorker(c)) for (const r of PICK_ROLES) if (c.pick?.[r]) out.push(`${r} pick: ${pickText(c.pick[r])}`);
       if (c.needs.length) out.push(`needs: ${c.needs.map((n) => `${n}${ctx.lacks(c).includes(n) ? ' (this machine cannot reach it)' : ''}`).join(', ')}`);
       if (c.for === 'owner') out.push(`the owner's own task${c.accepted ? '' : `, proposed by ${c.by}`}: nobody is sent to it; ${c.done ? 'closed' : 'his tick or his words close it'}`);
-      if (c.batch) out.push(b.batches.has(c.batch) ? `batch: ${batchLine(ctx, b.batches.get(c.batch))}` : `${b.label(c.batch)}: it lies on the machine that made it`);
+      const away = c.holder?.batch ?? (c.batch && !b.batches.has(c.batch) ? c.batch : null);
+      const log = away && logElsewhere(b, c);
+      if (away) out.push(`${b.label(away)}: it lies on ${log.there}`, log.gone ? goneText(log.days) : `log on ${log.there}, goes ${log.goes}`);
+      else if (c.batch) out.push(`batch: ${batchLine(ctx, b.batches.get(c.batch))}`);
       if (c.carried) out.push(`in work: ${carriedText(c)}, since ${c.carried.at}`);
       if (twoCarriers(b, c)) out.push(`${twoCarriersText(b, c)}: no further batch is given it; one of them lets it go: ${ctx.cmd(`carry ${c.no} --off --why "…"`)} or ${ctx.cmd(`cancel B${twoCarriers(b, c).batch.no} --why "…"`)}`);
       if (c.stuck && !b.inOpenBatch(c)) out.push(`came back from ${b.label(c.stuck.batch)}: ${c.stuck.state}${c.stuck.note ? `: ${c.stuck.note}` : ''}`);
@@ -1583,8 +1594,7 @@ const OFF_KEY = { question: 'q', merge: 'merge', task: 'task', change: 'change' 
 function ownerJson(ctx) {
   const b = ctx.board();
   const key = b.loop;
-  const lead = leadOf(ctx.root)?.title ?? null;
-  const asks = (it) => asksOf(b, bearerOf(b, it), lead);
+  const asks = (it) => asksOf(b, bearerOf(b, it));
   const put = (it) => b.laterOf(`${b.prunings.has(it.ref) ? 'pruning' : OFF_KEY[it.kind]}:${it.ref}`);
   return {
     form: 1, at: b.mode === 'shared' ? lastSeen(ctx) : nowIso(), board: { key, name: path.basename(ctx.root) },

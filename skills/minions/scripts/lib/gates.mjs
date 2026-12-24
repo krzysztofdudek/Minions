@@ -4,7 +4,7 @@ import { runCommand, notRunOf, notRunReason, verdictWord } from './runs.mjs';
 import { checkingPending, runCheckingProbes, runWaitingProbes } from './probes.mjs';
 import { sweepAt, whileChecking, targetOf, engineLands, landLock } from './batches.mjs';
 import { whenText } from './config.mjs';
-import { eventsMark } from './store.mjs';
+import { tipOf } from './record/door.mjs';
 import { cut, short, plural, LockHeld, dirLock, readJson, writeJson, nowIso } from './util.mjs';
 import { backingCards, filedLines, meets, unfiledText, nameCheckCmd, redTags } from './backing.mjs';
 import { pushBranch } from './pushes.mjs';
@@ -316,13 +316,13 @@ const checkingLooks = (ctx) => readJson(ctx.local(CHECKING_LOOK), null)?.marks ?
 const checkingLook = (ctx, repo) => checkingLooks(ctx)[lookKey(repo)] ?? null;
 
 export function checkingProbesDue(ctx, b, repos) {
-  const mark = eventsMark(ctx.root);
+  const mark = tipOf(ctx.root);
   return repos.some((repo) => checkingPending(b, repo).length && mark !== checkingLook(ctx, repo));
 }
 
 // a pass marks every repository it looked at with the mark taken after its runs, so the events the runs write do not count as a change that calls for another pass
 export function checkingProbesRun(ctx, repos) {
-  const before = eventsMark(ctx.root);
+  const before = tipOf(ctx.root);
   const due = repos.filter((repo) => checkingPending(ctx.board(), repo).length && checkingLook(ctx, repo) !== before);
   if (!due.length) return [];
   const lines = [];
@@ -338,7 +338,7 @@ export function checkingProbesRun(ctx, repos) {
     lines.push(...got);
     looked.add(repo);
   }
-  const after = eventsMark(ctx.root);
+  const after = tipOf(ctx.root);
   const marks = checkingLooks(ctx);
   for (const repo of looked) marks[lookKey(repo)] = after;
   writeJson(ctx.local(CHECKING_LOOK), { marks, at: nowIso() });

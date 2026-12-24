@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { NEXT, writerId } from './store.mjs';
+import { NEXT } from './store.mjs';
 import { reachProblem } from './faultshown.mjs';
 import { KINDS, CLASSES, normDoc } from './cmd-board.mjs';
 import { DIFFICULTIES } from './agents.mjs';
@@ -152,13 +152,14 @@ export function cmdMove(ctx, dir, read, from) {
     const brings = refs.map((no) => ({ ref: idOf(written, no), criteria: f.brings.filter((x) => x.no === no && x.n != null).map((x) => x.n) }));
     return { brings, ...(f.seen ? { seen: f.seen } : {}), ...(f.test ? { red_test: { test: f.test, check: checkOfTest(b, f.brings.map((x) => criterionAt(x))) } } : {}) };
   };
-  const numberer = ctx.board().numbering;
-  const mayKeep = !numberer || numberer.writer === writerId(ctx.root);
-  const taken = new Set([...b.cards.values()].map((c) => c.no));
-  const keeps = (f) => mayKeep && !taken.has(f.no);
-  // the numbers are settled before the write: a number given to another stands above all that are kept, and the requirements stay ahead of the cards that name them
-  let top = Math.max(0, ...[...taken, ...plan.filter((p) => keeps(p.f)).map((p) => p.f.no)].filter((n) => typeof n === 'number'));
-  const given = new Map(plan.map(({ f }) => [f, keeps(f) ? f.no : mayKeep ? ++top : NEXT]));
+  let given;
+  // the numbers are settled on the newest state: one given to another card stands above all that are kept, and the requirements stay ahead of the cards that name them
+  const numberOn = (now) => {
+    const taken = new Set([...now.cards.values()].map((c) => c.no));
+    const keeps = ({ f }) => !taken.has(f.no);
+    let top = Math.max(0, ...taken, ...plan.filter(keeps).map((p) => p.f.no));
+    given = new Map(plan.map((p) => [p.f, keeps(p) ? p.f.no : ++top]));
+  };
   const items = plan.map(({ f, owner }, i) => (written) => ({
     do: 'card.add', no: given.get(f), by: actor, breaks: f.breaks?.test != null ? { test: f.breaks.test } : undefined, first_version: f.version ?? undefined, imported: key(f.no), ...(f.brings.length ? namesOf(f, written) : wordsOf(f)),
     kind: f.kind, class: f.class ?? undefined, difficulty: f.difficulty ?? undefined, area: f.area ?? undefined,
@@ -184,7 +185,7 @@ export function cmdMove(ctx, dir, read, from) {
   if (agreed.length) items.push((written) => ({ do: 'card.accept', by: 'owner', cards: ids(written, agreed), said: saidOf(written), ...(agreed.some((p) => !p.f.card) ? { tests: OWN_TESTS } : {}) }));
   const parked = plan.filter((p) => p.parked);
   if (parked.length) items.push((written) => ({ do: 'card.mark', by: 'owner', cards: ids(written, parked), state: 'deferred', why: `parked on board ${old}, which it moved from` }));
-  const written = ctx.append(items);
+  const written = ctx.append(items, undefined, { check: numberOn });
   const moved = plan.map((p) => ({ file: p.f.name, was: p.f.no, no: written.find((e) => e.do === 'card.add' && e.imported === key(p.f.no)).no }));
   if (ctx.json) return { dir, from: old, moved, kept, notes, recorded: true };
   ctx.out(`moved from board ${old}: ${counts} filed here, with the links between them under this board's numbers${agreed.length ? `; ${agreed.length} of them ${agreed.length === 1 ? 'arrives' : 'arrive'} agreed by the owner's words` : ''}`);

@@ -33,8 +33,6 @@ export const FIXED = {
   branches: { def: '{name}', type: 'branches' },
   deliver: { def: 'local', values: ['local', 'pr'] },
   'deliver.remote': { def: 'origin' },
-  'sync.push': { def: false, type: 'bool' },
-  'sync.keep': { def: 30, type: 'int' },
   'log.days': { def: 14, type: 'int', min: 1 },
   'sync.timeout': { def: 300, type: 'int' },
   'push.branch': { type: 'branch' },
@@ -127,6 +125,8 @@ export function keySpec(key) {
 
 // settings the tool no longer has, each with the plain reason it is refused: T3 runners report no usage, so a limit on it would never act
 const RETIRED_SETTINGS = new Map([
+  ['sync.push', 'sync.push is not a setting any more: the words that share a board are the leave to send it, so each act of a shared board goes to its remote as it is made'],
+  ['sync.keep', 'sync.keep is not a setting any more: the record holds only what stands now, so nothing finished waits in it for a number of days'],
   ['intake', 'intake is not a setting any more: no switch decides what enters work; a card that names criteria of an agreed requirement enters Ready as it is filed, and pause holds the whole board'],
   ['budget.tokens.day', 'budget.tokens.day is not a setting any more: T3 runners report no usage, so a daily limit on tokens could never stop an agent'],
   ['budget.usd.day', 'budget.usd.day is not a setting any more: T3 runners report no usage, so a daily limit on spending could never stop an agent'],

@@ -22,11 +22,40 @@ function namedRecord(cwd, id) {
   throw new Refusal(`this folder knows no record named ${id}`, 'do: run the command in a checkout of the repository your prompt names, or name the folder with --root');
 }
 
+export function loopFile(root) {
+  return path.join(root, REC, 'loop');
+}
+
+export function sharedLoop(root) {
+  try {
+    return fs.readFileSync(loopFile(root), 'utf8').trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+const isFolder = (dir) => fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() ?? false;
+
+// a clone of a shared board brings no record with it, and the list of what git leaves out names one
+function awaitsRecord(root) {
+  try {
+    return fs.readFileSync(path.join(root, REC, '.gitignore'), 'utf8').split(/\r?\n/).includes('/record/');
+  } catch {
+    return false;
+  }
+}
+
+// a board that an earlier version made keeps a file of entries for each clone, which nothing here reads
+export function refuseEarlier(root) {
+  if (!isRecord(root) || isFolder(path.join(root, REC, 'record')) || awaitsRecord(root)) return;
+  throw new Refusal(`the board at ${root} was made by an earlier version of Minions, which this version does not read; nothing is read and nothing is written`, 'do: start a new board in another folder with minions init, or go on with this one with the version that made it');
+}
+
 export function isRecord(dir) {
-  // A shared record's events are not in git, so a fresh clone holds only the loop file until its first sync. A record of what stands now lies in record.
+  // the record itself is not in git, so a fresh clone of a shared board holds only the loop file until its first sync
   const stat = (name) => fs.statSync(path.join(dir, REC, name), { throwIfNoEntry: false });
   try {
-    return !!(stat('events')?.isDirectory() || stat('loop')?.isFile() || stat('record')?.isDirectory());
+    return !!(stat('record')?.isDirectory() || stat('loop')?.isFile() || stat('events')?.isDirectory());
   } catch {
     return false;
   }
@@ -114,6 +143,7 @@ export function requireRoot(opts, retry, m = 'minions') {
   const r = locateRoot(opts);
   if (r) {
     if (!isRecord(r.root)) throw new Refusal(`no record at ${r.root} (found through ${r.how})`, init);
+    refuseEarlier(r.root);
     return r.root;
   }
   const below = recordsBelow(opts.cwd);

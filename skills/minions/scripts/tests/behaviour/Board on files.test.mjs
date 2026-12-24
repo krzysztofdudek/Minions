@@ -12,7 +12,7 @@ const SEEDS = [3, 139, 365];
 const MOVES = 30;
 // an order that fills every part that only other clones, items that go out and his words over a release leave on a board
 const SIDE_SEED = 18;
-const SIDE_PARTS = ['machinesOf', 'endedRuns', 'dutyAt', 'letOut', 'commitsLetOut'];
+const SIDE_PARTS = ['endedRuns', 'letOut', 'commitsLetOut'];
 const hands = (record) => ({ store: record.open(), now: () => 0, pause: () => {}, chance: () => 1 });
 
 const small = (fn) => withEnv({}, (e) => {

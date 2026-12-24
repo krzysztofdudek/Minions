@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, makeRepo, git } from './helpers.mjs';
 import { recordText } from './record.mjs';
-import { PRESENT, at, clone, numbered, letPush } from './sync-kit.mjs';
+import { at, clone, numbered } from './sync-kit.mjs';
 
 function workspace(e, name, { remote = true } = {}) {
   const dir = makeRepo(path.join(e.base, name));
@@ -26,9 +26,9 @@ test('init in a folder of a git repository that has a remote makes a shared boar
   assert.match(said, /^record at .* \(shared\) · loop [0-9a-z]{6}$/m);
   assert.match(said, /^shared because .* has the remote origin: a board whose record stays on this machine alone is started with --local; if .* is a code repository the board changes, remove .*\.minions and start it again with --local, or start it in a workspace$/m);
   // the helper of this file takes entries off a new board by a write of its own, which no act sends
-  if (PRESENT) shared.m.ok(['sync']);
-  assert.equal(shared.m.json(['health']).record.kind, PRESENT ? 'shared' : 'unsynced');
-  assert.equal(fs.readFileSync(path.join(shared.m.dir, '.minions', '.gitignore'), 'utf8'), `local/\n/${PRESENT ? 'record' : 'events'}/\n`);
+  shared.m.ok(['sync']);
+  assert.equal(shared.m.json(['health']).record.kind, 'shared');
+  assert.equal(fs.readFileSync(path.join(shared.m.dir, '.minions', '.gitignore'), 'utf8'), `local/\n/record/\n`);
   assert.ok(fs.existsSync(path.join(shared.m.dir, '.minions', 'loop')), 'the loop file other clones read the board from');
 
   const kept = workspace(e, 'kept');
@@ -75,31 +75,20 @@ test('next and health say when the record is local, never synced or has record c
   git(e.base, 'init', '-q', '--bare', origin);
   git(w.dir, 'remote', 'add', 'origin', origin);
   w.m.ok(['share', '--words', 'share it']);
-  if (PRESENT) {
-    assert.doesNotMatch(w.m.ok(['next']), /^record:/m);
-    fs.renameSync(origin, `${origin}.away`);
-    w.m.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
-    assert.match(w.m.ok(['next']), /^record: shared, with 1 act that waits on this machine for origin: other machines do not see it {5}→ minions sync$/m);
-    assert.match(w.m.ok(['health']), /^record: shared, with 1 act that waits on this machine for origin: other machines do not see it {3}→ minions sync$/m);
-  } else {
-    assert.match(w.m.ok(['next']), /^record: shared, never synced on this machine: origin holds nothing of what was written here {5}→ minions sync, then minions set sync\.push true --words "<the owner's exact words>"$/m);
-    git(w.dir, 'add', '--', 'Topics');
-    git(w.dir, 'commit', '-q', '-m', 'the board');
-    w.m.ok(['sync']);
-    assert.match(w.m.ok(['next']), /^record: shared, with 1 record commit not pushed to origin: other machines do not see it {5}→ minions set sync\.push true --words "<the owner's exact words>"$/m);
-    assert.match(w.m.ok(['health']), /^record: shared, with 1 record commit not pushed to origin: other machines do not see it {3}→ minions set sync\.push true/m);
-  }
+  assert.doesNotMatch(w.m.ok(['next']), /^record:/m);
+  fs.renameSync(origin, `${origin}.away`);
+  w.m.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
+  assert.match(w.m.ok(['next']), /^record: shared, with 1 act that waits on this machine for origin: other machines do not see it {5}→ minions sync$/m);
+  assert.match(w.m.ok(['health']), /^record: shared, with 1 act that waits on this machine for origin: other machines do not see it {3}→ minions sync$/m);
   const waiting = w.m.json(['health']).record;
   assert.equal(waiting.level, 'warn');
   assert.equal(waiting.kind, 'unpushed');
   assert.equal(waiting.value, 1);
-  assert.match(waiting.move, PRESENT ? /sync$/ : /set sync\.push true --words "<the owner's exact words>"$/);
-  if (PRESENT) fs.renameSync(`${origin}.away`, origin);
-
-  letPush(w.m);
+  assert.match(waiting.move, /sync$/);
+  fs.renameSync(`${origin}.away`, origin);
   w.m.ok(['sync']);
   assert.doesNotMatch(w.m.ok(['next']), /^record:/m);
-  assert.match(w.m.ok(['health']), PRESENT ? /^record: shared through origin: every act is there {3}→ minions sync$/m : /^record: shared through origin: no record commit waits to be pushed {3}→ minions sync$/m);
+  assert.match(w.m.ok(['health']), /^record: shared through origin: every act is there {3}→ minions sync$/m);
   const pushed = w.m.json(['health']).record;
   assert.equal(pushed.level, 'ok');
   assert.equal(pushed.move, null);
@@ -122,9 +111,9 @@ test('share makes an existing local board shared with the owner\'s words, keepin
 
   const said = one.m.ok(['share', '--words', 'share this board']);
   assert.match(said, /^record at .* is shared now · loop [0-9a-z]{6} · it keeps all \d+ events and every number \(3 cards, 0 batches, 1 decision\)$/m);
-  assert.match(said, PRESENT ? /^it is on the branch minions-board\/[0-9a-z]{6} of origin now, and every act goes there when it is made/m : /commit .*\.minions there once/);
+  assert.match(said, /^it is on the branch minions-board\/[0-9a-z]{6} of origin now, and every act goes there when it is made/m);
   assert.ok(recordText(one.m.dir).startsWith(lines), 'every event stays as it was, the share is added after them');
-  assert.equal(one.m.json(['health']).record.kind, PRESENT ? 'shared' : 'unsynced');
+  assert.equal(one.m.json(['health']).record.kind, 'shared');
   assert.deepEqual(one.m.json(['list', 'cards']).cards.map((c) => `${c.no} ${c.title} ${c.column}`), before);
   assert.match(one.m.run(['share', '--words', 'again']).all, /the record is shared already; nothing is written/);
   assert.match(one.m.ok(['filed', '--words', 'share this board']), /^"share this board" · [\s\S]*record shared: it travels to the other machines$/m);
@@ -132,7 +121,6 @@ test('share makes an existing local board shared with the owner\'s words, keepin
   git(one.dir, 'add', '--', 'Topics');
   git(one.dir, 'commit', '-q', '-m', 'the board');
   git(one.dir, 'push', '-q', 'origin', 'main');
-  letPush(one.m);
   one.m.ok(['sync']);
   const two = clone(one.origin, path.join(e.base, 'two'));
   const m2 = at(e, path.join(two, 'Topics', 'A topic'));

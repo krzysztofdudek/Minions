@@ -6,7 +6,6 @@ import { cli, reading } from '../../lib/cli.mjs';
 import { parseArgs } from '../../lib/args.mjs';
 import { COMMANDS, droppedFlags, flagsOf } from '../../lib/commands.mjs';
 import { codeOf, commitFile, git, script, withEnv, wtOf } from '../board.mjs';
-import { PRESENT } from '../sync-kit.mjs';
 
 // options every command hands to the tool itself, which reads them for all of them
 const OF_THE_TOOL = new Set(['root', 'record', 'by', 'json', 'help', 'version']);
@@ -142,11 +141,9 @@ const committed = (e) => {
   const repo = path.join(e.base, 'ws');
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'the record');
-  // a board of the new form is on the remote already, so this computer goes one act back for a sync to have something to bring
-  if (PRESENT) {
-    e.ok(['set', 'wip', '4', '--words', 'w'], { cwd: dir });
-    git(path.join(dir, '.minions', 'record'), 'update-ref', 'refs/heads/board', 'refs/heads/board~1');
-  }
+  // the board is on the remote already, so this computer goes one act back for a sync to have something to bring
+  e.ok(['set', 'wip', '4', '--words', 'w'], { cwd: dir });
+  git(path.join(dir, '.minions', 'record'), 'update-ref', 'refs/heads/board', 'refs/heads/board~1');
   return dir;
 };
 // two cards of one change to a requirement, of which one has landed: only then does --narrow choose something

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { SCRIPT, git, track, until, withEnv } from '../board.mjs';
 import { entryOf, pageOn, passkey } from '../Keys kit.mjs';
-import { ON_TRIAL, sharedBoard } from '../Shared present kit.mjs';
+import { NO_REPO, sharedBoard } from '../Shared board kit.mjs';
 
 // stands where ssh stands: it notes each connection, then never answers or answers late
 const STAND_IN = `
@@ -61,7 +61,7 @@ function computer(e) {
 
 const idsOf = (listed) => listed.people.flatMap(({ keys }) => keys.map(({ entry }) => entry.id));
 
-test('with a remote that never answers, several calls of people at once get the last list within a few seconds, share one try and leave nothing running', withEnv(ON_TRIAL, async (e) => {
+test('with a remote that never answers, several calls of people at once get the last list within a few seconds, share one try and leave nothing running', withEnv(NO_REPO, async (e) => {
   const { key, call, behindSsh, local } = computer(e);
   const connections = behindSsh('hang');
   const started = performance.now();
@@ -75,7 +75,7 @@ test('with a remote that never answers, several calls of people at once get the 
   await until('the stand-in was ended', () => !alive(Number(connections()[0].split(' ')[0])));
 }));
 
-test('calls of people at once share one fetch of a slow remote, and one made a moment later does not fetch again', withEnv(ON_TRIAL, async (e) => {
+test('calls of people at once share one fetch of a slow remote, and one made a moment later does not fetch again', withEnv(NO_REPO, async (e) => {
   const { key, call, behindSsh } = computer(e);
   const connections = behindSsh('slow');
   const listed = await Promise.all([call(), call(), call()].map(({ done }) => done));
@@ -86,7 +86,7 @@ test('calls of people at once share one fetch of a slow remote, and one made a m
   assert.match(later.fetched_at, /^\d{4}-\d\d-\d\dT.*Z$/);
 }));
 
-test('a call of people that is killed while it waits for the remote leaves no process of its own running', withEnv(ON_TRIAL, async (e) => {
+test('a call of people that is killed while it waits for the remote leaves no process of its own running', withEnv(NO_REPO, async (e) => {
   const { call, behindSsh } = computer(e);
   const connections = behindSsh('hang');
   const { child, done } = call();
@@ -98,7 +98,7 @@ test('a call of people that is killed while it waits for the remote leaves no pr
   await until('the stand-in was ended', () => !alive(ssh));
 }));
 
-test('people asks nobody for a password, neither in the terminal nor through the program git is set to ask with', withEnv(ON_TRIAL, async (e, t) => {
+test('people asks nobody for a password, neither in the terminal nor through the program git is set to ask with', withEnv(NO_REPO, async (e, t) => {
   const { one, key, call, local } = computer(e);
   const server = http.createServer((req, res) => res.writeHead(401, { 'www-authenticate': 'Basic realm="host"' }).end());
   await new Promise((done) => { server.listen(0, '127.0.0.1', done); });

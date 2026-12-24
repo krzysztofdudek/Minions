@@ -1,19 +1,19 @@
 import { offText } from './live.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { NEXT, writerId, loopFile, makeRecord, lookThere } from './store.mjs';
-import { isPresent } from './trial.mjs';
+import { NEXT, writerId, lookThere } from './store.mjs';
+import { makeRecord } from './record/door.mjs';
 import { machineName } from './machine.mjs';
 import { LOCAL_IGNORES } from './ownfolder.mjs';
 import { notMetJson, notMetText, itemsMet, itemsText, namesCheck } from './outcomes.mjs';
-import { REC, isRecord, boardInForce } from './root.mjs';
+import { REC, isRecord, boardInForce, loopFile, refuseEarlier } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { nameLeadThread, leadThread } from './watch.mjs';
 import { parseValue, REPO_NAME, whenText } from './config.mjs';
 import { keyAct } from './owneracts.mjs';
 import { clearsGround, ruleOfWords } from './flags.mjs';
 import { readySettings } from './ready.mjs';
-import { localText, sendsItself } from './sync.mjs';
+import { SHARED_IGNORES, localText, sendsItself } from './sync.mjs';
 import { parseCards, parseCriteria, parseCriterion, emptyCriterion, criterionText, readJsonInput, splitTokens, selectCards, refuseDropped } from './input.mjs';
 import { registerProbe, probeRunOf, unrunText, runWaitingProbes, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook } from './probes.mjs';
 import { refuseCommand } from './faultshown.mjs';
@@ -21,7 +21,7 @@ import { worktreePattern, worktreePath, removeWorktree, targetOf, refuseBlocked 
 import { listStranded } from './reviews.mjs';
 import { workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { CONTAINER_WAITS, probeContainer } from './runs.mjs';
-import { parseLabel, compareNos, KINDS as NUMBERED } from './ids.mjs';
+import { parseLabel, compareNos } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
 import { readQuestion, FILE_FORM } from './question-form.mjs';
@@ -67,11 +67,13 @@ export function cmdInit(ctx) {
   const root = realpath(a.get('root') ? path.resolve(ctx.cwd, a.get('root')) : ctx.cwd);
   const inForce = boardInForce(root);
   if (inForce) {
+    refuseEarlier(inForce);
     throw new Refusal(
       `${root} is in a working copy of a repository that has its board already: the board in force here is ${inForce}; nothing is written`,
       `do: work on that board from here as it is; for a throwaway board, make a repository of its own in a temporary folder (git init <folder>) and name that folder in every command: ${ctx.m} init "<goal>" --words "<the owner's exact words>" --root <folder>`,
     );
   }
+  refuseEarlier(root);
   if (isRecord(root)) throw new Refusal(`a record exists at ${path.join(root, REC)}`, ctx.cmd('next'));
   if (a.bool('shared') && a.bool('local')) throw new Refusal('--shared and --local contradict each other; nothing is written', ctx.retry());
   const mode = a.get('mode');
@@ -99,8 +101,8 @@ export function cmdInit(ctx) {
   const commit = top ? head(top) : null;
   const rec = path.join(root, REC);
   ensureDir(path.join(rec, 'local', 'inbox'));
-  const kept = makeRecord(root, ctx.env);
-  fs.writeFileSync(path.join(rec, '.gitignore'), shared ? `local/\n/${kept}/\n` : LOCAL_IGNORES);
+  makeRecord(root);
+  fs.writeFileSync(path.join(rec, '.gitignore'), shared ? SHARED_IGNORES : LOCAL_IGNORES);
   fs.writeFileSync(path.join(rec, '.gitattributes'), '* -text\n');
   ctx.root = root;
   writerId(root);
@@ -131,18 +133,14 @@ export function cmdInit(ctx) {
   if (byRemote) ctx.out(`shared because ${top} has the remote ${remote}: a board whose record stays on this machine alone is started with --local; if ${top} is a code repository the board changes, remove ${rec} and start it again with --local, or start it in a workspace`);
   if (ownRepo) ctx.out(`local, though ${top} has the remote ${remote}: a board at the top of a repository works on that repository, and a board never becomes shared inside a code repository; a shared board lies in the Workspace topic of its product (a folder such as Topics/<product> in the workspace repository), started there with ${ctx.m} init and pointed at this repository with ${ctx.m} repo add <name> ${top}`);
   if (!shared) ctx.out(localText(ctx));
-  if (shared) ctx.out(`other clones read this board from its record line after their first sync, which travels through ${top ?? 'the repository this folder is in'}: that is a repository the board does not work on, such as a workspace, never a code repository it changes (point the board at those with ${ctx.m} repo add <name> <folder>); commit ${rec} there once${kept === 'record' ? ' and push it' : `, allow the push (${ctx.m} set sync.push true --words "…") and run ${ctx.m} sync`}`);
-  if (shared && kept === 'record') ctx.out(sendsItself(ctx, top ?? 'the repository this folder is in', lookThere(root)));
+  if (shared) ctx.out(`other clones read this board from its record line after their first sync, which travels through ${top ?? 'the repository this folder is in'}: that is a repository the board does not work on, such as a workspace, never a code repository it changes (point the board at those with ${ctx.m} repo add <name> <folder>); commit ${rec} there once and push it`);
+  if (shared) ctx.out(sendsItself(ctx, top ?? 'the repository this folder is in', lookThere(root)));
   if (!cfg.landCheck()) ctx.out(`no landing check: work will land unverified by a machine (${ctx.m} set checks.fast.cmd "<command>" --words "<the owner\'s exact words>")`);
   ctx.next(ctx.cmd(product ? 'add "<what the product does>" --kind requirement --c "<criterion>" --plain "…"' : 'add "<title>" --c "<criterion>" --plain "…"'));
 }
 
-// the settings of a record of event files, which a board that sends each act at once has no use for
-const GONE_WITH_SHARING = ['sync.push', 'sync.keep'];
-
 export function setConfig(ctx, key, raw, extra = {}) {
   const b = ctx.board();
-  if (GONE_WITH_SHARING.includes(key) && isPresent(ctx.root)) throw new Refusal(`there is no ${key} on this board: ${key === 'sync.push' ? 'the owner\'s words that share a board are the leave to send its record, and every act is sent when it is made' : 'nothing of a run is sent to another machine'}; nothing is recorded`, ctx.cmd('config'));
   const p = parseValue(key, raw);
   if (p.error) throw new Refusal(p.error, ctx.cmd('config'));
   const old = b.config.get(key);
@@ -189,7 +187,6 @@ export function cmdMode(ctx) {
 export function cmdConfig(ctx) {
   const b = ctx.board();
   const eff = b.config.effective();
-  if (isPresent(ctx.root)) for (const key of GONE_WITH_SHARING) delete eff[key];
   const wt = worktreePattern(ctx);
   eff.worktrees = wt.pattern;
   if (ctx.json) return { ...eff, ...(wt.fromEnv ? { 'worktrees.from': 'MINIONS_WORKTREES' } : {}), ...(clearsGround(b) ? { 'review.clears.ground': clearsGround(b) } : {}) };
@@ -525,7 +522,7 @@ export function linkRefs(ctx, from, related, { fix, self } = {}) {
     const other = readBoard(hit[0].root);
     const oc = other?.find('card', far.no);
     if (!oc) throw new Refusal(`the board ${hit[0].name} has no card ${far.no}`, redo([t]));
-    if (!far_list.some((x) => x.board === other.loop && (x.no === oc.no || x.no === oc.alias))) far_list.push({ board: other.loop, name: hit[0].name, no: oc.no });
+    if (!far_list.some((x) => x.board === other.loop && x.no === oc.no)) far_list.push({ board: other.loop, name: hit[0].name, no: oc.no });
   };
   for (const t of linkTokens(from)) {
     const far = farParts(t);
@@ -1393,7 +1390,7 @@ function takeBackFarLinks(ctx, card, set, field, flag) {
       const other = boards.find((o) => o.loop === y.board);
       if (!other && y.name.toLowerCase() !== named) return false;
       const c = other?.find('card', far.no);
-      return y.no === far.no || (c != null && (y.no === c.no || y.no === c.alias));
+      return y.no === far.no || (c != null && y.no === c.no);
     });
     if (!matched.length) throw new Refusal(`card ${card.no} holds no such link to ${t}: a link another board holds to this card is taken back on that board`, ctx.cmd(`show ${card.no}`));
     if (new Set(matched.map((y) => y.board)).size > 1) throw new Refusal(`${far.name} names ${matched.length} boards card ${card.no} links to: write the board's key, as in <key>#${far.no}`, ctx.cmd(`show ${card.no}`));
@@ -2544,7 +2541,7 @@ export function cmdDecide(ctx) {
     const u = a.get('until');
     const p = parseLabel(u);
     if (/^\d{4}-\d{2}-\d{2}$/.test(u)) until = untilDate(ctx, u);
-    else until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + tagArg(ctx, u);
+    else until = p?.kind === 'card' ? ctx.resolve(u, ['card']).id : 'tag:' + tagArg(ctx, u);
     if (until.startsWith('tag:')) {
       const closed = b.closedAbove(until.slice(4));
       if (closed) throw new Refusal(`${closed === until.slice(4) ? `the tag ${closed} is closed` : `the tag ${until.slice(4)} stands under ${closed}, which is closed`}: a rule that lasts until it would end at once and reach nobody, since the rules of ${closed} have ended; nothing is recorded`, 'use an open tag, a date or a card instead');
@@ -3210,7 +3207,7 @@ export function cmdTick(ctx) {
   ctx.requireOwner('tick', 'a tick');
   const idx = n != null ? Number(n) - 1 : null;
   const p = parseLabel(target);
-  if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
+  if (p?.kind === 'card') {
     const card = ctx.resolve(target, ['card']);
     const owners = card.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'owner');
     if (card.for === 'owner' && !card.done && !card.landed && idx == null) {
@@ -3252,98 +3249,6 @@ export function cmdReturn(ctx) {
   ]);
   if (card.kind === 'requirement') ctx.out(`${card.no} not delivered: back in agreed, with your words as a rule for it; your ticks on it are taken back, and its own criteria are proven again · ${requirementText(ctx.board(), ctx.board().cards.get(card.id))}`);
   else ctx.out(`${card.no} back in Ready at the top, with your words as a rule for it`);
-}
-
-export function cmdRenumber(ctx) {
-  if (ctx.args.bool('take')) return takeNumbers(ctx);
-  const lines = renumber(ctx);
-  const handed = handNumbers(ctx);
-  const given = giveNumbers(ctx);
-  if (lines.length) ctx.out(`renumbered: ${lines.join(', ')}`);
-  if (handed) ctx.out(handedText(handed));
-  if (given.length) ctx.out(`numbered: ${given.join(', ')}`);
-  if (!lines.length && !given.length) ctx.out(numbersHere(ctx) || !unnumbered(ctx.board()).length ? 'no duplicate numbers' : `no duplicate numbers; ${waitingText(ctx.board())} get their numbers ${waitText(ctx.board().numbering)}`);
-}
-
-function takeNumbers(ctx) {
-  ctx.requireConsole('taking the numbering');
-  const who = ctx.board().numbering;
-  if (!who) throw new Refusal('the record is local: its numbers come from this clone already', ctx.cmd('renumber'));
-  const here = machineName(ctx.env);
-  if (who.writer === writerId(ctx.root)) throw new Refusal(`this clone gives the numbers already (${who.machine ?? here})`, ctx.cmd('renumber'));
-  ctx.append([{ do: 'numbers.take', machine: here, from: who.machine ?? undefined }]);
-  ctx.out(`numbering taken by ${here}${who.machine ? ` from ${who.machine}` : ''}: cards filed here get numbers at once, and labels filed elsewhere get theirs here`);
-  const given = giveNumbers(ctx);
-  if (given.length) ctx.out(`numbered: ${given.join(', ')}`);
-}
-
-export function handedText(machine) {
-  return `numbering handed to ${machine}: what is filed here from now on takes a label until ${machine} numbers it`;
-}
-
-function waitText(who) {
-  return who?.pending ? `on ${who.pending.machine} once ${who.machine ?? 'the clone that drove the board'} has seen the board move and hands the numbering over at its next sync; if it will not sync again, the session that leads the board takes the numbering here: minions renumber --take` : 'from the clone that drives the board';
-}
-
-export function unnumbered(b) {
-  return Object.values(NUMBERED).flatMap((k) => [...b[k.map].values()].filter((x) => typeof x.no === 'string')).sort((x, y) => x.n - y.n);
-}
-
-function waitingText(b) {
-  const waiting = unnumbered(b);
-  const cards = waiting.filter((x) => x.kind_ === 'card');
-  const rest = waiting.filter((x) => x.kind_ !== 'card');
-  return [cards.length ? `cards ${cards.map((c) => c.no).join(' ')}` : null, rest.length ? rest.map((x) => b.label(x)).join(' ') : null].filter(Boolean).join(' and ');
-}
-
-export function renumber(ctx, { cards = true } = {}) {
-  const b = ctx.board();
-  const dups = b.dups.filter((x) => cards || x.kind_ !== 'card');
-  if (!dups.length) return [];
-  const max = {};
-  for (const k of Object.keys(b.nos)) max[k] = Math.max(0, ...[...b.nos[k].keys()].filter((x) => typeof x === 'number'));
-  const evs = [];
-  const lines = [];
-  for (const ent of dups) {
-    const k = ent.kind_;
-    max[k] += 1;
-    evs.push({ do: 'renumber', target: ent.id, no: max[k] });
-    lines.push(`${b.label(ent)} → ${b.label({ kind_: k, no: max[k] })}`);
-  }
-  ctx.append(evs);
-  return lines;
-}
-
-export function numbersHere(ctx) {
-  const who = ctx.board().numbering;
-  return !who || who.writer === writerId(ctx.root);
-}
-
-export function handNumbers(ctx) {
-  // there every number is given on the newest state, whichever machine asks for it
-  if (isPresent(ctx.root)) return null;
-  const who = ctx.board().numbering;
-  if (!who?.pending || who.writer !== writerId(ctx.root)) return null;
-  ctx.append([{ do: 'numbers.hand', engine: who.pending.engine, to: who.pending.machine }]);
-  return who.pending.machine;
-}
-
-export function markClone(ctx) {
-  const b = ctx.board();
-  const writer = writerId(ctx.root);
-  const machine = machineName(ctx.env);
-  if (b.numbering?.writer === writer || b.closed) return;
-  if (b.machinesOf.get(writer)?.all.has(machine)) return;
-  ctx.append([{ do: 'clone', machine }]);
-}
-
-export function giveNumbers(ctx) {
-  if (!numbersHere(ctx)) return [];
-  const b = ctx.board();
-  const waiting = unnumbered(b);
-  if (!waiting.length) return [];
-  const evs = ctx.append(waiting.map((c) => ({ do: 'number', target: c.id, no: NEXT })));
-  return evs.map((e, i) => `${b.label(waiting[i])} → ${b.label({ kind_: waiting[i].kind_, no: e.no })}`);
 }
 
 export function cmdFine(ctx) {

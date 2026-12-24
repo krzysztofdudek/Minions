@@ -7,7 +7,6 @@ import { commitFile, git, readSpec, withEnv } from '../board.mjs';
 import { actsIn } from '../Board on files kit.mjs';
 import { PASSES, board, report, sentBack, state, verdict } from '../Mended findings kit.mjs';
 
-const onTrial = { env: { MINIONS_TEST_PRESENT: '1' } };
 // what every machine of the board gets, by the file, as the newest write has it
 const shared = (e) => {
   const from = (...args) => git(path.join(e.dir, '.minions', 'record'), ...args);
@@ -27,7 +26,7 @@ function landedAfterReview(e) {
   return x;
 }
 
-test('a card with two reports, a review that sent it back, several runs and a landing leaves one finished line and the criterion it met, and no file of the board names a run, a report, a verdict or an agent', withEnv(onTrial, (e) => {
+test('a card with two reports, a review that sent it back, several runs and a landing leaves one finished line and the criterion it met, and no file of the board names a run, a report, a verdict or an agent', withEnv({}, (e) => {
   const { card } = landedAfterReview(e);
   const said = e.json(['show', String(card)]);
   assert.equal(said.column, 'done');
@@ -50,7 +49,7 @@ test('a card with two reports, a review that sent it back, several runs and a la
   }
 }));
 
-test('a card that ended is shown whole from the history, and one that is brought back goes on with all it had', withEnv(onTrial, (e) => {
+test('a card that ended is shown whole from the history, and one that is brought back goes on with all it had', withEnv({}, (e) => {
   const { card } = landedAfterReview(e);
   const shown = e.ok(['show', String(card)]);
   assert.match(shown, /nobody sees another one's page/);

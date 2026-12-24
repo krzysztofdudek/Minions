@@ -12,7 +12,6 @@ import { LockHeld, dirLock, lockHolder, ownerOnlyDir, groupAlive, pidAlive, stop
 import { imageTagsOf, lockImageTags, removeImages } from './containers.mjs';
 import { endRunIn, enterBox } from './shared-box.mjs';
 import { launchSpec } from './runners.mjs';
-import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { fileRed, fileResults, resultBackers, openResultCard, backingCards, resultText, givenTags } from './backing.mjs';
@@ -969,7 +968,7 @@ export function reconcileRuns(ctx) {
   // the record keeps whole seconds: a run started in the second a gap ended would look cut by it
   const cutByGap = (r, spec, green) => !green && !!spec?.cwd && gapDuring(ctx, spec.started ?? Date.parse(r.at), clockMs());
   for (const r of b.runs.values()) {
-    if (r.state !== 'running' || splitId(r.id)[0] !== writer) continue;
+    if (r.state !== 'running') continue;
     const resultFile = ctx.local('runs', `R${r.first}.result.json`);
     const res = readJson(resultFile, null);
     const logFile = logPath(ctx.root, `R${r.first}.log`);

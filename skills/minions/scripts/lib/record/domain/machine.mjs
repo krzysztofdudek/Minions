@@ -14,7 +14,7 @@ import { before, inOneLine, inOrder, plain } from './shapes.mjs';
 
 // Every field a thing may have. One that is not here is written all the same and told to whoever writes the board, which in the tests is an error, so nothing
 // lies in these files for long that nobody described.
-const MADE = ['id', 'kind_', 'no', 'first', 'n', 'at', 'by', 'words', 'via', 'alias', 'dup', 'numbered'];
+const MADE = ['id', 'kind_', 'no', 'first', 'n', 'at', 'by', 'words', 'via'];
 const FIELDS = {
   batches: [
     'state', 'cards', 'active', 'joined', 'left', 'prior', 'brought', 'result', 'area', 'repo', 'branch', 'base', 'on', 'onTip', 'tip', 'worktree', 'machine', 'here', 'own', 'snapshot', 'copyOf', 'bring', 'adopted',
@@ -24,7 +24,7 @@ const FIELDS = {
   reviews: ['kind', 'batch', 'repo', 'from', 'to', 'paths', 'folder', 'area', 'reviewer', 'model', 'worktree', 'borrowed', 'round', 'passed', 'merged', 'verdict', 'covered', 'looks', 'code', 'codeBy', 'opener', 'taken', 'flags', 'machine', 'finding', 'why'],
   runs: [
     'check', 'cmd', 'repo', 'where', 'batch', 'group', 'review', 'probe', 'commit', 'depth', 'lacks', 'dirty', 'state', 'exit', 'secs', 'tail', 'not_covered', 'pid', 'expect', 'flaky', 'refused', 'detached', 'endCommit',
-    'firstNo', 'log', 'failing', 'machine', 'configured', 'asked', 'began', 'tests', 'tests_note', 'ciBranch', 'endN', 'endAt', 'failedLanding',
+    'log', 'failing', 'machine', 'configured', 'asked', 'began', 'tests', 'tests_note', 'ciBranch', 'endN', 'endAt', 'failedLanding',
   ],
   agents: ['role', 'ref', 'runner', 'model', 'pid', 'attempt', 'state', 'exit', 'secs', 'usage', 'key', 'machine', 'seen', 'checkout', 'limit', 'gap', 'endAt', 'endN', 'thread', 'resumes', 'resumedN', 'told', 'gone'],
   leads: ['situation', 'ref', 'entry', 'key', 'cards', 'sentences', 'state', 'note', 'outcome', 'closedAt', 'closedN'],
@@ -196,6 +196,21 @@ function things(part) {
 }
 
 export const THINGS = Object.fromEntries(Object.keys(LETTER).map((part) => [part, things(part)]));
+
+// The files of the log, by their names, of the days that isPast(day) says are over. The runs of a batch that is still open stay with it, and so does
+// what stays names by its id.
+export function pastLog(names, board, { isPast, stays }) {
+  const places = placesOf(board);
+  const going = new Set(names.filter((name) => {
+    const day = name.match(/^log\/([^/]+)\//)?.[1];
+    return day !== undefined && DAY.test(day) && isPast(day);
+  }));
+  if (!going.size) return going;
+  for (const part of Object.keys(LETTER)) {
+    for (const thing of board[part].values()) if (stays.has(thing.id) || (part === 'runs' && OPEN.has(board.batches.get(thing.batch)?.state))) going.delete(places.of(part, thing).file);
+  }
+  return going;
+}
 
 // The numbers this machine gave to one part. Almost always they follow from the things, so only the last one is written: the next stands above it, also when
 // the log with the thing it was given to is gone.

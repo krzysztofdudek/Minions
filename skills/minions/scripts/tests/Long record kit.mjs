@@ -1,25 +1,22 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { actsOf, firstWriter, standAfter } from './record.mjs';
 
 // The mix follows a board worked for two weeks: three events in four are check runs, the rest the life of cards, agents and decisions.
 const TAIL = Array.from({ length: 6 }, (_, i) => `ok ${i + 1} - a test of the suite\n  ---\n  duration_ms: ${(i * 37.5).toFixed(3)}\n  ...`).join('\n');
 const WHY = 'a card made for a board with a long record, so that every view reads a record of the size a board reaches after weeks of work';
 
-// Appends generated events to the record of a board init made, until it holds `total` events, and returns the record's file. With `tree`,
-// cards hang under requirements and tags that move now and then, a few batches are in work at any moment, and the decisions reach by card, tag and area.
+// Adds generated acts to the board init made, until it was told `total` of them. With `tree`, cards hang under requirements and tags that move now and
+// then, a few batches are in work at any moment, and the decisions reach by card, tag and area.
 export function lengthenRecord(dir, total = 100000, { tree = false } = {}) {
-  const events = path.join(dir, '.minions', 'events');
-  const file = path.join(events, fs.readdirSync(events).find((f) => f.endsWith('.jsonl')));
-  const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  const writer = lines[0].id.slice(0, lines[0].id.lastIndexOf('.'));
-  let n = lines.reduce((m, e) => Math.max(m, e.n), 0);
+  const told = actsOf(dir);
+  const writer = firstWriter(dir);
+  let n = told.reduce((m, e) => Math.max(m, e.n), 0);
   let seq = n;
-  const day = Date.parse(lines[0].at);
+  const day = Date.parse(told[0].at);
   const out = [];
   const put = (by, body) => {
     n++;
     seq++;
-    out.push(JSON.stringify({ id: `${writer}.${seq}`, n, at: new Date(day + n * 1000).toISOString().replace(/\.\d+Z$/, 'Z'), by, ...body }));
+    out.push({ id: `${writer}.${seq}`, n, at: new Date(day + n * 1000).toISOString().replace(/\.\d+Z$/, 'Z'), by, ...body });
     return `${writer}.${seq}`;
   };
   const owner = { via: 'lead', words: 'go' };
@@ -70,6 +67,5 @@ export function lengthenRecord(dir, total = 100000, { tree = false } = {}) {
       put('lead', { do: 'run', no: run, check: 'fast', cmd: 'scripts/test.sh', repo: null, where: 'target', commit: 'f'.repeat(40), dirty: false, state: 'done', exit: 0, secs: 30.9, tail: TAIL });
     }
   }
-  fs.appendFileSync(file, out.join('\n') + '\n');
-  return file;
+  standAfter(dir, [...told, ...out]);
 }

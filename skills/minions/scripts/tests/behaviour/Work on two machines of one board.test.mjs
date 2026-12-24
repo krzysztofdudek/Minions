@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { commitFile, git, withEnv, wtOf } from '../board.mjs';
-import { ON_TRIAL, WORDS } from '../Shared present kit.mjs';
+import { NO_REPO, WORDS } from '../Shared board kit.mjs';
 import { check, twoShops } from '../Two shops kit.mjs';
 
 // the card built, reported and landed on this machine, on the code of the shop as it stands there
@@ -15,7 +15,7 @@ function lands(e, m, no, file) {
 const columns = (m) => Object.fromEntries(m.json('list', 'cards').cards.map((c) => [c.no, c.column]));
 const doneWhen = (m, no) => m.ok('show', String(no)).split('\n').filter((line) => /^ +\d\. /.test(line)).map((line) => line.trim());
 
-test('a machine reads the board after a check and a landing of another one, and goes on with a check and a landing of its own', withEnv(ON_TRIAL, (e) => {
+test('a machine reads the board after a check and a landing of another one, and goes on with a check and a landing of its own', withEnv(NO_REPO, (e) => {
   const { one, two, there } = twoShops(e);
   const door = e.leaf('The door works', ['[run:fast] it opens', '[run:fast] it shuts'], [], { cwd: one.dir });
   one.ok('probe', String(door), '--test', 'the door opens', '--criterion', '1');
@@ -49,7 +49,7 @@ test('a machine reads the board after a check and a landing of another one, and 
   assert.equal(two.tip(), there());
 }));
 
-test('a result that a machine keeps for a test no criterion names stays the result of its own run, whatever another machine ran since', withEnv(ON_TRIAL, (e) => {
+test('a result that a machine keeps for a test no criterion names stays the result of its own run, whatever another machine ran since', withEnv(NO_REPO, (e) => {
   const { one, two } = twoShops(e);
   const door = e.leaf('The door works', '[run:fast] it opens', [], { cwd: one.dir });
   commitFile(one.shop, 'opens.txt', 'it does\n', 'opens');
@@ -69,7 +69,7 @@ test('a result that a machine keeps for a test no criterion names stays the resu
   assert.notEqual(columns(two)[door], 'delivered');
 }));
 
-test('a machine calls a check red on the target no longer once another machine saw it green on newer code', withEnv(ON_TRIAL, (e) => {
+test('a machine calls a check red on the target no longer once another machine saw it green on newer code', withEnv(NO_REPO, (e) => {
   const { one, two } = twoShops(e);
   e.leaf('The door works', '[run:fast] it opens', [], { cwd: one.dir });
   two.ok('sync');

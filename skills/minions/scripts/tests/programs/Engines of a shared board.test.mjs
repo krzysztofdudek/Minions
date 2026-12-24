@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { makeRepo, withEnv } from '../board.mjs';
 import { POSIX } from '../Say kit.mjs';
-import { ON_TRIAL, WORDS, beaten, sharedBoard } from '../Shared present kit.mjs';
+import { NO_REPO, WORDS, beaten, sharedBoard } from '../Shared board kit.mjs';
 
-test('two machines whose engines open a card for one criterion at the same moment hold one card, and the second engine says who filed it', POSIX, withEnv(ON_TRIAL, (e) => {
+test('two machines whose engines open a card for one criterion at the same moment hold one card, and the second engine says who filed it', POSIX, withEnv(NO_REPO, (e) => {
   const shop = makeRepo(path.join(e.base, 'shop'));
   const { origin, machines: [one, two], there } = sharedBoard(e, ['one', 'two'], (m) => {
     m.ok('repo', 'add', 'shop', shop);

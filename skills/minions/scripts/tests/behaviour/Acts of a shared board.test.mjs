@@ -4,12 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git, makeRepo, withEnv } from '../board.mjs';
 import { eachCase } from '../Cases kit.mjs';
-import { ON_TRIAL, WORDS, sharedBoard, workspaces } from '../Shared present kit.mjs';
+import { NO_REPO, WORDS, sharedBoard, workspaces } from '../Shared board kit.mjs';
 
 const HIS_WORDS = /the owner's: it needs his exact words/;
 const boards = (origin) => git(origin, 'for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/heads/minions-board').split('\n').filter(Boolean);
 
-test('a board is shared only with the owner\'s words, by init as by share, and from then on each act of each command is on the remote when the command ends, with no setting', withEnv(ON_TRIAL, (e) => {
+test('a board is shared only with the owner\'s words, by init as by share, and from then on each act of each command is on the remote when the command ends, with no setting', withEnv(NO_REPO, (e) => {
   const { origin, machines: [one, two] } = workspaces(e);
   assert.match(one.refused('init', 'sell shoes', '--shared'), HIS_WORDS);
   assert.ok(!fs.existsSync(path.join(one.dir, '.minions')));
@@ -59,13 +59,13 @@ test('a board is shared only with the owner\'s words, by init as by share, and f
   assert.deepEqual([one.card(1).title, one.card(2).column], ['paint the door red', 'dropped']);
 
   const tip = there();
-  for (const key of ['sync.push', 'sync.keep']) assert.match(one.refused('set', key, '5', ...WORDS), new RegExp(`there is no ${key.replace('.', '\\.')} on this board`));
+  for (const key of ['sync.push', 'sync.keep']) assert.match(one.refused('set', key, '5', ...WORDS), new RegExp(`${key.replace('.', '\\.')} is not a setting any more`));
   assert.doesNotMatch(one.ok('config'), /sync\.(push|keep)/);
   assert.match(one.refused('drop', '1'), /why/);
   assert.equal(there(), tip);
 }));
 
-test('init --shared with the owner\'s words has the board on the remote before the first act, and without a remote it goes there with the first act after one is named', withEnv(ON_TRIAL, (e) => {
+test('init --shared with the owner\'s words has the board on the remote before the first act, and without a remote it goes there with the first act after one is named', withEnv(NO_REPO, (e) => {
   const { origin, machines: [one, two] } = workspaces(e);
   one.ok('init', 'sell shoes', '--shared', '--words', 'go');
   assert.equal(boards(origin)[0].split(' ')[1], one.tip());
@@ -124,7 +124,7 @@ const MEANWHILE = {
 };
 
 test('what is written while the remote is away stays on that machine alone and goes with its next sync, on the state that others left: it fits, or it is set aside and next names it there', async (t) => {
-  await eachCase(Object.entries(MEANWHILE), ({ away, there, aside, holds }) => withEnv(ON_TRIAL, (e) => {
+  await eachCase(Object.entries(MEANWHILE), ({ away, there, aside, holds }) => withEnv(NO_REPO, (e) => {
     const { machines: [one, two], there: tip } = sharedBoard(e);
     one.files('paint the door');
     const start = tip();
@@ -146,7 +146,7 @@ test('what is written while the remote is away stays on that machine alone and g
   })(t));
 });
 
-test('with the remote away an act that must happen once is refused and leaves nothing, and a matter, a question and an edit are written', withEnv(ON_TRIAL, (e) => {
+test('with the remote away an act that must happen once is refused and leaves nothing, and a matter, a question and an edit are written', withEnv(NO_REPO, (e) => {
   const { machines: [one, two], there } = sharedBoard(e);
   one.files('paint the door');
   one.files('sweep the yard');
@@ -176,7 +176,7 @@ test('with the remote away an act that must happen once is refused and leaves no
   assert.equal(there(), one.tip());
 }));
 
-test('a sync that git cannot carry out says what git said, and the board stands unsynced until one goes through', withEnv(ON_TRIAL, (e) => {
+test('a sync that git cannot carry out says what git said, and the board stands unsynced until one goes through', withEnv(NO_REPO, (e) => {
   const { machines: [one, two] } = sharedBoard(e);
   const arrived = path.join(one.dir, '.minions', 'record', 'refs', 'arrived');
   fs.rmSync(arrived, { recursive: true, force: true });

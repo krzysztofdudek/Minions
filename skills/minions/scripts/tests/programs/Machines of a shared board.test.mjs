@@ -4,9 +4,9 @@ import path from 'node:path';
 import { git, makeRepo, withEnv } from '../board.mjs';
 import { cloneRepo } from '../helpers.mjs';
 import { POSIX } from '../Say kit.mjs';
-import { ON_TRIAL, WORDS, beaten, sharedBoard } from '../Shared present kit.mjs';
+import { NO_REPO, WORDS, beaten, sharedBoard } from '../Shared board kit.mjs';
 
-test('of two acts made at the same moment on two machines both stay where they fit, and otherwise the second command is refused, names who was first and leaves nothing', POSIX, withEnv(ON_TRIAL, (e) => {
+test('of two acts made at the same moment on two machines both stay where they fit, and otherwise the second command is refused, names who was first and leaves nothing', POSIX, withEnv(NO_REPO, (e) => {
   const { origin, machines: [one, two], there } = sharedBoard(e);
   const code = makeRepo(path.join(e.base, 'code'));
   for (const m of [one, two]) {
