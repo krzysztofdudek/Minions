@@ -204,13 +204,14 @@ test('what a clone that does not drive the board opens takes a label until the d
   const questions = mac.ok(['sync']);
   assert.doesNotMatch(questions, /^renumbered/m);
   assert.match(questions, /^numbered: Qgaia-q1 → Q2$/m);
+  const [asked] = questions.match(/(?<=^numbered: )\S+/m);
   gaia.ok(['sync']);
   for (const m of [mac, gaia]) {
     assert.equal(m.json(['show', 'Q1']).text, 'which colour on the mac?');
     assert.equal(m.json(['show', 'Qgaia-q1']).label, 'Q2');
     assert.equal(m.json(['show', 'Q2']).text, 'which colour on gaia?');
+    if (m !== mac) m.ok(['answer', asked, '--read', 'rule', '--pick', 'none', '--words', 'green']);
   }
-  gaia.ok(['answer', 'Qgaia-q1', 'green', '--pick', 'none', '--words', 'green']);
   assert.equal(gaia.json(['show', 'Q2']).answer.text, 'green');
 
   const gaiaRule = gaia.ok(['decide', 'paint it green', '--scope', 'all', '--words', 'w']).match(/^(D[\w-]+) recorded/m)[1];

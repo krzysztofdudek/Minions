@@ -109,7 +109,7 @@ test("engine: a stuck question answered by the owner leaves the lead's matters, 
   await settle(e);
   assert.equal(questions(e)[0].to, 'lead');
   assert.deepEqual(matters(e).map((m) => m.kind), ['stuck']);
-  e.ok(['answer', 'Q1', 'use sqlite', '--words', 'use sqlite']);
+  e.ok(['answer', 'Q1', 'use sqlite', '--read', 'rule', '--words', 'use sqlite']);
   assert.deepEqual(matters(e), []);
   assert.match(tick(e), /worker w1 started on B1/);
   await settle(e);

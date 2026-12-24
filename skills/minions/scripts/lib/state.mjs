@@ -266,6 +266,8 @@ export class Board {
     // whatever waits for a person, by its id: since when and which lead's thread asked, and of an answered question what the person was shown (waits.mjs).
     // Only a board that holds what stands now keeps it: from the past entries it is worked out
     this.waits = new Map();
+    // what he answered in his own words and no lead has read, by the id of the thing: { id, n, at, by, via, words, pick, said, take, taken }
+    this.spoken = new Map();
     // the title of the thread that leads the board on each machine that has one, as its last act told it: only that machine can say whether an answer reached it
     this.leadThreads = new Map();
     this.releases = new Map();
@@ -1740,7 +1742,7 @@ export class Board {
   }
 
   waitsOnOwner(batch) {
-    return !!this.answerWait(batch) && this.cardsOf(batch.active).flatMap((card) => this.holdsOn(card)).every((q) => q.to === 'owner');
+    return !!this.answerWait(batch) && this.cardsOf(batch.active).flatMap((card) => this.holdsOn(card)).every((q) => q.to === 'owner' && !about.unreadWords(this, q));
   }
 
   // a worker's stop answered by a wait for another card: the batch rests until that card is done;
@@ -2635,7 +2637,7 @@ export class Board {
 
   withdrawnOf(q) {
     return this.m(`withdrawn:${q.id}`, () => {
-      if (q.answer) return null;
+      if (q.answer || about.unreadWords(this, q)) return null;
       if (q.withdrawn) return { why: q.withdrawn.why, final: true };
       const decided = this.decidedByTick(q);
       if (decided) return decided;
@@ -2709,7 +2711,7 @@ export class Board {
   }
 
   ownerQuestions() {
-    return this.questionsOpen().filter((q) => q.to === 'owner' && !this.laterOf(`q:${q.id}`));
+    return this.questionsOpen().filter((q) => q.to === 'owner' && !about.unreadWords(this, q) && !this.laterOf(`q:${q.id}`));
   }
 
   // a question put off until a card that waits for its answer would never come back, so it is not off
@@ -4008,16 +4010,12 @@ function carryOver(b, q, next, e) {
   for (const x of b.entries.values()) if (x.outcome?.question === q.id) x.outcome = { ...x.outcome, question: next.id };
 }
 
-// his words were a question back to him: the rule they made ends, and the questions that took his words as their answer wait on the new wording
-function readAsQuestion(b, q, next, e) {
-  q.answer = { ...q.answer, rewritten: e.rewritten };
-  for (const d of b.decisions.values()) if (d.answers === q.id && !d.ended) d.ended = { by: e.rewritten, n: e.n };
-  for (const x of b.questions.values()) {
-    if (x.answer?.relayed !== q.id) continue;
-    x.answer = { ...x.answer, by: 'lead', points: e.rewritten, relayed: undefined, words: undefined, take: undefined };
-    if (next && !next.answer) next.passed.push({ id: x.id, same: samePick(q, next, x.id) });
-  }
-}
+// whether what he says of a thing in his own words can still be taken
+const hearsWords = {
+  question: (b, q) => b.awaitsAnswer(q),
+  duty: (b, d) => !!d.card && d.state === 'open' && !d.agreed,
+  card: (b, c) => (c.for === 'owner' ? !c.done && c.mark !== 'dropped' : !c.accepted && !c.done && !c.mark),
+};
 
 // The parts of a card's words that its own worker wrote since the plan last did, each as the plan has it.
 export const PLANNED = ['title', 'plain', 'criteria', 'doc'];
@@ -4270,6 +4268,7 @@ const HANDLERS = {
       c.mark = e.state === 'open' ? null : e.state;
       c.twinOf = null;
       if (c.mark) c.carried = null;
+      if (c.mark === 'dropped') b.spoken.delete(id);
       c.markWhy = e.why ?? null;
       c.markBy = e.by;
       c.markWords = e.words ?? null;
@@ -4310,6 +4309,7 @@ const HANDLERS = {
       if (!c) continue;
       c.done = { by: e.by, note: e.note ?? null, n: e.n, at: e.at, ...(e.register ? { register: true } : {}), ...(e.answer ? { answer: e.answer } : {}) };
       c.carried = null;
+      b.spoken.delete(id);
     }
   },
   'card.carry'(b, e) {
@@ -4993,7 +4993,13 @@ const HANDLERS = {
     // a rule filed as a part of a change holds nothing, and ends nothing it replaces, until the change comes into force
     if (d.pending) return;
     const answered = d.answers ? b.questions.get(d.answers)?.answer : null;
+    // answered on two clones at once: the answer that came first stands, and the rule of the other one holds nothing
+    if (answered && splitId(answered.id)[0] !== splitId(e.id)[0]) {
+      d.ended = { by: d.answers, n: e.n };
+      return;
+    }
     if (answered) answered.ruled = true;
+    if (Array.isArray(answered?.read)) answered.read.push(d.id);
     for (const id of d.replaces) {
       const old = b.decisions.get(id);
       if (old && !old.ended) old.ended = { by: d.id, n: e.n };
@@ -5017,33 +5023,45 @@ const HANDLERS = {
   },
   withdraw(b, e) {
     const q = b.questions.get(e.question);
-    if (!q || q.answer || q.withdrawn) return;
+    if (!q || q.answer || q.withdrawn || about.unreadWords(b, q)) return;
     q.withdrawn = { why: e.why, by: e.by, n: e.n, at: e.at };
   },
   'answer.taken'(b, e) {
-    const a = b.questions.get(e.question)?.answer;
+    const q = b.questions.get(e.question);
+    const a = about.unreadWords(b, q) ?? q?.answer;
     if (a?.id === e.answer) a.taken ??= { at: e.at };
+  },
+  // the first words stand: whoever comes later finds them unread or read
+  'answer.words'(b, e) {
+    const x = b.entity(e.on);
+    if (!x || !hearsWords[x.kind_]?.(b, x) || b.spoken.has(x.id)) return;
+    b.spoken.set(x.id, { id: e.id, n: e.n, at: e.at, by: e.by, via: e.via, words: e.words, pick: Number.isInteger(e.pick) ? e.pick : null, said: e.said ?? null, ...(e.take ? { take: true } : {}) });
+  },
+  // How the words on a text or a card read: as an option, whose act is written beside it, or as a wish to see it anew. Those on a question are read by its answer
+  'answer.read'(b, e) {
+    if (b.spoken.get(e.on)?.id !== e.of) return;
+    b.spoken.delete(e.on);
+    if (e.read === 'anew') b.entity(e.on).anew = e.at;
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
     const next = q && e.rewritten ? b.questions.get(e.rewritten) : null;
+    const words = about.unreadWords(b, q);
+    // an answer that does not name the words that stand was given by one who had not seen them
+    const unseen = (words?.id ?? null) !== (e.of ?? null);
     // on two clones at once an answer or a withdrawal can come first: it stands, and the new wording comes off the list with the reason
-    if (next && (q.withdrawn || (q.answer && !(e.back && about.unreadWords(q))))) {
-      next.withdrawn ??= { why: `Q${q.no} was ${q.answer ? 'answered' : 'withdrawn'} first, so this new wording of it was not taken`, by: e.by, n: e.n, at: e.at };
+    if (next && (q.withdrawn || q.answer || unseen)) {
+      next.withdrawn ??= { why: `Q${q.no} was ${q.withdrawn ? 'withdrawn' : 'answered'} first, so this new wording of it was not taken`, by: e.by, n: e.n, at: e.at };
       return;
     }
-    if (!q || (q.answer && !next)) return;
+    if (!q || q.answer || unseen) return;
     if (next) carryOver(b, q, next, e);
-    // words of his that a new wording reads as a question back stay with the old one
-    if (q.answer) {
-      readAsQuestion(b, q, next, e);
-      return;
-    }
+    b.spoken.delete(q.id);
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     // acting: the act of the option comes next, and until it is there the answer is still to be carried out
-    const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : e.acting ? 'open' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
+    const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : e.acting ? 'open' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten && e.read !== 'rule' ? 'open' : null;
     const heldThen = act === 'open' && !pick && q.acts.some((x) => x && actInPlace(b, x));
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.said ? { said: e.said } : {}), ...(e.take ? { take: true } : {}), ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}) };
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.said ? { said: e.said } : {}), ...(words ? { spoken: words } : {}), ...(e.read ? { read: e.read === 'rule' ? [] : e.read } : {}), ...(e.take ? { take: true } : {}), ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}) };
     const owes = e.rewritten || e.points ? [] : about.owedBy(b, q, e);
     if (owes.length) q.answer.owes = owes;
     const aimed = e.points ? b.questions.get(e.points) : null;
@@ -5294,6 +5312,7 @@ export const HANDLED = Object.keys(HANDLERS);
 function closeDuty(b, e, state, note) {
   const d = b.duties.get(e.duty);
   if (!d || d.state !== 'open') return;
+  b.spoken.delete(d.id);
   d.state = state;
   d.closed = { by: e.by, note: note ?? null, words: e.words ?? null, n: e.n, at: e.at, ...(e.answer ? { answer: e.answer } : {}) };
 }

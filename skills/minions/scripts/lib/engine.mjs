@@ -16,6 +16,7 @@ import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { withdrawalFor } from './withdrawals.mjs';
+import { unreadWords } from './about.mjs';
 import { sweepOwed } from './owed.mjs';
 import { openCards } from './opens.mjs';
 import { creditOut } from './credit.mjs';
@@ -188,7 +189,7 @@ export class Tick {
   withdrawOwnAsked() {
     for (const q of this.b.questionsOpen()) {
       const first = this.b.originOf(q);
-      if (first.by !== 'engine' || q.to !== 'owner' || q.lead || q.blocks.length) continue;
+      if (first.by !== 'engine' || q.to !== 'owner' || q.lead || q.blocks.length || unreadWords(this.b, q)) continue;
       this.ctx.append([{ do: 'withdraw', question: q.id, why: 'the engine asks the owner nothing: what it waited for is named as a wait' }]);
       this.say(`Q${q.no} withdrawn: the engine asks the owner nothing`);
     }
@@ -197,7 +198,7 @@ export class Tick {
   withdrawStanding() {
     for (const q of this.b.questionsOpen()) {
       const w = withdrawalFor(this.b, q);
-      if (!w) continue;
+      if (!w || unreadWords(this.b, q)) continue;
       this.ctx.append([{ do: 'withdraw', question: q.id, why: w.why }]);
       this.say(`Q${q.no} withdrawn: ${w.why}`);
     }

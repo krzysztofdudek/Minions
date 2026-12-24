@@ -188,7 +188,7 @@ Put your own paths in place of `/path/to/minions` and of `node` (`which node` pr
 - **You want it to stop.** `minions engine off --why "<one line>"` for one board (the start of each session then says since when, who and why), `minions hub --stop` for all of them. Cards in work stay in Doing with their branches. The record on disk is the whole state, so `minions engine on --words "…"` or the next `minions hub` picks up where it was.
 - **A landed batch was a mistake.** `minions revert B1 --why "…"` undoes its merge commit and puts its cards back in Ready.
 - **A batch is stuck with its worker.** `minions takeover B1 --why "…"` gives it to a fresh worker, and `minions cancel B1 --why "…"` puts its cards back in Ready.
-- **It has a question for you.** The question comes with a default. The cards that wait on it stay waiting until you answer, unless a sentence of yours lets such work go on with the default: `minions answer Q1 "…" --words "…"`. Your answer stays on the board until the work it asks for is done.
+- **It has a question for you.** The question comes with a default. The cards that wait on it stay waiting until you answer, unless a sentence of yours lets such work go on with the default: `minions answer Q1 --pick 1 --words "…"`. Answer with an option, or in your own words: those make no rule and start nothing until your agent has written down how it reads them, and it tells you how. Your answer stays on the board until the work it asks for is done.
 
 ## A session that is not the console
 

@@ -31,7 +31,7 @@ const WORKED_OUT = new Set([
   // what is left to do about an answer, and the tick that waits for a card
   'owes', 'tickAfter',
   // that a thing waits for a person, and the questions that were passed on to one
-  'waits', 'joined',
+  'waits', 'joined', 'spoken',
 ]);
 // what is worked out in one kind of thing and a person's word in another
 const SAID = { change: new Set(['agreed', 'held', 'account', 'ahead']), duty: new Set(['agreed']) };
@@ -58,7 +58,8 @@ const isLines = (path) => path.endsWith('.jsonl');
 function thingsOf(path) {
   const { file, shape } = folderAt(path) ?? {};
   if (!shape || shape.keyOf || (isLines(path) && !shape.takes)) return null;
-  const seen = (content) => ({ kind_: KIND_IN[file], ...(shape.seen ? shape.seen(content, path) : content) });
+  // a card has something else of its own under said, so what stands beside it there goes by another name
+  const seen = (content) => ({ kind_: KIND_IN[file], ...(shape.seen ? { ...shape.seen(content, path), spoken: content.said } : content) });
   return (text, files) => (isLines(path) ? text.trimEnd().split('\n') : [text]).map((one) => seen(files ? writtenOut(JSON.parse(one), files) : JSON.parse(one)));
 }
 
@@ -172,20 +173,24 @@ const endOf = (thing) => ENDS[thing.kind_]?.(thing) ?? null;
 
 const TEXT = ['title', 'plain', 'why', 'criteria', 'doc', 'kind', 'result'];
 const TAKEN = ['batch', 'carried'];
+// what he said in his own words, by the moment of it: an act that had not seen it does not fit
+const HIS_WORDS = [['said', 'at'], ['spoken', 'at']];
 // one criterion by its place, or all of them
 const criterion = (i) => [Number.isInteger(i) ? ['criteria', i] : ['criteria']];
 const list = (value) => (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]);
 
 // What an act stands on without changing it, so that nothing else would show that it reads otherwise now: the things and their fields, each a name or the way to it, no fields for how it ended.
 const STANDS_ON = {
-  answer: (e) => [[e.question], [e.points]],
-  withdraw: (e) => [[e.question]],
+  answer: (e) => [[e.question, HIS_WORDS], [e.points, HIS_WORDS]],
+  'answer.words': (e) => [[e.on, HIS_WORDS]],
+  'answer.read': (e) => [[e.on, HIS_WORDS]],
+  withdraw: (e) => [[e.question, HIS_WORDS]],
   'answer.taken': (e) => [[e.question, ['answer']]],
   'answer.act': (e) => [[e.question, ['answer']]],
-  'card.accept': (e) => list(e.cards).map((id) => [id, TEXT]),
+  'card.accept': (e) => list(e.cards).map((id) => [id, [...TEXT, ...HIS_WORDS]]),
   'card.agree': (e) => list(e.cards).map((id) => [id, TEXT]),
   'card.carry': (e) => [[e.card, TAKEN]],
-  'card.done': (e) => list(e.cards).map((id) => [id]),
+  'card.done': (e) => list(e.cards).map((id) => [id, HIS_WORDS]),
   'card.mark': (e) => list(e.cards).map((id) => [id]),
   'card.return': (e) => [[e.card]],
   'card.under': (e) => [[e.card], [e.on, criterion(e.criterion)]],
@@ -201,7 +206,7 @@ const STANDS_ON = {
   'prune.knock': (e) => [[e.pruning], [e.card, ['accepted']]],
   'duty.done': (e) => [[e.duty]],
   'duty.skip': (e) => [[e.duty]],
-  'duty.agree': (e) => [[e.duty, ['text', 'place', 'to']]],
+  'duty.agree': (e) => [[e.duty, ['text', 'place', 'to', ...HIS_WORDS]]],
   'probe.retire': (e) => [[e.probe]],
 };
 
@@ -210,9 +215,9 @@ const ABOUT = ['card', 'question', 'duty', 'change', 'probe', 'pruning', 'target
 
 // The acts whose repeat would make a second thing. While the place where the machines meet is away nobody can tell whether another was first, so none of them
 // waits on one machine: taking cards, giving them back, landing, filing a card for a criterion or a red test, taking a debt review, the result of a CI run, an
-// answer and carrying it out, and what the board does by itself. A landing is refused at its first act, before it moves a branch. That a lead took an answer is
+// answer, how his words read and carrying it out, and what the board does by itself. A landing is refused at its first act, before it moves a branch. That a lead took an answer is
 // noted after it has reached him, so the note waits.
-const ONCE = new Set(['batch.open', 'batch.join', 'batch.cancel', 'batch.landing', 'batch.land', 'card.carry', 'withdraw', 'answer.act', 'ci', 'duty.done', 'duty.skip']);
+const ONCE = new Set(['batch.open', 'batch.join', 'batch.cancel', 'batch.landing', 'batch.land', 'card.carry', 'withdraw', 'answer.act', 'answer.read', 'answer.words', 'ci', 'duty.done', 'duty.skip']);
 const namesCriterion = (e) => e.do === 'card.add' && (list(e.brings).length > 0 || Boolean(e.breaks?.ref));
 // asking anew ends the question it takes the place of, and waits as any other text does
 function happensOnce(e) {

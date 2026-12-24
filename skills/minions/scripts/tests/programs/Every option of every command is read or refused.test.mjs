@@ -268,7 +268,7 @@ const CALLS = {
   "sift": [["{leaf}", sifting, true]],
   "quote": [["{leaf} jira:A-1#1", source], ["context jira:A-1#1", source]],
   "overturn": [["D1 --words w", ok('decide "no red" --scope all --words w')]],
-  "ask": [["\"Which colour?\" --context \"The page has none yet.\" --option \"red => warm\" --option \"blue => cold\" --recommend 1 --because warm --blocks {card}", null], ["\"Which colour?\" --to lead --default red", null]],
+  "ask": [["\"Which colour?\" --context \"The page has none yet.\" --option \"red => warm\" --option \"blue => cold\" --recommend 1 --because warm --blocks {card}", null], ["\"Which colour?\" --to lead --default red", null], ["--instead Q1 \"Which colour now?\"", question]],
   "owner": [["", question]],
   "answer": [["Q1 red --words w", question], ["Q1 red --pick 1", asked]],
   "say": [["Q1 --print {print} --pick 1 --person Anna --at 2026-01-01T10:00:00Z --json", shown]],

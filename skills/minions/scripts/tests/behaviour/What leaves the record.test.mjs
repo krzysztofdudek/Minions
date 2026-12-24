@@ -107,8 +107,8 @@ function saidIn(name, text) {
   const kind = KINDS.find(([file]) => file.test(name))?.[1];
   if (kind) return [[kind, JSON.parse(text)]];
   if (!/^(cards|changes|prunings)\//.test(name)) return [];
-  const { waits, later, later_merge, texts = [] } = JSON.parse(text);
-  return [[BESIDE, Object.fromEntries(Object.entries({ waits, later, later_merge }).filter(([, value]) => value))], ...texts.map((one) => ['A text that goes out', one])];
+  const { waits, said, later, later_merge, texts = [] } = JSON.parse(text);
+  return [[BESIDE, Object.fromEntries(Object.entries({ waits, said, later, later_merge }).filter(([, value]) => value))], ...texts.map((one) => ['A text that goes out', one])];
 }
 
 test('each file of a question, a rule, a text that goes out, a tag and of the board holds the fields its table in the specification names, each of them on some board, and no other', withEnv({}, (e) => {

@@ -82,7 +82,7 @@ test('engine: while a landing is checked it starts a ready card and the worker o
     await during('the check runs', () => check.lines().length === 1);
     assert.ok(!startedOn(e, 'worker', batch(e, 3)), 'B3 waits for its answer');
     assert.ok(!startedOn(e, 'lead'), 'no agent is raised on the question of B3');
-    e.ok(['answer', 'Q1', 'blue', '--words', 'blue']);
+    e.ok(['answer', 'Q1', 'blue', '--read', 'rule', '--words', 'blue']);
     await during('the worker of B3 starts', () => startedOn(e, 'worker', batch(e, 3)));
     card(e, 'card 4', 'it works', ['--area', 'd']);
     await during('card 4 starts', () => batch(e, 4) && startedOn(e, 'worker', batch(e, 4)));
@@ -136,7 +136,7 @@ test('engine: while a landing is checked no worker starts on a batch worked in t
   const second = card(e, 'card 2', 'it works', ['--area', 'b']);
   e.ok(['dispatch', String(second), '--here']);
   stuck(e, 2, second, e.dir);
-  e.ok(['answer', 'Q1', 'blue', '--words', 'blue']);
+  e.ok(['answer', 'Q1', 'blue', '--read', 'rule', '--words', 'blue']);
   card(e, 'card 3', 'it works', ['--area', 'c']);
   const check = heldCheck(e);
   e.ok(['set', 'land.auto', 'true', '--words', 'land']);

@@ -1,7 +1,7 @@
 import { bearerOf, questionItem, sinceOf, waitOf } from './shown.mjs';
 import { openItems } from './owed.mjs';
 import { splitId } from './ids.mjs';
-import { keepDone } from './about.mjs';
+import { keepDone, unreadThings, unreadWords } from './about.mjs';
 import { ownTasks, ownerChanges, ownerIdeas, shownLooks } from './views.mjs';
 
 // What a board that holds only what stands keeps with each thing that waits for a person: which kind of request it is, since when, and the title of the lead's thread
@@ -22,6 +22,8 @@ function waiting(b) {
     for (const { card } of ownTasks(b, off)) add('task', { kind: 'task', ref: card.id, since: card.at });
     for (const ch of ownerChanges(b, off)) add('change', { kind: 'change', ref: ch.id, since: ch.at });
   }
+  // one he answered in his own words is off his list, and goes on being the same request until a lead has read them
+  for (const x of unreadThings(b)) if (x.kind_ === 'card') add(x.for === 'owner' ? 'task' : x.kind === 'requirement' ? 'requirement' : 'idea', { kind: x.for === 'owner' ? 'task' : 'idea', ref: x.id, since: x.at });
   for (const p of b.pendingPrunings()) add('pruning', { kind: 'change', ref: p.id, since: p.at });
   for (const d of openItems(b).filter((x) => !x.agreed)) add('text', { kind: 'text', ref: d.id, since: d.at });
   for (const q of b.questions.values()) add('question', questionItem(q));
@@ -54,11 +56,12 @@ const ANSWERS = {
     const lead = q?.lead ? b.leads.get(q.lead) : null;
     return [q, lead?.situation === 'stuck' ? b.questions.get(lead.ref) : null];
   },
+  'answer.words': (b, e) => [b.questions.get(e.on)],
   fine: (b, e) => b.flagDoubts(e.ref).map((d) => d.question),
 };
 
 function keepShown(b, e) {
-  for (const q of ANSWERS[e.do](b, e).filter((x) => x && !x.answer && b.waits.has(x.id))) {
+  for (const q of ANSWERS[e.do](b, e).filter((x) => x && !x.answer && !unreadWords(b, x) && b.waits.has(x.id))) {
     const { shown, print } = waitOf(b, b.loop, questionItem(q), null);
     Object.assign(b.waits.get(q.id), { shown, print });
   }

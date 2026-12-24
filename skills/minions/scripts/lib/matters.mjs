@@ -1,4 +1,4 @@
-import { answerArgs, cardsHeld } from './about.mjs';
+import { answerArgs, cardsHeld, unreadWords } from './about.mjs';
 import { liveAgent, backReason, leftoverMove, handHeld, handHolder, workGone, workGoneText, workGoneMove, reviewCall } from './moves.mjs';
 import { roundsUsed, workerTries, staleByHand, reviewStalled, stallText } from './engine.mjs';
 import { consoleThings, missingMove, tickAsk, askedAbout } from './settle.mjs';
@@ -22,7 +22,7 @@ function finished(b, c) {
 
 // a question an agent put to the lead waits while it is open and something it holds is still open
 function stuckWaits(b, q) {
-  if (!q || !b.awaitsAnswer(q)) return false;
+  if (!q || !b.awaitsAnswer(q) || unreadWords(b, q)) return false;
   const cards = cardsHeld(b, q);
   return !cards.length || q.finished || cards.some((c) => !finished(b, c));
 }
