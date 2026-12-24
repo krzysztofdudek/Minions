@@ -8,6 +8,7 @@
 //
 // A home is a place on the board and not in a file, so the kind that holds it may change the form of its files and no other place has to know.
 // A frozen object never changes, so its copies stay alike: it is spelled out wherever it stands.
+// A name is written only for an object that the board has at that place. What a form of a kind's own tells stands at no place of the board, so it is spelled out too.
 //
 // The files of one machine beside those that all machines get (names.mjs) need four more:
 //   {"~":["own",fact]}  a text that names a thing only one machine has: its id, or the name of its agent
@@ -34,10 +35,12 @@ const isKey = (key) => key === null || typeof key === 'string' || Number.isFinit
 
 const isObject = (value) => value !== null && typeof value === 'object';
 
+const standsAt = (board, path) => path.reduce((at, key) => (at instanceof Map ? at.get(key) : at?.[key]), board);
+
 // The spelling of one board, whose parts are given one after another: the first place given for an object is its home.
 // names: what this machine alone has. First come the files that every machine gets, and after own() those of this machine, so nothing that others get has its
-// home there. fileOf(place): what tells the file of a place from the others. unknown(what): told of what the gate does not know.
-export function speller(names, fileOf, unknown) {
+// home there. fileOf(place): what tells the file of a place from the others. unknown(what): told of what the gate does not know, and of a home the board has not.
+export function speller(names, fileOf, unknown, board) {
   const homes = new Map();
   // what a thing tells where it is not stands once in a file
   const told = new Map();
@@ -107,6 +110,10 @@ export function speller(names, fileOf, unknown) {
       homes.set(value, home);
       return inside(value, home);
     }
+    if (standsAt(board, pathOf(first)) !== value) {
+      unknown(`${textOf(pathOf(home))} is the same as ${textOf(pathOf(first))}, and the board has something else there`);
+      return copy(value, above, key);
+    }
     if (ours && fileOf(pathOf(first)) !== fileOf(pathOf(home))) return `{"${MARK}":["like",[${placeText(first)}],${copy(value, above, key)}]}`;
     return `{"${MARK}":["same",${placeText(first)}]}`;
   }
@@ -129,11 +136,14 @@ export function speller(names, fileOf, unknown) {
 
   const homeAt = (place) => place.reduce((above, key) => ({ above, key }), null);
   const at = (value, place) => known(value, homeAt(place.slice(0, -1)), place.at(-1));
+  const whole = (value, place) => copy(value, homeAt(place.slice(0, -1)), place.at(-1));
 
   return {
     own() { ours = true; },
     // the text of what stands at this place, a list of keys from the board down
     spell: at,
+    // the same for what stands at no place of the board: no other place can name it, and it names none
+    whole,
     // A thing whose file tells it in fields of the record's own stands at this place all the same: whoever holds it too names it there.
     stands(thing, place) {
       if (homes.has(thing)) throw refuse(homeAt(place), `a thing that was written at ${textOf(pathOf(homes.get(thing)))} already: its kind has to stand before that one in the list`);
@@ -160,7 +170,7 @@ export function speller(names, fileOf, unknown) {
         return `{"${MARK}":["log",${JSON.stringify(said.name)},${JSON.stringify(said.instead)}]}`;
       });
       try {
-        const formed = (key) => forms[key].write(thing[key], thing, { spell: at, place: [...place, key] }, board);
+        const formed = (key) => forms[key].write(thing[key], thing, { spell: whole, place: [...place, key] }, board);
         return Object.keys(thing).map((key) => [key, Object.hasOwn(forms, key) && thing[key] != null ? formed(key) : known(thing[key], home, key)]);
       } finally {
         logged = null;
@@ -245,8 +255,6 @@ export function reader(log) {
     }
     return part;
   }
-
-  const standsAt = (board, path) => path.reduce((at, key) => (at instanceof Map ? at.get(key) : at?.[key]), board);
 
   return {
     value,
