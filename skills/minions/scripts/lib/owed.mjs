@@ -442,7 +442,7 @@ function dutyNamed(ctx, how, raw) {
   const p = parseLabel(/^\d+$/.test(given) ? `O${given}` : given);
   if (p?.kind !== 'duty') throw new Refusal(`${raw} is not a duty`, ctx.cmd('duties'));
   const b = ctx.board();
-  const d = b.findLabel(p);
+  const d = b.findLabel(p) ?? ctx.goneThing(p);
   if (!d) throw new Refusal(`there is no duty ${b.label({ kind_: 'duty', no: p.no })}`, ctx.cmd('duties'));
   return d;
 }

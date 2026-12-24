@@ -52,7 +52,7 @@ export function ownerState({ cwd, env }) {
     credit: () => (creditOut(b) ? creditLine(b, creditOut(b)) : null),
     unsynced: () => (b.mode === 'shared' ? syncState(ctx) : null),
     decided: () => views.decidedJson(b),
-    words: () => b.ownerSentences(b.since.n).map((g) => ({ words: g.words, what: views.actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })),
+    words: () => b.ownerSentences(b.since).map((g) => ({ words: g.words, what: views.actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })),
     landed: () => [...b.batches.values()].filter((x) => x.landed && x.landed.n > b.since.n).map((x) => `B${x.no}`),
     health: () => health(ctx),
   });

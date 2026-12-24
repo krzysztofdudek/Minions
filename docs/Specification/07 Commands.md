@@ -410,6 +410,7 @@ boundaries and rules for you:
   Exit code of `next --check`: 0 when at least one move needs no owner, 3 when none; the move that sets the lead thread does not count.
   It prints nothing.
 - `show <label> [--tree] [--doc]`: everything about one entity, compact.
+  On a board that holds only what stands now (3.6) the last line of a thing that has ended says who ended it: `ended by <person> on <machine> at <time> (<act>): "<the owner's words>"`, and `with card 5` or `with the tag web` before the words when it ended with that. It stands for a question answered or withdrawn, a rule, a card finished or dropped, a requirement retired, a change applied or dropped, a pruning lifted, a duty closed and a tag closed or put away. A rule whose day came says `ran out by itself on <day>`; one that ended with its card or tag before that day says so also after it. A rule that was replaced names the one that holds now. A rule that was a part of a dropped change says `ended with C<n>, which it was a part of and which was dropped`, and its last line names who dropped the change. `--json` gives the same as `ended`: `person`, `machine`, `at`, `act`, `words` and `with`, or `ranOut`.
   A card's document comes last, under `document (<n> characters):`, each line indented by two spaces; `show <card> --doc` prints the document alone, as it was filed, and refuses a card that has none.
   Its `held by` line names the session that analyses it (`held by: the session <name>, which plans it with the owner, until it has left it alone for <stale> min`), for a card taken out of Ready too.
   A card's links follow its other lines: `came from: <cards>`, `came from it: <cards>` (the cards whose `from` names it) and `related: <cards>`, each card as `<no> <title> (<column>)`.
@@ -430,7 +431,7 @@ boundaries and rules for you:
 - `list [cards|findings|batches|runs|probes|reviews|decisions|prunings|changes|questions|agents|tags|areas|refs|sources] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>] [--all]`: one line each.
   With `cards`, `batches` or `questions`, the numbers that follow print only those items: `list cards 3 4`, or `list batches B12` with the letter. Numbers after another kind, or a word that is no number, are refused.
   `list findings` lists the findings agents filed that wait in `ideas` for the owner (6.2), in the board's order, each with its plain line; `--json` gives `findings`, each card with its `column`.
-  `list decisions` prints the rules that reach something open: one hung on cards leaves it once those cards and all that came from them are done or dropped. `--all` prints every decision.
+  `list decisions` prints the rules that reach something open: one hung on cards leaves it once those cards and all that came from them are done or dropped. `--all` prints every decision, also one that has gone from the record (3.6), and marks an ended one `(ended)`.
   Each line says whose words stand behind the rule and ends with what it reaches now; `--json` gives them as `by`, `words` and `reaches`.
   A line of `list decisions` for a ruling in force that is not the owner's ends with the command that overturns it.
   `list decisions --json` and `show D<n> --json` give a ruling's `scope` with card numbers (`card:3`), the form `decide` takes, not the record ids the board keeps.
@@ -479,7 +480,7 @@ boundaries and rules for you:
   A sentence is the words under which acts of his were recorded; every act with the same words belongs to it.
   Without a flag: the sentence of his most recent act.
   `--words` picks the most recent sentence that begins so, with case and runs of spaces set aside; here it only picks, and records nothing in his name.
-  `--all`: every sentence recorded since the start of today on the machine's clock (4.1), the oldest first, each with what was recorded since then.
+  `--all`: every sentence recorded since the start of today on the machine's clock (4.1), the oldest first, each with what was recorded since then. What it made is printed also when none of it is open any more: on a board that holds only what stands now, the sentences come from its history (3.6).
   For each: the words, how the last of them arrived and when; each card filed, with its number, title, kind, class, tags, area, column and proof lines, as the card stands now; each rule, with its label, text, scope and what it replaces; each change to a card that existed before the sentence; and under `also:` every other act (a setting, a tag, an answer).
   Runs, agents and `seen` are not part of a sentence.
   `--json` gives `{ "sentences": [{ words, via, at, cards, rules, changes, also }] }`.

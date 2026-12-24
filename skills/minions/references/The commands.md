@@ -37,7 +37,7 @@ Anyone. The digest of the board: the state, the health line, the rules for you, 
 
 #### `show`
 
-Anyone. Prints everything about one entity, compact: a card, batch (`B`), review (`V`), question (`Q`), decision (`D`), probe (`P`), agent (`A`), run (`R`), change (`C`), pruning (`X`) or a tag. A tag that is written like a label needs the form `tag:<t>`.
+Anyone. Prints everything about one entity, compact: a card, batch (`B`), review (`V`), question (`Q`), decision (`D`), probe (`P`), agent (`A`), run (`R`), change (`C`), pruning (`X`) or a tag. A tag that is written like a label needs the form `tag:<t>`. What has ended is read by its number too: an answered question, an ended rule, a dropped card.
 
 A card that names criteria prints under `done when` each requirement it names, with its title and its line for the owner, and the criteria of it the card names; then who holds the card, then its links. A requirement's line for the owner is its second line, its document comes last.
 
@@ -116,7 +116,7 @@ Anyone. Reads back from the record what a sentence of the owner put on the board
 
 - No flag: the sentence of his most recent act.
 - `--words "<start of a sentence>"`: picks the most recent sentence that begins so, with case and runs of spaces set aside. Here `--words` only searches; it is no act of his.
-- `--all`: every sentence recorded since the start of today, the oldest first, each with the cards, rules and changes it made.
+- `--all`: every sentence recorded since the start of today, the oldest first, each with the cards, rules and changes it made, also when none of them is open any more.
 - `--ref <system>:<key>…`: for each outside reference, the cards filed for it in any column (dropped included), or `none filed`. Use it before filing from outside, to avoid a second card.
 
 #### `watch`

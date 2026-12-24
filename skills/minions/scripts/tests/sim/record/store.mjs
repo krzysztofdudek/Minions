@@ -97,6 +97,7 @@ export function memoryRecord(old, name = 'tip') {
         const textAt = (tip) => (spoiled.has(`${tip} ${path}`) ? { damaged: true } : { text: filesAt(tip).get(path) ?? null });
         return changed.slice(0, most).map((tip) => ({ tip, ...textAt(tip), lines: structuredClone(writes.get(tip).lines) }));
       },
+      texts: (places) => places.map(({ tip, path }) => (tip === null || !holds(tip) || spoiled.has(`${tip} ${path}`) ? null : filesAt(tip).get(path) ?? null)),
       changedBetween(a, b) {
         if (!holds(a) || !holds(b)) return null;
         const [before, after] = [filesAt(a), filesAt(b)];
