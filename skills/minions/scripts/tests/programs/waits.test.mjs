@@ -196,7 +196,7 @@ test('a question to the owner about a defect no command shows holds the card unt
   assert.doesNotMatch(tick(e), /L\d+ wait|B1 dispatched/, 'the question holds the card');
   assert.deepEqual(waitMatters(e), []);
   assert.equal(leadCalls(e).length, 0);
-  e.ok(['answer', 'Q1', 'it jumps on phones too', '--words', 'it jumps on phones too']);
+  e.ok(['answer', 'Q1', 'it jumps on phones too', '--read', 'rule', '--words', 'it jumps on phones too']);
   assert.match(tick(e), /B1 dispatched: 1 card/);
   await settle(e);
 }));

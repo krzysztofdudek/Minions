@@ -42,7 +42,7 @@ test("answer records who answered and the option picked, and only the owner's be
   e.ok(['answer', 'Q3', 'long', '--pick', '1', '--words', 'long', '--scope', 'area:menu']);
   e.ok(['tag', 'feature:work', '--c', '[owner] the page reads well', '--words', 'w']);
   ask('Which title for the line of work?', ['--tag', 'feature:work']);
-  e.ok(['answer', 'Q4', 'short', '--words', 'short']);
+  e.ok(['answer', 'Q4', 'short', '--read', 'rule', '--words', 'short']);
   const scopes = rules(e).map((d) => d.scope.join(' '));
   assert.equal(scopes.length, 3);
   assert.match(e.ok(['show', 'D1']), /card 1/);
@@ -77,7 +77,7 @@ test('a question to the owner that holds no card is refused without the scope it
   e.ok([...ask, '--scope', 'area:menu']);
   assert.match(e.ok(['owner']), /the answer will hold for: area:menu/);
   assert.match(e.ok(['show', 'Q1']), /the answer will hold for: area:menu/);
-  e.ok(['answer', 'Q1', 'short', '--words', 'short']);
+  e.ok(['answer', 'Q1', 'short', '--read', 'rule', '--words', 'short']);
   assert.deepEqual(rules(e).map((d) => d.scope.join(' ')), ['area:menu']);
 }));
 
@@ -89,7 +89,7 @@ test('a card the question holds gets the owner\'s answer as a rule also when the
   assert.notEqual(e.run([...ask, '--scope', ' ']).code, 0);
   assert.deepEqual(e.json(['list', 'questions']).questions, []);
   e.ok([...ask, '--scope', 'area:menu']);
-  e.ok(['answer', 'Q1', 'zebra title', '--words', 'zebra title']);
+  e.ok(['answer', 'Q1', 'zebra title', '--read', 'rule', '--words', 'zebra title']);
   assert.deepEqual(rules(e).map((d) => d.scope.join(' ')), ['area:menu', 'card:1']);
   e.ok(['dispatch', '1']);
   assert.match(e.ok(['brief', 'B1']), /zebra title/);

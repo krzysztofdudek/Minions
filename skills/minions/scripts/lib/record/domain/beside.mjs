@@ -3,10 +3,12 @@
 //
 //   waits         { kind, since, asks, for }: that it waits for a person, since when, and which lead's thread asked. What the person is shown is worked out
 //                 from the thing itself. One entry has one such block at most
+//   said          what they said to it in their own words, while no lead has recorded how it reads (words.mjs)
 //   later         until when a person put it off; later_merge: the same of the pull request of the batch in which the card has the lowest number
 //   texts         on a matter: each text that goes out from it (texts.mjs)
 import { MERGE, cardOfMerge, laterMeant, laterText, mergeMeant } from './put-offs.mjs';
 import { plain } from './shapes.mjs';
+import { spokenMeant, spokenText } from './words.mjs';
 
 // part: whose things have the files, and shape, which writes and reads these. pairsOf(value, board) -> [id, what the field says]; hear(id, held, board) puts it back
 // on the board. What stands beside a thing that has ended went with its file, and is in the last one it had
@@ -30,6 +32,8 @@ export const besideThe = (part, shape, name, pairsOf, hear, empty) => ({
 });
 
 export const WAITS = (part, shape) => besideThe(part, shape, 'waits', (waits) => [...waits].map(([id, { kind, since, asks }]) => [id, { kind, since, asks, for: null }]), (id, { kind, since, asks }, board) => board.waits.set(id, { kind, since, asks }));
+
+export const SAID = (part, shape) => besideThe(part, shape, 'said', (spoken) => [...spoken].map(([id, one]) => [id, spokenText(one)]), (id, held, board) => board.spoken.set(id, spokenMeant(held)));
 
 const PREFIX = { cards: 'task', changes: 'change', prunings: 'pruning' };
 export const LATER = (part, shape) => besideThe(

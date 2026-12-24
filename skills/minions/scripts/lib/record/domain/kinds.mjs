@@ -11,7 +11,7 @@
 //
 // A thing that goes to every machine and holds something only this one has, its runs, reviews and batches, has a second line for that: the first writes the
 // thing without it, the second writes it into a file of this machine.
-import { LATER, LATER_MERGE, LATER_OF_NOTHING, WAITS } from './beside.mjs';
+import { LATER, LATER_MERGE, LATER_OF_NOTHING, SAID, WAITS } from './beside.mjs';
 import { CARDS, HERE } from './cards.mjs';
 import { CHANGES, PRUNING, closedCards } from './changes.mjs';
 import { GREEN_RUN, LAST_RUN } from './criteria.mjs';
@@ -54,6 +54,8 @@ export const KINDS = Object.freeze([
   kind('waits', 'cards', WAITS('cards', CARDS), SHARED),
   kind('waits', 'changes', WAITS('changes', CHANGES), SHARED),
   kind('waits', 'prunings', WAITS('prunings', PRUNINGS), SHARED),
+  // the words on a question and on a text stand in the file of the question and of the text
+  kind('spoken', 'cards', SAID('cards', CARDS), SHARED),
   kind('agents', 'work', THINGS.agents, OWN),
   kind('ownerActs', 'said', LIST, SHARED),
   kind('ownerActsHere', 'said', LIST, OWN),

@@ -161,7 +161,13 @@ function spokenActs(e, { owner, any: act, pick }) {
     askmean: ({ card }) => asked('--meanwhile', '1', '--allowed-by', 'go on', '--blocks', card),
     asklead: ({ card }) => act('ask', `How wide, the ${++count}?`, '--to', 'lead', '--blocks', card),
     pick: () => owner('answer', label('Q', question((q) => waits(q) && q.to === 'owner')), '--pick', pick(['1', '2'])),
-    freely: () => owner('answer', label('Q', question((q) => waits(q) && q.to === 'owner')), `as you like, ${++count}`),
+    // in his own words: read as they are said, or left for a lead who reads them later
+    freely() {
+      const [id, said] = [...asking(e).spoken][0] ?? [];
+      count += 1;
+      if (said && count % 2) return act('answer', asking(e).label(id), '--read', count % 4 === 1 ? '1' : 'rule', '--at', said.at, ...(count % 4 === 1 ? [] : ['--pick', 'none']));
+      return owner('answer', label('Q', question((q) => waits(q) && q.to === 'owner')), `as you like, ${count}`, ...(count % 3 ? ['--read', 'rule'] : []));
+    },
     leftopen: () => owner('answer', label('Q', question((q) => ['open', 'refused'].includes(q.answer?.act))), '--pick', pick(['1', '2', 'none'])),
     ruled: () => act('answer', label('Q', question((q) => waits(q) && q.to === 'lead')), `${++count} wide`),
     passed: () => act('answer', label('Q', question((q) => waits(q) && q.to === 'lead')), `asked the owner: ${label('Q', question((q) => waits(q) && q.to === 'owner'))}`),

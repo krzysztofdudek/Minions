@@ -156,7 +156,7 @@ export const NOBODY = Object.freeze({ batches: new Map(), textAgreed: () => null
 
 // What other lines of the list write into the file of a thing (beside.mjs) is no field of it: a shape that tells its things field by field says in homes where each
 // of them has its file, and takes those fields out as it reads.
-const BESIDE = ['waits', 'later', 'later_merge', 'texts'];
+const BESIDE = ['waits', 'said', 'later', 'later_merge', 'texts'];
 export const withoutBeside = (content) => Object.fromEntries(Object.entries(content).filter(([key]) => !BESIDE.includes(key)));
 
 // the same for a kind of few things that tells them field by field (told.mjs)

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { readSpec, withEnv } from '../board.mjs';
+import { commitFile, git, readSpec, withEnv } from '../board.mjs';
 import { dice } from '../Random orders kit.mjs';
 import { play } from '../Random orders of the board kit.mjs';
 import { NO_REPO, WORDS, sharedBoard } from '../Shared board kit.mjs';
@@ -56,6 +56,31 @@ test('a rule leaves no file once it is replaced, and one that reaches only cards
   assert.ok(keptBy(e).files['rules/0/4.json'], 'no number is given twice');
 }));
 
+test('a rule that lasts until a requirement is met ends then, and holds again after a revert of the landing that met it, a return of its card, and an edit that rewords its criterion', withEnv({}, (e) => {
+  e.board();
+  const page = String(e.leaf('the page', ['[see] it opens']));
+  const [card] = e.ok(['add', '--under', `${page}.1`]).match(/\d+/);
+  e.ok(['decide', 'it stays so', '--scope', 'all', '--until', page, ...WORDS]);
+  const holds = () => /D1 /.test(e.ok(['list', 'decisions']));
+  const built = (name) => {
+    const start = git(e.dir, 'rev-parse', 'HEAD');
+    commitFile(e.dir, `${name}.txt`, 'x\n', name);
+    e.ok(['land', '--here', card, '--since', start]);
+    e.ok(['see', page, '--note', 'there', '--by', 'tester']);
+    assert.equal(holds(), false, `the requirement is met after the ${name} landing`);
+  };
+  assert.equal(holds(), true);
+  built('first');
+  e.ok(['revert', 'B1', '--why', 'so', ...WORDS]);
+  assert.equal(holds(), true, 'after a revert');
+  built('second');
+  e.ok(['return', card, ...WORDS]);
+  assert.equal(holds(), true, 'after a return');
+  built('third');
+  e.ok(['edit', page, '--replace-c', '[see] it opens wide', ...WORDS]);
+  assert.equal(holds(), true, 'after its text changed');
+}));
+
 test('on a shared board what ended leaves every machine with the act that ended it, which counts there as one act; its number is given to nothing else, and an act that waited and still needs it is told how it ended and by whom', withEnv(NO_REPO, (e) => {
   const { machines: [one, two] } = sharedBoard(e, undefined, (m) => m.ok('decide', 'doors are red', '--scope', 'all', ...WORDS));
   two.goesAway();
@@ -106,8 +131,8 @@ function saidIn(name, text) {
   const kind = KINDS.find(([file]) => file.test(name))?.[1];
   if (kind) return [[kind, JSON.parse(text)]];
   if (!/^(cards|changes|prunings)\//.test(name)) return [];
-  const { waits, later, later_merge, texts = [] } = JSON.parse(text);
-  return [[BESIDE, Object.fromEntries(Object.entries({ waits, later, later_merge }).filter(([, value]) => value))], ...texts.map((one) => ['A text that goes out', one])];
+  const { waits, said, later, later_merge, texts = [] } = JSON.parse(text);
+  return [[BESIDE, Object.fromEntries(Object.entries({ waits, said, later, later_merge }).filter(([, value]) => value))], ...texts.map((one) => ['A text that goes out', one])];
 }
 
 test('each file of a question, a rule, a text that goes out, a tag and of the board holds the fields its table in the specification names, each of them on some board, and no other', withEnv({}, (e) => {

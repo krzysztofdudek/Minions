@@ -6,8 +6,9 @@
 //                  until no card it is about is open: the briefs of these cards tell it from the question
 //   a text         that is owed to another system and went out, or never will
 //
-// The line of the second write says what left, and with what: "Q12; D7 with 5 6; D3 with C7". When a card, a tag, a reference or a change named there is open
-// again, what left with it is put back as it was before the act that opened it is applied, and so is what an act names by itself.
+// The line of the second write says what left, and with what: "Q12; D7 with 5 6; D3 with C7". What it hung on beside that stands there too, "D7 with 5 beside tag:web",
+// since it may end while the thing is away. When a card, a tag, a reference or a change named there is open again, what left with it is put back as it was before
+// the act that opened it is applied, and so is what an act names by itself. A requirement that was met is open again once it is not.
 import { labelOf } from './labels.mjs';
 import { filesOf } from './shapes.mjs';
 
@@ -16,12 +17,15 @@ const PART = { D: 'decisions', Q: 'questions', O: 'duties' };
 
 const isOpen = (board, card) => (card.kind === 'requirement' ? card.mark !== 'dropped' : !['done', 'delivered', 'dropped'].includes(board.column(card)));
 const GROUND = /^(card|tag|ref|area):(.+)$/;
+// before the name of a card or a requirement that is not done, asked as the rule that lasts until then asks it
+const UNDONE = 'undone ';
 
 // The names by which something open can still be reached: each open card and whatever it came from, the references of these, and each tag and change that holds.
 // What was closed is told as well, since a tag that nobody made is open.
 export function openNames(board) {
   const names = new Set();
   for (const card of board.cards.values()) {
+    if (!board.isDone(card)) names.add(`${UNDONE}${labelOf(board, card.id)}`);
     if (!isOpen(board, card)) continue;
     for (const id of board.lineage(card)) {
       names.add(labelOf(board, id));
@@ -61,6 +65,12 @@ function ruleLeaves(board, open, rule) {
   return until && !end.startsWith('date:') ? [labelOf(board, until)] : [];
 }
 
+// whatever else ends a rule
+function ruleGrounds(board, rule) {
+  const until = rule.until && !board.endDate(rule) ? [rule.until.startsWith('tag:') ? rule.until : labelOf(board, rule.until)] : [];
+  return [...rule.scope.filter((one) => /^(card|tag):/.test(one)).flatMap((one) => namesOf(board, one)), ...until];
+}
+
 function questionLeaves(board, open, question) {
   const { answer } = question;
   if (question.asked?.permanent && answer && !answer.rewritten && !answer.points) return null;
@@ -86,35 +96,46 @@ function questionLeaves(board, open, question) {
   return reached ? null : [...new Set([...names, ...grounds.flat(2)])];
 }
 
-// What leaves with the acts that made this board: { label, file, names } for each, names being what brings it back
+// What leaves with the acts that made this board: { label, file, names, beside } for each, names being what it ended with, and beside what else brings it back
 export function leaving(board, open = openNames(board)) {
   const why = {
     decisions: (rule) => ruleLeaves(board, open, rule),
     questions: (question) => questionLeaves(board, open, question),
     duties: (text) => (text.state !== 'open' && !(text.card && board.cards.has(text.card)) ? [] : null),
   };
+  const more = {
+    decisions: (rule) => ruleGrounds(board, rule),
+    // the cards a question ended with may be named by their tag or reference alone
+    questions: (question) => (board.withdrawnOf(question)?.cards ?? []).map(({ id }) => labelOf(board, id)),
+    duties: () => [],
+  };
   return Object.entries(why).flatMap(([part, leaves]) => {
     const files = filesOf(FOLDER[part], board[part]);
     return [...board[part].values()].flatMap((thing) => {
       const names = leaves(thing);
-      return names ? [{ label: labelOf(board, thing.id), file: files.get(thing.id), names }] : [];
+      if (!names) return [];
+      const beside = names.length ? [...new Set(more[part](thing))].filter((name) => !names.includes(name)) : [];
+      return [{ label: labelOf(board, thing.id), file: files.get(thing.id), names, beside }];
     });
   });
 }
 
 const escaped = (name) => name.replace(/[%;\s]/g, encodeURIComponent);
 
-export const goneText = (gone) => gone.map(({ label, names }) => (names.length ? `${label} with ${names.map(escaped).join(' ')}` : label)).join('; ');
+const listOf = (word, names) => (names.length ? ` ${word} ${names.map(escaped).join(' ')}` : '');
+export const goneText = (gone) => gone.map(({ label, names, beside }) => `${label}${listOf('with', names)}${listOf('beside', beside)}`).join('; ');
 
-// what such a line says went: { label, names } for each
+// what such a line says went: { label, names, beside } for each
 export const goneOf = (text) => text.split('; ').map((one) => {
-  const [label, list = ''] = one.split(' with ');
-  return { label, names: list.split(' ').filter(Boolean).map(decodeURIComponent) };
+  const [said, more = ''] = one.split(' beside ');
+  const [label, list = ''] = said.split(' with ');
+  const [names, beside] = [list, more].map((part) => part.split(' ').filter(Boolean).map(decodeURIComponent));
+  return { label, names, beside };
 });
 
 // the files of what left with one of these names, by what the lines of the second writes say of it
 export function filesGoneWith(texts, names) {
-  const left = texts.flatMap(goneOf).filter((one) => one.names.some((name) => names.has(name)));
+  const left = texts.flatMap(goneOf).filter((one) => [...one.names, ...one.beside].some((name) => names.has(name)));
   return new Set(left.map((one) => fileOfLabel(one.label)).filter(Boolean));
 }
 
@@ -144,5 +165,5 @@ export const partOf = (label) => PART[label[0]];
 // whether a file is of a kind that leaves the record when it ends
 export const mayGo = (file) => Object.values(FOLDER).some((folder) => file.startsWith(`${folder}/`));
 
-// the names that are open now and were not before
-export const openedSince = (before, after) => new Set([...after].filter((name) => !before.has(name)));
+// the names that are open now and were not before; what was done and is not any more counts too
+export const openedSince = (before, after) => new Set([...after].filter((name) => !before.has(name)).map((name) => (name.startsWith(UNDONE) ? name.slice(UNDONE.length) : name)));

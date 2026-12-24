@@ -60,7 +60,7 @@ for (const [kind, setup] of Object.entries(KINDS)) {
     ask(e, ['--blocks', String(card)]);
     assert.deepEqual(listed(e).map((it) => it.kind), ['question', 'question']);
     assert.equal(standing(), 0, moves(e).join('\n'));
-    e.ok(['answer', 'Q2', 'as I said', '--words', 'as I said']);
+    e.ok(['answer', 'Q2', 'as I said', '--read', 'rule', '--words', 'as I said']);
     assert.deepEqual(listed(e).map((it) => it.kind), ['question']);
     assert.equal(standing(), 1, moves(e).join('\n'));
   }));

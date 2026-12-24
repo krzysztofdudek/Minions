@@ -12,7 +12,7 @@
 import { AGENTS_AT, isMade } from './names.mjs';
 
 const BOARD_ACTS = [
-  'answer', 'answer.act', 'card.accept', 'card.add', 'card.agree', 'card.carry', 'card.done', 'card.edit', 'card.finding', 'card.form', 'card.mark', 'card.priority', 'card.rank', 'card.return', 'card.see',
+  'answer', 'answer.act', 'answer.read', 'answer.words', 'card.accept', 'card.add', 'card.agree', 'card.carry', 'card.done', 'card.edit', 'card.finding', 'card.form', 'card.mark', 'card.priority', 'card.rank', 'card.return', 'card.see',
   'card.under', 'change', 'change.account', 'change.agree', 'change.apply', 'change.drop', 'change.hold', 'change.join', 'change.part', 'change.rewrite', 'ci', 'ci.seen', 'close', 'config', 'criterion.tests',
   'decision', 'door.start', 'duty', 'duty.agree', 'duty.done', 'duty.edit', 'duty.skip', 'engine', 'exhibit', 'fine', 'gate.over', 'goal', 'init', 'later', 'outside.take', 'owed.line', 'pause', 'probe.add',
   'probe.retire', 'probe.unretire', 'prune', 'prune.accept', 'prune.drop', 'prune.knock', 'prune.lift', 'prune.outside', 'question', 'quote', 'ref.state', 'release', 'share', 'source.context', 'source.copy',

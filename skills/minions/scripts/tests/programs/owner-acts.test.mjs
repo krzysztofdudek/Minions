@@ -12,7 +12,7 @@ const column = (e, no) => e.json(['show', no]).column;
 function writerOf(e) {
   e.ok(['ask', '--scope', 'once', 'who am I?', ...parts()]);
   const q = e.json(['list', 'questions']).questions.at(-1).label;
-  e.ok(['answer', q, 'me', '--words', 'w']);
+  e.ok(['answer', q, '--read', 'rule', '--words', 'me']);
   return e.json(['show', q]).answer.id.split('.')[0];
 }
 

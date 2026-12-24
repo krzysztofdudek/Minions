@@ -1,4 +1,4 @@
-import { isAbout } from './about.mjs';
+import { isAbout, unreadWords } from './about.mjs';
 import { isProposal } from './state.mjs';
 import { isMatter } from './door.mjs';
 import { cutForm } from './bring.mjs';
@@ -70,6 +70,7 @@ export class Holders {
 
   question(q) {
     const b = this.b;
+    if (unreadWords(b, q)) return this.lead(`its reading of his words on Q${q.no}`);
     if (q.to === 'owner') return held(`the owner, asked in Q${q.no}`);
     if (q.to !== 'lead') return held(`someone outside, asked in Q${q.no}`);
     return this.lead(`its answer to Q${q.no}`);
@@ -117,7 +118,8 @@ export class Holders {
     return this.all(this.b.holdsOn(card).map((q) => this.question(q)));
   }
 
-  in_owner() {
+  in_owner(card) {
+    if (unreadWords(this.b, card)) return this.lead(`its reading of his words on card ${card.no}`);
     return held('the owner, whose own task it is');
   }
 
@@ -153,6 +155,7 @@ export class Holders {
   }
 
   in_ideas(card) {
+    if (unreadWords(this.b, card)) return this.lead(`its reading of his words on card ${card.no}`);
     const asked = this.holding(card);
     if (asked) return asked;
     if (card.plain && isMatter(card) && (!card.finding || card.remark)) return held('the owner: a matter an agent filed waits for his yes, or for a rule of his own words that lets it in');
@@ -227,6 +230,8 @@ export class Holders {
     if (!st.reviewOk) waits.push(this.look(card));
     // with items the last one out closes the matter, whatever else waits
     const items = b.itemsToGo(card);
+    const said = items.find((d) => unreadWords(b, d));
+    if (said) return this.lead(`its reading of his words on ${b.label(said)}`);
     if (items.length) return held(items.some((d) => !d.agreed) ? `the owner, whose yes ${items.filter((d) => !d.agreed).map((d) => b.label(d)).join(' ')} waits for before it goes out` : `a caller with access to the place, or the owner, who sends ${items.map((d) => b.label(d)).join(' ')}`);
     return this.all(waits);
   }

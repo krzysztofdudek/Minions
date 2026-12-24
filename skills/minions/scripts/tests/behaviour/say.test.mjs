@@ -53,7 +53,7 @@ test('say tells an answer given otherwise, a wording that changed, a question th
   const base = ['say', q.item, '--print', q.print, '--json'];
   const who = ['--person', PERSON, '--at', AT];
   for (const args of [
-    [...base, '--pick', '9'], [...base, '--pick', 'x'], [...base], [...base, '--words', 'but not the last year'], [...base, '--pick', '1', '--words', 'and so on'], [...base, '--pick', '1', '--file', 'a.png'],
+    [...base, '--pick', '9'], [...base, '--pick', 'x'], [...base], [...base, '--words', '?!'], [...base, '--pick', '1', '--words', ''], [...base, '--pick', '9', '--words', 'and so on'], [...base, '--pick', '1', '--file', 'a.png'],
     [...base, '--pick', '1', '--signed', 'a.json'], [...base, '--pick', '1', '--person', PERSON], [...base, '--pick', '1', '--at', AT], [...base, '--pick', '1', '--person', PERSON, '--at', '2999-01-01T10:00:00Z'],
     [...base, '--pick', '1', '--person', PERSON, '--at', 'today'], ['say', q.item, '--pick', '1', '--json'], ['say', 'Q99', ...base.slice(2), '--pick', '1'], ['say', String(q.slow), ...base.slice(2), '--pick', '1'], [...base, '--pick'],
   ]) assert.deepEqual([refused(args).code, refused(args).said], ['bad-call', null], args.join(' '));

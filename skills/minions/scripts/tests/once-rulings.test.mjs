@@ -24,7 +24,7 @@ test("an answer with no scope reaches the card the question holds: it sits under
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card', '--c', 'works', '--words', 'w']);
   e.ok(['ask', 'which size?', ...parts({ blocks: '1' })]);
-  e.ok(['answer', 'Q1', 'large', '--words', 'large']);
+  e.ok(['answer', 'Q1', 'large', '--read', 'rule', '--words', 'large']);
   assert.match(e.ok(['show', '1']), /^ {2}D1 \(owner: "large"\) \[card 1\]: which size\? Answer: large$/m);
   assert.match(e.ok(['list', 'decisions']), /^D1 \(owner: "large"\) \[card 1\]: which size\? Answer: large · reaches every brief holding card 1 or a card that came from it$/m);
   e.ok(['overturn', 'D1', '--words', 'no, small']);
@@ -35,7 +35,7 @@ test('a ruling that answers a question stands under the card the question holds,
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card', '--c', 'works', '--words', 'w']);
   e.ok(['ask', 'which size?', ...parts({ blocks: '1' })]);
-  e.ok(['answer', 'Q1', 'large', '--scope', 'once', '--words', 'large']);
+  e.ok(['answer', 'Q1', 'large', '--scope', 'once', '--read', 'rule', '--words', 'large']);
   assert.match(e.ok(['show', '1']), /^ {2}D1 \(owner: "large"\): which size\? Answer: large · reaches nobody \(recorded once\)$/m);
   assert.doesNotMatch(e.ok(['list', 'decisions']), /which size/);
   e.ok(['overturn', 'D1', '--words', 'no, small']);

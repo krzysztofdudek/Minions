@@ -121,9 +121,15 @@ export function meanwhileOf(b, q) {
 
 const awaits = (q) => !!q && !q.answer && !q.withdrawn;
 
-// An answer in his own words that no lead has read yet, so it may still be read as a question back to him. Reaching the lead's thread is no reading: F8 adds
-// the record of how a lead read them, and they are unread until it stands.
-export const unreadWords = (q) => !!q?.answer && q.answer.by === 'owner' && q.answer.pick == null && !!q.answer.take && !q.answer.relayed && !q.answer.points && !q.answer.rewritten;
+// What he answered in his own words, beside an option or alone, to a question, a text or a card that waits for him, until a lead records how it reads; null when nothing
+// of that waits. It is no answer yet: whatever the thing holds goes on waiting. That it reached the lead's thread is no reading.
+export const unreadWords = (b, x) => b.spoken.get(x?.id) ?? null;
+
+// the moment of his words, by which a reading names them
+export const momentOfWords = (words) => words.said?.at ?? words.at;
+
+// a text or a card with words that no lead has read
+export const unreadThings = (b) => [...b.spoken.keys()].map((id) => b.duties.get(id) ?? b.cards.get(id)).filter(Boolean);
 
 // The number of the wording that stands last in the chain a question was asked anew in. A record that holds only what stands may have lost some of the
 // chain, and each of those is read from the past.
@@ -261,24 +267,25 @@ function remarkOpen(b, q) {
   return batch ? b.isOpenBatch(batch) : !namedCards(b, q).some((c) => c.landed?.batch === q.remark.batch);
 }
 
-// what the picked option does was not done, or nobody said which option his words mean; an act that holds by now, whoever did it, is nothing left to do
+// what the picked option does was not done; an act that holds by now, whoever did it, is nothing left to do
 function actLeft(b, q) {
-  const { act, pick, heldThen, over, n } = q.answer;
+  const { act, pick, over, n } = q.answer;
   if (over || !['open', 'refused'].includes(act)) return false;
-  if (pick) return !!q.acts[pick - 1] && !actInPlace(b, q.acts[pick - 1], n);
-  return heldThen || q.acts.some((x) => x && !actInPlace(b, x, n));
+  return !!q.acts[pick - 1] && !actInPlace(b, q.acts[pick - 1], n);
 }
 
 // What somebody can be told is left to do about a question. A question that was answered stays on the board as long as this names something, and `next` has one move for
 // each name (leftMoves in moves.mjs), so neither is ever there without the other:
+//   read     he answered in his own words, and no lead has recorded how they read
 //   hear     whoever leads the board has not been told the answer
-//   act      what the picked option does was not done, or nobody said which option his words mean
+//   act      what the picked option does was not done
 //   tick     his words did not tick what he was asked about, he is still waited for, and no card is filed for what is missing
 //   undo     work went on under another option, and no card is filed for what must be undone
 //   remark   the pull request that holds the remark is open
 export function leftToDo(b, q) {
   const a = q.answer;
   const left = q.remark && remarkOpen(b, q) ? ['remark'] : [];
+  if (unreadWords(b, q)) return ['read', ...left];
   // an answer that another question gives is told and carried out there
   if (!a || a.rewritten || a.points || a.relayed) return left;
   if (a.take && !a.taken) left.push('hear');

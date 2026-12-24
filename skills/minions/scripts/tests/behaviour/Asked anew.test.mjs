@@ -62,14 +62,17 @@ test('only whoever asked puts a new wording in its place, and nobody once it was
   refused(['ask', NEW, '--instead', other.item], /is withdrawn|there is no question/);
 }));
 
-test('an answer in his own words that no lead has read may be read as a question back, and the rule it made ends', withEnv({ git: false }, (e) => {
+test('an answer in his own words that no lead has read may be read as a question back, and until then it makes no rule', withEnv({ git: false }, (e) => {
   e.board('g');
   const m = boardOn(e);
   const q = asked(m);
   const before = held(m, q.item);
-  m.ok(['answer', q.item, 'but which orders are old?', '--words', 'but which orders are old?']);
-  assert.equal(rulesOf(m, q).length, 1);
-  const next = m.ok(['ask', NEW, '--instead', q.item]).split(' ')[0];
+  const at = m.ok(['answer', q.item, 'but which orders are old?', '--words', 'but which orders are old?']).match(/--at (\S+)/)[1];
+  assert.deepEqual([rulesOf(m, q), waits(m)], [[], []]);
+  let r;
+  assert.equal(e.wrote(() => { r = m.run(['ask', NEW, '--instead', q.item]); }), false, 'a new wording names the words it answers');
+  assert.ok(r.code > 0 && r.all.includes(`--at ${at}`), r.all);
+  const next = m.ok(['ask', NEW, '--instead', q.item, '--at', at]).split(' ')[0];
   assert.deepEqual(waits(m).map((w) => [w.item, w.instead]), [[next, q.item]]);
   assert.deepEqual(m.json(['list', 'decisions']).decisions.filter((d) => d.text.includes('which orders are old')), []);
   assert.deepEqual(held(m, next), before);
@@ -84,7 +87,7 @@ test('the questions joined to the old wording and the work that went on with its
   const lead = m.json(['list', 'questions']).questions.find((x) => x.text.startsWith('Do old orders')).label;
   m.ok(['answer', lead, `asked the owner: ${q.item}`, '--same-as', '1']);
   const next = m.ok(['ask', NEW, '--instead', q.item]).split(' ')[0];
-  assert.match(m.run(['answer', next, 'leave them', '--words', 'leave them']).all, /the work went on/);
+  assert.match(m.run(['answer', next, 'leave them', '--read', 'rule', '--words', 'leave them']).all, /the work went on/);
   m.ok(['answer', next, '--pick', '1', '--words', 'leave them']);
   assert.match(m.ok(['show', lead]), /Leave them out|leave them/);
   m.ok(['ask', 'Should the report drop them?', '--instead', second.item, '--option', 'Yes => quick', '--option', 'No => slow', '--recommend', '2', '--because', 'safer']);
@@ -179,7 +182,7 @@ const AFTER = {
 
 for (const [name, acts] of Object.entries(AFTER)) {
   for (const scoped of [false, true]) {
-    test(`words of his are read as a question back once the lead's thread was ${name}${scoped ? ', the answer scoped to the card' : ''}`, withEnv({ git: false }, async (e) => {
+    test(`words of his are read as a question back once the lead's thread was ${name}${scoped ? ', on a question about no card' : ''}`, withEnv({ git: false }, async (e) => {
       e.board('g');
       fs.mkdirSync(path.join(e.dir, '.minions', 'local'), { recursive: true });
       fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'lead-thread.json'), JSON.stringify({ thread: 't1', title: 'Shop Lead' }));
@@ -187,10 +190,11 @@ for (const [name, acts] of Object.entries(AFTER)) {
       const page = String(e.matter('the export page'));
       m.ok(['ask', 'Should the export leave out old orders?', '--context', 'The export reads every order.', '--option', 'Leave them out => quick', '--option', 'Keep them => slow', '--recommend', '1', '--because', 'nobody asked',
         ...(scoped ? ['--nothing-waits', '--scope', 'all'] : ['--blocks', page])]);
-      m.ok(['answer', 'Q1', 'which orders are old?', ...(scoped ? ['--scope', `card:${page}`] : []), '--words', 'which orders are old?']);
+      m.ok(['answer', 'Q1', 'which orders are old?', '--words', 'which orders are old?']);
+      const at = m.ok(['next']).match(/--instead Q1 --at (\S+)/)[1];
       await theLeadHears(e);
       for (const [act] of acts) m.ok([act, page, ...(act === 'done' ? ['--note', 'made'] : []), '--words', 'yes']);
-      const next = m.ok(['ask', NEW, '--instead', 'Q1']).split(' ')[0];
+      const next = m.ok(['ask', NEW, '--instead', 'Q1', '--at', at]).split(' ')[0];
       assert.deepEqual(waits(m).map((w) => [w.item, w.instead]), [[next, 'Q1']]);
       assert.deepEqual(m.json(['list', 'decisions']).decisions.filter((d) => d.text.includes('which orders are old')), []);
       assert.match(m.run(['show', 'Q1']).all, new RegExp(`asked anew as ${next}`));
