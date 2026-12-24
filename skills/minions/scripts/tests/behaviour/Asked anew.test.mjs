@@ -157,8 +157,8 @@ test('a yes to a text from another program made at the same moment as an edit or
     const other = skip ? ['duty', 'skip', t.label, '--why', 'not needed'] : ['duty', 'edit', t.label, `Dear Anna, the price of offer ${n} is 13.`];
     const [answer, act] = await Promise.all([inProcess(e, m, t.call), inProcess(e, m, other)]);
     const said = told(answer);
-    // a skip that came first is told as the answer that stands on the text, as `say` tells any
-    if (said.code) assert.deepEqual([said.code, act.code], [skip ? 'answered' : 'changed', 0], `${answer.all}${act.all}`);
+    // a skip that came first without his words is nobody's answer: the text is gone
+    if (said.code) assert.deepEqual([said.code, act.code], [skip ? 'gone' : 'changed', 0], `${answer.all}${act.all}`);
     else if (skip) assert.notEqual(act.code, 0, act.all);
     else assert.equal(waits(m).some((w) => w.item === t.label), act.code === 0, act.all);
   }
