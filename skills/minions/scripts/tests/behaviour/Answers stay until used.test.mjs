@@ -6,6 +6,7 @@ import { cloneRepo, commitFile, git, makeRepo, script, withEnv, wtOf } from '../
 import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
 import { actsIn, keptBy } from '../Board on files kit.mjs';
 import { standAfter } from '../present.mjs';
+import { AT, PERSON, asked, boardOn, say, told } from '../Say kit.mjs';
 
 const onTrial = { env: { MINIONS_TEST_PRESENT: '1' } };
 const TWO_WAYS = ['--context', 'There are two ways.', '--option', 'left => they go left', '--option', 'right => they go right', '--recommend', '1', '--because', 'it is shorter'];
@@ -150,6 +151,56 @@ test('with no lead thread his answer counts as heard once next has shown it to w
   e.ok(['answer', 'Q3', '--pick', '1', ...YES]);
   e.ok(['next']);
   assert.deepEqual(questions(e), ['questions/0/3.json'], 'a board with a lead thread waits until the answer has reached it');
+}));
+
+test('with no lead thread an answer that came from another program is heard once next or show gave it to whoever leads the board, and never by an act on what it is about', withEnv(onTrial, (e) => {
+  e.board('a shop');
+  const m = boardOn(e);
+  for (const [i, given] of [['next'], ['show', 'Q2']].entries()) {
+    const q = asked(m, `Should the export leave out orders of year ${i}?`);
+    assert.equal(say(m, q, 2).exit, 0);
+    e.ok(['edit', String(q.page), '--why', 'it is slow', ...YES]);
+    e.ok(['drop', String(q.page), '--why', 'no page', ...YES]);
+    assert.equal(questions(e).length, 1, 'nobody was told what he said');
+    assert.match(e.ok(given), /option 2 "Keep them"/);
+    assert.deepEqual(questions(e), []);
+    assert.doesNotMatch(e.ok(['next']), /was answered/);
+  }
+}));
+
+test('with no lead thread his own words from another program are heard only once next or show gave them whole, stay named until a lead reads them, and never by an act on what they are about', withEnv(onTrial, (e) => {
+  e.board('a shop');
+  const m = boardOn(e);
+  const wrote = (q, words) => assert.equal(told(e.run(['say', q.item, '--print', q.print, '--words', words, '--person', PERSON, '--at', AT, '--json'])).exit, 0);
+  const heard = (q) => !!keptBy(e).files[`questions/0/${q.item.slice(1)}.json`].said.taken;
+  const asks = Array.from({ length: 11 }, (_, i) => asked(m, `Should the export leave out orders of year ${i}?`));
+  for (const [i, q] of asks.entries()) wrote(q, `Only those of the shop number ${i}.`);
+  e.ok(['edit', String(asks[0].page), '--why', 'it is slow', ...YES]);
+  assert.deepEqual(asks.filter(heard), [], 'nobody was given his words');
+  const page = e.ok(['next']);
+  const given = asks.filter((_, i) => page.includes(`"Only those of the shop number ${i}."`));
+  assert.ok(given.length > 0 && given.length < asks.length, 'next prints only its first moves');
+  assert.deepEqual(asks.filter(heard), given);
+  const last = asks.at(-1);
+  assert.match(e.ok(['show', last.item]), /"Only those of the shop number 10\."/);
+  assert.ok(heard(last));
+  assert.match(e.ok(['next']), /"Only those of the shop number 0\."/, 'heard, they still wait to be read');
+  const reader = asks.find((q) => !heard(q));
+  e.ok(['answer', reader.item, '--read', '2', '--at', AT]);
+  e.ok(['edit', String(reader.page), '--why', 'it is slow', ...YES]);
+  assert.doesNotMatch(e.ok(['next']), new RegExp(`^${reader.item} was answered`, 'm'), 'whoever read them has heard the answer they make');
+}));
+
+test('with no lead thread an answer written down on another machine is not heard by an act here on what it is about', withEnv(ON_TRIAL, (e) => {
+  const { machines: [one, two] } = sharedBoard(e);
+  const page = String(one.files('the export page'));
+  one.ok('ask', 'Which way does the page go?', ...TWO_WAYS, '--blocks', page);
+  two.ok('sync');
+  two.ok('answer', 'Q1', '--pick', '2', ...WORDS);
+  one.ok('sync');
+  one.ok('edit', page, '--why', 'it is slow', ...WORDS);
+  assert.match(one.ok('next'), /^Q1 .* option 2 "right"/m);
+  assert.doesNotMatch(one.ok('next'), /was answered/);
 }));
 
 test('the move that closing a tag prints for a rule is taken as printed, and the tag opened again does not bring the old rule back beside the new one', withEnv(onTrial, (e) => {

@@ -23,6 +23,7 @@ import { devContainersOf, removeDevContainers, removeDevImages } from './contain
 import { freeAgentSeats } from './seats.mjs';
 import { usesWorkflows, t3, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread, threadNow, threadIdOfRun, threadUpdatedAt, watchSecsOf, runOrdinal, threadInfo, runThreadInfo } from './t3flow.mjs';
 import { endedCheckout } from './t3checkouts.mjs';
+import { turnMet } from './met.mjs';
 
 const ROLES = ['worker', 'reviewer'];
 
@@ -440,7 +441,7 @@ export function appendStart(ctx, items, check) {
 // what has no number of its own is made once, however often the act is worked out again
 const once = (make) => {
   let made = null;
-  return () => (made ??= make());
+  return (...at) => (made ??= make(...at));
 };
 
 export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt, code, before = [], repo, gitRef, root, title, key, note = '' }) {
@@ -451,6 +452,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
   refuseWorkflowsOff(ctx, runner.cmd, `the ${role} runner starts agents as T3 workflows, and they are off`);
   const dir = ownerOnlyDir(ctx.local('agents'));
   for (const old of b.agents.values()) if (ref && old.ref === ref && old.state === 'running') stopAgentTree(ctx, old, `${b.label(ref)} gets its next attempt`);
+  let now = null;
   const written = appendStart(ctx, [...before, (prev, nextNo, takeBack) => {
     const no = nextNo('agent');
     const log = logPath(ctx.root, `A${no}.log`);
@@ -480,8 +482,8 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
     const child = spawn(process.execPath, [SCRIPT, '_exec', `A${no}`], { cwd, detached: true, stdio: 'ignore', windowsHide: true, env: childEnv });
     child.unref();
     takeBack?.(() => child.kill('SIGKILL'));
-    return { do: 'agent.start', no: NEXT, role, ref, runner: runner.cmd, model: choice?.model || undefined, pid: child.pid, attempt: attempt ?? 1, key: key ?? undefined };
-  }]);
+    return { do: 'agent.start', no: NEXT, role, ref, runner: runner.cmd, model: choice?.model || undefined, pid: child.pid, attempt: attempt ?? 1, key: key ?? undefined, ...(role === 'worker' ? turnMet(ctx, ref, now) : {}) };
+  }], (latest) => { now = latest; });
   return written.length ? ctx.board().agents.get(written[written.length - 1].id) : null;
 }
 
@@ -602,7 +604,7 @@ function resumeInThread(ctx, a, specFile, { message = RESUME_MESSAGE, stopped = 
   const text = agentText(ctx.root, a);
   const thread = threadOfLog(env, runner, text);
   if (!thread || threadInfo(env, thread).state !== 'found') return null;
-  const make = () => {
+  const make = (now) => {
     stopAgentTree(ctx, a, 'its wrapper is gone, so what its group still holds is stopped before its thread is resumed', { run: false });
     const launch = launchSpec(['t3', 'thread', 'send', thread, '-', '--wait', '--json'], env);
     const log = agentLogPath(ctx.root, a);
@@ -611,7 +613,7 @@ function resumeInThread(ctx, a, specFile, { message = RESUME_MESSAGE, stopped = 
     fs.appendFileSync(log, `${JSON.stringify({ minions: 'resume', agent: `A${a.first}`, thread, at: new Date(realMs()).toISOString() })}\n`);
     const child = spawn(process.execPath, [SCRIPT, '_exec', `A${a.first}`], { cwd: spec.cwd, detached: true, stdio: 'ignore', windowsHide: true, env: withoutCode({ ...env, MINIONS_ROOT: ctx.root }) });
     child.unref();
-    return { do: 'agent.resume', agent: a.id, pid: child.pid, thread, ...(stopped ? { again: true } : {}) };
+    return { do: 'agent.resume', agent: a.id, pid: child.pid, thread, ...(stopped ? { again: true } : {}), ...(a.role === 'worker' ? turnMet(ctx, a.ref, now) : {}) };
   };
   return { agent: a.id, thread, make };
 }
@@ -643,6 +645,7 @@ export function resumeTold(ctx, a, told, batch) {
     ctx.append([{ do: 'agent.gone', agent: a.id, thread }]);
     return 'gone';
   }
+  let now = null;
   return appendStart(ctx, [once(() => {
     const dir = ownerOnlyDir(ctx.local('agents'));
     const no = a.first;
@@ -659,8 +662,8 @@ export function resumeTold(ctx, a, told, batch) {
     fs.appendFileSync(log, `${JSON.stringify({ minions: 'resume', agent: `A${no}`, thread, answered: answered.length ? answered : undefined, back: told.back?.kind, at: new Date(realMs()).toISOString() })}\n`);
     const child = spawn(process.execPath, [SCRIPT, '_exec', `A${no}`], { cwd: where, detached: true, stdio: 'ignore', windowsHide: true, env: withoutCode({ ...env, MINIONS_ROOT: ctx.root }) });
     child.unref();
-    return { do: 'agent.resume', agent: a.id, pid: child.pid, thread, again: true, answered: told.answers.length ? told.answers.map((q) => q.id) : undefined, back: told.back?.kind, news: told.news && told.news.kind !== 'answer' ? told.news.text : undefined };
-  })])[0] ?? null;
+    return { do: 'agent.resume', agent: a.id, pid: child.pid, thread, again: true, answered: told.answers.length ? told.answers.map((q) => q.id) : undefined, back: told.back?.kind, news: told.news && told.news.kind !== 'answer' ? told.news.text : undefined, ...turnMet(ctx, batch.id, now) };
+  })], (latest) => { now = latest; })[0] ?? null;
 }
 
 // an agent the board's stop ended goes on in its own thread when the board starts again; null when its thread is gone, and a new agent then takes its work from its checkout
@@ -731,7 +734,7 @@ export function reconcileAgents(ctx) {
   let now = null;
   const back = resumes.map((r) => {
     const made = once(r.make);
-    return () => (now.paused ? null : made());
+    return () => (now.paused ? null : made(now));
   });
   const written = ends.length || resumes.length ? ctx.append([...back, ...ends], undefined, { check: (b) => { now = b; } }) : [];
   for (const r of written.filter((e) => e.do === 'agent.resume')) ctx.out?.(`A${ctx.board().agents.get(r.agent)?.no ?? '?'} is resumed in its T3 thread ${r.thread}: its wrapper was gone and the thread is still there`);

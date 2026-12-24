@@ -170,13 +170,13 @@ export const GATES = {
     for (const g of list) {
       const repo = board.repoKey(g.repo);
       const name = fileOf(kind, repo, g.gate);
-      const text = spell(plain({ ...(g.repo === repo ? {} : { repo: g.repo }), n: g.n, at: g.at, commit: g.commit, state: g.state, ...(g.since === g.n ? {} : { since: g.since }), red: g.red, filed: g.filed.map(({ part, card }) => ({ part, card })) }), [...kind.place, g.n]);
+      const text = spell(plain({ ...(g.repo === repo ? {} : { repo: g.repo }), n: g.n, at: g.at, commit: g.commit, state: g.state, ...(g.since === g.n ? {} : { since: g.since, since_at: g.sinceAt }), red: g.red, filed: g.filed.map(({ part, card }) => ({ part, card })) }), [...kind.place, g.n]);
       files.set(name, [...files.get(name) ?? [], text]);
     }
     return [...files].map(([name, texts]) => [name, 'gate', `[${texts.join()}]`]);
   },
   read(kind, files, reader) {
-    const all = under(files, 'gate', reader).flatMap(({ of, held }) => held.map(({ repo = of.repo, n, at, commit, state, since = n, red, filed }) => ({ gate: of.check, repo, commit, state, red, broke: [], filed, since, n, at })));
+    const all = under(files, 'gate', reader).flatMap(({ of, held }) => held.map(({ repo = of.repo, n, at, commit, state, since = n, since_at: sinceAt = at, red, filed }) => ({ gate: of.check, repo, commit, state, red, broke: [], filed, since, sinceAt, n, at })));
     return all.sort((a, b) => a.n - b.n);
   },
   folder: true,

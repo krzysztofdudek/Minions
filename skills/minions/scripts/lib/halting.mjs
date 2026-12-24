@@ -48,7 +48,7 @@ export function resumeAgents(ctx, stopped, also = []) {
   }
   // a start that another clone gave resumes nobody once a later stop stands; the start given here writes its own end of the stop with them
   let now = null;
-  const made = resumed.map(([, r]) => { let event = null; return () => (!also.length && now.paused ? null : (event ??= r.make())); });
+  const made = resumed.map(([, r]) => { let event = null; return () => (!also.length && now.paused ? null : (event ??= r.make(now))); });
   ctx.append([...made, ...also], undefined, { check: (b) => { now = b; } });
   return { resumed, replaced };
 }

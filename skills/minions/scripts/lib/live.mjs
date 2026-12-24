@@ -103,7 +103,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
   }
   let slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
   for (const all of offeredProposals(ctx)) {
-    const same = all.cards.filter((c) => waitsUnreproduced(b, c));
+    const same = all.cards.filter((c) => waitsUnreproduced(b, c, ctx));
     if (same.length) add('dispatch', null, `${plural(same.length, 'card')} not reproduced`, same, NEWS_WAIT, { news: true });
     const p = { ...all, cards: all.cards.filter((c) => !same.includes(c)) };
     if (!p.cards.length) continue;

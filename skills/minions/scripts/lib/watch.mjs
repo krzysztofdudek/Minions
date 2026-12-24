@@ -1,11 +1,15 @@
-import { waitingOnOwner, ownerItemLines } from './views.mjs';
-import { staleBatches, backReason } from './moves.mjs';
+import fs from 'node:fs';
+import { waitingOnOwner, ownerItemLines, ownerStands } from './views.mjs';
+import { staleBatches, staleSince, backReason } from './moves.mjs';
 import { eventsMark, localDir, writerId } from './store.mjs';
+import { splitId } from './ids.mjs';
 import { realMs, clockNow } from './clock.mjs';
 import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
-import { cardsAbout, isAbout, leftToDo } from './about.mjs';
+import { cardsAbout, isAbout, leftToDo, unreadWords } from './about.mjs';
+import { lookFirst } from './sync.mjs';
+import { isPresent } from './trial.mjs';
 import { readingCmd, saidLine } from './spoken.mjs';
 import { threadInfo } from './t3flow.mjs';
 import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36, localDay, personAt } from './util.mjs';
@@ -64,6 +68,7 @@ async function waitFor(ctx, { name, gather, forMs = null }) {
   let looked = -Infinity;
   for (;;) {
     if (fileOf(ctx, name).waiter !== token) return { replaced: true, items: [] };
+    lookFirst(ctx.root, WAIT.idleLookMs);
     const now = realMs();
     const next = eventsMark(ctx.root);
     if (now - looked >= (next !== mark ? WAIT.lookMs : WAIT.idleLookMs)) {
@@ -126,19 +131,25 @@ function closed(b, c) {
 // a stop whose question went to the lead, and a batch the lead is to decide about, reach it once, as the decide event that names the command
 const askedLead = (b, c) => [...b.questions.values()].some((q) => q.to === 'lead' && q.card === c.id && q.n >= c.stuck.n);
 
+// since when a card is stuck: its worker stopped, or the card or a tag of it was brought back after that
+function stuckSince(b, c) {
+  const tags = c.tags.flatMap((t) => [t, ...b.tagAncestors(t)]).map((t) => b.series.get(t)).filter((s) => s?.state === 'open').map((s) => s.stateAt);
+  return [c.stuck.since ?? c.stuck.at, c.mark ? null : c.markAt, ...tags].filter(Boolean).sort().at(-1);
+}
+
 function stuckEvents(ctx, b) {
   const out = [];
   for (const c of b.cards.values()) {
     if (c.stuck?.state !== 'stuck' || closed(b, c) || askedLead(b, c)) continue;
     const batch = b.batches.get(c.stuck.batch);
-    out.push({ key: `stuck:card:${c.id}:${c.stuck.n}`, line: `card ${c.no} (${cut(c.title, 60)}): its worker${batch ? ` in B${batch.no}` : ''} reported it stuck${c.stuck.note ? `: ${cut(c.stuck.note, 160)}` : ''}`, cmd: ctx.cmd(`show ${c.no}`) });
+    out.push({ key: `stuck:card:${c.id}:${c.stuck.n}`, stands: `stuck:card:${c.id}:${c.stuck.batch}:${stuckSince(b, c)}`, line: `card ${c.no} (${cut(c.title, 60)}): its worker${batch ? ` in B${batch.no}` : ''} reported it stuck${c.stuck.note ? `: ${cut(c.stuck.note, 160)}` : ''}`, cmd: ctx.cmd(`show ${c.no}`) });
   }
   for (const x of staleBatches(b).filter((y) => !escalationWhy(ctx, b, y))) {
-    out.push({ key: `stuck:stale:${x.id}`, line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) has had no agent, commit or event for ${b.config.get('stale')} min${x.state === 'back' ? `, since it came back: ${backReason(b, x)}` : ''}`, cmd: ctx.cmd(`show B${x.no}`) });
+    out.push({ key: `stuck:stale:${x.id}`, stands: `stuck:stale:${x.id}:${staleSince(b, x)}`, line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) has had no agent, commit or event for ${b.config.get('stale')} min${x.state === 'back' ? `, since it came back: ${backReason(b, x)}` : ''}`, cmd: ctx.cmd(`show B${x.no}`) });
   }
   for (const h of holds(b).filter((x) => ENGINE_WAITS.includes(x.kind) && !(x.kind === 'tries' && escalationWhy(ctx, b, b.batches.get(x.ref))))) {
     const key = h.kind === 'budget' ? `stuck:wait:budget:${localDay(clockNow())}` : h.kind === 'runner' ? `stuck:wait:runner:${h.role}:${h.since}` : `stuck:wait:${h.kind}:${h.key}`;
-    out.push({ key, line: `the engine waits: ${h.line(clock)}`, cmd: ctx.cmd(h.batch ? `show ${h.batch}` : 'next') });
+    out.push({ key, ...(h.stands ? { stands: `stuck:wait:${h.kind}:${h.stands}` } : {}), line: `the engine waits: ${h.line(clock)}`, cmd: ctx.cmd(h.batch ? `show ${h.batch}` : 'next') });
   }
   return out;
 }
@@ -150,7 +161,7 @@ function redEvents(ctx, b) {
   for (const now of new Map(b.gateRuns.map((g) => [`${b.repoKey(g.repo)}\0${g.gate}`, g])).values()) {
     if (now.state !== 'red') continue;
     const parts = (now.red ?? []).map(String);
-    out.push({ key: `red:gate:${now.repo ?? ''}:${now.gate}:${now.since}`, line: `the check ${now.gate}${where(b.otherRepo(now.repo))} is red on ${b.branchOf(now.repo ?? null)}${now.commit ? ` at ${short(now.commit)}` : ''}${parts.length ? `: ${cut(parts.join(', '), 160)}` : ''}`, cmd: ctx.cmd('health') });
+    out.push({ key: `red:gate:${now.repo ?? ''}:${now.gate}:${now.since}`, stands: `red:gate:${now.repo ?? ''}:${now.gate}:${now.sinceAt}`, line: `the check ${now.gate}${where(b.otherRepo(now.repo))} is red on ${b.branchOf(now.repo ?? null)}${now.commit ? ` at ${short(now.commit)}` : ''}${parts.length ? `: ${cut(parts.join(', '), 160)}` : ''}`, cmd: ctx.cmd('health') });
   }
   return out;
 }
@@ -159,14 +170,14 @@ function deliveryEvents(ctx, b) {
   const out = [];
   for (const [repo, r] of b.remotes) out.push({ key: `delivery:remote:${repo}:${r.since}`, line: `the remote ${r.remote}${where(repo)} does not answer since ${r.since}${r.said ? `: ${cut(r.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
   for (const [repo, p] of b.pushes) {
-    if (p.state === 'failed' || p.state === 'refused') out.push({ key: `delivery:push:${repo}:${p.n}`, line: `${p.target ?? 'the target'}${where(repo)} ${p.state === 'refused' ? `was refused by ${p.remote}/${p.branch}, which holds commits it lacks` : `could not be pushed to ${p.remote}/${p.branch}`}${p.said ? `: ${cut(p.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
+    if (p.state === 'failed' || p.state === 'refused') out.push({ key: `delivery:push:${repo}:${p.n}`, stands: `delivery:push:${repo}:${p.state}:${p.since}`, line: `${p.target ?? 'the target'}${where(repo)} ${p.state === 'refused' ? `was refused by ${p.remote}/${p.branch}, which holds commits it lacks` : `could not be pushed to ${p.remote}/${p.branch}`}${p.said ? `: ${cut(p.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
   }
   for (const [repo, h] of b.pushHolds) {
     if (h.said && h.n > (b.pushes.get(repo)?.n ?? 0)) out.push({ key: `delivery:held:${repo}:${h.since}`, line: `the CI${where(repo)} does not answer since ${h.since}: ${cut(h.said, 160)}`, cmd: ctx.cmd('health') });
   }
   for (const [repo, c] of b.cis) {
-    if (c.state === 'red') out.push({ key: `delivery:ci:${repo}:${c.commit}`, line: `the CI${where(repo)} is red on ${c.branch} at ${short(c.commit)}${c.said ? `: ${cut(c.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
-    if (c.state === 'blind') out.push({ key: `delivery:blind:${repo}:${c.said ?? ''}`, line: `the CI${where(repo)} cannot be followed on ${c.branch}${c.said ? `: ${cut(c.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
+    if (c.state === 'red') out.push({ key: `delivery:ci:${repo}:${c.commit}`, stands: `delivery:ci:${repo}:${c.commit}:${c.since}`, line: `the CI${where(repo)} is red on ${c.branch} at ${short(c.commit)}${c.said ? `: ${cut(c.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
+    if (c.state === 'blind') out.push({ key: `delivery:blind:${repo}:${c.said ?? ''}`, stands: `delivery:blind:${repo}:${c.said ?? ''}:${c.since}`, line: `the CI${where(repo)} cannot be followed on ${c.branch}${c.said ? `: ${cut(c.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
   }
   return out;
 }
@@ -174,18 +185,71 @@ function deliveryEvents(ctx, b) {
 // an owner's answer the lead did not record from its own thread, until it has arrived there
 const untaken = (b) => [...b.questions.values()].filter((q) => leftToDo(b, q).includes('hear'));
 
-// With no lead thread nothing brings his answers to whoever leads the board: they have heard one once `next` showed it to them, or once they act on what it is about.
-// A question that a lead thread of another machine asked waits for that thread, as long as another machine has one. acts: the entries of an act, none for what `next` showed
+// his own words on a question, which wait for a reader and which nobody was given yet
+const wordsUnheard = (b, q) => {
+  const words = unreadWords(b, q);
+  return !!words?.take && !words.taken;
+};
+
+// The answers `next` named as waiting because its room was full, by their ids: no act takes one of these
+const LEFT_FILE = 'answers-left.json';
+
+// His words count as heard only when somebody was given them whole: by `next`, by `show` of the question, or by a message in the lead's thread. An answer that waited when
+// the thread was named, or that no message could bring, is heard by the first two. Whoever writes an answer down with `answer` heard him say it, so with no lead thread
+// an act of the same machine on what it is about counts as well, unless `next` has said since that the answer waits; one that came from another program is taken by no
+// act. A question that a lead thread of another machine asked waits for that thread, as long as another machine has one.
+// His own words that no lead has read are heard in the same way, and never by an act; heard, they still wait for a lead to record how they read, and whoever does has heard
+// the answer that this makes.
+// acts: the entries of an act, none for what `next` and `show` print
 export function heardBy(ctx, acts = null) {
-  if (leadThread(ctx) || !(ctx.isSession || ['lead', 'console'].includes(ctx.who.via))) return [];
+  const lead = leadThread(ctx);
+  if (lead ? acts || ctx.env.T3CODE_THREAD_ID !== lead : !(ctx.isSession || ['lead', 'console'].includes(ctx.who.via))) return [];
   const b = ctx.board();
-  const left = untaken(b);
+  const left = acts ? untaken(b) : [...b.questions.values()].filter((q) => wordsUnheard(b, q) || leftToDo(b, q).includes('hear'));
   if (!left.length || ctx.agentHere()) return [];
   const named = new Set(acts?.flatMap((e) => [e.card, e.question, e.from, e.on, ...(Array.isArray(e.cards) ? e.cards : [])]).filter(Boolean));
   const met = (q) => named.has(q.id) || [...named].some((id) => b.cards.has(id) && isAbout(b, q, b.cards.get(id)));
   const mine = writerId(ctx.root);
-  const elsewhere = [...b.leadThreads.keys()].some((writer) => writer !== mine);
-  return left.filter((q) => !(elsewhere && b.waits.get(q.id)?.asks) && (!acts || met(q))).map((q) => ({ do: 'answer.taken', by: 'minions', question: q.id, answer: q.answer.id }));
+  const elsewhere = !lead && [...b.leadThreads.keys()].some((writer) => writer !== mine);
+  const waits = acts ? readJson(ctx.local(LEFT_FILE), []) : [];
+  const writtenHere = ({ answer }) => (!answer.said || !!answer.spoken) && splitId(answer.id)[0] === mine && !waits.includes(answer.id);
+  return left.filter((q) => !(elsewhere && b.waits.get(q.id)?.asks) && (!acts || (writtenHere(q) && met(q)))).map((q) => ({ do: 'answer.taken', by: 'minions', question: q.id, answer: (unreadWords(b, q) ?? q.answer).id, ...(lead ? { thread: lead } : {}) }));
+}
+
+const ANSWERS_AT_ONCE = 4000;
+
+// The answers `next` gives here, each with its words whole: as many as fit, the oldest question first and one at least. What did not fit stays unheard, and the next `next`
+// goes on with it. `words`: his own words that no lead has read, which its moves give.
+export function answersHere(ctx) {
+  const heard = ctx.heardWith?.(null) ?? [];
+  const b = ctx.board();
+  const isWords = (act) => !!unreadWords(b, b.questions.get(act.question));
+  const told = new Map(heard.length ? answerEvents(ctx).map((x) => [x.answer, x]) : []);
+  const all = heard.filter((act) => !isWords(act)).map((act) => ({ ...told.get(act.answer), act }));
+  let room = ANSWERS_AT_ONCE;
+  const fits = all.findIndex((x, i) => (room -= x.line.length) < 0 && i > 0);
+  const shown = fits < 0 ? all : all.slice(0, fits);
+  return { shown, left: all.slice(shown.length), words: heard.filter(isWords) };
+}
+
+// `next` prints only its first moves, and folds those that are alike: words count as heard only when they stand whole in what it printed
+export function answersGiven(ctx, { shown, left, words }, lines) {
+  const b = ctx.board();
+  const page = words.length ? lines.join('\n') : '';
+  const given = words.filter((act) => {
+    const q = b.questions.get(act.question);
+    return page.includes(saidLine(b, q, unreadWords(b, q)));
+  });
+  const acts = [...given, ...shown.map((x) => x.act)];
+  if (!acts.length) return;
+  if (left.length) writeJson(ctx.local(LEFT_FILE), left.map((x) => x.answer));
+  else fs.rmSync(ctx.local(LEFT_FILE), { force: true });
+  ctx.append(acts, undefined, { here: true });
+}
+
+export function answerShown(ctx, q) {
+  const acts = (ctx.heardWith?.(null) ?? []).filter((e) => e.question === q.id);
+  if (acts.length) ctx.append(acts, undefined, { here: true });
 }
 
 // words of his that nobody has read are told once, and stay among the moves of `next` until a lead records how they read
@@ -209,16 +273,20 @@ export function answerEvents(ctx) {
       a.words && !a.said ? `his words "${a.words}"` : null,
     ].filter(Boolean).join(', ').replace(/\s*\n\s*/g, ' ');
     const line = `Q${q.no} "${q.asked?.short ?? cut(q.text, 80)}" answered by ${personAt(a)?.name ?? a.who ?? 'the owner'} at ${personAt(a)?.at ?? a.at}: ${said} · ${free.length ? `free now: card${free.length > 1 ? 's' : ''} ${free.join(' ')}` : 'no card of it is free now'}`;
-    return { event: 'answer', key: `answer:${q.id}:${a.id}`, question: q.id, answer: a.id, line, cmd: ctx.cmd(`show Q${q.no}`) };
+    return { event: 'answer', key: `answer:${q.id}:${a.id}`, question: q.id, no: `Q${q.no}`, answer: a.id, line, cmd: ctx.cmd(`show Q${q.no}`) };
   })];
 }
 
+// Each event has a key that says what stands and since when, so that a matter which ended and came back while nobody looked is another one, whatever number its act has
+// now (stands). A board kept as the entries of its past goes on with the keys its machines have written down.
 export function watchEvents(ctx) {
   const b = ctx.board();
-  const owner = waitingOnOwner(ctx).map((it) => ({ ...it, key: `owner:${it.kind}:${it.ref}`, event: 'owner', owned: true }));
+  const owner = waitingOnOwner(ctx).map((it) => ({ ...it, key: `owner:${it.kind}:${it.ref}`, stands: `owner:${ownerStands(b, it)}`, event: 'owner', owned: true }));
   const of = (event, list) => list.map((x) => ({ ...x, event }));
-  const decide = leadMatters(ctx).map((m) => ({ key: `decide:${m.key}`, line: `${m.kind} · ${m.line}`, cmd: m.cmd }));
-  return [...owner, ...answerEvents(ctx), ...of('stuck', stuckEvents(ctx, b)), ...of('red', redEvents(ctx, b)), ...of('delivery', deliveryEvents(ctx, b)), ...of('decide', decide)];
+  const decide = leadMatters(ctx).map((m) => ({ key: `decide:${m.key}`, ...(m.stands ? { stands: `decide:${m.stands}` } : {}), line: `${m.kind} · ${m.line}`, cmd: m.cmd }));
+  const all = [...owner, ...answerEvents(ctx), ...of('stuck', stuckEvents(ctx, b)), ...of('red', redEvents(ctx, b)), ...of('delivery', deliveryEvents(ctx, b)), ...of('decide', decide)];
+  const byStanding = isPresent(ctx.root);
+  return all.map(({ stands, ...it }) => (byStanding && stands ? { ...it, key: stands } : it));
 }
 
 function minutesArg(ctx) {
@@ -289,10 +357,13 @@ export function leadSilence(ctx) {
   return { since, waiting: watchEvents(ctx).filter((it) => !Object.hasOwn(sent, it.key)).length };
 }
 
-// naming a thread sends it nothing for what waits already: those events count as sent, and the thread gets only the ones that come after
+// naming a thread sends it nothing for what waits already, on a shared board also what waits at the place where its machines meet: those events count as sent,
+// and the thread gets only the ones that come after
 function silenceWaiting(ctx, thread) {
+  lookFirst(ctx.root, 0);
+  ctx.invalidate();
   const at = nowIso();
-  const sent = Object.fromEntries(watchEvents(ctx).filter((it) => it.event !== 'answer').map((it) => [it.key, at]));
+  const sent = Object.fromEntries(watchEvents(ctx).map((it) => [it.key, at]));
   writeJson(ctx.local(SENT_FILE), { thread, sent, last: null });
   return Object.keys(sent).length;
 }
@@ -316,10 +387,11 @@ function cmdLeadThread(ctx) {
   }
   const thread = raw === 'here' ? ctx.env.T3CODE_THREAD_ID : raw;
   if (!thread) throw new Refusal('this session runs in no T3 thread, so here names none; nothing is set', ctx.cmd('watch thread <the id of the lead\'s T3 thread>'));
-  nameLeadThread(ctx, thread);
+  // before the thread is named, so that no look of the hub in between sends it what waits
   const waiting = silenceWaiting(ctx, thread);
-  if (ctx.json) return { thread, waiting };
-  const count = waiting === 0 ? 'nothing waits for the lead' : `${waiting === 1 ? '1 thing waits' : `${waiting} things wait`} for the lead and ${waiting === 1 ? 'is' : 'are'} not sent to it`;
+  nameLeadThread(ctx, thread);
+  if (ctx.json) return { thread, waiting, ...(waiting ? { cmd: ctx.cmd('next') } : {}) };
+  const count = waiting === 0 ? 'nothing waits for the lead' : `${waiting === 1 ? '1 thing waits' : `${waiting} things wait`} for the lead and ${waiting === 1 ? 'is' : 'are'} not sent to it   → ${ctx.cmd('next')}`;
   ctx.out(`the hub sends each event of the watch to the T3 thread ${thread}, once, also across its restarts; ${count}`);
 }
 

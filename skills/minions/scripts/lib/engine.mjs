@@ -6,10 +6,11 @@ import path from 'node:path';
 import { Ctx } from './context.mjs';
 import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 import { parseArgs } from './args.mjs';
-import { eventsMark, watchedDirs, dropKeptBoard } from './store.mjs';
+import { eventsMark, watchedDirs, dropKeptBoard, takeHeard } from './store.mjs';
+import { lookFirst } from './sync.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, removedRunnerLine, resumeTold, AGENT_TOKEN } from './runners.mjs';
-import { waitsNews, toldNews, newsSince, turnStart, waitsUnreproduced } from './news.mjs';
+import { waitsNews, toldNews, newsSince, turnOf, waitsUnreproduced } from './news.mjs';
 import { proposals, liveAgent, debtStill, handHeld, handHolder, isStale, workGone } from './moves.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, findingsNote, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, placedPrompt, checkoutRests, remadeCopy, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
@@ -552,6 +553,12 @@ export class Tick {
     }
   }
 
+  // what another machine landed at the remote can be what a returned batch waits for
+  seeOthersLand(repo) {
+    const dir = this.b.sharesCode() && this.b.landsAtRemote(repo) ? this.ctx.repoDir(repo, { quiet: true }) : null;
+    if (dir) this.target(dir, repo);
+  }
+
   target(repoDir, repo) {
     const last = fetchedAt.get(repoDir) ?? 0;
     const t = targetOf(this.b, repo);
@@ -606,6 +613,7 @@ export class Tick {
       // the engine starts no worker of its own on a batch handed out by hand, nor on one that used its rounds or its tries: the lead decides, sent it by the watch
       if (handHolder(b, batch) || (batch.state === 'back' && roundsUsed(b, batch)) || workerTries(b, batch) >= attempts) continue;
       yield;
+      if (batch.state === 'back') this.seeOthersLand(batch.repo ?? null);
       // a batch whose last worker met it as it stands gets no worker until something new comes; what that worker can still be told it hears in its own thread
       const told = toldNews(this.ctx, batch);
       if (!told && waitsNews(b, batch, this.ctx)) continue;
@@ -614,7 +622,7 @@ export class Tick {
         const went = this.goOn(batch, told);
         if (went === true || went === false) continue;
         // its thread is gone: a fresh worker only for something new, not for the return its last worker did not hear
-        if (!newsSince(this.b, [batch.id], turnStart(told.agent), { ctx: this.ctx, seen: told.agent.seen })) continue;
+        if (!newsSince(this.b, [batch.id], turnOf(told.agent), { ctx: this.ctx })) continue;
       }
       this.startWorker(batch);
     }
@@ -678,7 +686,7 @@ export class Tick {
       const b = this.b;
       if (!b.dispatchSlots()) return;
       const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) })
-        .map((x) => ({ ...x, cards: x.cards.filter((c) => !held.has(c.id) && !waitsUnreproduced(b, c)) }))
+        .map((x) => ({ ...x, cards: x.cards.filter((c) => !held.has(c.id) && !waitsUnreproduced(b, c, this.ctx)) }))
         .find((x) => x.cards.length && !x.shut && !this.away(x.repo) && !this.ctx.lacks(x.cards).length && !checkoutRests(b, x.repo) && !this.ctx.keepsHere(x.cards) && !behind.has(b.repoKey(x.repo)));
       if (!p) return;
       if (!this.canStart()) return;
@@ -746,6 +754,8 @@ export class Tick {
   // each yield stands between two steps: the engine's loop looks there whether it was told to stop, and a round ended there runs its finally.
   // No yield stands where a lock or a seat is held
   *run() {
+    this.step('a look at the shared record', () => lookFirst(this.ctx.root, (TICK_SECS - 1) * 1000));
+    this.ctx.invalidate();
     beginRound(this.ctx);
     try {
       return yield* this.round();
@@ -1109,6 +1119,8 @@ export async function engineLoop(root, { log = () => {}, signal, parent, parentP
       log(`engine: ${e.message}`);
     }
     running = false;
+    // what the acts of a round left to say stands in the record, and nobody reads it here
+    takeHeard(root);
     if (!idle()) dropKeptBoard(root);
     collectSoon();
     if (stopped) {

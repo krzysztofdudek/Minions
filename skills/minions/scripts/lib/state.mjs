@@ -3282,9 +3282,15 @@ function buildsUnder(b, batch, at, near = null) {
 
 // most rules reach no batch in work, so they are left out once for all the batches and not once for each
 // what a worker's turn starts from, which tells later whether a rule or an agreed text is new to its batch
-function metBy(b, batch, at) {
+export function metBy(b, batch, at) {
   const cards = b.cardsOf(batch.active);
   return Object.fromEntries(cards.map((c) => [c.id, { rules: b.briefRules([c], at), criteria: b.namedAgreed(c) }]));
+}
+
+// a turn whose act was made again on a newer state saw no more than what its act says
+function startsFrom(b, a, batch, e) {
+  a.seen = e.seen ?? metBy(b, batch, e.at);
+  if (e.met) a.met = e.met;
 }
 
 function workBuildsUnder(b, at) {
@@ -4052,6 +4058,9 @@ function keepPlanned(card, set, work) {
   if (card.planned || Object.keys(planned).length) card.planned = Object.keys(planned).length ? planned : null;
 }
 
+// the same stop of a card, reported again with the rest of its batch
+const stuckBefore = (c, batch, r) => (c.stuck?.batch === batch.id && c.stuck.note === (r?.note ?? null) ? c.stuck : null);
+
 const HANDLERS = {
   init(b, e) {
     b.init = { target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, standing: e.standing === true, at: e.at, n: e.n };
@@ -4072,8 +4081,13 @@ const HANDLERS = {
   tag(b, e) {
     const s = b.series.get(e.tag) ?? { tag: e.tag, title: null, criteria: [], state: 'open', ticks: new Set(), declared: false, n: e.n, at: e.at };
     if (e.title != null) s.title = e.title;
-    if (Array.isArray(e.criteria)) s.criteria = e.criteria;
+    if (Array.isArray(e.criteria)) {
+      const owed = about.tagOwes(s);
+      s.criteria = e.criteria;
+      if (!owed && about.tagOwes(s)) s.owedAt = e.at;
+    }
     if (e.state) {
+      if (s.state === 'closed' && e.state !== 'closed') s.reopened = e.at;
       if (e.state !== s.state) s.stateAt = e.at;
       // who put it away first stays, until the owner says it with his words; giving it a title says nothing of where it stands
       if (e.state === 'parked' && (e.state !== s.state || (e.by === 'owner' && !e.declare))) s.parkedBy = e.by;
@@ -4135,7 +4149,7 @@ const HANDLERS = {
   'card.edit'(b, e) {
     const c = b.cards.get(e.card);
     if (!c || !e.set) return;
-    if (countsAsEdit(e)) c.editN = e.n;
+    if (countsAsEdit(e)) Object.assign(c, { editN: e.n, editId: e.id });
     keepPlanned(c, e.set, b.isItsWork(e));
     if (e.follows) return followTitle(b, c, e);
     const names = Array.isArray(e.set.brings);
@@ -4730,14 +4744,14 @@ const HANDLERS = {
       const c = b.cards.get(id);
       if (r && r.state === 'stuck' && waits.has(id)) {
         keep.push(id);
-        if (c) c.stuck = { note: r.note ?? null, state: 'stuck', batch: batch.id, n: e.n, waits: true };
+        if (c) c.stuck = { note: r.note ?? null, state: 'stuck', batch: batch.id, n: e.n, at: e.at, since: stuckBefore(c, batch, r)?.since ?? e.at, waits: true };
       } else if (r && r.state === 'done') {
         keep.push(id);
         if (c?.stuck?.waits) c.stuck = null;
         if (c) c.proof = r.proof ?? c.proof;
       } else if (c) {
         const lost = r?.reproduced === false;
-        c.stuck = { note: r?.note ?? (r ? null : 'missing from the report'), state: r?.state ?? 'missing', batch: batch.id, n: e.n, ...(lands.has(id) ? { lands: true } : {}), ...(lost ? { unreproduced: true } : {}) };
+        c.stuck = { note: r?.note ?? (r ? null : 'missing from the report'), state: r?.state ?? 'missing', batch: batch.id, n: e.n, at: e.at, since: stuckBefore(c, batch, r)?.since ?? e.at, ...(lands.has(id) ? { lands: true } : {}), ...(lost ? { unreproduced: true, ...(e.met?.[id] ? { met: e.met[id] } : {}) } : {}) };
         if (lost) c.unreproduced = { note: r.note ?? null, batch: batch.id, n: e.n };
       }
     }
@@ -4790,7 +4804,7 @@ const HANDLERS = {
     batch.active = batch.active.filter((id) => !late.has(id));
     for (const id of late) {
       const c = b.cards.get(id);
-      if (c) c.stuck = { note: 'it joined the pull request after the last report, and the pull request was merged without it', state: 'missing', batch: batch.id, n: e.n };
+      if (c) c.stuck = { note: 'it joined the pull request after the last report, and the pull request was merged without it', state: 'missing', batch: batch.id, n: e.n, at: e.at };
     }
     for (const id of batch.active) {
       const c = b.cards.get(id);
@@ -5183,7 +5197,7 @@ const HANDLERS = {
     b.create('agent', e, { role: e.role, ref: e.ref ?? null, runner: e.runner ?? null, model: e.model ?? null, pid: e.pid ?? null, attempt: e.attempt ?? 1, state: 'running', exit: null, secs: null, usage: null, key: e.key ?? null, machine: e.machine ?? null });
     const batch = e.ref ? b.batches.get(e.ref) : null;
     if (batch) touch(batch, e);
-    if (batch && e.role === 'worker') b.agents.get(e.id).seen = metBy(b, batch, e.at);
+    if (batch && e.role === 'worker') startsFrom(b, b.agents.get(e.id), batch, e);
   },
   'visit.checkout'(b, e) {
     const a = b.agents.get(e.agent);
@@ -5209,7 +5223,7 @@ const HANDLERS = {
     a.resumes = (a.resumes ?? 0) + 1;
     a.resumedN = e.n;
     const batch = a.role === 'worker' ? b.batches.get(a.ref) : null;
-    if (batch) a.seen = metBy(b, batch, e.at);
+    if (batch) startsFrom(b, a, batch, e);
     if (e.back) a.told = (a.told ?? 0) + 1;
     // an agent the board's stop ended is at work again, in the same thread, under the same number and attempt
     if (e.again) Object.assign(a, { state: 'running', exit: null, endAt: null, endN: null });
@@ -5226,13 +5240,15 @@ const HANDLERS = {
   },
   // a runner that could not start an agent, until one of its agents starts or a runner setting changes
   'runner.fail'(b, e) {
-    b.runnerFails.set(e.role, { role: e.role, ref: e.ref ?? null, said: e.said ?? '', n: e.n, at: e.at });
+    const before = b.runnerFails.get(e.role);
+    b.runnerFails.set(e.role, { role: e.role, ref: e.ref ?? null, said: e.said ?? '', since: before ? before.since ?? before.at : e.at, n: e.n, at: e.at });
   },
   'remote.up'(b, e) {
     b.remotes.delete(b.repoKey(e.repo));
   },
   push(b, e) {
-    b.pushes.set(b.repoKey(e.repo), { remote: e.remote, branch: e.branch, target: e.target ?? null, commit: e.commit, state: e.state, said: e.said ?? null, theirs: e.theirs ?? null, at: e.at, n: e.n });
+    const before = b.pushes.get(b.repoKey(e.repo));
+    b.pushes.set(b.repoKey(e.repo), { remote: e.remote, branch: e.branch, target: e.target ?? null, commit: e.commit, state: e.state, said: e.said ?? null, theirs: e.theirs ?? null, since: before && before.state === e.state ? before.since ?? before.at : e.at, at: e.at, n: e.n });
   },
   // a hold for a CI command that cannot answer keeps the time it began until a push ends it; a hold for a run that goes ends it too
   'push.held'(b, e) {
@@ -5243,13 +5259,16 @@ const HANDLERS = {
   },
   gate(b, e) {
     const before = b.lastGate(e.repo ?? null, e.gate);
-    const since = e.state === 'red' && before?.state === 'red' ? before.since : e.n;
+    const since = e.state === 'red' && before?.state === 'red' ? { since: before.since, sinceAt: before.sinceAt ?? before.at } : { since: e.n, sinceAt: e.at };
     // the last result of each gate, and the earlier ones that filed what mends them
     b.gateRuns = b.gateRuns.filter((g) => g !== before || g.filed.length);
-    b.gateRuns.push({ gate: e.gate, repo: e.repo ?? null, commit: e.commit ?? null, state: e.state, red: e.red ?? [], broke: e.broke ?? [], filed: e.filed ?? [], since, n: e.n, at: e.at });
+    b.gateRuns.push({ gate: e.gate, repo: e.repo ?? null, commit: e.commit ?? null, state: e.state, red: e.red ?? [], broke: e.broke ?? [], filed: e.filed ?? [], ...since, n: e.n, at: e.at });
   },
   ci(b, e) {
-    b.cis.set(b.repoKey(e.repo), { commit: e.commit, branch: e.branch, state: e.state, said: e.said ?? null, tests: e.tests ?? [], card: e.card ?? null, at: e.at, n: e.n });
+    const before = b.cis.get(b.repoKey(e.repo));
+    // a red run is a run of its commit; what cannot be followed stays so over any number of commits
+    const stands = !!before && before.state === e.state && (e.state === 'blind' ? before.said === (e.said ?? null) : before.commit === e.commit);
+    b.cis.set(b.repoKey(e.repo), { commit: e.commit, branch: e.branch, state: e.state, said: e.said ?? null, tests: e.tests ?? [], card: e.card ?? null, since: stands ? before.since ?? before.at : e.at, at: e.at, n: e.n });
   },
   'batch.retry'(b, e) {
     const batch = b.batches.get(e.batch);

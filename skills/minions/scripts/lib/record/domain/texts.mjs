@@ -17,14 +17,14 @@ function tell(one, board, unknown = () => {}) {
   return {
     ...headOf(one), text: one.text, ...(one.cards.length ? { cards: labelsOf(board, one.cards) } : {}), ...unusual(one, USUAL),
     ...(one.card ? { card: labelOf(board, one.card), place: one.place, to: one.to, ...(one.asked ? { asked: one.asked } : {}), agreed: agreed ? { person: agreed.answer?.person ?? null, words: agreed.words, at: agreed.at, answer: agreed.answer ?? null, by: agreed.by, n: agreed.n } : null, out: one.out, edited: one.edited, anew: one.anew } : {}),
-    waits: waits ? { kind: waits.kind, since: waits.since, asks: waits.asks, for: null } : undefined, said: board.spoken.has(one.id) ? spokenText(board.spoken.get(one.id)) : undefined, more: moreOf(tellOdd(one, KNOWN, unknown)),
+    waits: waits ? { kind: waits.kind, since: waits.since, asks: waits.asks, again: waits.again, for: null } : undefined, said: board.spoken.has(one.id) ? spokenText(board.spoken.get(one.id)) : undefined, more: moreOf(tellOdd(one, KNOWN, unknown)),
   };
 }
 
 function hear(held, board) {
   const { agreed, waits, said } = held;
   if (said) board.spoken.set(held.id, spokenMeant(said));
-  if (waits) board.waits.set(held.id, { kind: waits.kind, since: waits.since, asks: waits.asks });
+  if (waits) board.waits.set(held.id, { kind: waits.kind, since: waits.since, asks: waits.asks, again: waits.again });
   return {
     text: held.text, cards: idsOf(board, held.cards ?? []), ...asUsual(held, USUAL), ...madeOf(held, 'duty'),
     ...(held.card ? { card: idOf(board, held.card), place: held.place, to: held.to, ...(held.asked ? { asked: held.asked } : {}), agreed: agreed ? { by: agreed.by, words: agreed.words, n: agreed.n, at: agreed.at, ...(agreed.answer ? { answer: agreed.answer } : {}) } : null, out: held.out, ...(held.edited ? { edited: held.edited } : {}), ...(held.anew ? { anew: held.anew } : {}) } : {}), ...held.more,

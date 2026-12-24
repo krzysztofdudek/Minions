@@ -1,7 +1,7 @@
 // What a person is waited for with, and what they put off, on a thing that another line of the list writes: a card, a requirement, a change, a pruning. Each is
 // a field of the file of that thing:
 //
-//   waits         { kind, since, asks, for }: that it waits for a person, since when, and which lead's thread asked. What the person is shown is worked out
+//   waits         { kind, since, asks, again, for }: that it waits for a person, since when, which lead's thread asked, and when it was last brought back. What the person is shown is worked out
 //                 from the thing itself. One entry has one such block at most
 //   said          what they said to it in their own words, while no lead has recorded how it reads (words.mjs)
 //   later         until when a person put it off; later_merge: the same of the pull request of the batch in which the card has the lowest number
@@ -31,7 +31,7 @@ export const besideThe = (part, shape, name, pairsOf, hear, empty) => ({
   ...(shape.takes ? { takes: (file) => shape.takes(file) && !file.endsWith('.jsonl') } : {}),
 });
 
-export const WAITS = (part, shape) => besideThe(part, shape, 'waits', (waits) => [...waits].map(([id, { kind, since, asks }]) => [id, { kind, since, asks, for: null }]), (id, { kind, since, asks }, board) => board.waits.set(id, { kind, since, asks }));
+export const WAITS = (part, shape) => besideThe(part, shape, 'waits', (waits) => [...waits].map(([id, { kind, since, asks, again }]) => [id, { kind, since, asks, again, for: null }]), (id, { kind, since, asks, again }, board) => board.waits.set(id, { kind, since, asks, again }));
 
 export const SAID = (part, shape) => besideThe(part, shape, 'said', (spoken) => [...spoken].map(([id, one]) => [id, spokenText(one)]), (id, held, board) => board.spoken.set(id, spokenMeant(held)));
 

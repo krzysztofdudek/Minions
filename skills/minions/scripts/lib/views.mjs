@@ -13,8 +13,8 @@ import { heldEntries, partlyLine, landedUnbackedWork, splitOutside, olderTrend, 
 import { compareNos, parseLabel } from './ids.mjs';
 import { asideLines } from './heard.mjs';
 import { syncState, unsyncedLine, lastSeen } from './sync.mjs';
-import { asksOf, bearerOf, cardMark, waitOf } from './shown.mjs';
-import { answerEvents, leadOf } from './watch.mjs';
+import { asksOf, bearerOf, cardMark, sinceOf, waitOf } from './shown.mjs';
+import { answerShown, answersGiven, answersHere, leadOf } from './watch.mjs';
 import { treeIndex, homeOf, homeText, homeJson } from './tree.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, groupMoves, consoleMoves, backReason, heldText, prText, checkoutWait } from './moves.mjs';
@@ -405,7 +405,7 @@ function ownTableLines(b) {
   return rows.length ? [`model table, not the default: ${rows.join(', ')}`] : [];
 }
 
-export function digest(ctx, { withRules = true } = {}) {
+export function digest(ctx, { withRules = true, hears = false } = {}) {
   const b = ctx.board();
   const cfg = b.config;
   const lc = cfg.landCheck();
@@ -480,7 +480,7 @@ export function digest(ctx, { withRules = true } = {}) {
   if (h.record?.move) stopLines.push(`record: ${h.record.text}     → ${h.record.cmd}`);
   const healthLine = [`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}${h.damaged ? ` · damaged lines ${h.damaged.value}` : ''}${h.push && h.push.level !== 'ok' ? ` · push: ${h.push.text}` : ''}${h.probes.lag ? ` · ${h.probes.lag}: side work and probes are of ${b.branchOf(null)} as it is here` : ''}`];
   const driven = b.engine.on && engineDriver(ctx.root);
-  const moves = computeMoves(ctx, { engineOn: Boolean(driven) });
+  const moves = computeMoves(ctx, { engineOn: Boolean(driven), hears });
   const engineOnLines = [];
   if (b.engine.on) {
     engineOnLines.push(driven ? 'the engine is on: it makes the other moves itself' : `the engine is on, but no hub drives it now: it makes the other moves only once one does (${ctx.m} hub)`);
@@ -780,10 +780,22 @@ function cardShort(b, c, { everyClass = false } = {}) {
   return `${c.no} · ${c.title}${bits.length ? `   [${bits.join(' · ')}]` : ''}`;
 }
 
+// his answers whole, under one line that says so, and the numbers of those that did not fit
+function answersText(ctx, answers) {
+  if (!answers.shown.length) return [];
+  const nos = answers.shown.map((x) => x.no);
+  return [
+    `${nos.join(' ')} ${nos.length > 1 ? 'were' : 'was'} answered, and here ${nos.length > 1 ? 'are the answers' : 'is the answer'} whole, so the lead has heard ${nos.length > 1 ? 'them' : 'it'}:`,
+    ...answers.shown.map((x) => x.line),
+    ...(answers.left.length ? [`${plural(answers.left.length, 'more answer')} wait${answers.left.length > 1 ? '' : 's'} to be heard (${answers.left.map((x) => x.no).join(' ')}): the next ${ctx.cmd('next')} gives what fits of them`] : []),
+  ];
+}
+
 export function cmdNext(ctx) {
   if (!ctx.args.bool('check')) ctx.shortName();
   const ci = ctx.args.bool('check') ? [] : followCiByHand(ctx);
-  const d = digest(ctx);
+  const answers = ctx.args.bool('check') ? { shown: [], left: [], words: [] } : answersHere(ctx);
+  const d = digest(ctx, { hears: answers.shown.length > 0 });
   if (ctx.args.bool('check')) {
     // setting the lead thread is a move of the session, not work of the board that a loop driven by next --check would wait on
     const free = d.moves.some((x) => !x.owner && !x.thread);
@@ -791,11 +803,9 @@ export function cmdNext(ctx) {
     ctx.quiet = true;
     return;
   }
-  const heard = ctx.heardWith?.(null) ?? [];
-  const answers = answerEvents(ctx).filter((x) => heard.some((y) => y.question === x.question)).map((x) => x.line);
-  if (heard.length) ctx.append(heard, undefined, { here: true });
-  if (ctx.json) return { ci, ...(answers.length ? { answers } : {}), lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews, outside: d.outside, handed: d.handed, waiting: d.waiting };
-  [...ci, ...answers, ...d.lines].forEach((l) => ctx.out(l));
+  answersGiven(ctx, answers, d.lines);
+  if (ctx.json) return { ci, ...(answers.shown.length ? { answers: answers.shown.map((x) => x.line) } : {}), ...(answers.left.length ? { answers_left: answers.left.map((x) => x.no) } : {}), lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews, outside: d.outside, handed: d.handed, waiting: d.waiting };
+  [...ci, ...answersText(ctx, answers), ...d.lines].forEach((l) => ctx.out(l));
 }
 
 function batchLine(ctx, x) {
@@ -1106,6 +1116,7 @@ export function cmdShow(ctx) {
       if (withdrawn) out.push(`withdrawn: ${withdrawn.why}${!withdrawn.final && !namesNothing(b, ent) ? '; it comes back when a card it holds is reopened' : ''}`);
       out.push(...siftedLines(b, ent.id));
       json = { ...json, ...(b.siftsOn(ent.id).length ? { sifted: siftedJson(b, ent.id) } : {}), text: ent.text, default: ent.default, options: ent.options, parts: partsJson(b, ent), rewrites: ent.rewrites ? b.label(ent.rewrites) : null, answer: ent.answer, to: ent.to, who: ent.who, withdrawn: withdrawn?.why ?? null, unclear: ent.unclear };
+      answerShown(ctx, ent);
       break;
     case 'agent':
       out.push(`A${ent.no} ${ent.role} on ${b.label(ent.ref)} · ${ent.state} · model ${ent.model ?? '?'} · pid ${ent.pid}${ent.secs != null ? ` · ${secs(ent.secs)}` : ''}`);
@@ -1617,6 +1628,12 @@ export function writeUpItems(ctx) {
 }
 
 const OFF_KEY = { question: 'q', merge: 'merge', task: 'task', change: 'change' };
+const offKey = (b, it) => `${b.prunings.has(it.ref) ? 'pruning' : OFF_KEY[it.kind]}:${it.ref}`;
+
+// What names a thing that waits for the owner for as long as it waits: the thing, since when, the last time it was put off and came back by itself, and the last time
+// it was brought back after it had stopped waiting.
+// Another text of what goes out is no other thing that waits
+export const ownerStands = (b, it) => [it.kind, it.ref, it.kind === 'text' ? it.since : sinceOf(b, it), b.laters.get(offKey(b, it))?.at, b.waits.get(bearerOf(b, it))?.again].filter(Boolean).join(':');
 
 // everything that waits for the owner, in the form another program reads: what he is shown of each thing and the print of it, the most important first,
 // then what he put off
@@ -1625,7 +1642,7 @@ function ownerJson(ctx) {
   const key = b.loop;
   const lead = leadOf(ctx.root)?.title ?? null;
   const asks = (it) => asksOf(b, bearerOf(b, it), lead);
-  const put = (it) => b.laterOf(`${b.prunings.has(it.ref) ? 'pruning' : OFF_KEY[it.kind]}:${it.ref}`);
+  const put = (it) => b.laterOf(offKey(b, it));
   return {
     form: 1, at: b.mode === 'shared' ? lastSeen(ctx) : nowIso(), board: { key, name: path.basename(ctx.root) },
     waits: [...ownerItems(ctx).map((it) => waitOf(b, key, it, asks(it))), ...ownerWaits(ctx, true).items.map((it) => waitOf(b, key, it, asks(it), put(it)))],

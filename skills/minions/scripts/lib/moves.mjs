@@ -178,6 +178,11 @@ export function isStale(b, x, nowMs = clockMs()) {
   return !(nowMs - seen.lastChange() < limit);
 }
 
+// the last sign of life of a stale batch: a stale batch that moved and stopped again is stale since then
+export function staleSince(b, x) {
+  const seen = !x.worktree || x.here ? null : checkoutSeen(b, x.worktree);
+  return new Date(Math.max(Date.parse(x.lastEventAt), seen?.lastCommit() ?? 0, seen?.lastChange() ?? 0)).toISOString();
+}
 
 // a board is folded for one command, one page state or one engine round, so what a checkout showed holds for all of its callers
 function checkoutSeen(b, dir) {
@@ -294,11 +299,11 @@ function actMove(ctx, q) {
 // one move for each thing that is left to do about a question (leftToDo in about.mjs), by its name; null: another place of `next` tells it, which the comment names
 const LEFT = {
   read: (ctx, q) => readMove(ctx, q),
-  // with no lead thread `next` prints the answer itself, and that is how it is heard (heardBy in watch.mjs)
-  hear: (ctx, q) => (leadThread(ctx) ? { text: `Q${q.no} was answered${personAt(q.answer) ? ` by ${personAt(q.answer).name}` : ''}, and the lead has not taken the answer: "${cut(q.answer.text, 80)}"`, cmd: `${ctx.m} show Q${q.no}`, thread: true } : null),
+  // where `next` gives the answers whole, it names there those that did not fit; with no lead thread that is how they are heard (heardBy in watch.mjs)
+  hear: (ctx, q, { hears }) => (leadThread(ctx) && !hears ? { text: `Q${q.no} was answered${personAt(q.answer) ? ` by ${personAt(q.answer).name}` : ''}, and the lead has not taken the answer: "${cut(q.answer.text, 80)}"`, cmd: `${ctx.m} show Q${q.no}`, thread: true } : null),
   act: (ctx, q) => ({ ...actMove(ctx, q), owner: true }),
   // the tick that waits has this move among its own (consoleMoves)
-  tick: (ctx, q, told) => (told.has(q) ? null : missingMove(ctx, { kind: 'tick', tag: q.series, cards: ctx.board().cardsOf(q.card ? [q.card] : []), about: q.series ? ctx.board().tagCards(q.series) : [], answer: q })),
+  tick: (ctx, q, { told }) => (told.has(q) ? null : missingMove(ctx, { kind: 'tick', tag: q.series, cards: ctx.board().cardsOf(q.card ? [q.card] : []), about: q.series ? ctx.board().tagCards(q.series) : [], answer: q })),
   undo: (ctx, q) => ({ text: `Q${q.no} was answered against the default the work went on with ("${cut(q.answer.text, 60)}"): file what must be undone, or say that nothing is (${ctx.m} answer Q${q.no} --pick none)`, cmd: `${ctx.m} ${changesProduct(ctx.board()) ? 'add --under <requirement>.<n>' : 'add … --kind defect'} --from Q${q.no}` }),
   // only the machine that has the batch sees its pull request
   remark(ctx, q) {
@@ -314,13 +319,13 @@ function readMove(ctx, x) {
   return { text: `${saidLine(ctx.board(), x, words)}: record how they read, and until then nothing it decides goes on`, cmd: readingCmd(ctx, x, words) };
 }
 
-function leftMoves(ctx, add) {
+function leftMoves(ctx, add, hears) {
   const b = ctx.board();
   const told = new Set(consoleThings(ctx).filter((t) => t.kind === 'tick').map((t) => t.answer));
   for (const q of b.questions.values()) {
     if (!q.answer && !unreadWords(b, q) && !b.withdrawnOf(q)) continue;
     for (const name of leftToDo(b, q)) {
-      const move = LEFT[name](ctx, q, told);
+      const move = LEFT[name](ctx, q, { told, hears });
       if (move) add(move.text, move.cmd, { engine: false, ...(move.owner ? { owner: true } : {}), ...(move.thread ? { thread: true } : {}) });
     }
   }
@@ -330,7 +335,7 @@ function leftMoves(ctx, add) {
   }
 }
 
-export function computeMoves(ctx, { engineOn } = {}) {
+export function computeMoves(ctx, { engineOn, hears = false } = {}) {
   const b = ctx.board();
   const m = ctx.m;
   const moves = [];
@@ -338,7 +343,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
 
   // the hub sends the watch's events to the lead's thread: with none set, nothing that waits for the lead reaches it
   if (!leadThread(ctx)) add('this board has no lead thread, so the watch\'s events reach no session: set the T3 thread of the session that leads the board', ctx.cmd('watch thread here'), { engine: false, thread: true });
-  leftMoves(ctx, add);
+  leftMoves(ctx, add, hears);
   for (const c of b.cards.values()) {
     if (!DOCUMENT_COLUMNS.includes(b.column(c))) continue;
     const stale = b.staleDecisions(c);

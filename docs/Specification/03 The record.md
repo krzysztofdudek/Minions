@@ -151,7 +151,7 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `answer` | `question`, `text`, `scope[]`, `take` (the owner's answer that the lead has to be told of, absent when the lead's own thread recorded it, 7.3), `acting` (the option picked has an act, and the `answer.act` that says what became of it comes after the answer; until then the act counts as not done), `undo` (he picked against what the work went on with, so something may have to be undone, 7.2), `who` (an answer to a question to someone outside: who gave it), `rewritten` (an older board's mark: the question that replaced this one; nothing writes it now, and it is not an answer), `pick` (the option he picked, or the one a lead read his words as, counted from 1; absent when his words became a rule), `of` (the `answer.words` entry this answer reads; an answer that does not name the words that stand is not taken), `read` (how the lead read his words: the number of the option, or `rule`; absent when he picked and said nothing more), `said` (an answer another program sent with `say`, 7.2: `person`, `at` when he gave it, absent when it is the moment of the entry, and `print`, what he was shown when he did), `points` (a lead's answer `asked the owner: Q<n>`: the open question to the owner it waits on; that question then stands for both, for what waits, for the work that went on and for the cards the answer reaches, and his answer to it becomes this answer, 7.2), `same` (with `points`: the option of that question which is the choice this one's work went on with, counted from 1, as whoever passed it said; absent when none is, or when no work went on) |
 | `answer.words` | `on` (a question, a text that goes out, a matter, a proposed requirement or a task of the owner's own), `pick` (the option he picked beside them, absent when none), `said` and `take` (as on `answer`): what he answered in his own words, which no lead has read yet. It makes no rule, runs no act and frees no card. The first words on a thing stand until they are read; an entry that comes later is not taken |
 | `answer.read` | `on` (a text that goes out, a matter, a proposed requirement or a task of the owner's own), `of` (the `answer.words` entry), `read` (the number of the option, whose act is written beside it, or `anew`: the thing reads otherwise now and is shown to him again): how a lead read his words there. Words on a question are read by its `answer`, or by the question that asks it anew |
-| `answer.taken` | `question`, `answer` (the id of the `answer` entry, or of the `answer.words` entry), `thread`: that answer of the owner has arrived in the lead's thread (7.3), or, without `thread` on a board that has no lead thread, whoever leads it saw it in `next` or acted on what it is about. A later answer to the question is not taken with it |
+| `answer.taken` | `question`, `answer` (the id of the `answer` entry, or of the `answer.words` entry), `thread`: that answer of the owner has arrived in the lead's thread (7.3), or, without `thread` on a board that has no lead thread, whoever leads it has heard it; when that is, 3.6 says. A later answer to the question is not taken with it |
 | `answer.act` | `question`, `pick` (the option whose act was tried; absent: no act of its options is done), `refused` (why the act was not done, in the tool's words): what became of the act of an answer (7.2). With `nothing` it says instead that nothing is left to do about an answer: nothing is missing for the tick, nothing has to be undone |
 | `config` | `key`, `value` |
 | `renumber` | `target`, `no` |
@@ -237,6 +237,7 @@ A field the tool's list does not name is kept under `more` and told to whoever w
   A card filed from an answer (`--from <Q>`) carries what was left to do from then on. Several cards may be filed from one answer. Each keeps which tick was asked for, and that tick waits until the last of them has ended.
   Whoever leads the board ends the fourth and the fifth by saying that nothing is left (`answer <Q> --pick none`, 7.2).
   Only the machine that has the batch sees whether a pull request is open. Any other machine leaves the question of a remark as it stands, until a card of it has landed with that batch.
+  **His words count as heard only when somebody was given them whole.** `next` and `show <Q>`, run by whoever leads the board, give them, and so does a message in the lead's thread. An answer that whoever leads the board wrote down with `answer` they heard from him: the lead's thread is not told it again, and on a board with no lead thread `next` prints it once more, unless they act on what it is about first. After `next` has named it as one that did not fit, no act counts any more. An answer that came with `say`, or that another machine wrote down, is heard by no act. Words of his own that no lead has read are heard in the same way; `next` gives them among its moves, so those behind the moves it leaves out are not heard yet. Being heard is no reading: `next` and the watch go on naming them until a lead records how they read, and the lead that records it has heard the answer it makes.
   The thread that asked is the one to hear the answer. `clones.json` keeps the title of the lead's thread of each machine that has one. When no other machine has one, `next` tells the answer to whoever leads the board, and it is heard there.
   Three kinds of answered questions stay for another reason. One that somebody other than the owner answered makes no rule, so it stays while something it was about is open: the briefs of its cards tell the answer. One that was passed on to another question stays until that one is answered. One marked `permanent` stays.
   A question that was withdrawn goes at once, unless it came from a remark on a pull request that is open.
@@ -268,6 +269,8 @@ A field the tool's list does not name is kept under `more` and told to whoever w
 | `waits.kind` | `question` |
 | `waits.since` | since when it waits |
 | `waits.asks` | the title of the lead's thread at the moment of asking; `null` when no thread led the board. It is the same on every computer |
+| `waits.rests` | that it is on the board and waits for nobody now, because every card it holds is dropped, parked or done |
+| `waits.again` | when it last began to wait again: what it holds came back, or a person brought back what they had put off |
 | `waits.for` | the person it waits for; `null` until a board has several |
 | `waits.instead` | the question it was asked anew from |
 | `waits.asked` | what its asker wrote, while there is no answer. Beside `shown`, only what `shown` does not say |
@@ -380,7 +383,7 @@ The fields of `waits.asked`: `text`, `context`, `short`, `details`, `weight`, `s
 | `out` | when and where it went out; `null` while it has not |
 | `edited` | when it was last changed |
 | `anew` | when a lead read his words on it as a wish to see it anew |
-| `waits` | that it waits for a person: `kind`, `since`, `asks`, `for` |
+| `waits` | that it waits for a person: `kind`, `since`, `asks`, `again`, `for` |
 | `said` | his own words on it, as below |
 
 **A tag**, `tags/<name>.json`:
@@ -394,6 +397,9 @@ The fields of `waits.asked`: `text`, `context`, `short`, `details`, `weight`, `s
 | `stateAt` | since when |
 | `why` | why it was put away or closed |
 | `parkedBy` | who put it away |
+| `reopened` | when it was last opened again after it had been closed |
+| `owedAt` | when it last got a criterion that waits for his tick while none did |
+| `askedUntil` | when he last stopped being asked for its tick: his answer, the question withdrawn, or the end of a card filed for what he said is missing |
 | `declared` | that somebody made it on purpose |
 | `parent` | the tag above it |
 | `window` | the hours in which its cards may start |
@@ -432,7 +438,7 @@ A last number holds also when what it was given to has gone, so no number is giv
 
 | Field | What it holds |
 |---|---|
-| `waits` | `kind`, `since`, `asks`, `for`, as on a question. What the person is shown is worked out from the thing itself |
+| `waits` | `kind`, `since`, `asks`, `again`, `for`, as on a question. What the person is shown is worked out from the thing itself |
 | `said` | what a person answered to it in their own words, until a lead has recorded how it reads: the fields of `said` on a question, `heard` among them |
 | `later` | until when a person put it off: `person`, `words`, `until`, `n`, `at`, `by`, `put` |
 | `later_merge` | the same of the pull request of a batch, on the card of it with the lowest number; `of` names the batch by facts |
@@ -497,6 +503,7 @@ A command that names an ended card or change reads it whole from the history. An
 | `far_related` | a card of another board it is linked to |
 | `after` | the cards it waits for |
 | `tickAfter` | the tick that waits until this card has ended, because it was filed from his answer about that tick: `tag:<tag>` or a card |
+| `askedUntil` | when he last stopped being asked for a tick of it, as on a tag |
 | `anew` | on a card that waited for the owner: when a lead read his words on it as a wish to see it anew |
 | `markAnswer` | who dropped the card by `say`, when, and to which print |
 | `refs` | its references in other systems |
@@ -561,7 +568,8 @@ A command that names an ended card or change reads it whole from the history. An
 | `returns` | each time the owner sent it back, with his words |
 | `resetN` | the act since which its proofs count, after it came back |
 | `backN` | the act that brought it back last |
-| `editN` | the act that changed it last |
+| `editN` | the number of the last act of the owner or the lead that changed its criteria or its why |
+| `editId` | the id of that act, which stays the same when a shared board numbers it again |
 | `planned` | the parts of the plan's words that its worker changed, as the plan has them |
 
 **The line of a card that ended**, a requirement too:
@@ -681,3 +689,23 @@ A line says `by` only when a person filed the card, and it holds no agent. What 
 | `cuts` | the entries that joined it, each with `what` and `why` |
 
 **The line of an act** in the history holds `id`, `n`, `person`, `machine`, `at`, `act`, `words` and `by`. An agent stands there as `agent`. A few facts that a command asks of the past stand under `of`; the list is in `lib/record/domain/lines.mjs`. `work` says that a worker made the edit with its report. What an act did to the board stands in the files of its write.
+
+### 3.8 Who reacts to what stands
+
+This holds for the record that holds only what stands now. Only the tests can make such a board so far (13).
+The watch, the hub that writes to the lead's thread and the engine each keep, on their own machine, what they have told or handled, and compare it with what stands. None of them reads what came since a place in the past, so a break of any length costs nothing: what still stands is told or handled once, what ended meanwhile never is, and what ended and came back is told again.
+
+| Who | What it keeps | Where |
+|---|---|---|
+| the watch | the keys of what it printed and what stands still | `local/watch.json` |
+| the hub, for the lead's thread | the keys of what it sent there and what stands still | `local/lead-thread-sent.json` |
+| the engine | what stood when a worker's turn started: `tip`, the target's commit, and `stood`, for each card the names of what its worker could learn | `met` of the agent |
+| the engine, for a finding nobody could reproduce | the same, when the report was handed in | the card's report |
+
+- **A key of the watch and the hub says what stands and since when**, never the number of an act: a shared board gives the acts that waited on a machine new numbers. A red gate keeps for that `since_at`, when its unbroken run of red began.
+- **What stands without a break has one key**, whatever acts are written about it meanwhile: a push that fails, a CI that cannot be followed, a CI red at one commit, a runner that cannot start and a card stopped for the same reason each keep `since`, which the next act of the same kind takes over. A used budget is named by its day, its limit and when the limit was set.
+- **What stopped and began again has another key.** The act that brings it back writes the moment: `waits.again` for what waits for a person and for a question to the lead, the mark of a card that was reopened, `demoted` of a requirement whose agreement was taken back, `reopened`, `owedAt` and `askedUntil` for a tick. A question that holds two cards goes on waiting while one of them is away, so its key stays.
+- **Three things have no such moment**: cards with no reference, a repository with no checkout on this machine, and conflict markers about which a question to the owner was open meanwhile. Nothing in the record says since when they stand. When one ends and comes back while nobody looks, it is not told again; `next` lists it all the same. The first two are known by their cards, so a group with other cards is told.
+- **A name the engine compares** is an answer with its question, the last act that changed a card's criteria or why (`editId`), a card it waits on with how that ended, and for a finding nobody could reproduce also the text of a requirement, a rule and a probe. The landings that came are the commits the target holds and `tip` does not.
+- **A shared board is looked at first**, before anything is told or handled: by the engine at the start of each round, by the watch once a minute, and by the command that names a lead thread. While the remote is away, the machine goes on with what it holds and asks again a minute later.
+- **Two machines keep their own**: each tells its own lead what stands, and none knows what the other told.

@@ -26,7 +26,7 @@ const FIELDS = {
     'check', 'cmd', 'repo', 'where', 'batch', 'group', 'review', 'probe', 'commit', 'depth', 'lacks', 'dirty', 'state', 'exit', 'secs', 'tail', 'not_covered', 'pid', 'expect', 'flaky', 'refused', 'detached', 'endCommit',
     'firstNo', 'log', 'failing', 'machine', 'configured', 'asked', 'began', 'tests', 'tests_note', 'ciBranch', 'endN', 'endAt', 'failedLanding',
   ],
-  agents: ['role', 'ref', 'runner', 'model', 'pid', 'attempt', 'state', 'exit', 'secs', 'usage', 'key', 'machine', 'seen', 'checkout', 'limit', 'gap', 'endAt', 'endN', 'thread', 'resumes', 'resumedN', 'told', 'gone'],
+  agents: ['role', 'ref', 'runner', 'model', 'pid', 'attempt', 'state', 'exit', 'secs', 'usage', 'key', 'machine', 'seen', 'met', 'checkout', 'limit', 'gap', 'endAt', 'endN', 'thread', 'resumes', 'resumedN', 'told', 'gone'],
   leads: ['situation', 'ref', 'entry', 'key', 'cards', 'sentences', 'state', 'note', 'outcome', 'closedAt', 'closedN'],
 };
 

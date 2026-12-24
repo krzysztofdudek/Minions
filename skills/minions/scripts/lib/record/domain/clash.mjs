@@ -20,7 +20,7 @@ const MARK = '~';
 // What every act stamps and what the board works out from the rest: two acts that meet only there do not meet.
 const STAMP = /^(n|at|by|via|person|words|id|no|first|kind_)$|[a-z](N|At)$/;
 const WORKED_OUT = new Set([
-  'thing', 'agreed', 'said', 'standing', 'held', 'did', 'aside', 'whence', 'linked', 'untouched', 'reread', 'refs', 'proof', 'released', 'stuck', 'shelved', 'twinOf',
+  'thing', 'agreed', 'said', 'standing', 'held', 'did', 'aside', 'whence', 'linked', 'untouched', 'reread', 'editId', 'refs', 'proof', 'released', 'stuck', 'shelved', 'twinOf',
   'holder', 'over', 'tickWhen', 'cut', 'cuts', 'classGiven', 'handedBack', 'demoted', 'numbered', 'was', 'ahead', 'readAgain', 'awaitsProof', 'account', 'touched', 'heldThen',
   // lists that only grow by one entry of an act
   'items', 'sees', 'verdicts', 'exhibits', 'returns', 'findings', 'passed', 'knocks', 'rewrites', 'outs', 'attached',
@@ -29,7 +29,7 @@ const WORKED_OUT = new Set([
   // two acts that bring lines of a source are both kept, matched by their words
   'copies', 'context', 'overrides',
   // what is left to do about an answer, and the tick that waits for a card
-  'owes', 'filed', 'tickAfter',
+  'owes', 'filed', 'tickAfter', 'askedUntil', 'reopened', 'owedAt',
   // that a thing waits for a person, and the questions that were passed on to one
   'waits', 'joined', 'spoken',
 ]);

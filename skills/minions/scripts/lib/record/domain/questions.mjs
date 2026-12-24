@@ -101,7 +101,7 @@ function tell(q, board, unknown) {
   return {
     ...head,
     waits: {
-      kind: 'question', since: at, asks: waits ? waits.asks : undefined, for: null, instead: q.rewrites ? labelOf(board, q.rewrites) : undefined,
+      kind: 'question', since: at, asks: waits ? waits.asks : undefined, again: waits?.again, rests: waits?.rests, for: null, instead: q.rewrites ? labelOf(board, q.rewrites) : undefined,
       ...(waits?.shown ? { shown: shownSaid(waits.shown, q, board), asked: leftOf(q, asked, shownSaid(waits.shown, q, board)) } : { asked }),
     },
     ...(q.answer ? { said: saidOf(q, waits, board), answer: answerOf(q.answer, board) } : board.spoken.has(q.id) ? { said: spokenText(board.spoken.get(q.id), waits?.print) } : {}),
@@ -119,7 +119,7 @@ function hear(held, board) {
   const options = asked.options ?? [];
   const recommended = options.findIndex((o) => o.recommended !== undefined);
   const wrote = ASKED.filter((key) => asked[key] !== undefined && (!shown || waits.asked?.parts?.includes(key)));
-  if (waits.asks !== undefined) board.waits.set(held.id, { kind: 'question', since: waits.since, asks: waits.asks, ...(shown ? { shown, print: held.said.print } : {}) });
+  if (waits.asks !== undefined) board.waits.set(held.id, { kind: 'question', since: waits.since, asks: waits.asks, again: waits.again, rests: waits.rests, ...(shown ? { shown, print: held.said.print } : {}) });
   laterMeant(board, `q:${held.id}`, held.later);
   if (held.said && !held.answer) board.spoken.set(held.id, spokenMeant(held.said));
   return {

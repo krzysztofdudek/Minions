@@ -14,7 +14,7 @@ import { tidyLandedElsewhere } from './batches.mjs';
 import { obeyBoardStop } from './halting.mjs';
 import { machineName } from './machine.mjs';
 import { carriesRecord } from './ownfolder.mjs';
-import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir, dirLock, randomBase36, sleepSync } from './util.mjs';
+import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir, dirLock, randomBase36, sleepSync, processCache } from './util.mjs';
 import { realMs } from './clock.mjs';
 import { noteWriter } from './copies.mjs';
 
@@ -250,6 +250,24 @@ export function sendsItself(ctx, top, said) {
 }
 
 const whyThere = (said) => said.away ?? said.hostRefused ?? said.byHand ?? said.gaveUp ?? said.words ?? 'the branch there was moved back or written anew';
+
+const AWAY_REST = 60000;
+const lookedFirst = processCache();
+// Whoever goes by what stands now looks first at the place where the machines of a shared board of the new form meet: after a break of any length the record here may
+// name what others have ended since. Nothing happens on any other board, or when this process looked less than `every` ago; a place that is away is left alone longer.
+export function lookFirst(root, every) {
+  if (!isPresent(root) || !isSharedRecord(root)) return;
+  const last = lookedFirst.get(root);
+  if (last && realMs() - last.at < (last.away ? Math.max(every, AWAY_REST) : every)) return;
+  let away;
+  try {
+    away = !!lookThere(root)?.away;
+  } catch (e) {
+    markUnsynced(root, e.git ? `git failed: ${gist(e.git.err || e.git.out)}` : e.message);
+    away = true;
+  }
+  lookedFirst.set(root, { at: realMs(), away });
+}
 
 function syncThere(ctx, top, remote, deadline) {
   const waited = presentKeeper(ctx.root).waiting(ctx.root);

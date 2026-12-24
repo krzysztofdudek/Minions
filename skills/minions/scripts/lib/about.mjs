@@ -312,6 +312,9 @@ export function askedAnew(b, q) {
   for (const x of b.questions.values()) if (x !== q && x.answer?.owes?.includes('tick') && (q.series ? x.series === q.series : x.card === q.card)) noTick(x.answer);
 }
 
+// whether a tag has a criterion that waits for his tick
+export const tagOwes = (s) => !s.ticks.has('all') && s.criteria.some((c, i) => c.by === 'owner' && !s.ticks.has(i));
+
 // what a question asks a tick of, as the card that is filed for what is missing keeps it
 export const tickKey = ({ tag, card }) => (tag ? `tag:${tag}` : `card:${card}`);
 
