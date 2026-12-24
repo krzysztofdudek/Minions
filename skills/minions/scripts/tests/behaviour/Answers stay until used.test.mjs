@@ -30,6 +30,7 @@ test('an answer whose act was refused, or was not done before the process ended,
   assert.match(e.ok(['answer', 'Q1', '--pick', '2', ...YES], AT_LEAD), /not done: /);
   assert.match(e.ok(['next']), /Q1 was answered with option 2, and .* was not done: .* → minions answer Q1 --pick 2\|none --words "yes"/);
   assert.match(e.ok(['show', 'Q1']), /Which way does the page go\?/);
+  assert.equal(keptBy(e).files[Q1[0]].said.refused, `card ${till} is in the open batch`, 'no other machine knows the batch by its number');
   const refused = actsIn(e);
   e.ok(['answer', 'Q1', '--pick', 'none', ...YES], AT_LEAD);
   assert.deepEqual(questions(e), [], 'settled, it has nothing left to do');

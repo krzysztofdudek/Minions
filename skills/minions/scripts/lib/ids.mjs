@@ -28,6 +28,12 @@ export function parseLabel(text) {
   return null;
 }
 
+// A sentence for every machine of a board: the number of a batch, a run, a review or an agent names something else on another one, or nothing.
+const ONE_MACHINE = ['batch', 'run', 'review', 'agent'].map((kind) => [KINDS[kind].name, KINDS[kind].prefix]);
+export const forEveryMachine = (text) => ONE_MACHINE.reduce((said, [name, prefix]) => said
+  .replace(new RegExp(`\\b(${name}(?:es|s)?) ${prefix}\\d+\\b`, 'g'), '$1')
+  .replace(new RegExp(`(?<![\\w-])${prefix}\\d+\\b`, 'g'), `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`), text);
+
 export const compareNos = (a, b) => a.no - b.no;
 
 export function splitId(id) {

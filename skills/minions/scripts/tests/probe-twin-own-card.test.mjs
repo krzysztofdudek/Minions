@@ -37,7 +37,7 @@ test('a routine batch that replaces a probe of its own card lands only after a r
   const { out } = judge(e, 'V1');
   assert.match(out, /^B1 landed at /m);
   assert.match(out, /^P1 retired: its twin P2 guards card 1 now$/m);
-  assert.match(e.events().find((x) => x.do === 'probe.retire').why, /^replaced by its twin P2 in B1: /);
+  assert.match(e.events().find((x) => x.do === 'probe.retire').why, /^replaced by its twin P2: /);
   assert.equal(e.json(['show', '1']).column, 'done');
   assert.deepEqual(e.json(['list', 'probes']).probes.map((p) => [p.label, p.retired]), [['P1', true], ['P2', true]]);
 }));

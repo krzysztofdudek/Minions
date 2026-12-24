@@ -34,7 +34,7 @@ function judged(e, shown) {
 const gate = (e) => e.run(['gate', '--tag', 'release:1']).all;
 
 for (const [shown, says, name] of [
-  [{ test: TEST }, /the result "the total adds up" of fast fails \(R\d+\)/, 'a debt review sends nothing back for a blocker shown by a named result: its batch leaves the debt, and the defect waits on the list of findings with what shows it, holds the release and leads Ready once he takes it in'],
+  [{ test: TEST }, /the result "the total adds up" of fast fails at [0-9a-f]{7,}/, 'a debt review sends nothing back for a blocker shown by a named result: its batch leaves the debt, and the defect waits on the list of findings with what shows it, holds the release and leads Ready once he takes it in'],
   [{ probe: 'node -e "process.exit(1)"' }, /probe P1/, 'a debt review sends nothing back for a blocker shown by a command: its batch leaves the debt, and the defect waits on the list of findings with what shows it, holds the release and leads Ready once he takes it in'],
 ]) {
   test(name, withEnv({}, (e) => {

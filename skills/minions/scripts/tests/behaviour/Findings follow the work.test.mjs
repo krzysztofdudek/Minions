@@ -112,7 +112,7 @@ for (const [by, name] of [
     assert.match(said, new RegExp(`^V2 findings: B1 landed before this verdict and stays landed, looked at now · 1 card filed \\(${no}\\) · blocker ${no} waits on the list of findings`, 'm'));
     assert.equal(state(x), 'landed');
     assert.notEqual(e.thing(x.card).column, 'doing');
-    assert.match(e.ok(['show', String(no)]), { result: /the result "the page is safe" of suite fails \(R\d+\)/, command: /probe P1/, text: /anyone reads it/ }[by]);
+    assert.match(e.ok(['show', String(no)]), { result: /the result "the page is safe" of suite fails at [0-9a-f]{7,}/, command: /probe P1/, text: /anyone reads it/ }[by]);
     assert.match(e.run(['gate']).all, new RegExp(`held in ideas: ${no} \\(blocker of V2\\)`));
     assert.match(e.ok(['health']), /debt: 0 cards/);
   }));

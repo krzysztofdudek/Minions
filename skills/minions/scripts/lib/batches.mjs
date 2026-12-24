@@ -3657,13 +3657,13 @@ function undoTwins(ctx, batch) {
       if (!t.retired) lines.push(`P${t.no} stays on guard: the probe it replaced was retired without it`);
       continue;
     }
-    if (!t.retired || t.retired.mended) events.push({ do: 'probe.retire', probe: t.id, why: `B${batch.no} was reverted` });
+    if (!t.retired || t.retired.mended) events.push({ do: 'probe.retire', probe: t.id, why: 'the landing that brought it was taken back' });
     unwind(t, old);
   }
   // what a reverted fix had mended shows its defect again
   for (const p of b.probes.values()) {
     if (p.retired?.mended !== batch.id || (p.batch === batch.id && p.replaces)) continue;
-    events.push({ do: 'probe.unretire', probe: p.id, why: `B${batch.no} was reverted` });
+    events.push({ do: 'probe.unretire', probe: p.id, why: 'the landing that retired it was taken back' });
   }
   return { events, lines };
 }
@@ -3678,7 +3678,7 @@ function unwindReplacement(b, batch, replacer, old, events, lines) {
       break;
     }
     if (standsAfterRevert(b, batch, back)) {
-      events.push({ do: 'probe.unretire', probe: back.id, why: `B${batch.no} was reverted` });
+      events.push({ do: 'probe.unretire', probe: back.id, why: 'the landing that retired it was taken back' });
       lines.push(`P${back.no} guards card ${b.cards.get(back.card)?.no} again: its twin P${twin.no} is retired`);
       break;
     }

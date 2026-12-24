@@ -30,6 +30,7 @@ import { devContainersOf, removeDevContainers, removeDevImages } from './contain
 import { siftFindings } from './sift.mjs';
 import { checkMissing, emptyCriterion } from './input.mjs';
 import { verdictProblem } from './verdictform.mjs';
+import { forEveryMachine } from './ids.mjs';
 
 function refuseWorker(ctx, batches) {
   const by = ctx.who.by;
@@ -201,7 +202,7 @@ export function endFindingEvents(ctx, key, how) {
   const b = ctx.board();
   const f = findingOf(b, key);
   const p = b.standingProbe(f.probe);
-  const why = cut(`the finding ${b.findingLabel(key)} it showed has ended: ${how.why}`, 600);
+  const why = cut(`the finding it showed has ended: ${forEveryMachine(how.why)}`, 600);
   const filed = p && p.card === f.about && b.probes.get(f.probe).review === key.slice(0, key.lastIndexOf(':'));
   return [{ do: 'finding.end', finding: key, ...how }, ...(filed ? [{ do: 'probe.retire', probe: p.id, why }] : [])];
 }
@@ -643,7 +644,7 @@ function verdictIn(ctx, review, data, code, text, dir) {
   const late = landedMeanwhile(ctx, review);
   const filesBlockers = review.kind === 'debt' || late;
   for (const f of findings) {
-    if (f.shown && filesBlockers) f.why = [f.why, `${shownText(f.shown)} fails (${ctx.board().label(f.shown.run)})`].filter(Boolean).join(' · ');
+    if (f.shown && filesBlockers) f.why = [f.why, `${shownText(f.shown)} fails at ${short(ctx.board().runs.get(f.shown.run).commit)}`].filter(Boolean).join(' · ');
     if (f.confirmed && !filesBlockers) {
       // a finding about no card is the batch's: its command stands on the finding itself, on no card
       if (f.cmd && f.about) f.probe = guardProbe(ctx, review, f, f.about, who);
