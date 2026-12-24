@@ -3,7 +3,7 @@ import { runnerOf } from './runners.mjs';
 import { waitsForSeat } from './seats.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
-import { budgetReached, engineDriver, drivenElsewhere, stallText, liveWorkers, reviewerDue, reviewStalled } from './engine.mjs';
+import { budgetReached, engineDriver, stallText, liveWorkers, reviewerDue, reviewStalled } from './engine.mjs';
 import { NEWS_WAIT, waitsNews, toldNews, waitsUnreproduced } from './news.mjs';
 import { ownerItems, outsideItems, awayCards, refCards } from './views.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
@@ -30,7 +30,7 @@ export function handedList(ctx) {
 
 export function boardLead(ctx) {
   const b = ctx.board();
-  if (b.engine.on && (engineDriver(ctx.root) || drivenElsewhere(b, ctx.env))) return { who: 'engine', sessions: [] };
+  if (b.engine.on && engineDriver(ctx.root)) return { who: 'engine', sessions: [] };
   const fresh = b.config.get('stale') * 60 * 1000;
   const reviewing = b.openReviews().filter((r) => r.opener !== 'engine' && clockMs() - Date.parse(r.at) < fresh).map((r) => sessionName(r.opener, r.via));
   const sessions = [...new Set([...handedList(ctx).map((x) => x.session), ...reviewing])];
@@ -161,7 +161,6 @@ export function standsOn(ctx) {
   const b = ctx.board();
   const m = ctx.m;
   const agents = running(b).length;
-  const elsewhere = drivenElsewhere(b, ctx.env);
   const driven = !!engineDriver(ctx.root);
   const left = enginePlan(ctx, { gated: false }).some((p) => !p.waits || p.waits === 'a free slot');
   const credit = creditOut(b);
@@ -193,9 +192,6 @@ export function standsOn(ctx) {
     on = left || counts.owner ? 'owner' : 'nothing';
     held = on === 'owner' && left ? 'off' : null;
     line = on === 'owner' ? `the owner: the engine is off${things ? `, ${things}` : ''}` : leads ? `nothing on the owner: the engine is off; ${leads}` : waiting ? `nothing: the engine is off; ${outsideWaitText(waiting, b.engineTags() ?? [])}` : 'nothing: the engine is off and nothing is left to do';
-  } else if (elsewhere) {
-    on = 'nothing';
-    line = `nothing here: it runs on ${elsewhere}`;
   } else if (counts.credit) {
     on = 'credit';
     line = text.credit;

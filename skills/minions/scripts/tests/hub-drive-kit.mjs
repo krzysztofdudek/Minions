@@ -13,7 +13,7 @@ git('add', '-A');
 git('commit', '-q', '-m', 'work ' + label);
 m('report', label, '--done', 'all', '--note', 'see ' + f);
 `;
-export const WORKER = HEAD + WORK;
+const WORKER = HEAD + WORK;
 export const WAITS = `${HEAD}const flag = path.join(process.env.MINIONS_ROOT, '..', 'release-' + path.basename(process.env.MINIONS_ROOT));
 for (const end = Date.now() + ${PATIENCE}; !fs.existsSync(flag) && Date.now() < end;) await new Promise((r) => setTimeout(r, 100));
 ${WORK}`;

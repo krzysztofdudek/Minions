@@ -7,6 +7,7 @@ import { openReview, openFindingReview, openDebtReview, verdict, checkCode, revi
 import { brief, visitBrief } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
 import { runCommand, whereOf, runLine, haltRuns } from './runs.mjs';
+import { stopOwnAgents, resumeAgents, forgetBoardStop } from './halting.mjs';
 import { testLines, testsJson } from './outcomes.mjs';
 import { filedLines } from './backing.mjs';
 import { parseCards, readJsonInput, removeInbox, refuseDropped } from './input.mjs';
@@ -21,7 +22,7 @@ import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, short, pidAlive, readJson, readText, samePath, hasWords, runLabel } from './util.mjs';
 import { runLogFile } from './carried.mjs';
-import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, markPaused, askToStop, agentThread, resumeStopped, isT3Runner } from './runners.mjs';
+import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, askToStop } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
 import { splitId } from './ids.mjs';
@@ -576,31 +577,13 @@ function softStop(ctx) {
   lines.forEach((l) => ctx.out(l));
 }
 
-// A hard stop stops every agent of this machine at once, its T3 run included; checkouts and work stay as they are, and no attempt is used up.
+// A hard stop stops every agent of this machine at once, its T3 run included; every other clone does the same at its next sync.
 function hardStop(ctx) {
   ctx.requireConsole('stopping the board');
-  haltRuns(ctx);
   const b = ctx.board();
-  const running = [...b.agents.values()].filter((a) => a.state === 'running');
   if (!b.paused || b.paused.soft) ctx.append([{ do: 'pause', on: true }]);
-  const lines = [];
-  const stopped = [];
-  for (const a of running) {
-    const on = a.ref ? ` on ${b.label(a.ref)}` : '';
-    if (startedElsewhere(ctx, a)) {
-      lines.push(`${b.label(a)}${on} runs on ${machineOfAgent(ctx, a) ?? 'another machine'}: run ${ctx.cmd('stop --hard')} there to stop it`);
-      continue;
-    }
-    // T3's command line can cancel a workflow run but not interrupt a thread: a thread that works on past its run, or a plain thread, is asked to stop as well
-    const lingering = lingeringThreadOf(ctx, a);
-    const plain = !lingering && isT3Runner(runnerOf(b, a.role)?.cmd ?? '') && !runnerOf(b, a.role)?.stop ? agentThread(ctx, a) : null;
-    const asked = lingering || plain ? askToStop(ctx, a) : null;
-    markPaused(ctx, a);
-    stopAgentTree(ctx, a, 'the board was stopped');
-    stopped.push(a);
-    if (asked?.thread) lines.push(`${b.label(a)}${on}: T3's command line cannot interrupt its thread ${asked.thread}, so the thread was ${asked.sent ? 'asked to stop and ends its current turn by itself' : `not reached: ${cut(asked.said ?? '', 160)}`}`);
-  }
-  reconcileAgents(ctx);
+  const { stopped, lines } = stopOwnAgents(ctx);
+  if (b.mode === 'shared') lines.push('every other clone of this board stops its agents at its next sync');
   const nb = ctx.board();
   ctx.out(`board stopped${b.paused && !b.paused.soft ? ' (it was already)' : ''}: ${stopped.length ? `stopped ${stopped.map((a) => agentWhere(nb, a)).join(', ')}` : 'no agent of this machine was at work'}; nothing starts until ${ctx.cmd('start')}`);
   if (stopped.length) ctx.out('their checkouts and work stay as they are, and the stop uses up no attempt');
@@ -617,16 +600,8 @@ export function cmdStart(ctx) {
   }
   const writer = writerId(ctx.root);
   const stopped = [...b.agents.values()].filter((a) => a.state === 'paused' && a.endN > b.paused.n && splitId(a.id)[0] === writer);
-  const latest = new Map();
-  for (const a of stopped) if (!latest.has(a.ref ?? a.id) || latest.get(a.ref ?? a.id).n < a.n) latest.set(a.ref ?? a.id, a);
-  const resumed = [];
-  const replaced = [];
-  for (const a of latest.values()) {
-    const r = resumeStopped(ctx, a);
-    if (r) resumed.push([a, r]);
-    else if (a.ref) replaced.push(a);
-  }
-  ctx.append([...resumed.map(([, r]) => r), { do: 'pause', on: false }]);
+  const { resumed, replaced } = resumeAgents(ctx, stopped, [{ do: 'pause', on: false }]);
+  forgetBoardStop(ctx);
   const nb = ctx.board();
   const parts = [];
   if (resumed.length) parts.push(`${resumed.map(([a, r]) => `${nb.label(a)} goes on in its T3 thread ${r.thread}`).join(', ')}`);

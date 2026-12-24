@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { followBoard, localDir } from './store.mjs';
 import { recordSignature } from './server.mjs';
-import { drivenElsewhere } from './engine.mjs';
 import { keySpec } from './config.mjs';
 import { sweepLogs, sweepDue } from './logs.mjs';
 import { spawnLock, releaseSpawnLock } from './spawns.mjs';
@@ -38,8 +37,8 @@ export function makeReader({ env = process.env } = {}) {
     }
     x.sig = sig;
     x.wanted = f
-      ? { sig, on: f.on, pushes: [...f.pushes.values()].some(Boolean), elsewhere: drivenElsewhere({ mode: f.mode, engine: f }, env), own: f.open.size }
-      : { sig, on: false, pushes: false, elsewhere: null, own: 0 };
+      ? { sig, on: f.on, pushes: [...f.pushes.values()].some(Boolean), own: f.open.size }
+      : { sig, on: false, pushes: false, own: 0 };
     return x.wanted;
   };
 
