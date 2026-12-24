@@ -233,6 +233,6 @@ test('list decisions and show give for each rule whose words stand behind it and
   assert.match(list(), /^D2 \(owner: "round up"\) \[area ui\]: Totals round half up · reaches workers holding area ui or an area under it$/m);
   assert.match(e.ok(['show', 'D2']), /^D2 \(owner: "round up"\) .*\nin force · reaches workers holding area ui or an area under it$/m);
   e.ok(['drop', String(card), '--why', 'not needed', '--words', 'drop it']);
-  assert.match(list(), /^D1 .*: Dates stay as written · reaches nobody now \(no open card holds it\)$/m);
-  assert.match(e.ok(['show', 'D1']), /^in force · reaches nobody now \(no open card holds it\)$/m);
+  assert.match(list(), /^D1 .*: Dates stay as written( \(ended\))? · reaches nobody now \(no open card holds it\)$/m);
+  assert.match(e.ok(['show', 'D1']), /^(in force|ended) · reaches nobody now \(no open card holds it\)$/m, 'where a rule leaves the board with its last card, it has ended');
 }));

@@ -262,6 +262,26 @@ const LINES = [
     fault: (make) => wrong(make, (store) => ({ changedBetween: (a, b) => [...store.changedBetween(a, b)].filter((path) => store.read(b).files.has(path)) })),
   },
   {
+    name: 'gives the texts of many paths, each at a tip of its own, with one start of git, and null for what is not there or cannot be read',
+    holds(make) {
+      const path = 'rules/0/7.json';
+      for (let way = 1; ; way++) {
+        const record = make(OLD);
+        const store = record.open();
+        const first = put(store, { [path]: 'one', 'with space': 'two\r\nlines', empty: '' });
+        const second = put(store, { [path]: 'three', 'with space': null });
+        const at = (tip, one) => ({ tip, path: one });
+        const before = record.starts();
+        assert.deepEqual(store.texts([at(second, path), at(first, path), at(second, 'with space'), at(first, 'with space'), at(first, 'empty'), at(null, path), at('nobody', path)]), ['three', 'one', null, 'two\r\nlines', '', null, null]);
+        assert.deepEqual(store.texts([]), []);
+        assert.ok(record.starts() - before <= 1);
+        if (!record.spoilText(way, second, path)) return;
+        assert.deepEqual(record.open().texts([at(first, path), at(second, path), at(first, 'empty')]), ['one', null, ''], `damaged in way ${way}`);
+      }
+    },
+    fault: (make) => wrong(make, (store) => ({ texts: (places) => places.map(({ path }) => store.read().files.get(path) ?? null) })),
+  },
+  {
     name: 'keeps names with spaces and letters outside ASCII, and line ends as they are',
     holds(make) {
       const store = make(OLD).open();

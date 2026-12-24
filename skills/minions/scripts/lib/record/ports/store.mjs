@@ -24,6 +24,8 @@
 //                           where the file stands and its text cannot be read. With to, a tip held or null for none, the same of
 //                           that write and those it stands on, in place of the line: so how a file stood at a commit is the first
 //                           of its versions there. null for a to that is not held.
+// texts(places)          -> the text of each { tip, path } at that tip, in their order, null for one that is not there or cannot be read and for a tip that is not
+//                           held: many at the cost of one.
 // changedBetween(a, b)   -> the paths whose text differs between two tips, those that came and those that went among them.
 // sweep()                -> takes away what belongs to nobody alive: a lock older than the age it is given for locks, and a write
 //                           outside the line that was made, and left the line, longer ago than the age it is given for writes. A
@@ -33,4 +35,4 @@
 // and changedBetween answer for its tip as for any other. For a tip that is not held they answer null.
 // A record whose tip or newest write is damaged is not an empty one: read, lines, versions and sweep throw then, and change nothing.
 // lines and versions also throw, with its tip and the person who made it, for a write that somebody made without the store.
-export const STORE = Object.freeze(['make', 'move', 'read', 'tip', 'lines', 'versions', 'changedBetween', 'sweep']);
+export const STORE = Object.freeze(['make', 'move', 'read', 'tip', 'lines', 'versions', 'texts', 'changedBetween', 'sweep']);
