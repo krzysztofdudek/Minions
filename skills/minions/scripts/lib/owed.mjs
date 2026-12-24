@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { ITEM_PARTS } from './state.mjs';
+import { partsLinesOf, readParts } from './parts.mjs';
+import { ITEM_PARTS, goingOut } from './state.mjs';
 import { parseRef, refSystem, cardsWithRef, refStand } from './refs.mjs';
 import { Refusal, UsageError, cut, plural, nowIso } from './util.mjs';
 import { parseLabel } from './ids.mjs';
@@ -250,7 +251,8 @@ export function itemStageText(d) {
 
 // names the text, the place and whom it goes to as they stand, so that his yes names what he read
 export function itemMark(d) {
-  return createHash('sha256').update(JSON.stringify(ITEM_PARTS.map((k) => d[k]))).digest('hex').slice(0, 8);
+  const goes = goingOut(d);
+  return createHash('sha256').update(JSON.stringify([...ITEM_PARTS.map((k) => d[k]), ...(goes.length ? [goes] : [])])).digest('hex').slice(0, 8);
 }
 
 export function itemMove(ctx, d) {
@@ -262,7 +264,7 @@ export function itemMove(ctx, d) {
 export function itemJson(b, d) {
   return {
     label: `O${d.no}`, no: d.no, card: b.cards.get(d.card)?.no ?? null, text: d.text, place: d.place, to: d.to, stage: itemStage(d), read: itemMark(d), since: d.at, by: d.by,
-    agreed: d.agreed ? { words: d.agreed.words, at: d.agreed.at } : null, out: d.out ? { at: d.out.at, where: d.out.where, by: d.closed.by } : null,
+    ...(d.asked ? { parts: d.asked } : {}), agreed: d.agreed ? { words: d.agreed.words, at: d.agreed.at } : null, out: d.out ? { at: d.out.at, where: d.out.where, by: d.closed.by } : null,
     dropped: d.state === 'skipped' ? { by: d.closed.by, why: d.closed.note, at: d.closed.at } : null,
   };
 }
@@ -321,6 +323,7 @@ export function itemLines(ctx, d) {
     `place: ${d.place}`,
     `to: ${d.to}`,
     'exact text:', ...d.text.split('\n').map((l) => `  ${l}`),
+    ...partsLinesOf(d.asked),
     ...(d.agreed ? [`agreed by the owner: "${d.agreed.words}"`] : []),
     ...(itemMove(ctx, d) ? [`next: ${itemMove(ctx, d)}`] : []),
   ];
@@ -340,7 +343,7 @@ function matterOf(ctx, raw) {
   return card;
 }
 
-const DUTY_USAGE = 'duty add <matter> "<the exact text>" --place "<where it goes>" --to "<whom it goes to>"   or   duty edit <n> ["<the new text>"] [--place "…"] [--to "…"]   or   duty agree <n> --read <mark> --words "…"   or   duty done <n> --where "<its link or place>" [--at "<when>"]   or   duty done <n> --note "…"   or   duty skip <n> --why "…" [--read <mark>]';
+const DUTY_USAGE = 'duty add <matter> "<the exact text>" --place "<where it goes>" --to "<whom it goes to>" [--parts <file>|-]   or   duty edit <n> ["<the new text>"] [--place "…"] [--to "…"] [--parts <file>|-]   or   duty agree <n> --read <mark> --words "…"   or   duty done <n> --where "<its link or place>" [--at "<when>"]   or   duty done <n> --note "…"   or   duty skip <n> --why "…" [--read <mark>]';
 
 // the text as it was given, every space and line of it; - reads it from standard input
 function givenText(ctx, rest) {
@@ -357,13 +360,20 @@ function givenPart(ctx, flag) {
   return v.trim();
 }
 
+function givenParts(ctx, rest) {
+  if (!ctx.args.has('parts')) return null;
+  if (rest.includes('-') && ctx.args.get('parts') === '-') throw new UsageError('standard input holds the text or the parts, not both: give the parts in a file', ctx.retry('--parts <file>', { drop: ['parts'] }));
+  return readParts(ctx, 'text');
+}
+
 function addItem(ctx, [raw, ...rest]) {
   if (raw == null) throw new UsageError('duty add needs the matter it goes out from', ctx.cmd(DUTY_USAGE));
   const card = matterOf(ctx, raw);
   const set = { text: givenText(ctx, rest), place: givenPart(ctx, 'place'), to: givenPart(ctx, 'to') };
+  const asked = givenParts(ctx, rest);
   const lacks = [set.text == null ? 'its exact text' : null, set.place == null ? '--place, where it goes' : null, set.to == null ? '--to, whom it goes to' : null].filter(Boolean);
   if (lacks.length) throw new UsageError(`an item that goes out needs ${lacks.join(' and ')}`, ctx.cmd(DUTY_USAGE));
-  const [e] = ctx.append([{ do: 'duty', no: NEXT, card: card.id, ...set }]);
+  const [e] = ctx.append([{ do: 'duty', no: NEXT, card: card.id, ...set, ...(asked ? { asked } : {}) }]);
   return e;
 }
 
@@ -378,15 +388,16 @@ function write(ctx, d, item) {
 }
 
 function editItem(ctx, d, rest) {
-  const given = { text: givenText(ctx, rest), place: givenPart(ctx, 'place'), to: givenPart(ctx, 'to') };
+  const given = { text: givenText(ctx, rest), place: givenPart(ctx, 'place'), to: givenPart(ctx, 'to'), asked: givenParts(ctx, rest) };
   const set = Object.fromEntries(Object.entries(given).filter(([, v]) => v != null));
   if (!Object.keys(set).length) throw new UsageError(`duty edit O${d.no} changes nothing: give the new text, --place or --to`, ctx.cmd(DUTY_USAGE));
-  if (Object.entries(set).every(([k, v]) => d[k] === v)) {
+  if (Object.entries(set).every(([k, v]) => (k === 'asked' ? JSON.stringify(v) === JSON.stringify(d.asked) : d[k] === v))) {
     ctx.out(`O${d.no} reads so already; nothing is recorded`);
     return;
   }
+  const goes = set.asked && JSON.stringify(goingOut({ asked: set.asked })) !== JSON.stringify(goingOut(d));
   write(ctx, d, { do: 'duty.edit', duty: d.id, ...set });
-  if (d.agreed) ctx.out(`O${d.no} changed: his yes was to what it read before, so it waits for his yes again`);
+  if (d.agreed && (goes || set.text !== undefined || set.place !== undefined || set.to !== undefined)) ctx.out(`O${d.no} changed: his yes was to what it read before, so it waits for his yes again`);
 }
 
 const readsNow = (d) => `it reads now, to ${d.to}, ${d.place}:\n${d.text}\nnothing is recorded`;
@@ -405,7 +416,8 @@ function agreeItem(ctx, d) {
     ctx.out(`O${d.no} is agreed already; nothing is recorded`);
     return;
   }
-  write(ctx, d, { do: 'duty.agree', duty: d.id, ...Object.fromEntries(ITEM_PARTS.map((k) => [k, d[k]])) });
+  const goes = goingOut(d);
+  write(ctx, d, { do: 'duty.agree', duty: d.id, ...Object.fromEntries(ITEM_PARTS.map((k) => [k, d[k]])), ...(goes.length ? { files: goes } : {}) });
 }
 
 function outAt(ctx) {

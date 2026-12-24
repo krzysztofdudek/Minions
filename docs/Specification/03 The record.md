@@ -472,8 +472,10 @@ A command that names an ended card or change reads it whole from the history. An
 | `far_from` | a card of another board it came from |
 | `far_related` | a card of another board it is linked to |
 | `after` | the cards it waits for |
+| `markAnswer` | who dropped the card by `say`, when, and to which print |
 | `refs` | its references in other systems |
 | `about` | the items of a measured criterion it is about |
+| `asked` | on a task of the owner's own: what only its asker wrote, its steps among them |
 | `quotes` | the lines of sources it quotes |
 | `remark` | the remark on a pull request it came from |
 | `imported` | where another tool had it |
@@ -544,6 +546,11 @@ A command that names an ended card or change reads it whole from the history. An
 | `title` | as in its file |
 | `plain` | as in its file: a question to the owner names a card by it |
 | `class` | as in its file: a defect charged to a critical card is critical |
+| `classGiven` | as in its file: a list says when a class is the default |
+| `difficulty` | as in its file: a list names it |
+| `area` | as in its file: the list of areas counts it and the list of cards is narrowed by it |
+| `rank` | only when it is not the card's number: the lists print finished cards in that order |
+| `priority` | as in its file: a list names it and orders by it |
 | `tags` | as in its file |
 | `refs` | as in its file: an outside system may still be owed a text |
 | `caused_by` | as in its file: health counts the defects that got past a check by it |
@@ -564,7 +571,7 @@ A command that names an ended card or change reads it whole from the history. An
 | `texts` | the texts that went out from a matter, by their numbers: a command may name one |
 | `ended` | `how` (`landed`, `done` or `dropped`), `n` and `at`; for a dropped one also `why`, `under` which pruning, and whose words |
 | `worked` | of a dropped requirement: from when and where the product did it, and since when no more. A version asks this |
-| `accepted` | `false`, when nobody had let it into work |
+| `accepted` | what let it into work, as in its file, with no name of an agent: health counts it, and a rule lists the cards it let in |
 | `serves` | the cards and requirements it came `of`, each with the `criteria` it met there; `only` when it named one and did not come from it |
 | `ticks` | the owner's ticks on criteria a repair brought back; of any other card his last one |
 
