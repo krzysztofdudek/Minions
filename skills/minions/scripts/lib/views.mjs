@@ -22,7 +22,7 @@ import { freedState, freesLines, heldByText, heldJson, holding } from './freeing
 import { folderHolds, holdText } from './use.mjs';
 import { stopState, handedList, offText } from './live.mjs';
 import { engineDriver } from './engine.mjs';
-import { followCiByHand, pushBranch, noCardText } from './pushes.mjs';
+import { followCiByHand, ciBranch, noCardText } from './pushes.mjs';
 import { delivery } from './lasts.mjs';
 import { health, healthDetail, stats, targetTip, notIntegrated } from './health.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
@@ -781,7 +781,7 @@ function cardShort(b, c, { everyClass = false } = {}) {
 
 export function cmdNext(ctx) {
   if (!ctx.args.bool('check')) ctx.shortName();
-  const ci = ctx.args.bool('check') ? [] : [...followCiByHand(ctx), ...recordReached(ctx)];
+  const ci = ctx.args.bool('check') ? [] : [...followCiByHand(ctx), ...recordReached(ctx, null, { fetch: false })];
   const d = digest(ctx);
   if (ctx.args.bool('check')) {
     // setting the lead thread is a move of the session, not work of the board that a loop driven by next --check would wait on
@@ -803,7 +803,7 @@ function batchLine(ctx, x) {
   let state = x.state;
   if (x.state === 'back') state = `back: ${backReason(b, x)}`;
   if (x.state === 'reported') state = b.needsReview(x) ? 'reported, waits for a review' : `reported, ${heldText(ctx, x) ?? prText(b, x) ?? 'ready to land'}`;
-  if (x.state === 'landed') state = x.landed.result === 'show' ? `shown${x.landed.kept ? ` on the branch ${x.landed.kept}${x.sweep ? ' (removed)' : x.kept ? ` (kept by the ${x.kept.by === 'owner' ? 'owner' : 'lead'})` : ''}` : ''}` : x.landed.result === 'record' ? 'recorded' : x.landed.result === 'report' ? 'finished by its report' : `landed at ${short(x.landed.commit)}${x.reverting ? `, its revert waits for its pull request on ${x.reverting.branch}` : ''}`;
+  if (x.state === 'landed') state = x.landed.result === 'show' ? `shown${x.landed.kept ? ` on the branch ${x.landed.kept}${x.sweep ? ' (removed)' : x.kept ? ` (kept by the ${x.kept.by === 'owner' ? 'owner' : 'lead'})` : ''}` : ''}` : x.landed.result === 'record' ? 'recorded' : x.landed.result === 'report' ? 'finished by its report' : `landed at ${short(x.landed.commit)}${x.reverting ? (x.reverting.branch ? `, its revert waits for its pull request on ${x.reverting.branch}` : ', the push of its revert got no answer') : ''}`;
   if (b.isFreed(x)) state = freedState(b, x);
   else if (x.state === 'open' && checkoutWait(x)) state = `open, ${checkoutWait(x)}`;
   return `B${x.no} ${state} · cards ${cards} · worker ${x.worker}${x.area ? ` · area ${x.area}` : ''}`;
@@ -847,7 +847,7 @@ function logLines(ctx, batches, cards = []) {
 // a run of a check that reads the CI shows why the red CI run of its commit filed no card
 function noCardOfRun(ctx, run) {
   const b = ctx.board();
-  const branch = b.config.check(run.check)?.ci && pushBranch(b, run.repo ?? null);
+  const branch = b.config.check(run.check)?.ci && ciBranch(b, run.repo ?? null);
   const why = branch ? delivery(b, run.repo ?? null, branch).commits.get(run.commit)?.why : null;
   return why?.length ? ['no new card for the red CI run of this commit:', ...noCardText(why, ctx.m).map((x) => `  ${x}`)] : [];
 }
@@ -1811,7 +1811,7 @@ export function gate(ctx, tag) {
     lines.push(`debt: ${plural(debt.cards, 'card')}, ${plural(debt.lines, 'line')} (${ctx.m} review --debt)`);
   }
   const tip = targetTip(ctx);
-  const behind = deliversPr(b) ? behindRemote(ctx, tip) : null;
+  const behind = b.landsAtRemote() ? behindRemote(ctx, tip) : null;
   if (behind) {
     if (behind.note) lines.push(behind.note);
     if (behind.text) {

@@ -4,11 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile, makeRepo, wtOf } from '../board.mjs';
 import { Config, parseValue } from '../../lib/config.mjs';
-import { pushBranch } from '../../lib/pushes.mjs';
+import { ciBranch, pushBranch } from '../../lib/pushes.mjs';
 import { deliversPr } from '../../lib/batches.mjs';
 
 const words = ['--words', 'go'];
-const board = (raw) => ({ config: new Config(Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, { value: v }]))) });
+const board = (raw) => ({ config: new Config(Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, { value: v }]))), sharesCode: () => false, branchOf: () => 'main' });
 
 test('deliver and push.branch of a repository fall back to the board\'s, and a repository\'s own setting wins', () => {
   const pr = board({ deliver: 'pr', 'deliver.other': 'local', 'push.branch': 'next', 'push.branch.other': 'release' });
@@ -28,12 +28,16 @@ test('deliver and push.branch of a repository fall back to the board\'s, and a r
   assert.equal(board({ deliver: 'local' }).config.deliversAnyPr(), false);
   assert.equal(board({ deliver: 'local', 'deliver.remote': 'origin' }).config.deliversAnyPr(), false);
   assert.equal(board({ deliver: 'pr', 'deliver.other': null }).config.deliversAnyPr(), true);
+  const push = board({ deliver: 'push', 'deliver.other': 'local', 'push.branch': 'next' });
+  assert.deepEqual([deliversPr(push), pushBranch(push), ciBranch(push)], [false, null, 'main'], 'the CI read is that of the branch the landing goes onto');
+  assert.deepEqual([pushBranch(push, 'other'), ciBranch(push, 'other')], ['next', 'next']);
+  assert.equal(pushBranch({ ...push, sharesCode: () => true }, 'other'), null, 'a board whose machines share their code pushes to no CI branch');
   assert.equal(deliversPr(board({ deliver: 'pr', 'deliver.other': null }), 'other'), true, 'a cleared setting falls back to the board\'s');
 });
 
 test('deliver.<name> and push.branch.<name> take their values; none clears a repository\'s own setting', () => {
   assert.deepEqual(parseValue('deliver.other', 'pr'), { value: 'pr' });
-  assert.match(parseValue('deliver.other', 'remote').error, /^deliver\.other is one of local, pr$/);
+  assert.match(parseValue('deliver.other', 'remote').error, /^deliver\.other is one of local, push, pr$/);
   assert.deepEqual(parseValue('deliver.other', 'none'), { value: null });
   assert.deepEqual(parseValue('push.branch.other', 'release'), { value: 'release' });
   assert.match(parseValue('push.branch.other', 'bad..name').error, /^push\.branch\.other is the name of a branch/);

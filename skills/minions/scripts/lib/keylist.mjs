@@ -62,6 +62,8 @@ export function placeOf(ctx) {
   if (repo !== undefined) {
     const branch = b.branchOf(repo) ?? own;
     if (b.deliversPr(repo)) return withRemote(place, 'pull-request', b.config.get('deliver.remote'), branch);
+    // his words that send the work of the repository straight onto that branch are the leave for the list too
+    if (b.deliversPush(repo)) return { ...withRemote(place, 'direct', b.config.get('deliver.remote'), branch), leave: true };
     return onBranch(place, branch, [pickRemote(top), b.config.get('deliver.remote')]);
   }
   if (b.mode !== 'shared') return onBranch(place, own, [pickRemote(top)]);
@@ -281,7 +283,7 @@ function writeThere(ctx, place, decide) {
       const change = decide(list);
       if (!change) return { tip, commit: list.commit };
       if (place.way === 'pull-request') return propose(ctx, place, tip, change, deadline);
-      if (!isPresent(ctx.root) && !ctx.board().config.get('sync.push')) throw stopped('pushing for this board is not allowed', `do: ${ctx.cmd('set sync.push true --words "…"')}, then run the command again`);
+      if (!place.leave && !isPresent(ctx.root) && !ctx.board().config.get('sync.push')) throw stopped('pushing for this board is not allowed', `do: ${ctx.cmd('set sync.push true --words "…"')}, then run the command again`);
       if (late >= TRIES) throw cut('away', `another computer pushed ${branch} first ${TRIES} times in a row`);
       const commit = commitOn(place, tip, textOf(change.people), change.subject);
       const { came, why } = handOver(ctx, top, remote, branch, tip, commit, deadline);

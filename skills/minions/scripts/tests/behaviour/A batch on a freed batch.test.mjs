@@ -72,6 +72,7 @@ test('a batch freed after its pull request was merged is landed as it happened, 
   const code = path.join(e.base, 'code');
   git(code, 'fetch', '-q', one.shop, 'the-page-opens');
   git(code, 'merge', '-q', '--no-ff', '-m', 'the page opens', 'FETCH_HEAD');
+  git(code, 'push', '-q', path.join(e.base, 'code.git'), 'main');
   one.ok('sync');
   git(one.shop, 'fetch', '-q', 'origin');
   const early = e.run(['report', 'B2', '--done', 'all'], { cwd: upper });

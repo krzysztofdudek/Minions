@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { commitFile, git, withEnv } from '../board.mjs';
 import { POSIX, hook, quoted, unhook } from '../Say kit.mjs';
 import { ON_TRIAL, beaten } from '../Shared present kit.mjs';
-import { checkoutOf, shopsWithCard } from '../Two shops kit.mjs';
+import { checkoutOf, shopsWithCard, tipOf } from '../Two shops kit.mjs';
 
 const FREED = 'freed by two on \\S+ at \\S+, in the words "take it over"';
 const HIS = ['--why', 'it stands', '--words', 'take it over'];
@@ -11,7 +12,7 @@ const HIS = ['--why', 'it stands', '--words', 'take it over'];
 // a batch of these cards reported on the first machine, which lands it only when asked
 function reported(e, ...titles) {
   const shops = shopsWithCard(e);
-  const { one, two, card } = shops;
+  const { one, two, code, card } = shops;
   const more = titles.map((title) => e.card(title, '[see] it does', [], { cwd: one.dir }));
   one.ok('set', 'land.auto', 'false', '--words', 'I land it myself');
   one.ok('dispatch', ...[card, ...more].map(String));
@@ -19,10 +20,10 @@ function reported(e, ...titles) {
   commitFile(wt, 'opens.txt', 'it does\n', 'the door shuts');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   two.ok('sync');
-  const target = git(one.shop, 'rev-parse', 'main');
+  const target = tipOf(code);
   // a line of shell that holds while the target stands where it stood
-  const unmoved = `[ "$(env -u GIT_DIR -u GIT_QUARANTINE_PATH git -C ${quoted([one.shop])} rev-parse main)" = ${target} ]`;
-  return { ...shops, more, wt, target, unmoved, now: () => git(one.shop, 'rev-parse', '--short', 'main') };
+  const unmoved = `[ "$(env -u GIT_DIR -u GIT_QUARANTINE_PATH git -C ${quoted([code])} rev-parse main)" = ${target} ]`;
+  return { ...shops, more, wt, target, unmoved, now: () => git(code, 'rev-parse', '--short', 'main') };
 }
 
 // the same batch, whose landing moved the target and did not get into the record
@@ -31,7 +32,7 @@ function halfLanded(e, ...titles) {
   hook(s.origin, 'pre-receive', s.unmoved);
   const said = s.one.refused('land', 'B1');
   unhook(s.origin, 'pre-receive');
-  assert.notEqual(git(s.one.shop, 'rev-parse', 'main'), s.target);
+  assert.notEqual(tipOf(s.code), s.target);
   assert.match(said, new RegExp(`B1's work is on main at ${s.now()}, and its landing is not in the record yet: [^]*do: .*land B1`));
   s.two.ok('sync');
   return s;
@@ -92,4 +93,18 @@ test('a card dropped with his words after its work reached the target stays drop
   assert.match(said, new RegExp(`^card ${locks} was ${FREED}, .*and the card is finished by it$`, 'm'));
   two.ok('sync');
   for (const m of [one, two]) assert.deepEqual([card, locks].map((no) => m.card(no).column), ['dropped', 'checking'], m.name);
+}));
+
+test('a card freed while the push of its landing had got no answer is finished by that landing once the branch of the remote is seen to hold it', POSIX, withEnv(ON_TRIAL, (e) => {
+  const { one, two, code, card, target, now } = reported(e);
+  hook(code, 'post-receive', `mv ${quoted([code])} ${quoted([`${code}.away`])}\nkill -9 $PPID`);
+  one.refused('land', 'B1');
+  fs.renameSync(`${code}.away`, code);
+  unhook(code, 'post-receive');
+  assert.notEqual(tipOf(code), target, 'the push went in');
+  two.ok('sync');
+  two.ok('cancel', String(card), ...HIS);
+  assert.match(one.ok('sync'), new RegExp(`^card ${card} was ${FREED}, after the target had moved to ${now()}: `, 'm'));
+  two.ok('sync');
+  assert.deepEqual([one, two].map((m) => m.card(card).column), ['checking', 'checking']);
 }));

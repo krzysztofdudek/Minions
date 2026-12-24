@@ -33,7 +33,7 @@ test('a card that a machine carries with no batch is refused on another machine 
 test('show, the list of cards and next name for every card in work the person, the machine and since when on every machine, and its pull request once it has one', withEnv(ON_TRIAL, (e) => {
   const { one, two, card } = shopsWithCard(e);
   const [locks, rings] = ['The door locks', 'The door rings'].map((title) => e.card(title, '[see] it does', [], { cwd: one.dir }));
-  one.ok('set', 'deliver', 'pr', ...WORDS);
+  one.ok('set', 'deliver.shop', 'pr', ...WORDS);
   one.ok('dispatch', String(card));
   one.ok('carry', String(locks), ...CARRIED);
   two.ok('sync');
