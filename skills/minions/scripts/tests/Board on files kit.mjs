@@ -353,7 +353,7 @@ export function lookedAtInReview() {
     { ...owner, ...card, no: 1, title: 'the shop', plain: 'It sells.', criteria: [], kind: 'requirement', rank: 1 },
     { ...owner, ...card, no: 2, title: 'the page', plain: 'It shows the shop.', criteria: [{ text: 'reads well', by: 'see' }], kind: 'requirement', from_cards: ['m.2'], rank: 2 },
     { ...owner, ...card, no: 3, brings: [{ ref: 'm.3', criteria: [1] }], kind: 'task', from_cards: ['m.3'], rank: 3 },
-    { by: 'lead', do: 'batch.open', no: 1, cards: ['m.4'], prior: { 'm.4': null }, worker: 'w1', repo: 'shop', branch: 'page', base: from, worktree: '/w/page' },
+    { by: 'lead', do: 'batch.open', no: 1, cards: ['m.4'], worker: 'w1', repo: 'shop', branch: 'page', base: from, worktree: '/w/page' },
     { by: 'w1', do: 'batch.report', batch: 'm.5', carrier: 'w1', tip, cards: { 'm.4': { state: 'done' } }, commits: { 'm.4': [tip] } },
     { ...owner, do: 'later', items: ['merge:m.5'], until: { day: '2999-01-01' } },
     { by: 'engine', do: 'agent.start', no: 1, role: 'worker', ref: 'm.5', runner: 'cmd', pid: 41, attempt: 1 },

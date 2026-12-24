@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import { liveAgent } from './moves.mjs';
 import { reportInFlight, landingRuns } from './batches.mjs';
 import { landsAfter } from './turns.mjs';
-import { twinToCancel } from './state.mjs';
 import { threadChangedAt } from './runners.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { pidAlive } from './util.mjs';
@@ -46,16 +45,6 @@ function unlanded(ctx, b, nowMs) {
     out.push({ kind: 'unlanded', key: `unlanded:${x.id}`, ref: x.id, cards: [...x.active], since: at, what: `B${x.no} reported and not landed`, move: ctx.cmd(`land B${x.no}`) });
   }
   return out;
-}
-
-function twins(ctx, b) {
-  return b.twinBatches().map((t) => {
-    const later = [...t.batches].sort((x, y) => x.n - y.n).pop();
-    return {
-      kind: 'twin', key: `twin:${t.card.id}`, ref: t.card.id, cards: [t.card.id], since: later.at, what: `card ${t.card.no} in ${t.batches.map((x) => `B${x.no}`).join(' and ')} at once`,
-      move: ctx.cmd(`cancel B${twinToCancel(t).no} --why "…"`),
-    };
-  });
 }
 
 // a T3 thread that changed this recently is never silent, whatever agent.silent is set to
@@ -127,7 +116,7 @@ export function isCardWait(x) {
 // what waits with nobody holding it, the longest first: once it has waited wait.limit minutes, the watch sends it to the lead
 export function unheldWaits(ctx, nowMs = clockMs()) {
   const b = ctx.board();
-  const known = [...unlanded(ctx, b, nowMs), ...twins(ctx, b), ...silentAgents(ctx, b, nowMs)];
+  const known = [...unlanded(ctx, b, nowMs), ...silentAgents(ctx, b, nowMs)];
   return timed(b, [...known, ...unheldCards(ctx, b, known, nowMs)], nowMs);
 }
 

@@ -5,6 +5,7 @@
 //   tip              the write the board was read from
 //   lastBy(ms)       the number of the last act that is over by this moment
 //   acts()           every act before this board was read, the oldest first, as far as its line tells it (lines.mjs)
+//   writer(fact)     { person, machine } of the act that made a thing of another machine, which the board has by its fact (names.mjs), or null
 //   upTo(n)          { key, then }: the board after the act of this number, then() reading it, and a key that stays while the acts up to it do
 //   whole(thing, board)   a thing of which the board has only the line, whole as it was when it ended, read for that board
 //   brought          the texts of all that was asked whole, by the file each had
@@ -13,6 +14,7 @@
 import { filesOfWhole, readThing } from '../domain/board.mjs';
 import { fileOfLabel } from '../domain/leaving.mjs';
 import { actOf } from '../domain/lines.mjs';
+import { actIn } from '../domain/names.mjs';
 import { goneIn } from './act.mjs';
 
 // the file went with the newest write that changed it, unless the number is another thing's by now
@@ -28,6 +30,11 @@ export function pastOf({ store, tip, boardAt, boardWith }) {
     brought,
     lastBy: (ms) => lines().reduce((n, line) => (Date.parse(line.at) + 1000 <= ms ? Math.max(n, line.n) : n), 0),
     acts: () => lines().map(actOf),
+    writer(fact) {
+      const { at, n } = actIn(fact);
+      const line = lines().find((one) => one.n === n && one.at === at);
+      return line ? { person: line.person, machine: line.machine } : null;
+    },
     upTo(n) {
       const last = lines().findLast((line) => line.n <= n);
       // an act may stand in two writes, and the board after it is that of the second
