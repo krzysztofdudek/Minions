@@ -30,6 +30,18 @@ if (/still fails/.test(r.stdout + r.stderr)) {
 `;
 
 const workers = (e) => agents(e).filter((a) => a.role === 'worker').length;
+// to whom each question was ever asked, the oldest first, each read by its number
+function everAsked(e) {
+  const asked = [];
+  for (let no = 1; ; no++) {
+    const r = e.run(['show', `Q${no}`, '--json']);
+    if (r.code) {
+      assert.match(r.err, new RegExp(`there is no question Q${no}`));
+      return asked;
+    }
+    asked.push(JSON.parse(r.out).to);
+  }
+}
 const answerAll = (e) => {
   for (const q of questions(e).filter((x) => !x.answered && x.to === 'lead')) e.ok(['answer', q.label, 'the recorded red counts']);
 };
@@ -51,7 +63,7 @@ test("A worker's stuck report, also a second one on another question, reaches th
   e.ok(['answer', 'Q1', 'postgres']);
   tick(e);
   await settle(e);
-  assert.deepEqual(questions(e).map((q) => q.to), ['lead', 'lead'], 'the second stop went to the lead too');
+  assert.deepEqual(everAsked(e), ['lead', 'lead'], 'the second stop went to the lead too');
   assert.match(matters(e).find((m) => m.kind === 'stuck').line, new RegExp(`^Q2 to the lead, from worker w1 of B1 stopped on card ${c1}: "which index`), 'the lead sees the second stop');
   assert.equal(e.thing(c1).blocked, true, 'the lead holds it until it answers, as after the first stop');
   e.ok(['answer', 'Q2', 'by id']);
@@ -59,7 +71,7 @@ test("A worker's stuck report, also a second one on another question, reaches th
   await settle(e);
   tick(e);
   assert.equal(e.thing(c1).column, 'done');
-  assert.deepEqual(questions(e).map((q) => q.to), ['lead', 'lead'], 'no question went to the owner');
+  assert.deepEqual(everAsked(e), ['lead', 'lead'], 'no question went to the owner');
 }));
 
 test("a card whose worker stops again on the same question goes to the lead each time, and only a question of the owner's holds it", withEnv({}, async (e) => {
@@ -95,13 +107,13 @@ test('after the owner accepts the proof the card lands, and no worker asks about
   await settle(e);
   assert.equal(workers(e), before, 'his question holds the card: no worker starts');
   e.ok(['answer', `Q${q}`, '--pick', '1', '--words', 'accept it']);
-  const asked = questions(e).length;
+  const asked = everAsked(e).length;
   for (let i = 0; i < 4 && !landings(e).length; i++) {
     tick(e);
     await settle(e);
   }
   assert.equal(landings(e).length, 1, 'the card landed');
   assert.match(e.ok(['show', String(c1)]), /\bdone\b/);
-  assert.equal(questions(e).length, asked, 'no worker asked again');
+  assert.equal(everAsked(e).length, asked, 'no worker asked again');
   assert.equal(workers(e), before + 1);
 }));

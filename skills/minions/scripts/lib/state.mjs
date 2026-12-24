@@ -503,10 +503,11 @@ export class Board {
     }));
   }
 
-  // what shaped the plan after the act numbered `upTo`: the last such act on each card
+  // what shaped the plan after the act numbered `upTo`: the last such act on each card, and late: the cards that an act of an earlier day shaped, which came since
   shapedSince(upTo) {
     const last = new Map();
     const agreed = new Set();
+    const late = new Set();
     let lastTag = null;
     const working = new Map();
     for (const e of this.acts()) {
@@ -517,11 +518,15 @@ export class Board {
       else if (e.do === 'card.edit') work ||= !!working.get(e.card)?.has(e.by);
       if (e.n <= upTo || !SHAPING.includes(e.do) || work) continue;
       const ids = touched(e);
+      if (!this.isSince(e)) {
+        for (const id of ids ?? []) late.add(id);
+        continue;
+      }
       if (!ids) lastTag = e;
       else for (const id of ids) last.set(id, e);
       if (e.do === 'card.agree') for (const id of e.cards ?? []) agreed.add(id);
     }
-    return { last, agreed, lastTag };
+    return { last, agreed, lastTag, late };
   }
 
   // the board as it stood after the act numbered `upTo`: the key stays while the acts up to it do, and `then` folds them
@@ -557,11 +562,18 @@ export class Board {
     return this;
   }
 
-  // a record's time holds whole seconds, so an event in the same second as the moment counts as after it
+  // Whether something is of a moment or later, by its own time and never by its number: an act that waited on a machine out of reach keeps its time, and gets its
+  // number when it is sent. A record's time holds whole seconds, so what is of the same second as the moment counts as after it.
+  isSince(thing, { at } = this.since) {
+    return Date.parse(thing.at) + 1000 > Date.parse(at);
+  }
+
+  // n: the number of the last act before the first one since that moment
   sinceAt(ms) {
-    let n = this.past?.lastBy(ms) ?? 0;
-    for (const e of this.events) if (Date.parse(e.at) + 1000 <= ms && e.n > n) n = e.n;
-    return { n, at: new Date(ms).toISOString() };
+    const since = { at: new Date(ms).toISOString() };
+    const acts = this.acts();
+    const first = acts.reduce((n, e) => (e.n < n && this.isSince(e, since) ? e.n : n), Infinity);
+    return { n: acts.reduce((n, e) => (e.n < first && e.n > n ? e.n : n), 0), ...since };
   }
 
   // a longer question asked while the record is read: what it works out on the way is kept until it is answered
@@ -2404,8 +2416,8 @@ export class Board {
     return this.decisionsAbout(card).filter((d) => d.n > card.docN && this.decisionInForce(d));
   }
 
-  agentDecisionsSince(n = 0) {
-    return [...this.decisions.values()].filter((d) => d.n > n && d.by !== 'owner' && this.decisionInForce(d) && !this.decisionReach(d).once);
+  agentDecisionsSince(since) {
+    return [...this.decisions.values()].filter((d) => this.isSince(d, since) && d.by !== 'owner' && this.decisionInForce(d) && !this.decisionReach(d).once);
   }
 
   overlaps(d1, d2) {
@@ -2894,9 +2906,9 @@ export class Board {
   }
 
   // each sentence of his since a moment, once however often it was recorded and whatever came between: what was done with its acts, the cards and prunings they covered, and how and when it was last recorded
-  ownerSentences(sinceN = 0) {
+  ownerSentences(since) {
     const out = new Map();
-    for (const e of this.ownerActsSince(sinceN)) {
+    for (const e of this.ownerActsSince(since)) {
       const words = e.words ?? null;
       if (!out.has(words)) out.set(words, { words, what: [], via: null, at: null, n: 0, covered: new Set() });
       const s = out.get(words);
@@ -2910,8 +2922,8 @@ export class Board {
   }
 
   // the acts of the owner since a moment, each as one act: what the owner's words list and the count of Health count
-  ownerActsSince(sinceN = 0) {
-    return this.ownerActs.filter((e) => e.n > sinceN);
+  ownerActsSince(since) {
+    return this.ownerActs.filter((e) => this.isSince(e, since));
   }
 
   // the cards and prunings one act of the owner covered, by their labels

@@ -36,6 +36,7 @@ import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
 import { aboutFinished, aboutOf, answerArgs, cardsAbout, cardsHeld, namesNothing, ruleGrounds, saidOrShown, thingsOf, thingsText, wentOnWith } from './about.mjs';
+import { namedOn } from './ending.mjs';
 import { decisionLine, laterTarget, showTag, untaggedNote, endedRuleLines } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
@@ -2962,7 +2963,7 @@ function ownerQuestionPointedAt(ctx, q, text) {
   const m = /^asked the owner:?\s*Q(\d+)\.?$/i.exec(String(text).trim());
   if (!m) return null;
   const b = ctx.board();
-  const to = b.find('question', Number(m[1]));
+  const to = namedOn(b, `Q${m[1]}`)?.thing;
   if (to?.to === 'owner' && b.awaitsAnswer(to)) return to;
   const why = !to ? `there is no Q${m[1]}` : to.to !== 'owner' ? `Q${to.no} is asked to ${askedTo(to)}` : to.answer ? `Q${to.no} is answered: "${cut(to.answer.text, 80)}"` : `Q${to.no} is withdrawn: ${b.withdrawnOf(to).why}`;
   throw new Refusal(`Q${q.no} is passed only to an open question to the owner, and ${why}; nothing is recorded`, ctx.cmd(answerArgs(b, q, { text: to?.to === 'owner' && to.answer ? to.answer.text : '<your answer>' })));

@@ -122,7 +122,7 @@ export const writeBoard = (board, wholes = null) => writeAsItStands(board, throw
 
 // what a board asks of its history where no store holds one: the things that ended, each as it stood in the last file it had
 const historyOf = (wholes) => ({
-  lastBy: () => 0,
+  acts: () => [],
   brought: new Map(),
   whole(thing, board) {
     const name = [...wholes.keys()].findLast((file) => file.endsWith('.json') && JSON.parse(wholes.get(file)).id === thing.id);
