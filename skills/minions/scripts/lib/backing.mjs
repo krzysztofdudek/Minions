@@ -1,7 +1,7 @@
 import { cut, plural } from './util.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { brokenAt } from './bring.mjs';
-import { changesProduct, isMatter, criteriaNamed, unbacked } from './door.mjs';
+import { changesProduct, isMatter, criteriaNamed } from './door.mjs';
 import { namedGroups } from './named.mjs';
 import { FIX_PRIORITY, agreedRequirement } from './state.mjs';
 import { delivery, resultKey } from './lasts.mjs';
@@ -66,16 +66,8 @@ export const sameTest = (a, b) => meets(a, b) || meets(b, a);
 
 export const waitsAsFinding = (b, card) => !!card.finding && !card.accepted && b.column(card) === 'ideas';
 
-// the criterion of an agreed requirement that both names the result and is named by the card itself, on a card the door lets through
-function namedBacker(b, card, backers) {
-  if (changesProduct(b) && unbacked(b, card)) return null;
-  const named = new Set(criteriaNamed(card.brings));
-  if (card.breaks) named.add(`${card.breaks.ref}.${card.breaks.criterion}`);
-  return backers.find((x) => x.card.kind === 'requirement' && agreedRequirement(x.card) && named.has(`${x.card.id}.${x.index + 1}`)) ?? null;
-}
-
-// a waiting finding holds no result that an agreed requirement it does not name asks for: nobody may work it, so the result gets a card of its own
-const standsAside = (b, card, backers) => waitsAsFinding(b, card) && backers.some((x) => x.card.kind === 'requirement' && agreedRequirement(x.card)) && !namedBacker(b, card, backers);
+// a waiting finding holds no result an agreed requirement asks for: nobody may work it, so the result gets a card of its own
+const standsAside = (b, card, backers) => waitsAsFinding(b, card) && backers.some((x) => x.card.kind === 'requirement' && agreedRequirement(x.card));
 
 // The work a red result holds up: what is Ready or in work in its repository and whose landing runs the failed check, or, where no configured
 // check says (a CI run), names a failed test. A repair of a red result is not held work.
@@ -104,19 +96,25 @@ export function gainTags(ctx, card, tags) {
   ctx.append([{ do: 'card.edit', card: now.id, set: { tags: [...new Set([...now.tags, ...tags])] }, gained: true }]);
 }
 
-// a red result is mended by somebody: the open defect an agent filed for it leaves the list of findings and enters Ready, with what a defect the tool files would carry
-function letHeldIn(ctx, { test, card }, common) {
+// a waiting finding that shows the result and says nothing the result does not: the same fault told twice
+function saysNoMore(b, card, test, repo) {
+  if (!waitsAsFinding(b, card) || !card.redTest || !sameTest(card.redTest.test, test.name) || !b.sameRepo(card.repo, repo)) return false;
+  if (card.why || card.doc || card.beyond || card.argues || card.stops || card.seen || card.for || card.about.length || card.probes.length || card.refs.length || card.needs.length || card.findings?.length) return false;
+  const asked = new Set(test.backers.filter((x) => x.card.kind === 'requirement' && agreedRequirement(x.card)).map((x) => `${x.card.id}.${x.index + 1}`));
+  const named = [...criteriaNamed(card.brings), ...(card.breaks ? [`${card.breaks.ref}.${card.breaks.criterion}`] : [])];
+  return !!named.length && named.every((key) => asked.has(key));
+}
+
+// each such finding is joined to the open defect of the result, as a second finding of an open defect is, and leaves the list of findings
+function joinWaiting(ctx, test, defect, repo) {
   const b = ctx.board();
-  const now = b.cards.get(card.id);
-  const backer = waitsAsFinding(b, now) ? namedBacker(b, now, test.backers ?? []) : null;
-  if (!backer) return;
-  const broken = Number.isInteger(now.breaks?.criterion) ? [] : [{ do: 'card.under', card: now.id, on: backer.card.id, criterion: backer.index + 1, quote: backer.card.criteria[backer.index].text }];
-  ctx.append([
-    ...broken,
-    { do: 'card.edit', card: now.id, set: { tags: [...new Set([...now.tags, ...common.tags])] } },
-    ...(common.priority == null ? [] : [{ do: 'card.priority', card: now.id, priority: common.priority, rank: b.minRank() - 1 }]),
-    { do: 'card.accept', cards: [now.id], under: true },
-  ]);
+  if (waitsAsFinding(b, b.cards.get(defect.id))) return;
+  for (const c of [...b.cards.values()].filter((x) => x.id !== defect.id && saysNoMore(b, x, test, repo))) {
+    ctx.append([
+      { do: 'card.finding', card: defect.id, title: ctx.board().cards.get(c.id).title, plain: c.plain ?? null, why: null, kind: c.kind, from: c.id },
+      { do: 'card.mark', cards: [c.id], state: 'dropped', why: `the same fault as card ${defect.no}, the defect of the red result: it is joined to it` },
+    ]);
+  }
 }
 
 function backersText(backers) {
@@ -179,11 +177,12 @@ export function sortRedTests(b, tests, { repo = null } = {}) {
 export function fileTestCards(ctx, tests, opts) {
   return testCardSpecs(ctx.board(), tests, opts).map((x) => {
     if (x.card) {
-      letHeldIn(ctx, x, opts.common);
+      joinWaiting(ctx, x.test, x.card, opts.repo ?? null);
       gainTags(ctx, x.card, opts.common.tags);
       return { test: x.test, card: x.card, filed: false };
     }
     const [res] = fileCards(ctx, [x.spec], { silent: true, titleLine: true });
+    joinWaiting(ctx, x.test, res.card, opts.repo ?? null);
     return { test: x.test, card: res.card, filed: true };
   });
 }
@@ -217,7 +216,10 @@ export function openResultCard(b, name, check, repo, backers = []) {
 function checkResults(b, run, { repo = null, check }) {
   const listed = redTests(b, run, { repo });
   const results = listed.some((t) => t.outcome === 'failed') ? listed : [{ name: check, outcome: 'failed' }, ...listed];
-  return results.map((t) => ({ ...t, backers: resultBackers(b, t.name, { repo, check }), held: openResultCard(b, t.name, check, repo) }));
+  return results.map((t) => {
+    const backers = resultBackers(b, t.name, { repo, check });
+    return { ...t, backers, held: openResultCard(b, t.name, check, repo, backers) };
+  });
 }
 
 const unfiled = (results) => results.filter((t) => !t.backers.length && !t.held).map((t) => t.name);
@@ -229,7 +231,7 @@ export function fileResults(ctx, results, { check, common }) {
     const c = common(t);
     const held = openResultCard(ctx.board(), t.name, check, c.repo ?? null, t.backers);
     if (held) {
-      letHeldIn(ctx, { test: t, card: held }, c);
+      joinWaiting(ctx, t, held, c.repo ?? null);
       gainTags(ctx, held, c.tags);
       out.push({ test: t, card: held, filed: false });
       continue;
@@ -237,6 +239,7 @@ export function fileResults(ctx, results, { check, common }) {
     if (!t.backers.length) continue;
     const redTest = { test: t.name, check, ...(t.outcome === 'missing' ? { gone: true } : {}) };
     const [res] = fileCards(ctx, [namingSpec(ctx.board(), t.backers, redTest, c)], { silent: true, titleLine: true });
+    joinWaiting(ctx, t, res.card, c.repo ?? null);
     out.push({ test: t, card: res.card, filed: true });
   }
   return out;

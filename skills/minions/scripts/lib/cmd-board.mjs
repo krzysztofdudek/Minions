@@ -935,7 +935,6 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       const at = inputs.indexOf(inp);
       throw new Refusal(`${inputs.length > 1 ? `card ${at + 1} of the list: ` : ''}a card filed done is blocked by: ${HELD}: filing it done is refused; ${at ? 'the cards before it are filed' : 'nothing is recorded'}`, `do: ${brings ? 'name a criterion of an agreed requirement (--under <requirement>.<n>)' : 'file it under the requirement it builds or keeps (--from <requirement>)'}, or as a register entry for something outside the product (--result record), then ${ctx.retry()}`);
     }
-    if (inp.done && bareMatter({ kind: ev.kind, for: forWho, result: res.result, criteria })) ctx.requireConsole('closing a matter with no criterion as it is filed');
     if (held) ev.unbacked = true;
     if ((inp.finding || (matter && !ctx.isOwner)) && !held && !inp.done) letFindingIn(ctx, ev, inp);
     const items = [ev];
@@ -943,7 +942,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
     for (const c of inp.with ?? []) items.push((prev) => ({ do: 'card.edit', card: c.id, set: { from_cards: [...new Set([...c.from_cards, prev[0].id])], ...namesToo(c, prev[0].id) } }));
     if (inp.with?.length) items.push((prev) => ({ do: 'change', no: NEXT, what: 'new', on: prev[0].id, cards: inp.with.map((c) => c.id), summary: `the new requirement "${cut(ev.title, 60)}"`, ...(ctx.isOwner && !ev.criteria?.length ? { held: true } : {}), owner: true }));
     if (inp.inChange) items.push((prev) => ({ do: 'change.part', change: inp.inChange.id, part: { what: 'new', on: prev[0].id } }));
-    if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(inp.by ? { by: inp.by } : {}) }));
+    if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(matter ? { register: true } : {}), ...(inp.by ? { by: inp.by } : {}) }));
     if (attach) items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, run: attach.run.id, filed: true }));
     if (deferred || waiting) items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, filed: true }));
     const reading = inp.with?.length ? readingAgainKeys(ctx.board()) : null;
@@ -1144,20 +1143,15 @@ function filesFinding(ctx, inp) {
   return !ctx.isOwner && !inp.done && (!ctx.isSession || !!inp.remark);
 }
 
-// a rule's by: matches an agent only under the name the engine or the tool gave it: an agent it raised that files under another name, or a caller
-// it did not raise that takes the name of one of its agents (r9, w3), is matched by no by:; a session beside the board keeps the name it files under
+// a rule's by: matches only a name the tool gave: the agent it raised, known by what the engine set or by its checkout, and its own words for the
+// session that leads the board and for its engine. A name a caller gives itself is matched by no by:
 function selfNamed(ctx, inp) {
   if (inp.by) return false;
   const by = ctx.who.by;
-  if (['owner', 'lead', 'console', 'engine'].includes(by)) return false;
   const named = ctx.toolNamedAgent();
   if (named) return named !== by;
-  const b = ctx.board();
-  return AGENT_NAME.test(by) || [...b.batches.values()].some((x) => x.workers.includes(by)) || [...b.reviews.values()].some((r) => r.reviewer === by);
+  return !(['owner', 'lead'].includes(by) || (by === 'engine' && ctx.command === 'engine'));
 }
-
-// the forms of the names the tool gives its agents: workers and their batches, reviewers and their reviews, agents and lead calls
-const AGENT_NAME = /^(w\d+(-\d+)?|B\d+|r\d+|V\d+|A\d+|L\d+)$/;
 
 export function letInLine(b, c) {
   return `card ${c.no} is a finding that ${b.label(c.accepted.decision)}, a rule of the owner's, takes into ${b.column(c)}`;
@@ -1217,6 +1211,7 @@ export function addCards(ctx, shape = () => {}) {
     parseCriteria(ctx, inp.criteria, false);
   });
   shape(ctx, inputs, { list });
+  if (inputs.some((inp) => inp.done)) ctx.requireConsole('filing a card as done');
   // a requirement brought with a change on its way is agreed by the yes on the change, so its words only file it
   if (a.has('words') && !a.has('file') && a.pos[0] !== '-' && !a.has('with') && !a.has('in')) inputs[0].acceptNow = true;
   if (a.has('with')) {
