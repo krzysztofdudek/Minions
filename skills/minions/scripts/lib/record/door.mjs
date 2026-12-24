@@ -24,6 +24,8 @@ import { clashes, endedAs, firstOf, isOnce, madeAgain, saidOf } from './domain/c
 import { withWholes, writeBoard } from './domain/board.mjs';
 import { gitRemote } from './adapters/remote/git.mjs';
 
+export { homeOf, isOfMachine } from './domain/settings.mjs';
+
 const local = (root, ...parts) => path.join(root, REC, 'local', ...parts);
 const waitingFile = (root, id) => local(root, 'waiting', `${id}.json`);
 const asideFile = (root) => local(root, 'aside.json');
@@ -324,7 +326,24 @@ export function sharedRecord(root, hands) {
     return { ...said, here, took, written: said.tip ? written : [], met, nothing: said.refused === '', before: from, there, remote: remote.name, missing: remote.missing, renumbered: [...renumbered.values()].flat() };
   }
 
+  // What only this machine holds is written beside the record and nothing of it is sent. Each state kept here takes it, so that an act that waits, done again
+  // on what others wrote, goes on from a state that has it.
+  function keep(events) {
+    const tip = held.tip();
+    const state = stateAt(tip);
+    const { own } = writeBoard(goOn(boardOf(state), events, null));
+    const changed = [...own].filter(([name, text]) => state.own.get(name) !== text);
+    const after = new Map([...state.own, ...changed]);
+    writeJson(ownFile(root, tip), Object.fromEntries(after));
+    for (const name of namesIn(local(root, 'own'))) {
+      const file = local(root, 'own', name);
+      writeJson(file, { ...readJson(file, {}), ...Object.fromEntries(changed) });
+    }
+    hands.keep({ ...state, own: after });
+  }
+
   return {
+    keep,
     run,
     // looks at the place alone, so that nobody on this machine waits for a place that is slow to answer; the act or the look that follows goes by what it saw
     ask({ fresh = false } = {}) {

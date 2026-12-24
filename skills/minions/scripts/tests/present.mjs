@@ -226,6 +226,7 @@ await handKeeper((door) => {
     before,
     read: readPresent,
     goOn,
+    keep: (root, events) => sharedOf(root).keep(events),
     append,
     forget: (root) => texts.delete(root),
     // the folder in which a file changes with every write

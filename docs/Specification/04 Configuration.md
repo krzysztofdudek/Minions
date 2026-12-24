@@ -3,6 +3,12 @@
 Configuration is the fold of `config` events over these defaults.
 `minions config` prints the effective values; for `worktrees` it prints the value in force, and when `MINIONS_WORKTREES` set it, it says so (`config --json` then carries `worktrees.from`).
 
+Every setting has one home, told by its key, and there is no overlay and no flag. What decides whether work is good enough is the board's and goes to every machine of it. What says how one computer runs agents is that machine's own: it is written beside the record, under `.minions/local/`, no act about it is sent, and each clone sets it for itself.
+
+Kept by each machine: `runner.*`, `agents.*`, `models.*`, `budget.*`, `engine.tags`, `engine.gap`, `wip`, `credit.pause`, `agent.silent`, `lead.silent`, `shell`, `worktrees`, `dispatch.bring`, `probes.container`, `sift.cmd`, `sift.timeout`, `surface.cmd`, `remote.pause`, `remote.timeout`, `sync.timeout`, `log.days`.
+
+Every other key is kept by the board. `set` writes a key into its home and says which (`kept by this machine` or `kept by the board`), and `config` shows each key with its home (`config --json` carries `homes`). A new machine of a shared board has no runner, so `engine on` refuses there with the command that sets one. Who may set a key does not depend on its home (4.1).
+
 | Key | Default | Meaning |
 |---|---|---|
 | `target` | branch checked out at `init` | branch that work lands on |

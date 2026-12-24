@@ -6,6 +6,12 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 
 `minions config` prints every setting in force. `minions set <key> <value>` changes one, and `none` clears one that has no default. Anyone sets the pace of work (`wip`, `batch.max`, `attempts`, `rounds`, `stale`, `engine.gap`, `remote.pause`, `pr.open`, `pr.visit`, `pr.visit.max`) and `product`, without his words. Every other key takes his words (`--words "<his words>"`), from the console as from anyone, and nothing is recorded without them; an agent of the board is refused. When the words you give are those of a rule in force, the answer names the rule. When he asks for a change, show him the line you would run and use his words; never set a key to get past a refusal. A key the tool no longer has is refused with the reason.
 
+Every setting has one home, told by its key. What decides whether work is good enough is the board's and holds on every machine of it. What says how one computer runs agents is that machine's own: it is never sent, and each clone sets it for itself.
+
+Kept by each machine: `runner.*`, `agents.*`, `models.*`, `budget.*`, `engine.tags`, `engine.gap`, `wip`, `credit.pause`, `agent.silent`, `lead.silent`, `shell`, `worktrees`, `dispatch.bring`, `probes.container`, `sift.cmd`, `sift.timeout`, `surface.cmd`, `remote.pause`, `remote.timeout`, `sync.timeout`, `log.days`.
+
+Every other key is kept by the board. `set` writes a key into its home and says which, and `config` shows each key with its home. A new machine of a shared board has no runner yet, so `engine on` refuses there and names the command that sets one. Who may set a key does not depend on its home.
+
 In the keys below, `<name>` is a check's name or the name `repo add` gave a repository, `<role>` is `worker` or `reviewer`, `<class>` is `routine`, `standard` or `critical`, and `<difficulty>` is `mechanical`, `ordinary`, `hard` or `hardest`. Times are in minutes unless the line says seconds.
 
 ### Where work goes, and who may put it there

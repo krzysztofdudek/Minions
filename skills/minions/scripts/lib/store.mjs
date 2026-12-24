@@ -720,7 +720,9 @@ function appendWhole(file, events) {
 
 // `draft`: the entries of one act so far, which stand nowhere yet. What is built comes after them and is written nowhere either. `here`: on a shared board of the new
 // form the act goes out with the next look and not now, for a program that must not wait for the remote.
-export function appendWith(root, who, build, env = process.env, { dry = false, judge, held = null, draft = null, here = false } = {}) {
+// ofMachine: the act sets only keys this machine holds, which a shared board of the new form writes beside its record and never sends
+export function appendWith(root, who, build, env = process.env, { dry = false, judge, held = null, draft = null, here = false, ofMachine = false } = {}) {
+  if (ofMachine && !dry && !draft && isPresent(root) && sharedLoop(root)) return withRecordLock(root, () => keepOfMachine(root, who, build, env));
   if (!dry && !draft && !here) askFirst(root);
   return withRecordLock(root, () => (isPresent(root) ? appendPresent : appendEvents)(root, who, build, env, { dry, judge, held, draft, here }));
 }
@@ -832,6 +834,18 @@ function appendPresent(root, who, build, env, { dry, judge, held, draft, here })
   hear(root, written.said);
   if (written.length) noteWriter(root);
   return shared && !written.length ? [] : planned;
+}
+
+function keepOfMachine(root, who, build, env) {
+  const keeper = presentKeeper(root);
+  const board = keeper.read(root);
+  refuseClosed(board.closed);
+  const items = build(() => board) ?? [];
+  if (items.length && !board.n) throw unsyncedClone(root);
+  const writer = writerId(root);
+  const written = stamped(items, who, env, { writer, n: board.n, seq: Math.max(draftedSeq(root), board.n), numbers: numbersOf(board) });
+  keeper.keep(root, written);
+  return written;
 }
 
 function appendEvents(root, who, build, env, { dry, judge, held, draft }) {
