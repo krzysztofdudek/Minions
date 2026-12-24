@@ -176,13 +176,15 @@ const untaken = (b) => [...b.questions.values()].filter((q) => leftToDo(b, q).in
 // With no lead thread nothing brings his answers to whoever leads the board: they have heard one once `next` showed it to them, or once they act on what it is about.
 // A question that a lead thread of another machine asked waits for that thread, as long as another machine has one. acts: the entries of an act, none for what `next` showed
 export function heardBy(ctx, acts = null) {
-  if (leadThread(ctx) || !(ctx.isSession || ['lead', 'console'].includes(ctx.who.via)) || ctx.agentHere()) return [];
+  if (leadThread(ctx) || !(ctx.isSession || ['lead', 'console'].includes(ctx.who.via))) return [];
   const b = ctx.board();
+  const left = untaken(b);
+  if (!left.length || ctx.agentHere()) return [];
   const named = new Set(acts?.flatMap((e) => [e.card, e.question, e.from, e.on, ...(Array.isArray(e.cards) ? e.cards : [])]).filter(Boolean));
   const met = (q) => named.has(q.id) || [...named].some((id) => b.cards.has(id) && isAbout(b, q, b.cards.get(id)));
   const mine = writerId(ctx.root);
   const elsewhere = [...b.leadThreads.keys()].some((writer) => writer !== mine);
-  return untaken(b).filter((q) => !(elsewhere && b.waits.get(q.id)?.asks) && (!acts || met(q))).map((q) => ({ do: 'answer.taken', by: 'minions', question: q.id, answer: q.answer.id }));
+  return left.filter((q) => !(elsewhere && b.waits.get(q.id)?.asks) && (!acts || met(q))).map((q) => ({ do: 'answer.taken', by: 'minions', question: q.id, answer: q.answer.id }));
 }
 
 export function answerEvents(ctx) {
