@@ -71,7 +71,7 @@ Two clones can propose the same number.
 The fold keeps the number for the entity that comes first in fold order and marks the other as a duplicate.
 While a duplicate exists every command prints one warning line, a label resolves to the first entity, and `minions renumber` appends `renumber` events that give each later entity the next free number.
 
-Numbers on a shared record (3.1), of cards and of every other numbered kind, come from one clone only, the one that drives the board: the writer of the last `engine` event that names a machine, else the writer of `init`.
+Numbers on a shared record (3.1), of cards and of every other numbered kind, come from one clone only, the one that drives the board: the writer of the last `engine` event that names a machine (`engine on` on a shared record of entries), else the writer of `init`.
 When the board moves to another clone, the clone that numbered so far hands the numbering over at its next sync (`numbers.hand`); until then the new one files labels.
 When that clone will not sync again, the session that leads the board takes the numbering on the new one with `minions renumber --take` (`numbers.take`, with the machine): from then on that clone numbers, and gives its waiting labels their numbers at once.
 A number the old clone gave before it saw the take can then meet one given by the new clone; the board shows it as a duplicate.
@@ -161,7 +161,7 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `numbers.hand` | `engine`, `to` (the clone that numbered hands the numbering to the one that drives now, 3.3) |
 | `numbers.take` | `machine`, `from` (owner only: this clone gives the numbers from now on, 3.3) |
 | `fine` | `label` (the owner looked at a protection change and it is fine) |
-| `engine` | `on`, `machine` (the name of the machine that turned it on, 10.1.1); off: `why` (one line); an off entry on an engine already off changes nothing of since when, who or why |
+| `engine` | `on`; off: `why` (one line); an off entry on an engine already off changes nothing of since when, who or why. On a record that holds only what stands it is written beside the record and is never sent (10.1.1); on a shared record of entries it carries `machine`, the name of the machine that takes over the numbering (3.3) |
 | `agent.start` | `no`, `role` (`worker`, `reviewer`, or `visit`: a caretaking visit of a batch's pull request, 7.7.1 item 10), `ref` (batch or review), `runner`, `model`, `pid`, `attempt` |
 | `agent.end` | `agent`, `state` (`done`, `failed`, `lost`, `timeout`, `limit`, `gap`, `remote`), `exit`, `secs`, `usage` (`{input, output, cost}` when the runner reports it), `limit` (with `limit`: what the platform printed, from the match on), `gap` (with `gap`: `{from, to}`, 11.4) |
 | `remote.down` | `repo`, `remote`, `said` (git's first line), `batch` (the batch whose landing it stopped) (11.4) |

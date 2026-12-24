@@ -10,7 +10,7 @@ With the engine on (`minions engine on`), the machine's hub (`minions hub`) runs
 
 1. His words set the runner: `minions runner preset t3-workflow --words "…"`. It is refused while T3's workflows are off, and says how to turn them on: ask him to, and go on with other work meanwhile.
 2. `minions runner test worker` starts one short trial agent and prints what came back. When it does not answer `ready`, do not turn the engine on: tell him in one line what it printed, and `minions runner` shows what is set.
-3. `minions next` prints `engine tags:`. When the work he wants done is not on that list, his words put it there: `minions set engine.tags "<tags>" --words "…"`. An empty list starts almost nothing ([The settings](<The settings.md>) under `engine.tags`).
+3. `minions next` prints `engine tags:`, those of this machine: each machine of a shared board sets its own and turns its own engine on. When the work he wants done is not on that list, his words put it there: `minions set engine.tags "<tags>" --words "…"`. An empty list starts almost nothing ([The settings](<The settings.md>) under `engine.tags`).
 4. A landing check is set (`minions config`). Without one, work lands unverified by a machine: ask him for one (`minions set checks.fast.cmd "<command>" --words "…"`) before you turn the engine on.
 
 **When `minions hub` runs on this machine** (`minions hub --status`), it drives every board whose engine is on: `minions engine on --words "<his words>"` is all, and you start nothing. When `--status` does not name this board, tell the hub where it lies: `minions hub find add "<project folder>"`. Within a few seconds `minions hub --status` says the hub drives it, and `minions next` says the engine is on and what it starts next.
