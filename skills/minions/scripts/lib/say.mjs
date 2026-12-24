@@ -11,7 +11,7 @@ import { Ctx } from './context.mjs';
 import { parseLabel } from './ids.mjs';
 import { git } from './git.mjs';
 import { momentOf } from './question-form.mjs';
-import { asksOf, bearerOf, cardMark, questionItem, waitOf } from './shown.mjs';
+import { asksOf, bearerOf, cardMark, NOT_HERE, questionItem, waitOf } from './shown.mjs';
 import { appendDraft, boardBefore, withRecordLock } from './store.mjs';
 import { writeAtRemote } from './sync.mjs';
 import { leadOf } from './watch.mjs';
@@ -238,6 +238,7 @@ function refusalOfThing(ctx, call) {
   const waits = waitingNow(ctx, b, x);
   if (!waits) return no('gone', `${call.item} waits for nothing any more`, { instead: null });
   if (waits.print !== call.print) return no('changed', `${call.item} reads otherwise than in this print`, { waits });
+  if (!waits.shown.options.length) return no('not-here', NOT_HERE);
   return refusedPick(call, waits.shown.options.length);
 }
 

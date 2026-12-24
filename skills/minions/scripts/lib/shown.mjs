@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { cardsHeld, ruleGrounds } from './about.mjs';
 import { agreedShown } from './state.mjs';
-import { changeApproves, changeMark, pruningApproves, pruningMark, scopeText } from './agreed.mjs';
+import { changeApproves, changeMark, pruningApproves, pruningMark, scopeText, tooLargeForPage } from './agreed.mjs';
 import { itemMark } from './owed.mjs';
 import { jargonProblem } from './plain.mjs';
 import { LIMITS } from './question-form.mjs';
@@ -123,6 +123,8 @@ function cardWords(c) {
   return { short: cutTo(name, LIMITS.short), text: cutTo(name, LIMITS.text), context: [c.plain, readable(c.why) ? c.why : null].filter(Boolean).join('\n\n') || null };
 }
 
+export const NOT_HERE = 'This is too large for the page, so the lead goes through it with you in the chat.';
+
 const notYet = (it) => ['not_yet', 'Not yet', ['later', it.item], 'puts it off until tomorrow'];
 
 function cardOptions(b, it, c) {
@@ -181,8 +183,10 @@ function shownOf(b, it) {
   const ch = b.changes.get(it.ref);
   const ref = marked(it.item, p ? pruningMark(b, p) : changeMark(b, ch));
   const what = p ? 'the proposal to leave this out' : 'the change';
+  const approves = p ? pruningApproves(b, p) : changeApproves(b, ch);
+  if (tooLargeForPage(approves)) return whole({ ...words, context: `${words.context} ${NOT_HERE}` });
   return whole({
-    ...words, approves: p ? pruningApproves(b, p) : changeApproves(b, ch),
+    ...words, approves,
     options: written(it, [['approve', 'Approve it', ['agree', ref], `agrees ${what}`], notYet(it), ...(it.droppable ? [['drop', 'Drop it', ['drop', ref], `drops ${what}`]] : [])]),
   });
 }

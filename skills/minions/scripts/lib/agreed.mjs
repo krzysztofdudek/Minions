@@ -10,7 +10,7 @@ import { leaves, textOf } from './rebase.mjs';
 //   of       requirement, card, tag or rule: what the part is about
 //   title    what that is called, null for a rule
 //   before   its text as it holds now, and after, as it holds with his yes, each { title, plain, criteria, doc }; null where there is none. A rule has its text in plain
-//   says     what of the part stands in no text: the reason, what takes its place, how long it lasts
+//   says     what of the part stands in no text: the reason, what takes its place, how long it lasts. Of a pruning first what goes, in its own words
 
 const ROLES = { all: 'everybody', lead: 'the lead', worker: 'every worker', reviewer: 'every reviewer' };
 const GROUND = { card: 'card', tag: 'the tag', area: 'the area', ref: 'the reference' };
@@ -93,7 +93,7 @@ function prunes(b, p, what = 'prunes') {
   const cuts = p.cuts?.length > 1 ? p.cuts : [{ what: p.what, why: p.why }];
   const back = what === 'brings_back';
   const says = sentences([
-    ...cuts.flatMap((c) => [`${back ? 'What comes back' : 'What is left out'}: ${c.what}`, !back && c.why ? `The reason: ${c.why}` : null]),
+    ...cuts.flatMap((c) => [c.what, !back && c.why ? `The reason: ${c.why}` : null]),
     p.outside?.length ? `By name: ${p.outside.join(', ')}` : null, !back && p.until ? `It is left out ${untilWords(b, p.until)}` : null,
   ]);
   const texts = (card) => {
@@ -122,6 +122,15 @@ const ABOVE = {
 export const changeApproves = (b, ch) => ({ parts: ch.travels ? changeParts(ch).flatMap((p) => PARTS[p.what]?.(b, p) ?? []) : ABOVE[ch.what]?.(b, ch) ?? [] });
 export const pruningApproves = (b, p) => ({ parts: prunes(b, p) });
 
+// the most a page shows of one yes; a larger thing the lead goes through with him in the chat
+const PAGE_PARTS = 60;
+const PAGE_CHARACTERS = 150_000;
+
+const lengthOf = (text) => (text ? [text.title, text.plain, ...text.criteria.map((c) => c.text), text.doc].reduce((n, s) => n + (s?.length ?? 0), 0) : 0);
+
+export const tooLargeForPage = ({ parts }) => parts.length > PAGE_PARTS || parts.reduce((n, p) => n + lengthOf(p.before) + lengthOf(p.after), 0) > PAGE_CHARACTERS;
+
+const SAYS = { prunes: 'What is left out: ', brings_back: 'What comes back: ' };
 const DOES = { adds: 'It adds', rewords: 'It rewords', retires: 'It retires', prunes: 'It leaves out of the product', brings_back: 'It brings back' };
 const textLines = (text) => [...(text.title === null ? [] : [text.title]), ...String(text.plain ?? '').split('\n').filter(Boolean), ...text.criteria.map((c) => `done when: ${c.text}`), ...(text.doc ? ['its document:', ...String(text.doc).split('\n')] : [])].map((l) => `  ${l}`);
 
@@ -132,7 +141,7 @@ export const approvesLines = ({ parts }) => parts.flatMap((p) => {
     `${DOES[p.what]}${p.what === 'prunes' && stays ? ', from' : ''} the ${p.of}${p.title === null ? '' : ` “${p.title}”`}:`,
     ...(p.before ? [stays ? ' its text stays as it is:' : ' it reads now:', ...textLines(p.before)] : []),
     ...(p.after && !stays ? [p.before ? ' it would read:' : ' it reads:', ...textLines(p.after)] : []),
-    ...(p.says ? [` ${p.says}`] : []),
+    ...(p.says ? [` ${SAYS[p.what] ?? ''}${p.says}`] : []),
   ];
 });
 

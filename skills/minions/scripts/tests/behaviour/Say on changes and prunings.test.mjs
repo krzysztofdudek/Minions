@@ -60,15 +60,15 @@ test('a change and a pruning show him every part his yes agrees, whole, and the 
   const x = board(e);
   assert.deepEqual(parts(e, x.above), [part('rewords', 'requirement', 'it sends notes', text('it sends notes'), text('it sends notes', LATER))]);
   assert.deepEqual(parts(e, x.ruled), [part('rewords', 'rule', null, rule('Bills are in euro.'), rule('Bills are in dollars.'), 'It holds for everybody.')]);
-  assert.deepEqual(parts(e, x.lift), [part('brings_back', 'requirement', 'it sends notes', text('it sends notes'), text('it sends notes'), 'What comes back: notes by post.')]);
+  assert.deepEqual(parts(e, x.lift), [part('brings_back', 'requirement', 'it sends notes', text('it sends notes'), text('it sends notes'), 'notes by post.')]);
   assert.deepEqual(parts(e, x.fresh), [part('adds', 'requirement', 'it sends receipts', null, text('it sends receipts'))]);
   assert.deepEqual(parts(e, x.travels), [
     part('rewords', 'requirement', 'it sends bills', text('it sends bills'), text('it sends bills', LATER)),
     part('rewords', 'requirement', 'the shop', text('the shop'), text('the shop, day and night')),
   ]);
-  assert.deepEqual(parts(e, x.situation), [part('prunes', 'requirement', 'it sends offers', text('it sends offers'), text('it sends offers'), 'What is left out: offers by post. The reason: nobody reads them.')]);
+  assert.deepEqual(parts(e, x.situation), [part('prunes', 'requirement', 'it sends offers', text('it sends offers'), text('it sends offers'), 'offers by post. The reason: nobody reads them.')]);
   assert.deepEqual(parts(e, x.branch), [
-    part('prunes', 'requirement', 'it sends news', text('it sends news'), null, 'What is left out: the news. The reason: nobody reads it.'),
+    part('prunes', 'requirement', 'it sends news', text('it sends news'), null, 'the news. The reason: nobody reads it.'),
     part('prunes', 'requirement', 'it sends offers', text('it sends offers'), null),
   ]);
   const list = e.ok(['owner']);
@@ -209,4 +209,59 @@ test('a yes given on one computer to a change and to a pruning that moved on ano
   assert.equal(of(two, change), undefined);
   for (const m of [one, two, one, two]) m.run(['sync']);
   for (const m of [one, two]) assert.equal(of(m, change)?.shown.approves.parts[1].after.plain, 'Offers go out at night.');
+}));
+
+test('of a pruned situation says holds the whole situation in its own words and then the reason, since the text before and after it is the same', withEnv({}, (e) => {
+  e.board('g');
+  const bills = agreed(e, 'it sends bills');
+  const situation = 'Bills sent by post to every address the shop has. That goes for the ones a courier brings as well. It also goes for the second copy that some customers ask for';
+  e.ok(['prune', String(bills), situation, '--why', 'nobody reads them']);
+  const [only, ...more] = parts(e, 'X1');
+  assert.deepEqual([only.before, only.says, more], [only.after, `${situation}. The reason: nobody reads them.`, []]);
+  assert.ok(e.ok(['owner']).includes(` What is left out: ${situation}. The reason: nobody reads them.`));
+}));
+
+test('a pruning or a change with more than 60 parts or 150,000 characters waits with no option and says it is for the chat, say refuses it as not-here, and the chat agrees it as any other', withEnv({}, (e) => {
+  e.board('g');
+  const m = boardOn(e);
+  const shop = agreed(e, 'the shop');
+  const file = (name, list) => fs.writeFileSync(path.join(e.dir, name), JSON.stringify(list));
+  const leaves = (n, more = {}) => Array.from({ length: n }, (_, i) => ({ title: `it sells thing ${i}`, kind: 'requirement', plain: PLAIN, criteria: ['[see] it holds'], from: shop, ...more }));
+  file('leaves.json', leaves(59));
+  e.ok(['add', '--file', 'leaves.json', '--words', 'yes']);
+  e.ok(['prune', '--branch', String(shop), 'the shop', '--why', 'it closes']);
+  assert.deepEqual([parts(e, 'X1').length, codes(item(e, 'X1')).length], [60, 3], 'as many parts as a page takes');
+  const last = agreed(e, 'it sells one more', ['--from', String(shop)]);
+
+  // four documents of the longest kind before and four after pass the characters, and three do not
+  const doc = (letter) => letter.repeat(20_000);
+  const long = [1, 2, 3, 4].map((n) => {
+    fs.writeFileSync(path.join(e.dir, 'long.md'), doc('a'));
+    return agreed(e, `a long promise ${n}`, ['--doc', 'long.md']);
+  });
+  const page = e.card('the page', '[see] ok');
+  fs.writeFileSync(path.join(e.dir, 'long.md'), doc('b'));
+  const [first, ...rest] = long;
+  const change = e.ok(['edit', String(first), '--doc', 'long.md', '--with', String(page)]).match(/^(C\d+) /m)[1];
+  rest.slice(0, 2).forEach((no) => e.ok(['edit', String(no), '--doc', 'long.md', '--in', change]));
+  assert.deepEqual([parts(e, change).length, codes(item(e, change)).length], [3, 3], 'fewer characters than a page takes');
+  e.ok(['edit', String(rest[2]), '--doc', 'long.md', '--in', change]);
+
+  for (const [name, command] of [['X1', ['prune', 'X1']], [change, ['change', 'agree', change]]]) {
+    const w = item(e, name);
+    assert.deepEqual([w.shown.options, w.shown.approves], [[], null], name);
+    const why = 'This is too large for the page, so the lead goes through it with you in the chat.';
+    assert.ok(w.shown.context.endsWith(` ${why}`), w.shown.context);
+    for (const pick of [1, 2, 3]) {
+      let r;
+      assert.equal(e.wrote(() => { r = say(m, w, pick); }), false, name);
+      assert.deepEqual([r.exit, r.code, r.said, r.why], [1, 'not-here', null, why], name);
+    }
+    const list = e.ok(['owner']);
+    assert.ok(list.includes(`he answers an agent with: ${name}: 1 · ${name}: 2 · ${name}: 3`), name);
+    if (name === 'X1') assert.ok(list.includes('“it sells one more”'), 'the chat prints every part');
+    e.ok([...command, '--read', list.match(new RegExp(`${command.join(' ')} --read ([0-9a-f]{8})`))[1], '--words', `${name}: 1`]);
+    assert.equal(item(e, name), undefined, name);
+  }
+  assert.ok(show(e, 'X1').inForce && show(e, last).pruned.length);
 }));
