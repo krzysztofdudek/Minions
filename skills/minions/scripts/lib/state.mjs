@@ -5197,7 +5197,7 @@ const HANDLERS = {
   },
   push(b, e) {
     const before = b.pushes.get(b.repoKey(e.repo));
-    b.pushes.set(b.repoKey(e.repo), { remote: e.remote, branch: e.branch, target: e.target ?? null, commit: e.commit, state: e.state, said: e.said ?? null, theirs: e.theirs ?? null, since: before?.state === e.state ? before.since ?? before.at : e.at, at: e.at, n: e.n });
+    b.pushes.set(b.repoKey(e.repo), { remote: e.remote, branch: e.branch, target: e.target ?? null, commit: e.commit, state: e.state, said: e.said ?? null, theirs: e.theirs ?? null, since: before && before.state === e.state ? before.since ?? before.at : e.at, at: e.at, n: e.n });
   },
   // a hold for a CI command that cannot answer keeps the time it began until a push ends it; a hold for a run that goes ends it too
   'push.held'(b, e) {
@@ -5216,7 +5216,7 @@ const HANDLERS = {
   ci(b, e) {
     const before = b.cis.get(b.repoKey(e.repo));
     // a red run is a run of its commit; what cannot be followed stays so over any number of commits
-    const stands = before?.state === e.state && (e.state === 'blind' ? before.said === (e.said ?? null) : before.commit === e.commit);
+    const stands = !!before && before.state === e.state && (e.state === 'blind' ? before.said === (e.said ?? null) : before.commit === e.commit);
     b.cis.set(b.repoKey(e.repo), { commit: e.commit, branch: e.branch, state: e.state, said: e.said ?? null, tests: e.tests ?? [], card: e.card ?? null, since: stands ? before.since ?? before.at : e.at, at: e.at, n: e.n });
   },
   'batch.retry'(b, e) {

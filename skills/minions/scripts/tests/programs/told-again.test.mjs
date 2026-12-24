@@ -6,6 +6,8 @@ import { card } from '../engine-tree-kit.mjs';
 import { bareRemote } from '../push-kit.mjs';
 import { watchEvents } from '../../lib/watch.mjs';
 import { forgetProcessCaches } from '../../lib/util.mjs';
+import { fold } from '../../lib/state.mjs';
+import { holds } from '../../lib/holds.mjs';
 import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
 import { ask, leadHub, watch } from '../Watch kit.mjs';
 
@@ -70,25 +72,31 @@ test('a question, an idea and a tick that stopped waiting and wait again are tol
   assert.deepEqual(await after(['edit', walls, '--why', 'guests see them']), []);
 }));
 
-test('a machine that slept while another one dropped a card and brought it back tells the question about it once more', withEnv(ON_TRIAL, async (e) => {
+test('a machine that slept while another one dropped a card and parked a tag, and brought both back, tells what waits behind them once more', withEnv(ON_TRIAL, async (e) => {
   let walls;
   const { machines: [one, two] } = sharedBoard(e, ['one', 'two'], (m) => {
     walls = String(m.files('Paint the walls'));
     m.ok(...ask('door', '--blocks', walls));
     m.ok(...ask('lamp'));
+    m.ok('tag', 'feature:house', '--title', 'The house', ...WORDS);
+    m.ok('add', 'Mend the step', '--result', 'record', '--c', '[see] ok', '--plain', 'Nobody trips over it.', '--tag', 'feature:house');
   });
-  assert.deepEqual(await watch(e, two.dir), ['door', 'lamp']);
+  assert.deepEqual(await watch(e, two.dir), ['door', 'lamp', 'step']);
   one.goesAway();
   e.clock.shift(60000);
   one.ok('drop', walls, '--why', 'no walls', ...WORDS);
   e.clock.shift(60000);
   one.ok('reopen', walls, '--why', 'they stand', ...WORDS);
   e.clock.shift(60000);
+  one.ok('tag', 'feature:house', '--park', ...WORDS);
+  e.clock.shift(60000);
+  one.ok('tag', 'feature:house', '--unpark', ...WORDS);
+  e.clock.shift(60000);
   one.ok('edit', walls, '--why', 'guests see them');
-  assert.deepEqual(await watch(e, one.dir), ['door', 'lamp'], 'it tells them for the first time');
+  assert.deepEqual(await watch(e, one.dir), ['door', 'lamp', 'step'], 'it tells them for the first time');
   one.comesBack();
   one.ok('sync');
-  assert.deepEqual(await Promise.all([watch(e, two.dir), watch(e, one.dir)]), [['door'], []], 'acts written anew on the newest record give the same moment');
+  assert.deepEqual(await Promise.all([watch(e, two.dir), watch(e, one.dir)]), [['door', 'step'], []], 'acts written anew on the newest record give the same moment');
 }));
 
 // lands one more piece of work, with one round of the engine after it; the keys of what stands of the delivery
@@ -184,3 +192,18 @@ test('a daily budget that is used up is told once, and again when it was raised 
   e.ok(['set', 'budget.agents.day', '2', ...WORDS]);
   assert.equal(await works('three'), 1);
 }));
+
+test('a runner that cannot start and a card stopped for one reason keep the moment they began with, whatever the next try says', () => {
+  const at = (minute) => `2026-12-20T11:0${minute}:00Z`;
+  const failed = (n, said) => ({ id: `m.${n}`, n, at: at(n), by: 'engine', do: 'runner.fail', role: 'worker', said });
+  const runnerOf = (...acts) => holds(fold(acts)).filter((h) => h.kind === 'runner').map((h) => h.stands);
+  assert.deepEqual(runnerOf(failed(1, 'no such file')), runnerOf(failed(1, 'no such file'), failed(2, 'not allowed')));
+  const work = [
+    { id: 'm.1', n: 1, at: at(1), by: 'owner', do: 'card.add', no: 1, title: 'Paint the door', kind: 'task', criteria: [{ text: 'ok', by: 'see' }] },
+    { id: 'm.2', n: 2, at: at(2), by: 'lead', do: 'batch.open', no: 1, cards: ['m.1'], worker: 'w1' },
+  ];
+  const stopped = (n, note) => ({ id: `m.${n}`, n, at: at(n), by: 'w1', do: 'batch.report', batch: 'm.2', waiting: ['m.1'], cards: { 'm.1': { state: 'stuck', note } } });
+  const since = (...acts) => fold([...work, ...acts]).cards.get('m.1').stuck.since;
+  assert.equal(since(stopped(3, 'no paint'), stopped(4, 'no paint')), at(3));
+  assert.equal(since(stopped(3, 'no paint'), stopped(4, 'no brush')), at(4));
+});
