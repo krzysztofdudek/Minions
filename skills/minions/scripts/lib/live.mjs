@@ -110,7 +110,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
     const where = p.area ? ` in ${p.area}` : ', no area';
     const away = ctx.noCheckout(p.repo);
     const lack = ctx.lacks(p.cards);
-    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, away ? `a checkout of ${p.repo} here` : unreachable(b, p.repo) ?? (lack.length ? `a machine that reaches ${lack.join(' and ')}` : p.shut ? shutText(p.shut, { whose: 'their' }) : slots-- > 0 ? null : 'a free slot'));
+    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, ctx.keepsHere(p.cards) ? 'the owner to say how its work reaches the other machines' : away ? `a checkout of ${p.repo} here` : unreachable(b, p.repo) ?? (lack.length ? `a machine that reaches ${lack.join(' and ')}` : p.shut ? shutText(p.shut, { whose: 'their' }) : slots-- > 0 ? null : 'a free slot'));
   }
   const gate = !b.engine.on ? 'the engine to be on' : !runnerOf(b, 'worker') ? 'a worker runner' : budgetReached(b) ? `tomorrow: the daily budget of ${budgetReached(b)} is used` : null;
   const seat = gated && !gate && waitsForSeat(ctx.env, ctx.root);

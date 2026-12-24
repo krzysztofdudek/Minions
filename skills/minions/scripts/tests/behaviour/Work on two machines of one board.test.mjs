@@ -3,14 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { commitFile, git, makeRepo, withEnv, wtOf } from '../board.mjs';
 import { ON_TRIAL, WORDS, workspaces } from '../Shared present kit.mjs';
-import { check, twoShops } from '../Two shops kit.mjs';
-
-// the card built, reported and landed on this machine, on the code of the shop as it stands there
-function lands(e, m, no, file) {
-  const wt = wtOf(m.ok('dispatch', String(no)));
-  commitFile(wt, file, 'it does\n', file);
-  assert.match(e.ok(['report', `B${/-B(\d+)/.exec(path.basename(wt))[1]}`, '--done', 'all'], { cwd: wt }), new RegExp(`landed at .*cards ${no} done`));
-}
+import { brings, check, lands, pulls, twoShops } from '../Two shops kit.mjs';
 
 const columns = (m) => Object.fromEntries(m.json('list', 'cards').cards.map((c) => [c.no, c.column]));
 const doneWhen = (m, no) => m.ok('show', String(no)).split('\n').filter((line) => /^ +\d\. /.test(line)).map((line) => line.trim());
@@ -26,7 +19,7 @@ test('a machine reads the board after a check and a landing of another one, and 
   assert.match(doneWhen(two, door)[0], /^1\. failed: .*"the door opens" failed in a run of \d{4}-\d\d-\d\d on the target at [0-9a-f]{7} · not met while defect 3 is open on it$/);
 
   lands(e, one, 3, 'opens.txt');
-  git(two.shop, 'pull', '-q', one.shop, 'main');
+  pulls(two);
   two.ok('sync');
   assert.match(doneWhen(two, door)[0], /^1\. seen: .*"the door opens" of fast passed in a run of \d{4}-\d\d-\d\d on the target at [0-9a-f]{7}$/);
   assert.match(two.ok('show', '3'), /^batch of \S+, act \d+, commit [0-9a-f]{40}: it lies on the machine that made it$/m);
@@ -39,7 +32,7 @@ test('a machine reads the board after a check and a landing of another one, and 
   lands(e, two, 4, 'shuts.txt');
   assert.deepEqual(columns(two), { 1: 'delivered', [door]: 'delivered', 3: 'done', 4: 'done' });
 
-  git(one.shop, 'pull', '-q', two.shop, 'main');
+  pulls(one);
   one.ok('sync');
   assert.deepEqual(doneWhen(one, door).map((line) => line.slice(0, 7)), ['1. seen', '2. seen']);
   assert.match(check(e, one).all, /^R\d+ fast green/m);
@@ -52,8 +45,8 @@ test('a machine reads the board after a check and a landing of another one, and 
 test('a result that a machine keeps for a test no criterion names stays the result of its own run, whatever another machine ran since', withEnv(ON_TRIAL, (e) => {
   const { one, two } = twoShops(e);
   const door = e.leaf('The door works', '[run:fast] it opens', [], { cwd: one.dir });
-  commitFile(one.shop, 'opens.txt', 'it does\n', 'opens');
-  git(two.shop, 'pull', '-q', one.shop, 'main');
+  brings(one, 'opens.txt');
+  pulls(two);
   two.ok('sync');
   two.ok('probe', String(door), '--test', 'the door opens', '--criterion', '1');
   assert.match(check(e, two).all, /^R1 fast green/m);
@@ -61,7 +54,8 @@ test('a result that a machine keeps for a test no criterion names stays the resu
 
   git(one.shop, 'rm', '-q', 'opens.txt');
   git(one.shop, 'commit', '-qm', 'gone');
-  git(two.shop, 'pull', '-q', one.shop, 'main');
+  git(one.shop, 'push', '-q', 'origin', 'main');
+  pulls(two);
   assert.match(check(e, one).all, /^R1 fast RED/m);
   two.ok('sync');
   two.ok('probe', String(door), '--test', 'the door opens', '--criterion', '1', '--why', 'it says the same');
@@ -75,7 +69,7 @@ test('a machine calls a check red on the target no longer once another machine s
   two.ok('sync');
   assert.match(check(e, two).all, /^R1 fast RED/m);
   assert.match(two.ok('next'), /fast is red on main/);
-  commitFile(one.shop, 'opens.txt', 'it does\n', 'opens');
+  brings(one, 'opens.txt');
   assert.match(check(e, one).all, /^R1 fast green/m);
   two.ok('sync');
   assert.doesNotMatch(two.ok('next'), /fast is red on main/);
@@ -83,8 +77,8 @@ test('a machine calls a check red on the target no longer once another machine s
 
 test('a machine that takes back its landing of a card which another machine landed again since hears that the card stays landed, by whom and at which commit', withEnv(ON_TRIAL, (e) => {
   const { one, two } = twoShops(e);
-  commitFile(one.shop, 'opens.txt', 'it does\n', 'opens');
-  git(two.shop, 'pull', '-q', one.shop, 'main');
+  brings(one, 'opens.txt');
+  pulls(two);
   const card = e.card('The door shuts', '[see] it shuts', [], { cwd: one.dir });
   const built = (m, file) => {
     const wt = wtOf(m.ok('dispatch', String(card)));
@@ -92,11 +86,11 @@ test('a machine that takes back its landing of a card which another machine land
     e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   };
   built(one, 'shuts.txt');
-  git(two.shop, 'pull', '-q', one.shop, 'main');
+  pulls(two);
   two.ok('sync');
   two.ok('return', String(card), ...WORDS);
   built(two, 'shuts again.txt');
-  git(one.shop, 'pull', '-q', two.shop, 'main');
+  pulls(one);
   one.ok('sync');
   assert.match(one.ok('revert', 'B1', '--why', 'the first one', ...WORDS), new RegExp(`card ${card} stays landed by a batch of two on \\S+ at [0-9a-f]{7}`));
   assert.equal(one.card(card).column, two.card(card).column);

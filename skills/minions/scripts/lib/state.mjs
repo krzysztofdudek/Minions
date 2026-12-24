@@ -734,6 +734,20 @@ export class Board {
     return this.config.deliversAnyPr();
   }
 
+  deliversPush(repo = null) {
+    return this.config.deliverOf(repo) === 'push';
+  }
+
+  // the target is the branch on the remote, and the one of the same name on this machine only follows it
+  landsAtRemote(repo = null) {
+    return this.config.deliverOf(repo) !== 'local';
+  }
+
+  // whether several machines work this board and share their code; a board kept as the entries of its past asks for no gate
+  sharesCode() {
+    return !!this.past && this.mode === 'shared';
+  }
+
   inPr(batch) {
     return this.deliversPr(batch.repo ?? null) && batch.state === 'reported' && !!batch.pr && !!batch.green && batch.green.tip === batch.tip;
   }
@@ -2646,7 +2660,7 @@ export class Board {
       const decided = this.decidedByTick(q);
       if (decided) return decided;
       const over = about.overSince(this, q);
-      return over ? { why: `every card it holds (${over.map((c) => c.no).join(' ')}) is dropped or done` } : null;
+      return over ? { why: `every card it holds (${over.map((c) => c.no).join(' ')}) is dropped or done`, cards: over } : null;
     });
   }
 

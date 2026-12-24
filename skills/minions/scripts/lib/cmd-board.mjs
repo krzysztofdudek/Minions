@@ -22,7 +22,8 @@ import { readParts } from './parts.mjs';
 import { parseCards, parseCriteria, parseCriterion, emptyCriterion, criterionText, readJsonInput, splitTokens, selectCards, refuseDropped } from './input.mjs';
 import { registerProbe, probeRunOf, unrunText, runWaitingProbes, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, cannotLook } from './probes.mjs';
 import { refuseCommand } from './faultshown.mjs';
-import { worktreePattern, worktreePath, removeWorktree, targetOf, refuseBlocked } from './batches.mjs';
+import { worktreePattern, worktreePath, removeWorktree, targetOf, refuseBlocked, freshTarget } from './batches.mjs';
+import { lackLines, landedRepos } from './landedthere.mjs';
 import { listStranded } from './reviews.mjs';
 import { workGone, workGoneText, workGoneMove } from './moves.mjs';
 import { CONTAINER_WAITS, probeContainer } from './runs.mjs';
@@ -185,6 +186,11 @@ export function cmdSet(ctx) {
   const [key, ...rest] = ctx.args.pos;
   if (!key || !rest.length) throw new UsageError('set needs a key and a value', `${ctx.m} set <key> <value>`);
   setConfig(ctx, key, rest.join(' '));
+  if (key !== 'deliver' && !/^deliver\./.test(key)) return;
+  const b = ctx.board();
+  const [, name] = key.split(/\.(.*)/s);
+  const repos = [...landedRepos(b)].filter((repo) => !name || name === 'remote' || b.sameRepo(repo, name));
+  lackLines(ctx, repos, (dir, repo) => freshTarget(ctx, dir, { repo })).forEach((l) => ctx.out(l));
 }
 
 export function cmdMode(ctx) {
