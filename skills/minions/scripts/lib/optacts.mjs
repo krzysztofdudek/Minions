@@ -265,12 +265,13 @@ function restoreArgs(b, ref, w) {
   const doubt = b.flagDoubts(ref).pop();
   const items = doubt?.review.verdict.flags[doubt.entry.entry - 1]?.items ?? [];
   const probe = ent?.kind_ === 'probe';
-  const title = probe ? `Bring back ${checkTitle(b, ref)}` : `Restore the checks that ${changeTitle(b, ref)} removed`;
+  const change = changeTitle(b, ref);
+  const title = probe ? `Bring back ${checkTitle(b, ref)}` : `Restore the checks that ${change} removed`;
   return [
     title,
-    '--c', probe ? `[see] resolved: the probe ${label} guards its card again` : `[see] resolved: what ${label} removed from what protects is back`,
+    '--c', probe ? `[see] resolved: the probe ${label} guards its card again` : `[see] resolved: what ${change} removed from what protects is back`,
     '--plain', probe ? 'A check that guarded finished work was taken out. You asked for it back.' : 'Some checks that protect your work were removed along with other work. You asked for them back.',
-    '--why', `The owner answered the doubt on ${label} with the option that restores it${items.length ? `: ${items.join('; ')}` : ''}`,
+    '--why', `The owner answered the doubt on ${probe ? `the probe ${label}` : change} with the option that restores it${items.length ? `: ${items.join('; ')}` : ''}`,
     '--kind', 'defect',
     ...w,
   ];

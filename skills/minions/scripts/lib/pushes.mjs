@@ -286,9 +286,10 @@ function cardsLandedBy(b, x) {
   return [...b.cards.values()].filter((c) => c.landed?.batch === x.id).sort(compareNos);
 }
 
+// a defect tells it to every machine, so a landing is named by its commit
 function landingName(b, x) {
   const nos = cardsLandedBy(b, x).map((c) => c.no);
-  return `B${x.no}${nos.length ? ` (${nos.length === 1 ? 'card' : 'cards'} ${nos.join(', ')})` : ''}`;
+  return `${short(x.landed.commit)}${nos.length ? ` (${nos.length === 1 ? 'card' : 'cards'} ${nos.join(', ')})` : ''}`;
 }
 
 function landedSinceGreen(b, repo, push) {
@@ -480,7 +481,7 @@ function runDefect(ctx, repo, push, failed, tests) {
   const { named: culprit, reached } = dir ? culpritOf(dir, push.commit, group, [...new Set(failed.flatMap((f) => f.files ?? []))]) : { named: null, reached: [] };
   const groupLines = [
     group.length ? `the landings this push carried: ${cut(group.map((x) => landingName(b, x)).join(', '), 400)}` : null,
-    culprit ? `the failing tests reach what ${landingName(b, culprit.x)} changed: ${cut(culprit.changed.join(', '), 200)}` : reached.length > 1 ? `the failing tests reach what more than one landing changed: ${reached.map((s) => `B${s.x.no}`).join(', ')}` : null,
+    culprit ? `the failing tests reach what ${landingName(b, culprit.x)} changed: ${cut(culprit.changed.join(', '), 200)}` : reached.length > 1 ? `the failing tests reach what more than one landing changed: ${reached.map((s) => landingName(b, s.x)).join(', ')}` : null,
   ].filter(Boolean);
   const blamed = culprit ? cardsLandedBy(b, culprit.x) : [];
   const [res] = fileCards(ctx, [{

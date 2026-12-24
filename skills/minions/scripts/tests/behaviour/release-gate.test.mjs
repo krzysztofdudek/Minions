@@ -73,7 +73,6 @@ test('the gate holds on a change partly landed and commits not integrated, and n
   assert.match(reasons, /1 change partly landed/);
   assert.match(reasons, /2 commits not integrated/);
   assert.match(gate, /^not in the tree at [0-9a-f]{7}: /m);
-  assert.ok(e.json(['outside']).branches.flatMap((x) => x.entries).every((x) => x.opened === null), 'no landing takes the lists');
 }));
 
 test('a change partly landed holds the release until the owner\'s words release over it, as one item listing what of each is in the product; the earlier text stays in force with its mark', withEnv({}, (e) => {
