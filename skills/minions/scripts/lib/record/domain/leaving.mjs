@@ -61,7 +61,7 @@ function ruleLeaves(board, open, rule) {
   return until && !end.startsWith('date:') ? [labelOf(board, until)] : [];
 }
 
-function questionLeaves(board, open, question, told) {
+function questionLeaves(board, open, question, rules) {
   const { answer } = question;
   if (!answer) {
     const withdrawn = board.withdrawnOf(question);
@@ -72,12 +72,14 @@ function questionLeaves(board, open, question, told) {
     // it waits with the question it was passed on to
     if (answer.points) {
       const other = board.questions.get(answer.points);
-      return other && !other.answer ? questionLeaves(board, open, other, told) : [];
+      return other && !other.answer ? questionLeaves(board, open, other, rules) : [];
     }
     if (answer.take && !answer.taken && !answer.relayed) return null;
     if (['open', 'refused'].includes(answer.act) || question.asked?.permanent) return null;
-    // words of his that no lead has read may still be read as a question back, so they stay while the rule made of them does
-    if (told.has(question.id)) return board.unreadWords(question) ? null : [];
+    // words of his that no lead has read may still be read as a question back, so they stay while a rule made of them does
+    const unread = board.unreadWords(question);
+    if (rules.told.has(question.id) && !unread) return [];
+    if (rules.stay.has(question.id) && unread) return null;
   }
   const { cards, refs, tags, meets } = board.namedBy(question);
   const names = [...[...cards].map((id) => labelOf(board, id)), ...[...refs].map((ref) => `ref:${ref}`), ...[...tags].map((tag) => `tag:${tag}`)];
@@ -88,10 +90,13 @@ function questionLeaves(board, open, question, told) {
 
 // What leaves with the acts that made this board: { label, file, names } for each, names being what brings it back
 export function leaving(board, open = openNames(board)) {
-  const told = new Set([...board.decisions.values()].filter((rule) => rule.answers && !rule.pending).map((rule) => rule.answers));
+  // the rules first: a question that waits on a rule of its own goes in the act in which that rule goes
+  const gone = new Map([...board.decisions.values()].map((rule) => [rule, ruleLeaves(board, open, rule)]));
+  const answering = [...gone.keys()].filter((rule) => rule.answers && !rule.pending);
+  const rules = { told: new Set(answering.map((rule) => rule.answers)), stay: new Set(answering.filter((rule) => !gone.get(rule)).map((rule) => rule.answers)) };
   const why = {
-    decisions: (rule) => ruleLeaves(board, open, rule),
-    questions: (question) => questionLeaves(board, open, question, told),
+    decisions: (rule) => gone.get(rule),
+    questions: (question) => questionLeaves(board, open, question, rules),
     duties: (text) => (text.state !== 'open' && !(text.card && board.cards.has(text.card)) ? [] : null),
   };
   return Object.entries(why).flatMap(([part, leaves]) => {
