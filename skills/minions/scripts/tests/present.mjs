@@ -10,7 +10,7 @@ import { sharedLoop } from '../lib/store.mjs';
 import { Board, fold } from '../lib/state.mjs';
 import { realMs } from '../lib/clock.mjs';
 import { git } from '../lib/git.mjs';
-import { processCache, randomBase36, readJson, Refusal, sleepSync, writeJson } from '../lib/util.mjs';
+import { processCache, randomBase36, readJson, Refusal, sleepSync } from '../lib/util.mjs';
 import { handKeeper } from '../lib/trial.mjs';
 import { goOnWaiting } from '../lib/kept-waits.mjs';
 import { leadOf } from '../lib/watch.mjs';
