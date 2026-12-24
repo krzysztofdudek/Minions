@@ -153,6 +153,7 @@ const BY_LEAD = { by: 'lead', via: undefined, words: undefined };
 const PAGE = { do: 'card.add', no: 90, kind: 'requirement', title: 'the gate is swept', plain: 'The gate is swept.', criteria: [{ text: 'it is swept', by: 'see' }], tests: 'own' };
 const WORK = { do: 'card.add', no: 91, kind: 'task', title: 'buy a broom', criteria: [{ text: 'it is there', by: 'see' }] };
 const LOOK_AWAY = { do: 'card.add', no: 92, kind: 'task', title: 'count the brooms', criteria: [], ...BY_LEAD };
+const COMMIT = 'c'.repeat(40);
 const TWO = [{ text: 'it is clean', by: 'see' }, { text: 'it is dry', by: 'see' }];
 const onItsWay = (leaf) => [
   { ...PAGE, from_cards: [leaf] },
@@ -189,6 +190,17 @@ const SHORT = {
     { do: 'card.mark', cards: ['old.1'], state: 'dropped', why: 'so' },
     { do: 'card.return', card: 'old.2', why: 'it is lost' },
     { do: 'card.mark', cards: ['old.1'], state: 'open', why: 'so' },
+  ],
+  'a landing is taken back from the requirement it brought the code to, though its card was returned and names another one by now, and that one was dropped': (leaf) => [
+    { ...PAGE, from_cards: [leaf] },
+    { do: 'card.add', no: 91, kind: 'task', brings: [{ ref: 'old.1', criteria: [1] }], from_cards: ['old.1'] },
+    { do: 'batch.open', no: 1, cards: ['old.2'], worker: 'lead', branch: 'main', base: COMMIT, here: true, ...BY_LEAD },
+    { do: 'batch.report', batch: 'old.3', tip: COMMIT, cards: { 'old.2': { state: 'done' } }, ...BY_LEAD },
+    { do: 'batch.land', batch: 'old.3', commit: COMMIT, depth: 2, commits: { 'old.2': [COMMIT] }, ...BY_LEAD },
+    { do: 'card.return', card: 'old.2', why: 'it is still dusty' },
+    { do: 'card.edit', card: 'old.2', set: { brings: [{ ref: leaf, criteria: [1] }], from_cards: [leaf] } },
+    { do: 'card.mark', cards: ['old.1'], state: 'dropped', why: 'so' },
+    { do: 'batch.revert', batch: 'old.3', commit: COMMIT, depth: 3, why: 'so' },
   ],
   'a requirement whose title changes after it was dropped is read again, though its criteria are still told for the earlier text': (leaf) => [
     { do: 'card.mark', cards: [leaf], state: 'dropped', why: 'so' },

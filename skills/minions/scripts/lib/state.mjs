@@ -163,10 +163,15 @@ function bringBack(b, e) {
   const inForce = e.do === 'batch.revert' || e.renames?.length ? [...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch.over && ch.cards.some((id) => ids.includes(id) || e.renames?.some((r) => r.card === id))) : [];
   back(inForce);
   for (const { was } of inForce) back([...was?.reqs.keys() ?? [], ...(was?.places ?? []).map((x) => x.card)].flatMap(over));
-  // What such a card brings, or takes back, counts for the criteria it names, or with words of its own for all of its requirement's, also of one that was dropped. A revert ends looks at finished
-  // work of other cards too.
+  // What such a card brings, or takes back, counts for the criteria it names, or with words of its own for all of its requirement's, also of one that was dropped, and
+  // for those in the place of a retired one. A revert takes back what the landing brought, whatever its cards name by now, and looks at finished work of other cards too.
   const reach = [...b.cardsOf(ids.filter((id) => typeof id === 'string')), ...(e.do === 'batch.revert' ? [...b.cards.values()].filter(workIn) : [])];
-  back([...new Set(reach.flatMap((card) => [...(card.brings?.map((x) => x.ref) ?? (card.kind === 'requirement' ? [] : card.from_cards)), card.breaks?.ref]))].flatMap(over));
+  const landed = e.do === 'batch.revert' ? [...b.batches.get(e.batch)?.brought?.values() ?? []].flatMap(({ list }) => list.map((x) => x.req)) : [];
+  const named = new Set([...reach.flatMap((card) => [...(card.brings?.map((x) => x.ref) ?? (card.kind === 'requirement' ? [] : card.from_cards)), card.breaks?.ref]), ...landed]);
+  for (const id of named) {
+    back(over(id));
+    for (const place of b.cards.get(id)?.retired?.into ?? []) named.add(place);
+  }
 }
 
 // an event is read from a line of JSON, so it holds nothing but plain values, lists and objects
