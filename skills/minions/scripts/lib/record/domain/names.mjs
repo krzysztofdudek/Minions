@@ -132,9 +132,15 @@ export function namesOf(parts) {
 // what a file says beside the fact of a thing that another place holds whole
 export const toldOf = (thing) => (thing.kind_ === 'run' ? Object.fromEntries(Object.entries(TOLD).filter(([key, usual]) => thing[key] !== usual && thing[key] !== undefined).map(([key]) => [key, thing[key]])) : {});
 
+// the moment and the number of the act a fact names
+export function actIn(fact) {
+  const [, at, n] = fact.match(/ of ([^\s,]+), act (\d+)/) ?? [];
+  return { at, n: Number(n) };
+}
+
 // the thing as it reads where its machine's own files are not
 export function elsewhere(fact, kind, told) {
-  const [, at, n] = fact.match(/ of ([^\s,]+), act (\d+)/);
+  const { at, n } = actIn(fact);
   const usual = kind === 'run' ? Object.fromEntries(Object.entries({ ...TOLD, ...UNTOLD }).filter(([, value]) => value !== undefined)) : {};
   const thing = { ...usual, ...(kind === 'run' ? { began: Number(n) } : {}), ...told, id: fact, kind_: kind, no: null, n: Number(n), at };
   AWAY.add(thing);

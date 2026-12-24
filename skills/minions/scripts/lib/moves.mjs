@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { earlierText, renameMove } from './rewording.mjs';
-import { byRank, isProposal, twinText, twinToCancel, staleDocumentText } from './state.mjs';
+import { byRank, isProposal, secondText, staleDocumentText } from './state.mjs';
 import { changesProduct, isMatter, filedMatter, matterRule, ideaStep } from './door.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { splitId } from './ids.mjs';
@@ -9,6 +9,7 @@ import { pidAlive, cut, plural, personAt, quote } from './util.mjs';
 import { notRunOf, notRunReason } from './runs.mjs';
 import { pickKey } from './agents.mjs';
 import { commitInfo, uncommittedPaths, revParse } from './git.mjs';
+import { isUnmade } from './unmade.mjs';
 import { reviewStalled, engineStarts } from './engine.mjs';
 import { landsAfter, turnText } from './turns.mjs';
 import { isCardWait } from './waits.mjs';
@@ -201,7 +202,7 @@ function checkoutSeen(b, dir) {
 
 // a batch whose checkout and branch were both removed under it, as a tidy-up of merged worktrees does: nothing is left to report, finish or take over, and only cancel moves it
 export function workGone(ctx, batch) {
-  if (batch.here || !batch.worktree || fs.existsSync(batch.worktree)) return false;
+  if (batch.here || !batch.worktree || fs.existsSync(batch.worktree) || isUnmade(ctx, batch)) return false;
   if (!batch.branch) return true;
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   return !!repoDir && !revParse(repoDir, `refs/heads/${batch.branch}`);
@@ -499,7 +500,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const what = `${p.cards.length} ready card${p.cards.length > 1 ? 's' : ''}${p.critical ? ' (critical)' : ''}`;
     add(p.area ? `${what} in area ${p.area}${b.otherRepo(p.repo) ? ` of ${p.repo}` : ''}` : `${what}, no area: collisions are not checked`, `${m} dispatch ${nos}`, { engine: true });
   }
-  for (const t of b.twinBatches()) add(twinText(t), `${m} cancel B${twinToCancel(t).no} --why "…"`, { engine: false });
+  for (const t of b.secondBatches()) add(secondText(t), `${m} cancel B${t.open.at(-1).no} --why "…"`, { engine: false });
   if (engineOn) return moves.filter((x) => !x.engine);
   return moves;
 }

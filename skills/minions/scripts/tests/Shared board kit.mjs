@@ -36,6 +36,7 @@ function machineIn(e, base, name) {
     tip: () => git(recordOf(dir), 'rev-parse', 'refs/heads/board'),
     // the ids of the acts this machine was told
     told: () => actsOf(dir).map(({ id }) => id),
+    writes: () => Number(git(recordOf(dir), 'rev-list', '--count', 'refs/heads/board')),
     goesAway: () => git(top, 'remote', 'set-url', 'origin', path.join(base, 'nowhere.git')),
     comesBack: () => git(top, 'remote', 'set-url', 'origin', origin),
   };

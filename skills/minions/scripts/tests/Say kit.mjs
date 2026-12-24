@@ -54,6 +54,7 @@ export const POSIX = { skip: process.platform === 'win32' && 'a hook of git on W
 export const quoted = (args) => args.map((a) => `'${String(a).replaceAll("'", "'\\''")}'`).join(' ');
 export const hook = (dir, name, lines) => fs.writeFileSync(path.join(dir, 'hooks', name), `#!/bin/sh\n${lines}\n`, { mode: 0o755 });
 export const unhook = (dir, name) => fs.rmSync(path.join(dir, 'hooks', name));
+export const gitOf = (dir) => path.join(dir, '.git');
 // lines the remote runs before it takes the writes a clone hands over: a push of the record runs no hook of the clone
 export const beforeTaken = (origin, lines) => hook(origin, 'pre-receive', lines);
 export const nothingBefore = (origin) => unhook(origin, 'pre-receive');
