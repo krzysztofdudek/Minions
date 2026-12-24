@@ -155,7 +155,7 @@ function textOfEnded(b, no) {
 function bringBack(b, e) {
   const over = (id) => (typeof id === 'string' ? [b.cards.get(id) ?? b.changes.get(id)].filter((x) => x?.over) : []);
   const back = (things) => things.forEach((thing) => makeWhole(b, thing));
-  const ids = REACHES.test(e.do) ? NAMES.flatMap((key) => [e[key]].flat()) : [];
+  const ids = REACHES.test(e.do) ? [...NAMES.flatMap((key) => [e[key]].flat()), e.part?.on] : [];
   if (e.do === 'batch.land' || e.do === 'batch.revert') ids.push(...(b.batches.get(e.batch)?.cards ?? []));
   // a verdict looks at the finished cards it covers
   if (e.do === 'review.verdict' && b.reviews.has(e.review)) ids.push(...b.reviewScope(b.reviews.get(e.review)));
@@ -164,10 +164,15 @@ function bringBack(b, e) {
   const inForce = e.do === 'batch.revert' || e.renames?.length ? [...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch.over && ch.cards.some((id) => ids.includes(id) || e.renames?.some((r) => r.card === id))) : [];
   back(inForce);
   for (const { was } of inForce) back([...was?.reqs.keys() ?? [], ...(was?.places ?? []).map((x) => x.card)].flatMap(over));
-  // What such a card brings, or takes back, counts for the criteria it names, also those of a requirement that was dropped. A revert ends looks at finished
-  // work of other cards too.
+  // What such a card brings, or takes back, counts for the criteria it names, or with words of its own for all of its requirement's, also of one that was dropped, and
+  // for those in the place of a retired one. A revert takes back what the landing brought, whatever its cards name by now, and looks at finished work of other cards too.
   const reach = [...b.cardsOf(ids.filter((id) => typeof id === 'string')), ...(e.do === 'batch.revert' ? [...b.cards.values()].filter(workIn) : [])];
-  back([...new Set(reach.flatMap((card) => [...(card.brings ?? []).map((x) => x.ref), card.breaks?.ref]))].flatMap(over));
+  const landed = e.do === 'batch.revert' ? [...b.batches.get(e.batch)?.brought?.values() ?? []].flatMap(({ list }) => list.map((x) => x.req)) : [];
+  const named = new Set([...reach.flatMap((card) => [...(card.brings?.map((x) => x.ref) ?? (card.kind === 'requirement' ? [] : card.from_cards)), card.breaks?.ref]), ...landed]);
+  for (const id of named) {
+    back(over(id));
+    for (const place of b.cards.get(id)?.retired?.into ?? []) named.add(place);
+  }
 }
 
 // an event is read from a line of JSON, so it holds nothing but plain values, lists and objects
@@ -3549,7 +3554,8 @@ function heldText(b, ch) {
   return JSON.stringify(changeParts(ch).map((p) => {
     if (p.what === 'new') {
       const r = b.cards.get(p.on);
-      return ['new', p.on, p.place ?? null, r && [r.title, r.plain, r.criteria, r.doc, r.mark === 'dropped', r.from_cards.filter((id) => b.cards.get(id)?.kind === 'requirement').sort()]];
+      // of a dropped one the board may hold no text any more
+      return ['new', p.on, p.place ?? null, r && (r.mark === 'dropped' ? 'dropped' : [r.title, r.plain, r.criteria, r.doc, false, r.from_cards.filter((id) => b.cards.get(id)?.kind === 'requirement').sort()])];
     }
     if (p.what === 'edit') {
       const before = p.baseParts?.criteria?.map((c) => JSON.stringify(c));
@@ -3811,8 +3817,10 @@ function turnIn(b, ch, live, e) {
     for (const [cardId, to] of Object.entries(place)) {
       const c = b.cards.get(cardId);
       if (!c || c.mark === 'dropped' || workIn(c) || !c.from_cards.includes(req.id)) continue;
-      ch.was.places.push({ card: c.id, from: c.from_cards, brings: c.brings ?? null });
+      ch.was.places.push({ card: c.id, from: c.from_cards, linked: c.linked ?? null, brings: c.brings ?? null });
       c.from_cards = [...new Set(c.from_cards.map((x) => (x === req.id ? to : x)))];
+      // whoever joined it to the retired one joined it to the one in its place
+      if (c.linked) c.linked = Object.fromEntries(c.from_cards.flatMap((x) => { const link = c.linked[x] ?? (x === to ? c.linked[req.id] : null); return link ? [[x, link]] : []; }));
       // the criterion is the one of the same words there: one that stands under the same number says something else
       if (c.brings) c.brings = c.brings.map((x) => (x.ref === req.id ? { ...x, ref: to, seen: b.cards.get(to)?.criteria ?? [] } : x));
       b.treeMoved();
@@ -3932,6 +3940,7 @@ function turnBack(b, batch, e) {
         const c = b.cards.get(pl.card);
         if (!c) continue;
         c.from_cards = pl.from;
+        if (pl.linked) c.linked = pl.linked;
         if (pl.brings) c.brings = pl.brings;
         b.treeMoved();
       }

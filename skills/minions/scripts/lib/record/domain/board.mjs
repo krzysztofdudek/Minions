@@ -73,7 +73,7 @@ export function writeBoard(board, unknown = () => {}, wholes = null) {
   listAndBoardAgree(board);
   const places = placesOf(board);
   const names = namesOn(board);
-  const spelling = speller(names, fileOf, unknown);
+  const spelling = speller(names, fileOf, unknown, board);
   const files = { shared: new Map(), own: new Map() };
   const ended = wholes && [];
   const homes = new Map();

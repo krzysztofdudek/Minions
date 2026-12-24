@@ -122,7 +122,7 @@ export const numbered = (forms = {}, hereOnly = []) => ({
   folder: true,
 });
 
-const still = (value) => {
+export const still = (value) => {
   if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) Object.values(Object.freeze(value)).forEach(still);
   return value;
 };
@@ -218,21 +218,20 @@ export const byRepository = (field) => ({
 });
 
 // The fields of the things of a part that another line of the list writes without them, because they name what only this machine has. n says which act
-// made the thing: another machine may have made it anew since, and then they say nothing of it.
+// made the thing: another machine may have made it anew since, and then they say nothing of it. A field is at home on its thing, where the reading puts it at once,
+// since another part of the board may name what it holds.
 export const ownFields = (names) => ({
   write({ file, place }, map, { spell }) {
-    const held = [...map].map(([key, thing]) => [key, Object.fromEntries(names.filter((name) => thing[name] != null && !(Array.isArray(thing[name]) && !thing[name].length)).map((name) => [name, { n: thing.n ?? null, value: thing[name] }]))]);
-    return held.filter(([, fields]) => Object.keys(fields).length).map(([key, fields]) => [file, key, spell(fields, [...place, key, 'here'])]);
+    const held = [...map].map(([key, thing]) => [key, names.filter((name) => thing[name] != null && !(Array.isArray(thing[name]) && !thing[name].length))
+      .map((name) => [name, `{"n":${JSON.stringify(thing.n ?? null)},"value":${spell(thing[name], [...place, key, name])}}`])]);
+    return held.filter(([, fields]) => fields.length).map(([key, fields]) => [file, key, inOneLine(fields)]);
   },
-  read({ file, place }, files, { value, after }) {
-    const held = Object.entries(files.get(file) ?? {}).map(([key, fields]) => [key, value(fields)]);
-    after((board) => {
-      const map = place.reduce((at, key) => at[key], board);
-      for (const [key, fields] of held) {
-        const thing = map.get(key);
-        for (const [name, { n, value: said }] of thing ? Object.entries(fields) : []) if ((thing.n ?? null) === n) thing[name] = said;
-      }
-    });
+  read({ file, place }, files, { value }, put, board) {
+    const map = place.reduce((at, key) => at[key], board);
+    for (const [key, fields] of Object.entries(files.get(file) ?? {})) {
+      const thing = map.get(key);
+      for (const [name, { n, value: said }] of thing ? Object.entries(fields) : []) if ((thing.n ?? null) === n) thing[name] = value(said, (found) => { thing[name] = found; });
+    }
   },
   folder: false,
 });

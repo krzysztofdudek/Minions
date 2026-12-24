@@ -404,7 +404,7 @@ export function withEveryField() {
     refused: 1, unclear: ['wide'], withdrawn: { why: 'settled', by: 'lead', n: 30, at }, rewrites: 'm.26', passed: [{ id: 'm.26', same: 1 }], waits: 'option', meanwhile: 1, default: 'wide', allowed: 'go on',
   });
   Object.assign(answered.answer, { who: 'alice', heldThen: true, points: 'm.11', rewritten: 'm.11', relayed: 'm.11', refused: 'it is done', spoken: { ...board.spoken.get('m.33'), said: { person: 'alice', at, print: '1:02' } }, read: 1, pick: 1, taken: { at } });
-  Object.assign(question.answer, { settled: true, over: true, owes: ['tick', 'undo'], spoken: board.spoken.get('m.33'), read: ['m.10'] });
+  Object.assign(question.answer, { settled: true, over: true, owes: ['tick', 'undo'], filed: true, spoken: board.spoken.get('m.33'), read: ['m.10'] });
   Object.assign(board.decisions.get('m.10'), { ...clone, until: 'm.4', over: ['m.10'], replaces: ['m.10'], about: 'm.4', overturns: 'm.10', change: 'm.10', pending: 'm.10', boundary: true, meets: 'card', imported: 'R1', inForceN: 31, quotes: [{ ref: 'SHOP-1', lines: [1], text: ['wide'] }], ended: { by: 'm.10', n: 31 } });
   Object.assign(board.duties.get('m.21'), { ...clone, agreed: { by: 'owner', words: 'yes', n: 32, at }, out: { at, where: 'the chat' }, edited: at, anew: at });
   board.cards.get('m.31').anew = at;
