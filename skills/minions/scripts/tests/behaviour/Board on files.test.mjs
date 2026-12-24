@@ -174,6 +174,13 @@ const SHORT = {
     { do: 'change.part', change: 'old.3', part: { what: 'retire', on: 'old.1', into: [leaf] } },
     { do: 'change.agree', change: 'old.3' },
   ],
+  'a card whose requirement a change retires was joined to the one in its place by whoever joined it to the old one': (leaf) => [
+    ...onItsWay(leaf),
+    { ...LOOK_AWAY, from_cards: ['old.1'] },
+    { do: 'change.part', change: 'old.3', part: { what: 'retire', on: 'old.1', into: [leaf] } },
+    { do: 'change.agree', change: 'old.3' },
+    { do: 'card.done', cards: ['old.2'], note: 'there', ...BY_LEAD },
+  ],
   'a card with words of its own that is sent back takes what it met from a requirement that was dropped since': (leaf) => [
     { ...PAGE, from_cards: [leaf] },
     { ...WORK, from_cards: ['old.1'] },

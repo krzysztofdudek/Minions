@@ -3801,8 +3801,10 @@ function turnIn(b, ch, live, e) {
     for (const [cardId, to] of Object.entries(place)) {
       const c = b.cards.get(cardId);
       if (!c || c.mark === 'dropped' || workIn(c) || !c.from_cards.includes(req.id)) continue;
-      ch.was.places.push({ card: c.id, from: c.from_cards, brings: c.brings ?? null });
+      ch.was.places.push({ card: c.id, from: c.from_cards, linked: c.linked ?? null, brings: c.brings ?? null });
       c.from_cards = [...new Set(c.from_cards.map((x) => (x === req.id ? to : x)))];
+      // whoever joined it to the retired one joined it to the one in its place
+      if (c.linked) c.linked = Object.fromEntries(c.from_cards.flatMap((x) => { const link = c.linked[x] ?? (x === to ? c.linked[req.id] : null); return link ? [[x, link]] : []; }));
       // the criterion is the one of the same words there: one that stands under the same number says something else
       if (c.brings) c.brings = c.brings.map((x) => (x.ref === req.id ? { ...x, ref: to, seen: b.cards.get(to)?.criteria ?? [] } : x));
       b.treeMoved();
@@ -3922,6 +3924,7 @@ function turnBack(b, batch, e) {
         const c = b.cards.get(pl.card);
         if (!c) continue;
         c.from_cards = pl.from;
+        if (pl.linked) c.linked = pl.linked;
         if (pl.brings) c.brings = pl.brings;
         b.treeMoved();
       }
