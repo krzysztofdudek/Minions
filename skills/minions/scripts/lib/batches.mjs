@@ -4105,13 +4105,13 @@ function findRevert(ctx, batch, repoDir, t, named) {
 
 export function closedRevert(ctx, batch, why) {
   const w = batch.reverting;
-  if (!w?.branch) throw new Refusal(`B${batch.no} has no revert waiting for a pull request`, ctx.cmd(`show B${batch.no}`));
+  if (!w) throw new Refusal(`B${batch.no} has no revert waiting for a pull request`, ctx.cmd(`show B${batch.no}`));
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   const t = repoDir ? freshTarget(ctx, repoDir, { repo: batch.repo ?? null }) : null;
   if (t?.tip && revParse(repoDir, w.commit) && isAncestor(repoDir, w.commit, t.tip)) throw new Refusal(`B${batch.no}'s revert is not forgotten: ${t.name} holds its revert ${short(w.commit)}`, ctx.cmd(`revert B${batch.no}`));
   ctx.append([{ do: 'batch.unreverting', batch: batch.id, why }]);
   const lines = [`B${batch.no}'s revert is forgotten: ${why} · cards ${cardsNos(ctx.board().cardsOf(batch.active))} stay landed; to make it again: ${ctx.cmd(`revert B${batch.no} --why "…"`)}`];
-  if (repoDir && revParse(repoDir, `refs/heads/${w.branch}`)) {
+  if (repoDir && w.branch && revParse(repoDir, `refs/heads/${w.branch}`)) {
     const dropped = dropBranch(repoDir, w.branch, { loop: ctx.board().loop, name: `B${batch.no}-revert` });
     if (dropped.kept) lines.push(`the branch ${w.branch}: ${keptText(dropped.kept)}`);
     if (dropped.state === 'stays') lines.push(`${staysText(dropped)}: delete it before the revert is made again`);

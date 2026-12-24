@@ -76,7 +76,7 @@ function bringThere(ctx, dir, t, missing) {
   const pr = b.deliversPr(t.repo) ? `; where ${t.branch} takes no push, open a pull request from there and merge it with a merge commit, never squashed` : '';
   const onto = `:refs/heads/${t.branch}`;
   if (!missing.here.length) {
-    const last = missing.cards.sort((x, y) => String(x.landed.at).localeCompare(String(y.landed.at))).at(-1);
+    const last = [...missing.cards].sort((x, y) => String(x.landed.at).localeCompare(String(y.landed.at))).at(-1);
     return `do: in the checkout of the machine it landed on, git push ${t.remote} ${short(last.landed.commit)}${onto}${pr}; then run the command again`;
   }
   const line = lines(reached(dir, missing.here, [t.tip]));
