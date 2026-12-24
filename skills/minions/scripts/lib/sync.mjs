@@ -436,7 +436,8 @@ const REFUSALS = 3;
 export function writeAtRemote(ctx, draft, { began = () => {} } = {}) {
   const { top, remote, line } = carrierOf(ctx);
   if (isPresent(ctx.root)) return writeThere(ctx, draft, began);
-  return underSyncLock(ctx, (deadline) => {
+  // no act of this computer comes between the judging of the draft and its write
+  return underSyncLock(ctx, (deadline) => withRecordLock(ctx.root, () => {
     const mine = `refs/${line}`;
     const theirs = `refs/remotes/${remote}/${line}`;
     const writer = writerId(ctx.root);
@@ -497,7 +498,7 @@ export function writeAtRemote(ctx, draft, { began = () => {} } = {}) {
       if (refusals >= REFUSALS) return { came: 'stopped', why };
       sleepSync(refusals * 1000);
     }
-  });
+  }));
 }
 
 function trackedEventsText(ctx, loop) {

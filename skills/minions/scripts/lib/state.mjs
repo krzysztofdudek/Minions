@@ -645,49 +645,27 @@ export class Board {
     return !!x && (OPEN_BATCH.has(x.state) || (x.state === 'landed' && !x.reverted));
   }
 
-  knewOf(x, cardId) {
-    if (!x.prior) return null;
-    const seen = new Set();
-    let id = x.prior[cardId] ?? null;
-    while (id && !seen.has(id)) {
-      seen.add(id);
-      id = this.batches.get(id)?.prior?.[cardId] ?? null;
-    }
-    return seen;
-  }
-
-  apart(x, y, cardId) {
-    const [kx, ky] = [this.knewOf(x, cardId), this.knewOf(y, cardId)];
-    if (!kx || !ky) return OPEN_BATCH.has(x.state) && OPEN_BATCH.has(y.state);
-    return !kx.has(y.id) && !ky.has(x.id);
-  }
-
-  twinBatches() {
-    return this.m('twinBatches', () => {
+  // Two clones may file a card each for the same criteria before either hears of the other, and the second card is dropped then. A batch opened on it by that
+  // time would bring the same work a second time.
+  secondBatches() {
+    return this.m('secondBatches', () => {
       const out = [];
-      const having = new Map();
-      for (const x of this.batches.values()) {
-        if (!this.liveBatch(x)) continue;
-        for (const id of new Set(x.active)) (having.get(id) ?? having.set(id, []).get(id)).push(x);
-      }
-      for (const c of this.cards.values()) {
-        const live = (having.get(c.id) ?? []).sort((x, y) => x.n - y.n);
-        if (live.length < 2) continue;
-        const apart = live.filter((x) => live.some((y) => y !== x && this.apart(x, y, c.id)));
-        if (apart.length > 1 && apart.some((x) => OPEN_BATCH.has(x.state))) out.push({ card: c, batches: apart, open: apart.filter((x) => OPEN_BATCH.has(x.state)), landed: apart.filter((x) => x.state === 'landed') });
-      }
-      // a batch opened on a card before its clone heard that the card is a twin would bring the same work a second time
+      const live = [...this.batches.values()].filter((x) => this.liveBatch(x));
       for (const c of this.cards.values()) {
         const first = c.mark === 'dropped' && c.twinOf ? this.cards.get(c.twinOf) : null;
         if (!first || first.mark === 'dropped') continue;
-        const theirs = having.get(first.id) ?? [];
-        for (const x of having.get(c.id) ?? []) {
+        const theirs = live.filter((x) => x.active.includes(first.id));
+        for (const x of live.filter((y) => y.active.includes(c.id))) {
           const open = OPEN_BATCH.has(x.state) ? [x] : theirs.filter((y) => OPEN_BATCH.has(y.state));
-          if (open.length) out.push({ card: first, dropped: c, batches: [...theirs, x], open, landed: OPEN_BATCH.has(x.state) ? [] : [x] });
+          if (open.length) out.push({ card: first, dropped: c, batches: [...theirs, x], open, landed: OPEN_BATCH.has(x.state) ? null : x });
         }
       }
       return out;
     });
+  }
+
+  secondOf(batch) {
+    return this.secondBatches().find((t) => t.open.some((x) => x.id === batch.id)) ?? null;
   }
 
   slotBatches() {
@@ -3029,19 +3007,9 @@ export function guardText(cards) {
   return `${cardsPhrase(cards)}: ${cards.map((c) => c.title).join(' · ')}`;
 }
 
-export function twinText(twin) {
-  if (twin.dropped) {
-    const on = twin.open.map((x) => `B${x.no}`).join(' and ');
-    const why = twin.landed.length ? `B${twin.landed[0].no} brought them to the target already` : `card ${twin.dropped.no} was dropped as the later of the two`;
-    return `cards ${twin.card.no} and ${twin.dropped.no} name the same criteria, filed in two places: ${why}, so ${on} cannot land: cancel it`;
-  }
-  const head = `card ${twin.card.no} is in ${twin.batches.map((x) => `B${x.no}`).join(' and ')} at once, opened in two places`;
-  if (!twin.landed.length) return `${head}: neither lands until one is cancelled`;
-  return `${head}: ${twin.landed.map((x) => `B${x.no}`).join(' and ')} brought it to the target already, so ${twin.open.map((x) => `B${x.no}`).join(' and ')} cannot land: cancel ${twin.open.length > 1 ? 'them' : 'it'}`;
-}
-
-export function twinToCancel(twin) {
-  return twin.open[twin.open.length - 1];
+export function secondText({ card, dropped, open, landed }) {
+  const why = landed ? `B${landed.no} brought them to the target already` : `card ${dropped.no} was dropped as the later of the two`;
+  return `cards ${card.no} and ${dropped.no} name the same criteria, filed in two places: ${why}, so ${open.map((x) => `B${x.no}`).join(' and ')} cannot land: cancel it`;
 }
 
 // the fix the tool files for a check red on the target: it stands before every card with a priority, and no command sets it
@@ -4019,6 +3987,29 @@ function olderOutside(b) {
   return n;
 }
 
+const sameOptions = (a, b) => a.options.length === b.options.length && a.options.every((o, i) => o === b.options[i]);
+const samePick = (old, next, id) => (sameOptions(old, next) ? old.passed.find((p) => p.id === id)?.same ?? null : null);
+
+// what the old wording held goes to the new one
+function carryOver(b, q, next, e) {
+  next.rewrites = q.id;
+  for (const x of b.batches.values()) if (x.built?.defaults.includes(q.id) && !x.built.defaults.includes(next.id)) x.built.defaults.push(next.id);
+  const off = b.laters.get(`q:${q.id}`);
+  if (off && !b.laters.has(`q:${next.id}`)) b.laters.set(`q:${next.id}`, off);
+  for (const x of b.entries.values()) if (x.outcome?.question === q.id) x.outcome = { ...x.outcome, question: next.id };
+}
+
+// his words were a question back to him: the rule they made ends, and the questions that took his words as their answer wait on the new wording
+function readAsQuestion(b, q, next, e) {
+  q.answer = { ...q.answer, rewritten: e.rewritten };
+  for (const d of b.decisions.values()) if (d.answers === q.id && !d.ended) d.ended = { by: e.rewritten, n: e.n };
+  for (const x of b.questions.values()) {
+    if (x.answer?.relayed !== q.id) continue;
+    x.answer = { ...x.answer, by: 'lead', points: e.rewritten, relayed: undefined, words: undefined, take: undefined };
+    if (next && !next.answer) next.passed.push({ id: x.id, same: samePick(q, next, x.id) });
+  }
+}
+
 // The parts of a card's words that its own worker wrote since the plan last did, each as the plan has it.
 export const PLANNED = ['title', 'plain', 'criteria', 'doc'];
 function keepPlanned(card, set, work) {
@@ -4652,14 +4643,12 @@ const HANDLERS = {
       built: e.built ? { decisions: [...e.built.decisions ?? []], defaults: [...e.built.defaults ?? []] } : null,
       carrier: e.carrier ? { name: e.carrier, n: e.n, at: e.at } : null, stands: [], tally: newTally(), verdicts: [],
     });
-    batch.prior = e.prior ?? null;
     for (const id of cards) {
       const c = b.cards.get(id);
       if (c) {
         const was = c.batch ? b.batches.get(c.batch) : null;
-        const apart = e.prior ? b.liveBatch(was) && (e.prior[id] ?? null) !== was.id : b.inOpenBatch(c);
-        if (!apart) {
-          if (was && was !== batch && OPEN_BATCH.has(was.state) && !was.active.includes(id) && was.cards.includes(id)) {
+        if (!b.inOpenBatch(c)) {
+          if (was && was !== batch && OPEN_BATCH.has(was.state) && was.cards.includes(id)) {
             was.cards = was.cards.filter((x) => x !== id);
             was.left.push({ card: id, to: batch.id, why: c.stuck?.state ?? null, n: e.n, at: e.at });
           }
@@ -4768,7 +4757,6 @@ const HANDLERS = {
       const c = b.cards.get(id);
       if (!c) continue;
       c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, depth: e.depth ?? null, n: e.n, at: e.at, result: e.result ?? null, tip: e.tip ?? null };
-      if (c.batch !== batch.id && batch.prior) c.batch = batch.id;
     }
   },
   'batch.green'(b, e) {
@@ -5022,7 +5010,19 @@ const HANDLERS = {
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
-    if (!q || q.answer) return;
+    const next = q && e.rewritten ? b.questions.get(e.rewritten) : null;
+    // on two clones at once an answer or a withdrawal can come first: it stands, and the new wording comes off the list with the reason
+    if (next && (q.withdrawn || (q.answer && !(e.back && about.unreadWords(q))))) {
+      next.withdrawn ??= { why: `Q${q.no} was ${q.answer ? 'answered' : 'withdrawn'} first, so this new wording of it was not taken`, by: e.by, n: e.n, at: e.at };
+      return;
+    }
+    if (!q || (q.answer && !next)) return;
+    if (next) carryOver(b, q, next, e);
+    // words of his that a new wording reads as a question back stay with the old one
+    if (q.answer) {
+      readAsQuestion(b, q, next, e);
+      return;
+    }
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     // acting: the act of the option comes next, and until it is there the answer is still to be carried out
     const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : e.acting ? 'open' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
@@ -5030,18 +5030,13 @@ const HANDLERS = {
     q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.said ? { said: e.said } : {}), ...(e.take ? { take: true } : {}), ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}) };
     const owes = e.rewritten || e.points ? [] : about.owedBy(b, q, e);
     if (owes.length) q.answer.owes = owes;
-    const next = e.rewritten ? b.questions.get(e.rewritten) : null;
-    if (next) {
-      next.rewrites = q.id;
-      for (const x of b.batches.values()) if (x.built?.defaults.includes(q.id) && !x.built.defaults.includes(next.id)) x.built.defaults.push(next.id);
-    }
     const aimed = e.points ? b.questions.get(e.points) : null;
     if (aimed && !aimed.answer) aimed.passed.push({ id: q.id, same: e.same ?? null });
     for (const x of b.questions.values()) {
       if (x.answer?.points !== q.id) continue;
       if (e.rewritten) {
         x.answer = { ...x.answer, points: e.rewritten };
-        if (next && !next.answer) next.passed.push({ id: x.id, same: null });
+        if (next && !next.answer) next.passed.push({ id: x.id, same: samePick(q, next, x.id) });
       } else x.answer = { ...q.answer, relayed: q.id };
     }
     const l = q.lead && !e.rewritten ? b.leads.get(q.lead) : null;
