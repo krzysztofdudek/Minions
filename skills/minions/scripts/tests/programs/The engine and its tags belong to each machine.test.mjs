@@ -2,21 +2,22 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, makeRepo, script, until, withEnv } from '../board.mjs';
-import { fileURLToPath } from 'node:url';
+import { SCRIPT, cloneRepo, commitFile, git, script, until, withEnv } from '../board.mjs';
 import { pidAlive } from '../../lib/util.mjs';
-import { POSIX } from '../Say kit.mjs';
+import { POSIX, gitOf, hook, quoted } from '../Say kit.mjs';
 import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
+import { codeAtRemote } from '../Two shops kit.mjs';
 
 const sent = (origin) => git(origin, 'log', '-p', '--all', '--format=%B');
 
 // two clones with a runner each; the card of requirement 1 carries the tag feature:alpha, that of requirement 2 feature:beta
 function twoMachines(e) {
-  const shop = makeRepo(path.join(e.base, 'shop'));
+  const shop = cloneRepo(codeAtRemote(e), path.join(e.base, 'shop'));
   const worker = `${script(e, 'worker.mjs', 'setTimeout(() => {}, 600000);\n')} {prompt}`;
   const made = sharedBoard(e, ['one', 'two'], (m) => {
     m.ok('repo', 'add', 'shop', shop);
     m.ok('set', 'product', 'shop', ...WORDS);
+    m.ok('set', 'deliver.shop', 'push', ...WORDS);
     for (const [tag, what] of [['feature:alpha', 'The door shuts'], ['feature:beta', 'The window opens']]) {
       m.ok('tag', tag, '--title', tag, ...WORDS);
       e.leaf(what, '[run] it works', ['--tag', tag], { cwd: m.dir });
@@ -25,7 +26,7 @@ function twoMachines(e) {
   const [one, two] = made.machines;
   two.ok('repo', 'add', 'shop', shop);
   for (const m of made.machines) m.ok('set', 'runner.worker.cmd', worker, ...WORDS);
-  return { ...made, one, two };
+  return { ...made, shop, one, two };
 }
 
 const agentsOf = (m) => m.json('list', 'agents').agents;
@@ -100,26 +101,16 @@ test('`engine on` and `engine off` change only the clone they run on; `stop --ha
   one.ok('sync');
 }));
 
-// the CI of what was pushed is asked in the middle of a round, after the round has looked at the board and before it starts anything
-function askedInTheRound(e, m, during) {
+// the target is fetched in the middle of a round, after the round has looked at the board and before it starts anything
+function fetchedInTheRound(e, shop, during) {
   const armed = path.join(e.base, 'armed');
-  const ci = script(e, 'ci.mjs', `import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
-if (fs.existsSync(${JSON.stringify(armed)})) {
-  fs.rmSync(${JSON.stringify(armed)});
-  const env = { ...process.env };
-  delete env.MINIONS_ROOT;
-  for (const [cwd, args] of ${JSON.stringify(during)}) execFileSync(process.execPath, [${JSON.stringify(fileURLToPath(new URL('../../minions.mjs', import.meta.url)))}, ...args], { cwd, env, stdio: 'ignore' });
-}
-console.log(JSON.stringify({ state: 'not answering' }));
-`);
-  const shop = path.join(e.base, 'shop');
-  git(e.base, 'init', '-q', '--bare', 'shop-remote.git');
-  git(shop, 'remote', 'add', 'origin', path.join(e.base, 'shop-remote.git'));
-  m.ok('set', 'push.branch', 'main', ...WORDS);
-  m.ok('set', 'push.ci', ci, ...WORDS);
+  const other = cloneRepo(path.join(e.base, 'code.git'), path.join(e.base, 'other'));
+  commitFile(other, 'other.txt', 'landed elsewhere\n');
+  git(other, 'push', '-q', 'origin', 'main');
+  const commands = during.map(([cwd, args]) => `(cd ${quoted([cwd])} && ${quoted([process.execPath, SCRIPT, ...args])}) >/dev/null 2>&1`);
+  hook(gitOf(shop), 'reference-transaction', `[ "$1" = committed ] && [ -f ${quoted([armed])} ] || exit 0\ngrep -q refs/remotes/origin/main || exit 0\nrm ${quoted([armed])}\nunset MINIONS_ROOT $(git rev-parse --local-env-vars)\n${commands.join('\n')}\nexit 0`);
   fs.writeFileSync(armed, '');
-  return () => assert.ok(!fs.existsSync(armed), 'the CI was asked');
+  return () => assert.ok(!fs.existsSync(armed), 'the target was fetched');
 }
 
 for (const [given, during] of [
@@ -128,13 +119,13 @@ for (const [given, during] of [
   ['`engine off`', (one, two) => [[two.dir, ['engine', 'off', '--why', 'a quiet evening']]]],
 ]) {
   test(`a round that ${given} reaches in its middle starts nobody after it`, POSIX, withEnv(ON_TRIAL, (e) => {
-    const { one, two } = twoMachines(e);
+    const { shop, one, two } = twoMachines(e);
     two.ok('set', 'engine.tags', 'feature:beta', ...WORDS);
     two.ok('engine', 'on', ...WORDS);
     one.ok('sync');
-    const asked = askedInTheRound(e, two, during(one, two));
+    const fetched = fetchedInTheRound(e, shop, during(one, two));
     const said = round(two);
-    asked();
+    fetched();
     assert.doesNotMatch(said, /started on/);
     assert.deepEqual(agentsOf(two), []);
     assert.deepEqual(columns(two), [['The window opens (criterion 1)', 'ready']], 'and takes no card');

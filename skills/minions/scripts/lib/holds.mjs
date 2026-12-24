@@ -7,7 +7,7 @@ const MINUTE = 60 * 1000;
 const iso = (ms) => new Date(ms).toISOString();
 
 export function remoteDown(b, repo) {
-  if (!b.deliversPr(repo || null)) return null;
+  if (!b.landsAtRemote(repo || null)) return null;
   return b.remotes.get(b.repoKey(repo)) ?? null;
 }
 
@@ -31,8 +31,7 @@ function credit(b, nowMs) {
 }
 
 function remotes(b, nowMs) {
-  if (!b.deliversAnyPr()) return [];
-  return [...b.remotes.entries()].filter(([repo]) => b.deliversPr(repo || null)).map(([repo, down]) => {
+  return [...b.remotes.entries()].filter(([repo]) => b.landsAtRemote(repo || null)).map(([repo, down]) => {
     const next = remoteTryDue(b, down);
     const waiting = b.openBatches().filter((x) => b.repoKey(x.repo) === repo && x.state === 'reported' && x.remote);
     const where = repo ? ` in ${repo}` : '';

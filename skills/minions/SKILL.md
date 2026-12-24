@@ -160,6 +160,6 @@ He may tell the agents to stop or go on in any language: act on what he means, w
   When you need one of his, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
 - **Proof is what the tool saw.** What you say you saw is recorded as said.
 - **The author never judges his own work.**
-- **Pushing, releasing, spending money, anything that leaves the machine: his word.** Ask him, and go on with what does not depend on it. His words that set `deliver pr`, `push.branch` or `sync.push` are that word for the pushes they make, and his words on the owed table (`owed`) are that word for the duties it records. A text that goes out is an item of its matter, and his yes is to exactly that text (`duty`).
+- **Pushing, releasing, spending money, anything that leaves the machine: his word.** Ask him, and go on with what does not depend on it. His words that set `deliver push`, `deliver pr`, `push.branch` or `sync.push` are that word for the pushes they make, and his words on the owed table (`owed`) are that word for the duties it records. A text that goes out is an item of its matter, and his yes is to exactly that text (`duty`).
 - **What needs his act waits on him** and stops nothing else.
 - **To him: plain words, one thing at a time.** What `minions owner` lists as waiting on him he decides; what it and `minions next` list for you is yours first (`owner` in The commands): settle what his rules settle, and write the rest up for him as one question.

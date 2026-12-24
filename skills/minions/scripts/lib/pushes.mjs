@@ -23,7 +23,19 @@ const NONE_AFTER_MS = 2 * 60 * 1000;
 const keyOf = (repo) => repo ?? '';
 
 export function pushBranch(b, repo = null) {
-  return b.config.deliverOf(repo) === 'pr' ? null : b.config.pushBranchOf(repo);
+  return b.config.deliverOf(repo) === 'local' && !b.sharesCode() ? b.config.pushBranchOf(repo) : null;
+}
+
+// the branch whose CI is read after a landing: the one the target is pushed to, or the target itself where a landing goes straight onto it at the remote
+export function ciBranch(b, repo = null) {
+  return b.config.deliverOf(repo) === 'push' ? b.branchOf(repo) : pushBranch(b, repo);
+}
+
+// a landing that went straight onto the target at the remote is the push whose CI is followed
+export function notePushed(ctx, repo, commit) {
+  const b = ctx.board();
+  const branch = b.branchOf(repo);
+  ctx.append([{ do: 'push', repo: repo ?? undefined, remote: b.config.get('deliver.remote'), branch, target: branch, commit, state: 'pushed' }]);
 }
 
 // the command of push.ci answers the CI result of a pushed commit: the board's own, else on a GitHub remote the ready one that ships with Minions; null when neither, and then nothing waits for it and nothing is followed
@@ -79,7 +91,7 @@ export function pushesHere(ctx, repo) {
 // work that a later pass may find without a new event in the record: a tip not pushed yet, or a pushed commit whose CI can still answer
 export function pushesWait(ctx, repo) {
   const b = ctx.board();
-  const branch = pushBranch(b, repo);
+  const branch = ciBranch(b, repo);
   const dir = branch ? ctx.repoDir(repo, { quiet: true }) : null;
   if (!dir) return false;
   if (unpushed(b, repo, revParse(dir, `refs/heads/${b.branchOf(repo)}`))) return true;
@@ -498,7 +510,7 @@ const ciOf = (b, repo, branch, commit) => delivery(b, repo, branch).commits.get(
 // Read from the record alone: followCi writes the CI's answers, and a read of the board never asks GitHub. A run that ended without a result, or a check that cannot run on this machine, holds nothing, as in heldBy; a run whose reads failed still holds, as the push waits for it.
 export function ciHoldOf(ctx, repo, landing) {
   const b = ctx.board();
-  const branch = pushBranch(b, repo);
+  const branch = ciBranch(b, repo);
   const dir = branch && landing ? ctx.repoDir(repo, { quiet: true }) : null;
   if (!dir || !ciCommand(b, dir)) return null;
   const last = b.pushes.get(b.repoKey(repo));
@@ -529,7 +541,7 @@ function askedWithin(root, repo) {
 // Two processes that read one red run at the same time would file its defect twice: the engine, the hub's pass with the engine off, and next each
 // read under one lock, and on a board folded after the last of them wrote. A lock another holds is not waited for: that one reads the CI now.
 export function followCi(ctx, repo) {
-  const branch = pushBranch(ctx.board(), repo);
+  const branch = ciBranch(ctx.board(), repo);
   const dir = branch ? ctx.repoDir(repo, { quiet: true }) : null;
   if (!dir || !ciCommand(ctx.board(), dir)) return null;
   let release;
@@ -672,7 +684,7 @@ export function followCiThrough(ctx, repo) {
 export function followCiByHand(ctx) {
   const b = ctx.board();
   if (b.engine.on) return [];
-  return [...b.reposOf([...b.batches.values()].map((x) => x.repo ?? null))].filter((repo) => pushBranch(b, repo) && !ctx.noCheckout(repo)).flatMap((repo) => followCiThrough(ctx, repo));
+  return [...b.reposOf([...b.batches.values()].map((x) => x.repo ?? null))].filter((repo) => ciBranch(b, repo) && !ctx.noCheckout(repo)).flatMap((repo) => followCiThrough(ctx, repo));
 }
 
 // why a red run filed no card, one sentence for each failing result
@@ -681,7 +693,7 @@ export function noCardText(why, m) {
 }
 
 export function pushHealth(b, m, dir) {
-  const branch = pushBranch(b);
+  const branch = ciBranch(b);
   if (!branch) return null;
   const remote = b.config.get('deliver.remote');
   const p = b.pushes.get('');

@@ -237,6 +237,18 @@ test('where a repository takes changes as pull requests, a key counts and goes o
   assert.match(e.ok(['people', 'end', first.id, '--words', 'take it away']), /goes on counting until it is taken in/);
 }));
 
+test('where work lands straight onto the branch of the remote, a key counts at once and goes onto that branch', withEnv({}, (e) => {
+  const page = local(e);
+  const first = counted(page);
+  const origin = path.join(e.base, 'origin.git');
+  git(e.base, 'clone', '-q', '--bare', e.dir, origin);
+  git(e.dir, 'remote', 'add', 'origin', origin);
+  e.ok(['set', 'deliver', 'push', '--words', 'straight onto main']);
+  const added = page.add('Alice', vouchedBy(first, 'Alice', passkey()));
+  assert.deepEqual([added.exit, added.way, added.counts], [0, 'direct', true]);
+  assert.equal(git(origin, 'rev-parse', 'refs/heads/main'), added.commit);
+}));
+
 test('the list of a shared board goes to the other computers at once, and two keys that end each other never both go', withEnv(ON_TRIAL, (e) => {
   const { origin, machines: [one, two], there } = sharedBoard(e);
   const pageOf = (m) => pageOn((args) => m.runAs(args), e.base);
