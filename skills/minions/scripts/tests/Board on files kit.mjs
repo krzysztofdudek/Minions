@@ -217,6 +217,9 @@ export function settledAfterEach(acts) {
   return acts.map((one) => settled(taken(board, [one]), { unknown: throwing }).first.shared);
 }
 
+// the same files when all the acts are taken in one go, as a machine does that wrote them away from the shared record
+export const settledInOneGo = (acts) => settled(taken(fold([]), acts), { unknown: throwing }).first.shared;
+
 export const actsIn = (e) => structuredClone(actsOf(e.dir));
 export const boardOf = (acts) => fold(structuredClone(acts));
 export const afterEach = (acts) => acts.map((_, i) => i + 1);

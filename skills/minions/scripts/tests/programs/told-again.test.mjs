@@ -6,7 +6,7 @@ import { card } from '../engine-tree-kit.mjs';
 import { bareRemote } from '../push-kit.mjs';
 import { watchEvents } from '../../lib/watch.mjs';
 import { forgetProcessCaches } from '../../lib/util.mjs';
-import { boardOf } from '../Board on files kit.mjs';
+import { actsIn, boardOf, settledAfterEach, settledInOneGo } from '../Board on files kit.mjs';
 import { holds } from '../../lib/holds.mjs';
 import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
 import { ask, leadHub, watch } from '../Watch kit.mjs';
@@ -99,6 +99,33 @@ test('a machine that slept while another one dropped a card and parked a tag, an
   assert.deepEqual(await Promise.all([watch(e, two.dir), watch(e, one.dir)]), [['door', 'step'], []], 'acts written anew on the newest record give the same moment');
 }));
 
+test('what came back says the same moment whether its acts were taken in one by one or in one go', withEnv(ON_TRIAL, (e) => {
+  e.board('g');
+  const matter = (title, ...flags) => ['add', title, '--result', 'record', '--c', '[see] ok', '--plain', `${title}.`, ...flags];
+  const acts = [
+    ['tag', 'feature:house', '--title', 'The house', ...WORDS],
+    matter('Mend the step', '--tag', 'feature:house'),
+    matter('Paint the walls', ...WORDS),
+    ask('door', '--blocks', '2'),
+    ask('lamp'),
+    ['later', 'Q2', '--until', '2099-01-01', ...WORDS],
+    ['tag', 'feature:house', '--park', ...WORDS],
+    ['tag', 'feature:house', '--unpark', ...WORDS],
+    ['drop', '2', '--why', 'no walls', ...WORDS],
+    ['reopen', '2', '--why', 'they stand', ...WORDS],
+    ['later', 'Q2', '--back', ...WORDS],
+    ['edit', '2', '--why', 'guests see them'],
+  ];
+  for (const act of acts) {
+    e.clock.shift(5000);
+    e.ok(act);
+  }
+  const waits = (files) => [...files].filter(([name]) => /^(cards|questions)\//.test(name)).map(([name, text]) => [name, JSON.parse(text).waits?.again]).filter(([, again]) => again);
+  const oneByOne = waits(settledAfterEach(actsIn(e)).at(-1));
+  assert.equal(new Set(oneByOne.map(([, again]) => again)).size, 3, 'an idea and two questions, each at its own moment');
+  assert.deepEqual(waits(settledInOneGo(actsIn(e))), oneByOne);
+}));
+
 // lands one more piece of work, with one round of the engine after it; the keys of what stands of the delivery
 async function lands(e, title) {
   e.clock.shift(60000);
@@ -173,6 +200,11 @@ test('a tick of a tag is told again after each time it stopped waiting: a card m
   tells(news(done('3')), TICK, 'and done');
   tells(news(['tag', 'feature:fair', '--park', ...WORDS], ['tag', 'feature:fair', '--unpark', ...WORDS]), [], 'a parked tag waits for its tick all the same');
   tells(news(['tag', 'feature:fair', '--close', ...WORDS], ['tag', 'feature:fair', '--reopen', ...WORDS]), TICK, 'it was closed');
+  const OF_CARD = [/^tick · card 4 waits for the owner's tick/];
+  tells(news(['add', 'Hold the fair', '--result', 'record', '--plain', 'The fair is held.', '--c', '[owner] he likes it', ...WORDS], ['done', '4', '--note', 'it was held', ...WORDS]), OF_CARD, 'a matter with a tick of its own is done');
+  tells(news(ask('stall', '--blocks', '4'), ['answer', 'Q2', 'the music is missing', ...WORDS]), OF_CARD, 'his answer did not tick it');
+  tells(news(['add', 'Bring the music', '--for', 'owner', '--plain', 'There is music.', '--from', 'Q2', ...WORDS]), [], 'the card for what is missing is at work');
+  tells(news(done('5')), OF_CARD, 'and done');
 }));
 
 test('a daily budget that is used up is told once, and again when it was raised and used up once more', withEnv({ env: ON_TRIAL.env }, async (e) => {
