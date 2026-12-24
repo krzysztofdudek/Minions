@@ -81,6 +81,7 @@ export const KINDS = Object.freeze([
   kind('nos.run', 'work/numbers.json', GIVEN('runs'), OWN),
   kind('nos.agent', 'work/numbers.json', GIVEN('agents'), OWN),
 
+  kind('leadThreads', 'clones.json', FIELD, SHARED),
   // it names the agents that wrote, and every act changes it
   kind('actsBy', 'work/counts.json', FIELD, OWN),
 

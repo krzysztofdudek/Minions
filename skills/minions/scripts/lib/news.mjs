@@ -1,4 +1,4 @@
-import { isAbout } from './about.mjs';
+import { briefTells, decides, isAbout } from './about.mjs';
 import { isAttempt } from './state.mjs';
 import { git } from './git.mjs';
 import { cut, processCache } from './util.mjs';
@@ -16,15 +16,10 @@ function batchesOf(b, ids) {
   return [...out.values()];
 }
 
-// a referral ("asked the owner: Q…") and a rewrite only pass the question on; the engine's own withdrawal decides nothing either
-function decides(a) {
-  return !!a && !a.points && !a.rewritten && a.by !== 'engine';
-}
-
-// the answers that reach these cards without a rule: the owner's stand among the rules, so only the others are printed beside the cards
+// the answers that reach these cards without a rule
 export function ruleless(b, cards) {
   return [...b.questions.values()]
-    .filter((q) => decides(q.answer) && q.answer.by !== 'owner' && cards.some((c) => isAbout(b, q, c)))
+    .filter((q) => briefTells(q.answer) && cards.some((c) => isAbout(b, q, c)))
     .sort((x, y) => x.answer.n - y.answer.n);
 }
 

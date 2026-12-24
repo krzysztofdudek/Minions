@@ -26,7 +26,8 @@ test('say records the option picked with who picked it and when, makes the rule,
   for (const [pick, who] of [[1], [2, { person: 'Jan Kos' }]]) {
     let again;
     assert.equal(e.wrote(() => { again = say(m, q, pick, who); }), false);
-    assert.deepEqual([again.exit, again.code, again.said], [1, 'answered', first.said]);
+    assert.match(again.said.taken, /^\d{4}-\d\d-\d\dT/, 'next has told it to whoever leads the board');
+    assert.deepEqual([again.exit, again.code, { ...again.said, taken: null }], [1, 'answered', first.said]);
   }
 }));
 

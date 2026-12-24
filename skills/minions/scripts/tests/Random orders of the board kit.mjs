@@ -177,6 +177,25 @@ function spokenActs(e, { owner, any: act, pick }) {
     overturn: () => owner('overturn', label('D', rule())),
   };
 }
+// What his answers leave to do, and the ways it gets done: a tick of a tag or a requirement he is asked for, a card filed from what he said, and the word that nothing is left.
+// An order takes them only when it is asked to, on top of the spoken ones.
+function owedActs(e, { owner, any: act, pick }) {
+  let count = 0;
+  const question = (test) => pick([...asking(e).questions.values()].filter(test));
+  const asked = (...more) => act('ask', `Is it right, the ${++count}?`, '--context', 'It is made.', '--option', 'yes => it is ticked', '--option', 'no => it goes back', '--recommend', '1', '--because', 'it looks so', ...more);
+  const owes = (q) => !!q?.answer?.owes?.length;
+  return {
+    taglooks: () => owner('tag', 'later', '--c', pick(['[owner] it looks right', '[owner] it reads right', '[see] it is there'])),
+    tagticked: () => owner('tick', 'tag:later'),
+    asktagtick: () => asked('--tag', 'later', '--act', '1 tick tag:later'),
+    asktick: ({ leaf }) => asked('--blocks', leaf, '--act', `1 tick ${leaf}`),
+    askback: ({ card }) => asked('--blocks', card, '--act', `2 return ${card}`),
+    nothingleft: () => owner('answer', `Q${question(owes)?.no}`, '--pick', 'none'),
+    filefrom: ({ leaf, crit }) => owner('add', '--under', `${leaf}.${crit}`, '--again', '--from', `Q${question((q) => owes(q) || q.answer)?.no}`),
+  };
+}
+const OWED_OFTEN = ['taglooks', 'taglooks', 'asktagtick', 'asktagtick', 'asktagtick', 'asktick', 'asktick', 'askback', 'askmean', 'askmean', 'freely', 'freely', 'freely', 'freely', 'pick', 'pick', 'pick', 'filefrom', 'nothingleft', 'leftopen'];
+
 const SPOKEN_OFTEN = ['ask', 'ask', 'pick', 'pick', 'freely', 'ruled', 'decidecard', 'decidecard', 'done', 'done', 'return', 'return', 'reopen', 'reopen', 'leave', 'park', 'park'];
 
 function placesOf(b, pick, roll) {
@@ -200,8 +219,8 @@ function told(b) {
   return b;
 }
 
-// plays an order and gives its acts, its record, and what a version listed right after it, which has to be nothing; side, spoken: the order takes these acts too
-export function play(e, roll, moves, { side = false, spoken = false } = {}) {
+// plays an order and gives its acts, its record, and what a version listed right after it, which has to be nothing; side, spoken, owed: the order takes these acts too
+export function play(e, roll, moves, { side = false, spoken = false, owed = false } = {}) {
   const act = (...args) => e.run(args);
   const owner = (...args) => e.run([...args, ...words]);
   const plain = (title, up, ...more) => owner('add', title, '--kind', 'requirement', ...(up ? ['--from', String(up)] : []), '--plain', `${title}.`, ...more);
@@ -213,9 +232,9 @@ export function play(e, roll, moves, { side = false, spoken = false } = {}) {
     owner('engine', 'on');
     owner('engine', 'off');
   }
-  const more = { ...(side ? sideActs(e, { owner, any: act, pick }) : {}), ...(spoken ? spokenActs(e, { owner, any: act, pick }) : {}) };
+  const more = { ...(side ? sideActs(e, { owner, any: act, pick }) : {}), ...(spoken ? spokenActs(e, { owner, any: act, pick }) : {}), ...(owed ? owedActs(e, { owner, any: act, pick }) : {}) };
   const acts = { ...actsOf(e, { owner, plain, any: act, pick }), ...more };
-  const often = [...OFTEN, ...Object.keys(acts), ...(side ? SIDE_OFTEN : []), ...(spoken ? SPOKEN_OFTEN : [])];
+  const often = [...OFTEN, ...Object.keys(acts), ...(side ? SIDE_OFTEN : []), ...(spoken ? SPOKEN_OFTEN : []), ...(owed ? [...OWED_OFTEN, ...OWED_OFTEN, ...OWED_OFTEN] : [])];
   const order = [];
   const twice = [];
   for (let tries = 0; order.length < moves && tries < moves * 5; tries++) {

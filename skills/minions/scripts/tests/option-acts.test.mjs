@@ -18,6 +18,9 @@ function board(e) {
 const lastQuestion = (e) => e.events().filter((x) => x.do === 'question').at(-1);
 const acts = (e, d) => e.events().filter((x) => x.do === d);
 
+// what next asks for, without the answers it tells
+const movesOf = (e) => e.ok(['next']).split('\nmoves:')[1];
+
 test('ask refuses an act that is not one of the owner\'s acts or acts on nothing that exists, naming the option, and records nothing', withEnv({ git: false }, (e) => {
   board(e);
   const before = e.events().length;
@@ -80,11 +83,11 @@ test('answer --pick on the command line does the same act; an option with no act
   ask(e, ['--act', '1 drop 1']);
   e.ok(['answer', 'Q2', '--pick', '2', '--words', 'leave them']);
   assert.deepEqual(acts(e, 'card.mark'), []);
-  assert.doesNotMatch(e.ok(['next']), /(?<![\w-])Q2(?!\w)/);
+  assert.doesNotMatch(movesOf(e), /(?<![\w-])Q2(?!\w)/);
   ask(e, []);
   e.ok(['answer', 'Q3', '--pick', '1', '--words', 'take them']);
   assert.equal(acts(e, 'answer')[2].pick, 1);
-  assert.doesNotMatch(e.ok(['next']), /(?<![\w-])Q3(?!\w)/);
+  assert.doesNotMatch(movesOf(e), /(?<![\w-])Q3(?!\w)/);
   assert.match(e.run(['answer', 'Q1', '--pick', '1', '--words', 'again']).all, /Q1 is answered with option 1 and has no act left to do/);
   ask(e, ['--act', '1 accept 1']);
   assert.match(e.run(['answer', 'Q4', '--pick', '3', '--words', 'x']).all, /--pick names the option picked: give one from 1 to 2/);
@@ -97,7 +100,7 @@ test('an act refused at the pick still records the answer, says plainly what was
   e.ok(['defer', '1', '--why', 'later', '--words', 'later']);
   assert.match(e.ok(['answer', 'Q1', 'take them', '--pick', '1', '--words', 'take them']), /^Q1 answered with option 1: “take them” · recorded as D1 · cards 1 free · not done: putting away “The invoice page”, because “The invoice page” is put away already$/m);
   assert.deepEqual(acts(e, 'answer.act').map((x) => [x.pick, x.refused]), [[1, '“The invoice page” is put away already']]);
-  assert.doesNotMatch(e.ok(['next']), /(?<![\w-])Q1(?!\w)/);
+  assert.doesNotMatch(movesOf(e), /(?<![\w-])Q1(?!\w)/);
   ask(e, ['--act', '1 accept 2', '--blocks', '1']);
   e.ok(['drop', '2', '--why', 'not needed', '--words', 'drop it']);
   const out = e.ok(['answer', 'Q2', '--pick', '1', '--words', 'take it']);

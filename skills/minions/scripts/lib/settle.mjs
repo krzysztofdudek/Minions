@@ -1,4 +1,4 @@
-import { holds } from './about.mjs';
+import { holds, leftToDo, tickKey, waiting } from './about.mjs';
 import { markersHeld, noOneRefText } from './moves.mjs';
 import { awayCards } from './views.mjs';
 import { cut, plural } from './util.mjs';
@@ -46,17 +46,7 @@ function ownerQuestionsOn(b, t) {
 }
 
 function lastAnswer(b, t) {
-  return ownerQuestionsOn(b, t).filter((q) => q.answer && q.answer.by === 'owner' && !q.answer.rewritten).sort((x, y) => x.answer.n - y.answer.n).pop() ?? null;
-}
-
-// a tick whose answer did not tick it waits for the cards filed from that answer (--from <Q>)
-function filedFrom(b, t) {
-  const q = t.kind === 'tick' ? lastAnswer(b, t) : null;
-  return q ? [...b.cards.values()].filter((c) => c.from === q.id) : [];
-}
-
-function finished(c) {
-  return !!(c.landed || c.done || c.mark === 'dropped');
+  return ownerQuestionsOn(b, t).filter((q) => (t.kind !== 'tick' || leftToDo(b, q).includes('tick')) && q.answer && q.answer.by === 'owner' && !q.answer.rewritten).sort((x, y) => x.answer.n - y.answer.n).pop() ?? null;
 }
 
 // a question under which the work goes on is about something else than what stops it
@@ -76,6 +66,12 @@ function writtenUp(b, t) {
 }
 
 
+// a tick whose answer did not tick it waits for the cards filed from that answer (--from <Q>)
+function missingAtWork(b, t) {
+  const key = tickKey({ tag: t.tag, card: t.cards[0]?.id });
+  return [...b.cards.values()].some((c) => c.tickAfter === key && waiting(c));
+}
+
 // a thing waits until it moved, or a question to the owner about it is open, or a card filed from his answer about it is still at work
 export function consoleThings(ctx) {
   const b = ctx.board();
@@ -88,9 +84,8 @@ export function consoleThings(ctx) {
       continue;
     }
     if (writtenUp(b, t)) continue;
-    const fromAnswer = filedFrom(b, t);
-    if (fromAnswer.some((c) => !finished(c))) continue;
-    out.push({ ...t, answer: fromAnswer.length ? null : lastAnswer(b, t) });
+    if (t.kind === 'tick' && missingAtWork(b, t)) continue;
+    out.push({ ...t, answer: lastAnswer(b, t) });
   }
   for (const t of out) t.line = thingLine(ctx, t);
   return out;
