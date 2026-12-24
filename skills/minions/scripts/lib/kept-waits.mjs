@@ -78,7 +78,7 @@ function putOff(b) {
 // the acts that can bring back what waited before
 const BACK = {
   'card.mark': (e) => e.state === 'open',
-  'card.edit': (e) => 'tags' in e.set,
+  'card.edit': (e) => !!e.set && 'tags' in e.set,
   'card.return': () => true,
   'batch.revert': () => true,
   tag: (e) => !!e.state && e.state !== 'parked',

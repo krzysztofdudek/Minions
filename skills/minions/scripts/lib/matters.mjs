@@ -111,15 +111,17 @@ function thingLine(t) {
   return t.line;
 }
 
-const latest = (...at) => at.filter(Boolean).sort().at(-1) ?? '';
-const finishedAt = (c) => latest(c.landed?.at, c.done?.at);
+const finishedAt = (c) => [c.landed?.at, c.done?.at].filter(Boolean).sort().at(-1);
 
-// Since when a tick waits: the last card it is about was finished, or dropped where it never was; its card or its tag came back; what was asked of the tag came anew; or he
-// stopped being asked
+// Since when a tick waits, with what began it, for two things may end in one second: the last card it is about was finished, or dropped where it never was; its card or its
+// tag came back; what was asked of the tag came anew; or he stopped being asked
 function tickSince(b, t) {
-  if (!t.tag) return latest(finishedAt(t.cards[0]), t.cards[0].mark ? null : t.cards[0].markAt, t.cards[0].askedUntil);
-  const s = b.series.get(t.tag);
-  return latest(...b.tagCards(t.tag).map((c) => finishedAt(c) || (c.mark === 'dropped' ? c.markAt : null)), ...[s, ...b.tagAncestors(t.tag).map((x) => b.series.get(x))].map((x) => x?.reopened), s.owedAt, s.askedUntil);
+  const s = t.tag ? b.series.get(t.tag) : null;
+  const [card] = t.cards;
+  const began = s
+    ? [...[s, ...b.tagAncestors(t.tag).map((x) => b.series.get(x))].map((x) => [x?.reopened, 'open']), [s.owedAt, 'owed'], [s.askedUntil, 'asked'], ...b.tagCards(t.tag).map((c) => [finishedAt(c) ?? (c.mark === 'dropped' ? c.markAt : null), c.id])]
+    : [[card.mark ? null : card.markAt, 'back'], [card.askedUntil, 'asked'], [finishedAt(card), 'done']];
+  return began.filter(([at]) => at).reduce((x, y) => (y[0] >= x[0] ? y : x), ['', '']).join(' ');
 }
 
 // conflict markers stand since the batch came back; nothing says since when cards have no reference or no checkout, so a group of them is known by its cards
