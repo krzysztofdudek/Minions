@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { cardsHeld, ruleGrounds } from './about.mjs';
-import { changeParts } from './state.mjs';
+import { agreedShown, changeParts } from './state.mjs';
 import { itemMark } from './owed.mjs';
 import { jargonProblem } from './plain.mjs';
 import { LIMITS } from './question-form.mjs';
@@ -24,7 +24,7 @@ const NUMBERED = /\b(?:requirements?|criteri(?:on|a)|pull requests?)\s+#?\d/i;
 const readable = (text) => !!text && !NUMBERED.test(text) && !jargonProblem(text);
 const nameOf = (c) => (readable(c.title) ? c.title : c.plain ?? c.title);
 
-const cardMark = (c) => markOf([c.title, c.plain ?? null, c.why ?? null, c.criteria.map((x) => [x.by, x.check ?? null, x.text])]);
+const cardMark = (c) => markOf([c.why ?? null, agreedShown(c)]);
 const changeMark = (ch) => markOf([ch.what, ch.on ?? null, ch.set ?? null, ch.rules ?? null, ch.argv ?? null, ch.summary ?? null, changeParts(ch).map((p) => [p.what, p.on ?? null, p.set ?? null, p.decision ?? null])]);
 const pruningMark = (p) => markOf([p.on ?? null, p.what, p.why, p.until ?? null, p.cuts ?? null, p.outside ?? null]);
 
@@ -183,7 +183,10 @@ function shownOf(b, it) {
     }), d.asked);
   }
   const c = b.cards.get(it.ref);
-  if (c) return withAsked(whole({ ...cardWords(c), options: cardOptions(b, it, c), files: filesOf([c]), links: it.links ?? [] }), it.kind === 'task' ? c.asked : null);
+  if (c) {
+    const agreed = it.kind === 'look' ? {} : { agreed: agreedShown(c) };
+    return withAsked(whole({ ...cardWords(c), options: cardOptions(b, it, c), files: filesOf([c]), links: it.links ?? [], ...agreed }), it.kind === 'task' ? c.asked : null);
+  }
   const words = { short: cutTo(it.gist, LIMITS.short), text: cutTo(it.gist, LIMITS.text), context: it.fixed.join(' ') };
   if (it.kind === 'merge') {
     const cards = b.cardsOf(b.batches.get(it.ref).active);

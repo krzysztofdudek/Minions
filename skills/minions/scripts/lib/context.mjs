@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canClose, judgeClosing } from './closing.mjs';
 import { readKept, dropKeptBoard, eventsMark, forgetEvents, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
-import { changeAgreed, MOVES_LEAVES } from './state.mjs';
+import { changeAgreed, textMark, MOVES_LEAVES } from './state.mjs';
 import { namedCriteria, namedBacks } from './criteria.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, holdsCommit, checkoutOf, forgetAnswers, readAgentMark } from './git.mjs';
@@ -217,7 +217,7 @@ export class Ctx {
 
   // check sees the record as it stands under its lock, so that what another process wrote since this board was read can still refuse the write
   append(items, who, { check, here } = {}) {
-    const list = Array.isArray(items) ? items : [items];
+    const list = this.withTexts(Array.isArray(items) ? items : [items]);
     const read = this.readBefore(list);
     const held = this.heldChanges();
     const ofMachine = list.every((e) => e?.do === 'config' && isOfMachine(e.key));
@@ -227,6 +227,20 @@ export class Ctx {
     this.sendBack(read, evs);
     if (evs.length && held.length) this.tellLetGo(held);
     return evs;
+  }
+
+  // a yes to a requirement names the text it is given to, and an edit of one that waits for it says so: another machine may hold another text
+  withTexts(list) {
+    const proposed = (id) => {
+      const c = this.board().cards.get(id);
+      return c?.kind === 'requirement' && !c.accepted ? c : null;
+    };
+    return list.map((e) => {
+      if (e.do === 'card.edit' && proposed(e.card)) return { ...e, proposed: true };
+      if (e.do !== 'card.accept') return e;
+      const texts = (e.cards ?? []).map(proposed).filter(Boolean).map((c) => [c.id, textMark(c)]);
+      return texts.length ? { ...e, texts: Object.fromEntries(texts) } : e;
+    });
   }
 
   heldChanges() {

@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv } from '../board.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, makeRepo, commitFile, wtOf } from '../board.mjs';
+import { commit, letPush, world } from '../sync-kit.mjs';
 import { boardOn, say } from '../Say kit.mjs';
 
 const PLAIN = 'Without it you lose an afternoon.';
@@ -86,4 +89,69 @@ test('a task he takes is told as answered and still waiting, what follows stands
   e.ok(['duty', 'skip', 'O1', '--why', 'nobody asks for it any more']);
   const gone = say(m, text, 2);
   assert.deepEqual([gone.code, gone.said], ['gone', null]);
+}));
+
+test('a proposed requirement, filed by a finding or with add, says that his yes agrees the text and cards can be cut from it, and a matter and an idea keep their own sentences', withEnv({}, (e) => {
+  e.board('g');
+  const top = e.leaf('it sends mail', '[see] ok');
+  const tidy = matter(e, 'tidy the shelf');
+  const news = proposed(e, 'it sends news', top);
+  const page = e.card('the page', '[see] ok');
+  const wt = wtOf(e.ok(['dispatch', String(page)]));
+  commitFile(wt, 'p.txt', 'p\n', `${page}: page`);
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { [page]: 'done' }, found: [{ requirement: top, title: 'it sends offers', plain: PLAIN, criteria: ['[see] it holds'] }] }) });
+  const idea = filed(e, ['a calendar', '--kind', 'idea', '--result', 'record', '--c', '[see] ok', '--plain', PLAIN]);
+  const found = e.json(['list', 'cards']).cards.find((c) => c.title === 'it sends offers');
+  assert.equal(found.kind, 'requirement');
+  assert.equal(item(e, found.no), undefined, 'a requirement a finding proposed waits on the list of findings, so no sentence of an answer is said of it');
+  const { shown } = item(e, news);
+  assert.deepEqual([codes(item(e, news))[0], shown.options[0].leads], ['approve', 'It is agreed, and cards can be cut from it.']);
+  const told = e.ok(['owner']);
+  assert.equal(told.match(/A proposed requirement, not agreed yet/g).length, 1, told);
+  assert.ok(e.ok(['next']).includes(`${news} proposed requirement "`), 'the list by name calls it a proposed requirement');
+  for (const no of [tidy, idea]) assert.equal(item(e, no).shown.options[0].leads, 'It goes into the work that is ready to start.', String(no));
+}));
+
+test('the document and the criteria stand in what he is shown and in the list in the chat, and a document edited after he was shown it refuses his yes', withEnv({}, (e) => {
+  e.board('g');
+  const m = boardOn(e);
+  const top = e.leaf('it sends mail', '[see] ok');
+  fs.writeFileSync(path.join(e.dir, 'd.md'), 'Only to people who asked for it.');
+  const news = filed(e, ['it sends news', '--kind', 'requirement', '--from', String(top), '--c', '[see] it holds', '--plain', PLAIN, '--doc', 'd.md']);
+  const seen = item(e, news);
+  assert.deepEqual(seen.shown.agreed, { title: 'it sends news', plain: PLAIN, criteria: [{ by: 'see', check: null, text: 'it holds' }], doc: 'Only to people who asked for it.' });
+  const list = e.ok(['owner']);
+  assert.ok(list.includes('done when: it holds') && list.includes('Only to people who asked for it.'), list);
+  fs.writeFileSync(path.join(e.dir, 'd.md'), 'To everybody, asked or not.');
+  e.ok(['edit', String(news), '--doc', 'd.md']);
+  const refused = say(m, seen, 1);
+  assert.deepEqual([refused.code, show(e, news).column], ['changed', 'ideas']);
+  assert.equal(e.run(['accept', String(news), '--read', seen.shown.options[0].act[1].split('@')[1], '--words', 'yes']).code, 1);
+}));
+
+test('a requirement edited on a computer that is away and approved in the earlier text on another waits for his yes again, and next says why', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const [one, two] = [w.one.m, w.two.m];
+  letPush(one);
+  for (const n of ['one', 'two']) {
+    const shop = makeRepo(path.join(e.base, n, 'shop'));
+    commit(shop, 'a.txt', 'a', 'a');
+    w[n].m.ok(['repo', 'add', 'shop', shop]);
+    if (n === 'one') one.ok(['set', 'product', 'shop', '--words', 'w']);
+    for (const m of [one, two]) m.ok(['sync']);
+  }
+  const top = one.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop sells.', '--words', 'yes']).match(/(\d[\w-]*)/)[1];
+  const q = one.ok(['add', 'it sends news', '--kind', 'requirement', '--from', top, '--plain', 'People hear of new things.', '--c', '[see] ok']).match(/^(?:filed )?([\w-]+) /m)[1];
+  one.ok(['sync']);
+  two.ok(['sync']);
+  fs.renameSync(w.origin, `${w.origin}.away`);
+  one.run(['edit', q, '--plain', 'Everybody hears of new things.']);
+  fs.renameSync(`${w.origin}.away`, w.origin);
+  assert.equal(say(two, two.json(['owner']).waits.find((x) => x.item === q), 1).exit, 0);
+  for (const m of [one, two, one, two]) m.run(['sync']);
+  for (const m of [one, two]) {
+    assert.match(m.ok(['show', q]), /for the owner: Everybody hears of new things\.[\s\S]*its text changed while he said yes to an earlier one/);
+    assert.ok(m.ok(['next']).includes(`requirement ${q} waits for him again`));
+    assert.equal(m.json(['owner']).waits.find((x) => x.item === q)?.shown.agreed.plain, 'Everybody hears of new things.');
+  }
 }));

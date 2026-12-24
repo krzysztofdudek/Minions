@@ -288,7 +288,7 @@ His words for an idea of a new feature, a finding an agent filed and a requireme
 - `<cards|all>`: the cards to accept; `all` takes every idea, so use it only when his words take them all.
 - `--select "<selector>"`: accepts every card the selector covers as one act. Selectors are terms joined by spaces, which mean "and": `kind:<k>` (the kind), `area:<a>`, `tag:<t>` (also tags under it), `by:<name or prefix*>` (who filed it: an agent under the name the tool gave it, or `lead`; a name a caller gives itself with `--by` or `MINIONS_BY` matches no `by:`), `class:<c>`, `ref:<system>` or `ref:<system>:<key>` (a card that carries such a reference), `state:agreed` (agreed requirements), `from:remark` (a card filed from a remark on a pull request), `from:review` (a reviewer's remark, filed from its review). A term that means nothing, such as `colour:red`, is refused. `tick --select` takes the same terms; `decide --accepts` takes them all but `state:agreed`. Example: `minions accept --select "kind:requirement area:billing" --words "billing is agreed"`.
 - `--note "…"`: the lead's reason for taking an idea in.
-- `--read <mark>`: the mark of the text he read, as `owner` prints it, for one card. When the card reads otherwise now, nothing is recorded: show it to him again.
+- `--read <mark>`: the mark of the text he read, as `owner` prints it, for one card. When the card reads otherwise now, nothing is recorded: show it to him again. A yes to a requirement holds for the text it was given to: when another one stands after a sync, the requirement waits for his yes again and `next` says so.
 
 **A matter waits for him.** `accept` without his words of his own task or of a card with `--result show` or `record` is refused, unless a rule of his words selects it.
 
