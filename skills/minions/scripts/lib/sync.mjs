@@ -11,6 +11,7 @@ import { REC } from './root.mjs';
 import { SCRIPT } from './context.mjs';
 import { renumber, giveNumbers, handNumbers, handedText, markClone } from './cmd-board.mjs';
 import { tidyLandedElsewhere } from './batches.mjs';
+import { obeyBoardStop } from './halting.mjs';
 import { machineName } from './machine.mjs';
 import { carriesRecord } from './ownfolder.mjs';
 import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir, dirLock, randomBase36, sleepSync, processCache } from './util.mjs';
@@ -232,7 +233,10 @@ export function underSyncLock(ctx, act) {
 
 export function cmdSync(ctx) {
   const { top, remote, loop } = carrierOf(ctx);
-  return underSyncLock(ctx, (deadline) => (isPresent(ctx.root) ? syncThere(ctx, top, remote, deadline) : syncLocked(ctx, top, remote, loop, deadline)));
+  const said = underSyncLock(ctx, (deadline) => (isPresent(ctx.root) ? syncThere(ctx, top, remote, deadline) : syncLocked(ctx, top, remote, loop, deadline)));
+  ctx.invalidate();
+  for (const line of obeyBoardStop(ctx)) ctx.out(line);
+  return said;
 }
 
 // A board of the new form is a repository of its own, whose branch on the remote every act goes to when it is made: sharing the board is the leave for that.

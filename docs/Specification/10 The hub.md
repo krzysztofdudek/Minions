@@ -55,8 +55,8 @@ While a board waits, its next moves wait for `a seat on this machine (<running> 
 **Driving.**
 At every look (every 5 seconds) the hub starts, for each board whose last `engine` event says on, an engine process of its own (`_engine --root <board> --parent <hub pid> --via hub --url <the hub's address>`, 11), so a board whose tick is slow never delays another.
 Each line an engine prints goes to the hub's output after the board's folder name.
-When a board's engine is turned off, its record is no longer found, or it is driven on another machine, the hub stops that board's engine.
-While an agent or a run that this record started is still open, a board turned off or moved keeps its engine, or gets one, until their ends are recorded; such an engine starts no work.
+When a board's engine is turned off or its record is no longer found, the hub stops that board's engine.
+While an agent or a run that this record started is still open, a board turned off keeps its engine, or gets one, until their ends are recorded; such an engine starts no work.
 An engine that ends before 30 seconds is started again after a pause that doubles from 2 seconds up to a minute.
 A board whose engine is off and that has `push.branch` set gets a pass of its own instead, at most once a minute and while no engine process holds it (`_engine --carry --root <board>`): it pushes what landed and reads the CI run of what it pushed (11, step 2), then ends.
 A pass that left a push or a CI run to wait for exits 3, and the next one comes a minute later. After one that exits 0 the next comes once the record has changed, or after five minutes, for a target moved outside the board.
@@ -80,12 +80,13 @@ A hub whose code changed, or whose plugin has a newer installed copy, first paus
 It waits for a round only when the engine that holds the lock makes it and that engine's hub lives; a landing it always waits for.
 A lock that names no live holder (one being taken, or left by a process stopped while it took it) is waited for, up to 15 s, and then taken.
 
-**The machine that drives a shared board.**
-`engine on` records the machine's name in the `engine` event (`machine`): `machine` in the settings, else the host name.
-On a board started with `--shared`, an engine on a machine of another name makes no move, not even the reconciling of agents and runs, and prints `the engine of this shared board runs on <machine>: this machine does not drive it; the owner's words move it here (engine on --words "…")`; the engine's `why` is `it runs on <machine>` and `lead` is `the engine on <machine>`.
-An engine on a shared board whose record names no machine writes its own name there.
-Such a claim by the engine counts only while the board is on and names no machine, so it never outranks the owner's own move, whatever order the records meet in.
-`engine on` with the owner's words on that machine moves it (`engine on: moved here from <machine>`).
+**The engines of a shared board.**
+Each clone has its own engine: `engine on` and `engine off` are written beside the record on that machine and are never sent, as `engine.tags` is (4).
+An engine takes only the cards under the tags set on its machine, and nothing where none is set.
+No machine drives another's work, and none needs another to be reached.
+The board's stop is shared: after `stop --hard` every clone stops its own agents and checks at its next sync or round, and after `start` it resumes those agents (7.9).
+Whatever still runs on a clone of a hard-stopped board is stopped there, however it came to run.
+An engine starts no agent and opens no review once the board is stopped, softly or hard, or the engine is off, also in a round that began before: it looks as the last thing, under the record's lock.
 
 **What the work stands on.**
 For each board `hub --status --json` gives `stands`: `on` (`owner`, `gates`, `credit`, `outside`, `away` or `nothing`), `line`, `counts` (things on the owner, pull requests waited for, credit, questions outside, repositories with no checkout here), `agents` at work and `stale` (each stale batch and stalled review with `label`, `text` and its `move`).

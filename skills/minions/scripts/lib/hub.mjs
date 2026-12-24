@@ -6,7 +6,7 @@ import { spawn } from './spawns.mjs';
 import readline from 'node:readline';
 import { boardLead, standsOn, STANDS, outsideWaitText } from './live.mjs';
 import { holds } from './holds.mjs';
-import { engineDriver, driverText, drivenElsewhere, orphaned, noteStarted, startedFile, startedList, startedLives, ENGINE_NODE_FLAGS, CARRY_WAITS, engineEnv } from './engine.mjs';
+import { engineDriver, driverText, orphaned, noteStarted, startedFile, startedList, startedLives, ENGINE_NODE_FLAGS, CARRY_WAITS, engineEnv } from './engine.mjs';
 import { LANE_REST_MS } from './lander.mjs';
 import { localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
 import { stepsOf } from './steps.mjs';
@@ -59,7 +59,7 @@ export function boardSummary(root, hubPid = process.pid) {
     const b = ctx.board();
     const d = engineDriver(root);
     const driver = d ? { via: d.via, url: d.url, pid: d.parent ?? d.pid, here: d.parent === hubPid, text: driverText(d) } : null;
-    return { ...base, stops: stopsOf(ctx, b), engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), error: null };
+    return { ...base, stops: stopsOf(ctx, b), engine: { on: !!b.engine.on, driver }, stands: standsOn(ctx), error: null };
   } catch (e) {
     return { ...base, stops: 0, engine: null, stands: null, error: e.message || String(e) };
   }
@@ -199,9 +199,9 @@ export function makeDriver({ env = process.env, log = () => {}, carryEvery = CAR
       if (!w) continue;
       const mine = engines.get(root);
       const live = !!mine?.child;
-      if (!w.own && (!w.on || w.elsewhere)) {
+      if (!w.own && !w.on) {
         if (live) stop(root);
-        else if (!w.on && w.pushes) carry(root, w.sig);
+        else if (w.pushes) carry(root, w.sig);
         continue;
       }
       if (live || paused || realMs() < (mine?.next ?? 0)) continue;
@@ -283,7 +283,6 @@ function hubAt(port) {
 function driveText(b) {
   const e = b.engine;
   if (!e?.on) return 'engine off';
-  if (e.elsewhere) return `driven on ${e.elsewhere}`;
   if (!e.driver) return 'engine on, nothing drives it';
   return e.driver.here ? 'driven by this hub' : `driven by ${e.driver.text}`;
 }

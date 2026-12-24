@@ -30,25 +30,25 @@ function standsAbout(b, c) {
 // a card nobody could reproduce is tried again also for another text of a requirement it is about, another rule or another probe
 const standsAround = (b, c) => [...b.requirementsOf(c).map(textName), ...b.briefRules([c]).map(ruleName), ...c.probes.map(probeName)];
 
-const targetTip = (ctx, repo) => {
+const targetTip = (ctx, repo, b = ctx.board()) => {
   const dir = ctx.repoDir(repo, { quiet: true });
-  return dir ? revParse(dir, targetOf(ctx.board(), repo).ref) : null;
+  return dir ? revParse(dir, targetOf(b, repo).ref) : null;
 };
 
-const met = (ctx, repo, cards, namesOf) => ({ tip: targetTip(ctx, repo) ?? undefined, stood: Object.fromEntries(cards.map((c) => [c.id, namesOf(c)])) });
+const met = (ctx, b, repo, cards, namesOf) => ({ tip: targetTip(ctx, repo, b) ?? undefined, stood: Object.fromEntries(cards.map((c) => [c.id, namesOf(c)])) });
 
-// what the act that starts a worker's turn, or takes it up again, carries
-export function turnMet(ctx, batch) {
-  if (!batch || !isPresent(ctx.root)) return {};
-  const b = ctx.board();
-  return { seen: metBy(b, batch, clockNow().toISOString()), met: met(ctx, batch.repo, b.cardsOf(batch.active), (c) => standsAbout(b, c)) };
+// what the act that starts a worker's turn, or takes it up again, carries. b: the board as the last look before the start saw it (appendStart in runners.mjs)
+export function turnMet(ctx, ref, b) {
+  const batch = isPresent(ctx.root) ? b.batches.get(ref) : null;
+  if (!batch) return {};
+  return { seen: metBy(b, batch, clockNow().toISOString()), met: met(ctx, b, batch.repo, b.cardsOf(batch.active), (c) => standsAbout(b, c)) };
 }
 
 // what a report carries for each card its worker could not reproduce
 export function reportMet(ctx, batch, ids) {
   if (!ids.length || !isPresent(ctx.root)) return {};
   const b = ctx.board();
-  return { met: Object.fromEntries(b.cardsOf(ids).map((c) => [c.id, met(ctx, batch.repo, [c], () => [...standsAbout(b, c), ...standsAround(b, c)])])) };
+  return { met: Object.fromEntries(b.cardsOf(ids).map((c) => [c.id, met(ctx, b, batch.repo, [c], () => [...standsAbout(b, c), ...standsAround(b, c)])])) };
 }
 
 // whether what has this name is new for the card since `turn`; n: the act that brought it
