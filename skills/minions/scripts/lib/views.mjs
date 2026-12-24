@@ -172,7 +172,7 @@ function decisionsAboutLines(b, card) {
 }
 
 export function decidedJson(b) {
-  return b.agentDecisionsSince(b.since.n).map((d) => ({ label: `D${d.no}`, text: d.text, by: d.by, at: d.at, scope: b.scopeCardNumbers(d.scope), reach: reachText(b, d), answers: d.answers ? b.label(d.answers) : null, holds: b.heldIfEnded(d.id).length }));
+  return b.agentDecisionsSince(b.since).map((d) => ({ label: `D${d.no}`, text: d.text, by: d.by, at: d.at, scope: b.scopeCardNumbers(d.scope), reach: reachText(b, d), answers: d.answers ? b.label(d.answers) : null, holds: b.heldIfEnded(d.id).length }));
 }
 
 export function consoleRules(b) {
@@ -1047,8 +1047,10 @@ export function cmdShow(ctx) {
       out.push(decisionLine(b, ent));
       const inForce = !end && b.decisionInForce(ent);
       out.push(`${inForce ? 'in force' : 'ended'} · ${reachNow(b, ent)}${ent.accepts ? ` · accepts ${ent.accepts}` : ''}`);
-      if (ent.ended) out.push(`ended by the later decision "${cut(b.decisions.get(ent.ended.by)?.text ?? '', 200)}"`);
-      if (ent.ended && b.past) out.push(replacedText(b, ent));
+      const dropped = ent.ended ? b.changes.get(ent.ended.by) : null;
+      if (dropped) out.push(`ended with C${dropped.no}, which it was a part of and which was dropped`);
+      else if (ent.ended) out.push(`ended by the later decision "${cut(b.decisions.get(ent.ended.by)?.text ?? '', 200)}"`);
+      if (ent.ended && !dropped && b.past) out.push(replacedText(b, ent));
       const ender = ent.ended ? b.decisions.get(ent.ended.by) : null;
       if (ender?.by === 'owner' && ender.words) out.push(`ended with the owner's words "${cut(ender.words, 200)}"`);
       if (ent.overturns) out.push(`overturns the earlier decision "${cut(namedOn(b, ent.overturns)?.thing.text ?? '', 200)}"`);
@@ -1611,8 +1613,7 @@ export function cmdOwner(ctx) {
   const items = ownerItems(ctx);
   const m = merges(b);
   const writeUp = writeUpItems(ctx);
-  const since = b.since.n;
-  const words = b.ownerSentences(since);
+  const words = b.ownerSentences(b.since);
   const reviews = openReviewList(b);
   const outside = outsideItems(ctx);
   const held = holdLines(b);

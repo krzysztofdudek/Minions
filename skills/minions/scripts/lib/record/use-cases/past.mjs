@@ -4,7 +4,6 @@
 // with these files.
 //
 //   tip              the write the board was read from
-//   lastBy(ms)       the number of the last act that is over by this moment
 //   acts()           every act before this board was read, the oldest first, as far as its line tells it (lines.mjs)
 //   upTo(n)          { key, then }: the board after the act of this number, then() reading it, and a key that stays while the acts up to it do
 //   whole(thing, board)   a thing of which the board has only the line, whole as it was when it ended, read for that board
@@ -26,7 +25,6 @@ export function pastOf({ store, tip, files, boardAt, boardWith }) {
   const past = {
     tip,
     brought,
-    lastBy: (ms) => lines().reduce((n, line) => (Date.parse(line.at) + 1000 <= ms ? Math.max(n, line.n) : n), 0),
     acts: () => lines().map(actOf),
     upTo(n) {
       const last = lines().findLast((line) => line.n <= n);

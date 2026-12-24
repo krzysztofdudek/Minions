@@ -159,3 +159,69 @@ test('filed --all prints his sentences since the start of today with what each m
   e.clock.shift(2 * 86_400_000);
   assert.deepEqual(e.json(['filed', '--all']).sentences, [], 'what he said two days ago is not of today');
 }));
+
+test('what another machine sent today is of the day he said it: filed --all and today keep his acts of this morning and leave out one from before midnight', withEnv(ON_TRIAL, (e) => {
+  const { machines: [one, two] } = sharedBoard(e, undefined, (m) => m.files('the export page'));
+  const said = (m) => m.json('filed', '--all').sentences.map((s) => s.words);
+  const midnight = new Date();
+  midnight.setHours(24, 0, 0, 0);
+  e.clock.shift(midnight - Date.now() - 15 * 60_000);
+  two.goesAway();
+  two.ok('decide', 'locks are brass', '--scope', 'all', '--words', 'late last night');
+  two.files('the back door');
+  e.clock.shift(9 * 3_600_000);
+  one.ok('decide', 'floors are oak', '--scope', 'all', '--words', 'this morning');
+  one.files('the front door');
+  const before = [said(one), one.json('today')];
+  two.comesBack();
+  two.ok('sync');
+  one.ok('sync');
+  assert.equal(one.json('list', 'decisions').decisions.length, 2, 'the act of last night has come');
+  for (const m of [one, two]) {
+    assert.deepEqual(said(m), before[0]);
+    const { others, counts, cards } = m.json('today');
+    assert.deepEqual([others, counts, cards.map((c) => m.json('show', String(c.no)).title)], [before[1].others, before[1].counts, ['the front door']]);
+  }
+  assert.ok(before[0].includes('this morning') && !before[0].includes('late last night'));
+  assert.deepEqual(before[1].others, { rules: 1 });
+  assert.match(one.ok('filed', '--words', 'late last'), /^"late last night" /);
+  assert.doesNotMatch(one.ok('filed'), /late last night/, 'the last thing he said is not what came last');
+}));
+
+test('a rule and a pruning that were parts of a dropped change say who dropped it, and a rule names no later decision', withEnv({ env: { MINIONS_TEST_PRESENT: '1' } }, (e) => {
+  e.board('a shop', e.passing('node -e 0'));
+  const yes = ['--words', 'yes'];
+  e.ok(['add', 'the page', '--kind', 'requirement', '--plain', 'The page.', '--c', '[see] the page works', ...yes]);
+  e.ok(['add', '--under', '1.1', '--again', ...yes]);
+  e.ok(['decide', 'prices are whole', '--scope', 'all', ...yes]);
+  e.ok(['edit', '1', '--add-c', '[see] the page is blue', '--with', '2']);
+  e.ok(['decide', 'prices have cents', '--scope', 'all', '--replaces', 'D1', '--in', 'C1']);
+  assert.equal(ended(e.ok(['show', 'D2'])), undefined, 'a rule that waits with its change has not ended');
+  e.ok(['change', 'drop', 'C1', '--why', 'not now', '--words', 'leave it']);
+  const rule = e.ok(['show', 'D2']);
+  assert.match(ended(rule), endedBy('owner', '\\S+', '\\(change\\.drop\\): "leave it"'));
+  assert.match(rule, /^ended with C1, which it was a part of and which was dropped$/m);
+  assert.doesNotMatch(rule, /later decision|in its place/);
+  const { person, act, words } = e.json(['show', 'D2']).ended;
+  assert.deepEqual([person, act, words], ['owner', 'change.drop', 'leave it']);
+  assert.equal(ended(e.ok(['show', 'D1'])), undefined, 'the rule it was to replace holds');
+}));
+
+test('a rule with a last day that went earlier with its card says so after that day too, and one that came back with the card and reached the day ran out by itself', withEnv({ env: { MINIONS_TEST_PRESENT: '1' } }, (e) => {
+  e.board('a shop');
+  const until = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  const [page, door] = ['the export page', 'the front door'].map((title) => String(e.matter(title)));
+  e.ok(['decide', 'the page is blue', '--scope', `card:${page}`, '--until', until, '--words', 'a blue page']);
+  e.ok(['decide', 'the door is red', '--scope', `card:${door}`, '--until', until, '--words', 'a red door']);
+  for (const no of [page, door]) e.ok(['drop', no, '--why', 'not needed', '--words', 'drop it']);
+  e.ok(['reopen', door, '--words', 'we need it']);
+  const last = (label) => e.ok(['show', label]).trim().split('\n').at(-1);
+  const before = last('D1');
+  assert.match(before, endedBy('owner', '\\S+', `\\(card\\.mark\\), with card ${page}: "drop it"`));
+  e.clock.shift(10 * 86_400_000);
+  assert.equal(last('D1'), before);
+  assert.equal(last('D2'), `ran out by itself on ${until}`);
+  e.matter('the window');
+  assert.deepEqual(folder(e, 'rules'), []);
+  assert.equal(last('D2'), `ran out by itself on ${until}`, 'also once it has left the board');
+}));

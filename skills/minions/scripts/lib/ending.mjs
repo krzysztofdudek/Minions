@@ -4,8 +4,13 @@ import { parseLabel } from './ids.mjs';
 
 const last = (acts) => acts.filter(Boolean).reduce((a, x) => (!a || x.n > a.n ? x : a), null);
 
-// a rule that ended another as a part of a change did it when the change came into force, and not when it was written
-const byRule = (b, d) => (b.decisions.get(d.ended.by)?.change ? { n: d.ended.n } : { id: d.ended.by });
+const byChange = (ch) => ch.dropped ?? ch.applied ?? ch.inForce ?? undefined;
+
+// a rule that is a part of a change ends with the change when that is dropped, and ends another when the change comes into force, not when it was written
+function byRule(b, d) {
+  const change = b.changes.get(b.decisions.get(d.ended.by)?.change ?? d.ended.by);
+  return change ? byChange(change) : { id: d.ended.by };
+}
 
 // the act that ended a thing by itself, by its id or by its number and moment; null for one that ended with what it hung on, undefined for one that stands
 const ENDS = {
@@ -15,7 +20,7 @@ const ENDS = {
     if (c.mark === 'dropped') return c.retired ?? { n: c.markN, at: c.markAt };
     return c.kind !== 'requirement' && b.isDone(c) ? last([c.landed, c.done, ...c.sees, ...Object.values(c.tickWhen ?? {})]) : undefined;
   },
-  change: (b, ch) => ch.dropped ?? ch.applied ?? ch.inForce ?? undefined,
+  change: (b, ch) => byChange(ch),
   pruning: (b, p) => p.dropped ?? p.lifted ?? undefined,
   duty: (b, d) => d.closed ?? undefined,
 };
@@ -25,10 +30,12 @@ const told = ({ person, machine, at, act, words = null, with: names }) => ({ per
 // { person, machine, at, act, words, with }, with being the names of what it hung on; { ranOut: day } for a rule nobody ended; null for a thing that stands
 export function endOf(b, thing) {
   const by = b.past ? ENDS[thing.kind_]?.(b, thing) : undefined;
-  if (by === undefined || thing.pending) return null;
+  if (by === undefined || (thing.pending && !thing.ended)) return null;
+  const label = b.label(thing);
+  const line = b.past.endedBy({ ...(by ?? {}), label });
   const day = by === null && thing.kind_ === 'decision' ? b.endDate(thing) : null;
-  if (day && !b.decisionInForce(thing)) return { ranOut: day };
-  const line = b.past.endedBy({ ...(by ?? {}), label: b.label(thing) });
+  // a rule may have left with a card, come back with it, and then reached its last day, which no act is named for
+  if (day && !(line?.with.length && b.past.isGone(label))) return { ranOut: day };
   return line && told(line);
 }
 
