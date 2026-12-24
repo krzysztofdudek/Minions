@@ -6,13 +6,13 @@ export const MADE_HOLDS = holding({ s: 'id at by words via', 'n s': 'no first', 
 
 export const kindFor = (value) => (value === null || value === undefined ? null : Array.isArray(value) || value instanceof Set ? 'a' : { string: 's', number: 'n', boolean: 'b', object: 'o' }[typeof value]);
 
-// what JSON cannot say is spelled as an object of its own
-const isSpelled = (value) => value !== null && typeof value === 'object' && Object.hasOwn(value, '~');
+// what JSON cannot say, a fact of one machine among it, is spelled as an object of its own; what holds one reads only once it is put back
+const isSpelled = (value) => value !== null && typeof value === 'object' && JSON.stringify(value).includes('"~":');
 
 export function fits(kinds, value) {
-  if (value === null || isSpelled(value)) return true;
+  if (value === null) return true;
   const own = kindFor(value);
-  return kinds.split(' ').some((kind) => kind === own || (own === 'a' && kind[0] === 'a' && kind.length === 2 && value.every((one) => isSpelled(one) || kindFor(one) === kind[1])));
+  return kinds.split(' ').some((kind) => kind === own || (own === 'a' && kind[0] === 'a' && kind.length === 2 && value.every((one) => kindFor(one) === kind[1]))) || isSpelled(value);
 }
 
 export function merged(tables) {
