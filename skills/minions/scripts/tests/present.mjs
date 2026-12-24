@@ -68,10 +68,9 @@ function boardOf(root, state) {
   const board = tip === null ? fold([]) : readBoard({ shared: files, own }, new Board());
   const store = storeOf(root);
   board.past = pastOf({
-    store, tip,
+    store, tip, files,
     boardAt: (then) => boardOf(root, then === null ? { tip: then } : { ...store.read(then), own: writeBoard(fold([])).own }),
-    has: (file) => files.has(file),
-    boardWith: (more) => boardOf(root, { ...state, files: new Map([...files, ...more]) }),
+    boardWith: (whole) => boardOf(root, { ...state, files: whole }),
   });
   return board;
 }

@@ -11,7 +11,6 @@ export const REASONS = {
   asked: 'only the way it sets its question up goes with the old form: another test asks the same on a board of the new form, and ASKED names it',
   held: 'it asks what another machine is told of a batch or a run that one machine holds, and no card says yet who holds it and where',
   gone: 'it asks for what a shared board of the new form does away with: labels of a machine, sync.push and sync.keep, merged files, a batch that another machine goes on with',
-  ended: 'it lists what has ended, or reads it from another thing: only a question or a rule named by its number is read again once it has gone',
   setting: 'it sets a setting that the new form does not have',
   asks: 'who asks stays with a question as it was when it was asked, and the test wants the name the lead has now',
   files: 'it writes or reads the event files, damages them or counts what lies in them',
@@ -22,38 +21,14 @@ export const REASONS = {
 
 export const LIST = {
   cards: {
-    'A rule is replaced once.test.mjs': {
-      'of two proposals that wait on one rule, the first yes holds and the second is refused with what holds now and whose it is': 'ended',
-    },
-    'behaviour/change-parts.test.mjs': {
-      'all parts turn in the one write that lands the last card, a retired requirement stays in the record pointing at its change, and a revert turns every part back': 'ended',
-    },
     'behaviour/Settings by the owner\'s words.test.mjs': {
       'a pace setting or the product repository is set by any caller without words, and every other key is refused without the owner\'s words with nothing recorded': 'setting',
-    },
-    'behaviour/owed.test.mjs': {
-      'a reference holds one open duty: a newer state replaces it, a revert or a return owes the line for going back, and a state reached again owes again': 'ended',
-      'the first card of a reference that enters a column owes one duty for the reference, not repeated while it is open; it lists oldest first and only a caller closes it': 'ended',
     },
     'behaviour/owner-json.test.mjs': {
       'owner --json names the lead to tell of the answer by the title of its thread that this computer keeps, null while none is known, and another title leaves every print as it was': 'asks',
     },
-    'decision-reach-kept.test.mjs': {
-      'agents\' rulings are in no digest; list decisions and the page keep them, and the owner overturns one in one move; briefs stop carrying it': 'ended',
-    },
-    'once-rulings.test.mjs': {
-      'a ruling that answers a question stands under the card the question holds, and stays there once overturned': 'ended',
-      'an answer with no scope reaches the card the question holds: it sits under the card\'s decisions, and Overturn keeps it there': 'ended',
-    },
     'owner-table-kept.test.mjs': {
       'the console does each console act without his words, recorded as acts of the lead, and each act of the table of his is refused without them': 'setting',
-    },
-    'programs/rules-of-a-role.test.mjs': {
-      'list decisions keeps a rule of a card only while that card is open': 'ended',
-    },
-    'programs/stop-hold.test.mjs': {
-      'A worker\'s stuck report, also a second one on another question, reaches the lead thread and puts no question to the owner': 'ended',
-      'after the owner accepts the proof the card lands, and no worker asks about it again': 'ended',
     },
   },
   machine: {

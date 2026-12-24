@@ -243,7 +243,8 @@ A field the tool's list does not name is kept under `more` and told to whoever w
   A question that was withdrawn goes at once, unless it came from a remark on a pull request that is open.
 - **A rule** goes when it is ended or replaced, when its day, its tag or its card is over, and when it reaches only cards and the last of them has ended. A rule that waits as a part of a change stays.
 - **A text that goes out** goes once it went out or was turned down. One of a matter stands with that matter.
-- **Coming back:** when a card, a tag, a reference or a change named in that line is open again, what went with it is put back as it was, before the act that opened it is applied. So is a question or a rule that an act names by itself, as `--from Q12` and `--replaces D7` do. `show` reads a question, a rule or a text that has gone from the history and brings nothing back, and `duty done` of a text that went out says when it did.
+- **Coming back:** when a card, a tag, a reference or a change named in that line is open again, what went with it is put back as it was, before the act that opened it is applied. So is a question or a rule that an act names by itself, as `--from Q12` and `--replaces D7` do.
+- **Reading it back:** whatever has gone is read by its number, from the history: `show` prints it as it stood last, and who ended it (7.3). So does every command that is given the number of one thing: it says what became of it, not that there is none. Of the lists only `list decisions --all` and `filed --all` read what has gone; every other list prints what stands.
 
 **The start of every thing**, first in its file:
 

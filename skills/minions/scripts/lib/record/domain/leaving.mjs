@@ -105,22 +105,23 @@ const escaped = (name) => name.replace(/[%;\s]/g, encodeURIComponent);
 
 export const goneText = (gone) => gone.map(({ label, names }) => (names.length ? `${label} with ${names.map(escaped).join(' ')}` : label)).join('; ');
 
+// what such a line says went: { label, names } for each
+export const goneOf = (text) => text.split('; ').map((one) => {
+  const [label, list = ''] = one.split(' with ');
+  return { label, names: list.split(' ').filter(Boolean).map(decodeURIComponent) };
+});
+
 // the files of what left with one of these names, by what the lines of the second writes say of it
 export function filesGoneWith(texts, names) {
-  const files = new Set();
-  for (const one of texts.flatMap((text) => text.split('; '))) {
-    const [label, list = ''] = one.split(' with ');
-    const file = fileOfLabel(label);
-    if (file && list.split(' ').some((name) => names.has(decodeURIComponent(name)))) files.add(file);
-  }
-  return files;
+  const left = texts.flatMap(goneOf).filter((one) => one.names.some((name) => names.has(name)));
+  return new Set(left.map((one) => fileOfLabel(one.label)).filter(Boolean));
 }
 
 // The files of the questions and rules with these ids, by the last text of each: a line of a write says a number alone. The newest lines come first.
 export function filesNamed(texts, ids, textOf) {
   const left = new Set(ids);
   const files = [];
-  const labels = new Set([...texts].reverse().flatMap((text) => text.split('; ').map((one) => one.split(' with ')[0])));
+  const labels = new Set([...texts].reverse().flatMap(goneOf).map((one) => one.label));
   for (const label of labels) {
     if (!left.size) break;
     const file = fileOfLabel(label);
@@ -135,6 +136,11 @@ export function fileOfLabel(label) {
   const [, letter, no] = label.match(/^([DQO])(\d+)$/) ?? [];
   return letter ? `${FOLDER[PART[letter]]}/${Math.floor(no / HUNDRED)}/${no}.json` : null;
 }
+
+export const isRule = (label) => /^D\d+$/.test(label);
+
+// whether a file is of a kind that leaves the record when it ends
+export const mayGo = (file) => Object.values(FOLDER).some((folder) => file.startsWith(`${folder}/`));
 
 // the names that are open now and were not before
 export const openedSince = (before, after) => new Set([...after].filter((name) => !before.has(name)));

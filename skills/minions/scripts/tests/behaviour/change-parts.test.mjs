@@ -18,7 +18,8 @@ const rule = (e, no) => read(e).find('decision', no);
 const pruning = (e, no) => read(e).find('pruning', no);
 const ruleHolds = (e, no) => {
   const b = read(e);
-  return b.decisionInForce(b.find('decision', no));
+  const d = b.find('decision', no);
+  return !!d && b.decisionInForce(d);
 };
 const pruneHolds = (e, no) => {
   const b = read(e);
