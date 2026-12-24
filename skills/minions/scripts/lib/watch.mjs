@@ -1,11 +1,11 @@
 import { waitingOnOwner, ownerItemLines, ownerStands } from './views.mjs';
 import { staleBatches, staleSince, backReason } from './moves.mjs';
-import { eventsMark, localDir } from './store.mjs';
+import { eventsMark, localDir, writerId } from './store.mjs';
 import { realMs, clockNow } from './clock.mjs';
 import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
-import { cardsAbout } from './about.mjs';
+import { cardsAbout, isAbout, leftToDo } from './about.mjs';
 import { lookFirst } from './sync.mjs';
 import { isPresent } from './trial.mjs';
 import { threadInfo } from './t3flow.mjs';
@@ -174,15 +174,36 @@ function deliveryEvents(ctx, b) {
 }
 
 // an owner's answer the lead did not record from its own thread, until it has arrived there
-export const untaken = (b) => [...b.questions.values()].filter((q) => q.answer?.take && !q.answer.taken && !q.answer.relayed);
+const untaken = (b) => [...b.questions.values()].filter((q) => leftToDo(b, q).includes('hear'));
 
-// An answer that waited when the lead's thread was named is not sent there: the lead has heard it once `next`, run from that thread, showed it
-export function heardBy(ctx) {
+// Whoever leads the board has heard an answer once `next` gave them its words whole: in the lead's thread, or in any session of the lead where no thread is named. An
+// answer that waited when the thread was named, or that no message could bring, is heard there too. With no lead thread they have also heard it once they act on what it
+// is about, since no message brings it; a question that a lead thread of another machine asked waits for that thread, as long as another machine has one.
+// acts: the entries of an act, none for what `next` shows
+export function heardBy(ctx, acts = null) {
   const lead = leadThread(ctx);
-  if (!lead || ctx.env.T3CODE_THREAD_ID !== lead || ctx.agentHere()) return [];
-  const { thread, sent = {} } = readJson(ctx.local(SENT_FILE), {});
-  if (thread !== lead) return [];
-  return answerEvents(ctx).filter((it) => Object.hasOwn(sent, it.key)).map((it) => ({ do: 'answer.taken', by: 'minions', question: it.question, answer: it.answer, thread: lead }));
+  if (lead ? acts || ctx.env.T3CODE_THREAD_ID !== lead : !(ctx.isSession || ['lead', 'console'].includes(ctx.who.via))) return [];
+  const b = ctx.board();
+  const left = untaken(b);
+  if (!left.length || ctx.agentHere()) return [];
+  const named = new Set(acts?.flatMap((e) => [e.card, e.question, e.from, e.on, ...(Array.isArray(e.cards) ? e.cards : [])]).filter(Boolean));
+  const met = (q) => named.has(q.id) || [...named].some((id) => b.cards.has(id) && isAbout(b, q, b.cards.get(id)));
+  const mine = writerId(ctx.root);
+  const elsewhere = !lead && [...b.leadThreads.keys()].some((writer) => writer !== mine);
+  return left.filter((q) => !(elsewhere && b.waits.get(q.id)?.asks) && (!acts || met(q))).map((q) => ({ do: 'answer.taken', by: 'minions', question: q.id, answer: q.answer.id, ...(lead ? { thread: lead } : {}) }));
+}
+
+const ANSWERS_AT_ONCE = 4000;
+
+// The answers `next` gives here, each with its words whole, and the entries that say they are heard: as many as fit, the oldest first and one at least. What did not fit
+// stays unheard, and the next `next` goes on with it
+export function answersHere(ctx) {
+  const heard = new Map((ctx.heardWith?.(null) ?? []).map((e) => [e.question, e]));
+  const all = heard.size ? answerEvents(ctx).filter((x) => heard.has(x.question)) : [];
+  let room = ANSWERS_AT_ONCE;
+  const fits = all.findIndex((x, i) => (room -= x.line.length) < 0 && i > 0);
+  const shown = fits < 0 ? all : all.slice(0, fits);
+  return { shown, left: all.slice(shown.length), acts: shown.map((x) => heard.get(x.question)) };
 }
 
 export function answerEvents(ctx) {
@@ -198,7 +219,7 @@ export function answerEvents(ctx) {
       a.words && !a.said ? `his words "${a.words}"` : null,
     ].filter(Boolean).join(', ').replace(/\s*\n\s*/g, ' ');
     const line = `Q${q.no} "${q.asked?.short ?? cut(q.text, 80)}" answered by ${personAt(a)?.name ?? a.who ?? 'the owner'} at ${personAt(a)?.at ?? a.at}: ${said} · ${free.length ? `free now: card${free.length > 1 ? 's' : ''} ${free.join(' ')}` : 'no card of it is free now'}`;
-    return { event: 'answer', key: `answer:${q.id}:${a.id}`, question: q.id, answer: a.id, line, cmd: ctx.cmd(`show Q${q.no}`) };
+    return { event: 'answer', key: `answer:${q.id}:${a.id}`, question: q.id, no: `Q${q.no}`, answer: a.id, line, cmd: ctx.cmd(`show Q${q.no}`) };
   });
 }
 

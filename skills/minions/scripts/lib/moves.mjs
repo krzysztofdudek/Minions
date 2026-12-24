@@ -2,9 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { earlierText, renameMove } from './rewording.mjs';
 import { byRank, isProposal, twinText, twinToCancel, staleDocumentText } from './state.mjs';
-import { isMatter, filedMatter, matterRule, ideaStep } from './door.mjs';
+import { changesProduct, isMatter, filedMatter, matterRule, ideaStep } from './door.mjs';
 import { actDoing, actText } from './optacts.mjs';
-import { actInPlace } from './inplace.mjs';
 import { splitId } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural, personAt, quote } from './util.mjs';
@@ -18,7 +17,8 @@ import { lookWho, blindSince, blindText, clockSilent } from './care.mjs';
 import { consoleThings, missingMove, thingMove, askedAbout, THINGS } from './settle.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
 import { unnamedChecks, nameCheckCmd } from './backing.mjs';
-import { leadThread, untaken } from './watch.mjs';
+import { leadThread } from './watch.mjs';
+import { leftToDo } from './about.mjs';
 import { clockMs } from './clock.mjs';
 import { unanswered } from './account.mjs';
 import { shutText, windowsText } from './windows.mjs';
@@ -280,7 +280,50 @@ export function consoleMoves(ctx, t) {
 
 const DOCUMENT_COLUMNS = ['ideas', 'ready', 'owner'];
 
-export function computeMoves(ctx, { engineOn } = {}) {
+// the act of an answer that is still to be done
+function actMove(ctx, q) {
+  const b = ctx.board();
+  const a = q.answer;
+  const words = `--words ${JSON.stringify(cut(String(a.words ?? a.text), 120))}`;
+  if (!a.pick) {
+    const doing = q.acts.map((x, i) => (x ? `option ${i + 1} ${actText(b, x)}` : null)).filter(Boolean).join(', ');
+    return { text: `Q${q.no} was answered in his own words, and its options carry acts: an answer to act on ("${cut(a.text, 60)}"; ${doing})`, cmd: `${ctx.m} answer Q${q.no} --pick <n>|none ${words}` };
+  }
+  const act = q.acts[a.pick - 1];
+  const how = a.act === 'refused' ? `${actDoing(b, act)} was not done: ${cut(a.refused ?? '', 100)}` : `nothing says that it was carried out: ${actDoing(b, act)}`;
+  return { text: `Q${q.no} was answered with option ${a.pick}, and ${how}`, cmd: `${ctx.m} answer Q${q.no} --pick ${a.pick}|none ${words}` };
+}
+
+// one move for each thing that is left to do about a question (leftToDo in about.mjs), by its name; null: another place of `next` tells it, which the comment names
+const LEFT = {
+  // where `next` gives the answers whole, it names there those that did not fit; with no lead thread that is how they are heard (heardBy in watch.mjs)
+  hear: (ctx, q, { hears }) => (leadThread(ctx) && !hears ? { text: `Q${q.no} was answered${personAt(q.answer) ? ` by ${personAt(q.answer).name}` : ''}, and the lead has not taken the answer: "${cut(q.answer.text, 80)}"`, cmd: `${ctx.m} show Q${q.no}`, thread: true } : null),
+  act: (ctx, q) => ({ ...actMove(ctx, q), owner: true }),
+  // the tick that waits has this move among its own (consoleMoves)
+  tick: (ctx, q, { told }) => (told.has(q) ? null : missingMove(ctx, { kind: 'tick', tag: q.series, cards: ctx.board().cardsOf(q.card ? [q.card] : []), about: q.series ? ctx.board().tagCards(q.series) : [], answer: q })),
+  undo: (ctx, q) => ({ text: `Q${q.no} was answered against the default the work went on with ("${cut(q.answer.text, 60)}"): file what must be undone, or say that nothing is (${ctx.m} answer Q${q.no} --pick none)`, cmd: `${ctx.m} ${changesProduct(ctx.board()) ? 'add --under <requirement>.<n>' : 'add … --kind defect'} --from Q${q.no}` }),
+  // only the machine that has the batch sees its pull request
+  remark(ctx, q) {
+    const batch = ctx.board().batches.get(q.remark.batch);
+    if (!batch) return null;
+    const how = q.answer ? `was answered in Q${q.no} ("${cut(q.answer.text, 60)}")` : `was asked about in Q${q.no}, which is withdrawn`;
+    return { text: `the pull request of B${batch.no} is open and holds a remark that ${how}: see that it is answered there, ${q.remark.url}`, cmd: `${ctx.m} show B${batch.no}`, thread: true };
+  },
+};
+
+function leftMoves(ctx, add, hears) {
+  const b = ctx.board();
+  const told = new Set(consoleThings(ctx).filter((t) => t.kind === 'tick').map((t) => t.answer));
+  for (const q of b.questions.values()) {
+    if (!q.answer && !b.withdrawnOf(q)) continue;
+    for (const name of leftToDo(b, q)) {
+      const move = LEFT[name](ctx, q, { told, hears });
+      if (move) add(move.text, move.cmd, { engine: false, ...(move.owner ? { owner: true } : {}), ...(move.thread ? { thread: true } : {}) });
+    }
+  }
+}
+
+export function computeMoves(ctx, { engineOn, hears = false } = {}) {
   const b = ctx.board();
   const m = ctx.m;
   const moves = [];
@@ -288,20 +331,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
 
   // the hub sends the watch's events to the lead's thread: with none set, nothing that waits for the lead reaches it
   if (!leadThread(ctx)) add('this board has no lead thread, so the watch\'s events reach no session: set the T3 thread of the session that leads the board', ctx.cmd('watch thread here'), { engine: false, thread: true });
-  else for (const q of untaken(b)) add(`Q${q.no} was answered${personAt(q.answer) ? ` by ${personAt(q.answer).name}` : ''}, and the lead has not taken the answer: "${cut(q.answer.text, 80)}"`, `${m} show Q${q.no}`, { engine: false, thread: true });
-  for (const q of b.questions.values()) {
-    const ans = q.answer;
-    if (!ans || !['open', 'refused'].includes(ans.act)) continue;
-    const words = `--words ${JSON.stringify(cut(String(ans.words ?? ans.text), 120))}`;
-    if (ans.act === 'refused') {
-      const act = q.acts[ans.pick - 1];
-      if (actInPlace(b, act)) continue;
-      add(`Q${q.no} was answered with option ${ans.pick}, and ${actDoing(b, act)} was not done: ${cut(ans.refused ?? '', 100)}`, `${m} answer Q${q.no} --pick ${ans.pick}|none ${words}`, { owner: true, engine: false });
-      continue;
-    }
-    if (!ans.heldThen && q.acts.every((x) => !x || actInPlace(b, x))) continue;
-    add(`Q${q.no} was answered in his own words, and its options carry acts: an answer to act on ("${cut(ans.text, 60)}"; ${q.acts.map((x, i) => (x ? `option ${i + 1} ${actText(b, x)}` : null)).filter(Boolean).join(', ')})`, `${m} answer Q${q.no} --pick <n>|none ${words}`, { owner: true, engine: false });
-  }
+  leftMoves(ctx, add, hears);
   for (const c of b.cards.values()) {
     if (!DOCUMENT_COLUMNS.includes(b.column(c))) continue;
     const stale = b.staleDecisions(c);

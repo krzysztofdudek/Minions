@@ -25,7 +25,7 @@ export const HERE = Object.freeze(Object.keys(KNOWN_HERE));
 const FIELDS = {
   title: '', kind: 'task', why: null, plain: null, criteria: [], doc: null, docN: null, class: 'standard', classGiven: false, difficulty: 'ordinary', area: null, tags: [], repo: null, repoGiven: null,
   for: null, needs: [], result: null, on: null, out: null, pick: null, window: null, rank: null, priority: null,
-  from: null, from_cards: [], linked: {}, caused_by: [], related: [], far_from: [], far_related: [], after: [], refs: [], about: [], quotes: null, remark: null, imported: null, source: null, firstVersion: null,
+  from: null, from_cards: [], linked: {}, caused_by: [], related: [], far_from: [], far_related: [], after: [], tickAfter: null, refs: [], about: [], quotes: null, remark: null, imported: null, source: null, firstVersion: null,
   breaks: null, redTest: null, passed: null, unreproduced: null, redFiled: false, seen: null, beyond: false, argues: null, stops: null, finding: false, selfNamed: false, cut: false, findings: [],
   asked: null, markAnswer: null, thing: null, accepted: null, shelved: null, unshownWork: null, demoted: null, handedBack: null, mark: null, markWhy: null, markBy: null, markWords: null, markAt: null, markN: null, twinOf: null, prunedUnder: null,
   brings: null, whence: null, said: null, named: null, aside: null, probes: [], agreed: null, textN: null, untouched: null, reread: null, retired: null, form: null, did: null, didN: null, held: null, standing: null,

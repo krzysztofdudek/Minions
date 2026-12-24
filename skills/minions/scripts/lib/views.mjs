@@ -13,7 +13,7 @@ import { compareNos, parseLabel } from './ids.mjs';
 import { asideLines } from './heard.mjs';
 import { syncState, unsyncedLine, lastSeen } from './sync.mjs';
 import { asksOf, bearerOf, sinceOf, waitOf } from './shown.mjs';
-import { leadOf } from './watch.mjs';
+import { answersHere, leadOf } from './watch.mjs';
 import { treeIndex, homeOf, homeText, homeJson } from './tree.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, groupMoves, consoleMoves, backReason, heldText, prText, checkoutWait } from './moves.mjs';
@@ -404,7 +404,7 @@ function ownTableLines(b) {
   return rows.length ? [`model table, not the default: ${rows.join(', ')}`] : [];
 }
 
-export function digest(ctx, { withRules = true } = {}) {
+export function digest(ctx, { withRules = true, hears = false } = {}) {
   const b = ctx.board();
   const cfg = b.config;
   const lc = cfg.landCheck();
@@ -479,7 +479,7 @@ export function digest(ctx, { withRules = true } = {}) {
   if (h.record?.move) stopLines.push(`record: ${h.record.text}     → ${h.record.cmd}`);
   const healthLine = [`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}${h.damaged ? ` · damaged lines ${h.damaged.value}` : ''}${h.push && h.push.level !== 'ok' ? ` · push: ${h.push.text}` : ''}${h.probes.lag ? ` · ${h.probes.lag}: side work and probes are of ${b.branchOf(null)} as it is here` : ''}`];
   const driven = b.engine.on && (engineDriver(ctx.root) || drivenElsewhere(b, ctx.env));
-  const moves = computeMoves(ctx, { engineOn: Boolean(driven) });
+  const moves = computeMoves(ctx, { engineOn: Boolean(driven), hears });
   const engineOnLines = [];
   if (b.engine.on) {
     engineOnLines.push(driven ? 'the engine is on: it makes the other moves itself' : `the engine is on, but no hub drives it now: it makes the other moves only once one does (${ctx.m} hub)`);
@@ -772,10 +772,22 @@ function cardShort(b, c, { everyClass = false } = {}) {
   return `${c.no} · ${c.title}${bits.length ? `   [${bits.join(' · ')}]` : ''}`;
 }
 
+// his answers whole, under one line that says so, and the numbers of those that did not fit
+function answersText(ctx, answers) {
+  if (!answers.shown.length) return [];
+  const nos = answers.shown.map((x) => x.no);
+  return [
+    `${nos.join(' ')} ${nos.length > 1 ? 'were' : 'was'} answered, and here ${nos.length > 1 ? 'are the answers' : 'is the answer'} whole, so the lead has heard ${nos.length > 1 ? 'them' : 'it'}:`,
+    ...answers.shown.map((x) => x.line),
+    ...(answers.left.length ? [`${plural(answers.left.length, 'more answer')} wait${answers.left.length > 1 ? '' : 's'} to be heard (${answers.left.map((x) => x.no).join(' ')}): the next ${ctx.cmd('next')} gives what fits of them`] : []),
+  ];
+}
+
 export function cmdNext(ctx) {
   if (!ctx.args.bool('check')) ctx.shortName();
   const ci = ctx.args.bool('check') ? [] : followCiByHand(ctx);
-  const d = digest(ctx);
+  const answers = ctx.args.bool('check') ? { shown: [], left: [], acts: [] } : answersHere(ctx);
+  const d = digest(ctx, { hears: answers.shown.length > 0 });
   if (ctx.args.bool('check')) {
     // setting the lead thread is a move of the session, not work of the board that a loop driven by next --check would wait on
     const free = d.moves.some((x) => !x.owner && !x.thread);
@@ -783,10 +795,9 @@ export function cmdNext(ctx) {
     ctx.quiet = true;
     return;
   }
-  const heard = ctx.heardWith?.() ?? [];
-  if (heard.length) ctx.append(heard, undefined, { here: true });
-  if (ctx.json) return { ci, lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews, outside: d.outside, handed: d.handed, waiting: d.waiting };
-  [...ci, ...d.lines].forEach((l) => ctx.out(l));
+  if (answers.acts.length) ctx.append(answers.acts, undefined, { here: true });
+  if (ctx.json) return { ci, ...(answers.shown.length ? { answers: answers.shown.map((x) => x.line) } : {}), ...(answers.left.length ? { answers_left: answers.left.map((x) => x.no) } : {}), lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews, outside: d.outside, handed: d.handed, waiting: d.waiting };
+  [...ci, ...answersText(ctx, answers), ...d.lines].forEach((l) => ctx.out(l));
 }
 
 function batchLine(ctx, x) {
