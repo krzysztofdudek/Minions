@@ -86,7 +86,7 @@ export function closedCards(board) {
 export const pruningKept = (pruning) => ({ ...pruning, knocks: pruning.knocks.map((x) => (x.card && x.standing ? { card: x.card, n: x.n } : x)) });
 
 export const PRUNING = teller({
-  holds: { s: 'on what why until group change', a: 'outside quotes cuts reaches knocks', o: 'proposal accepted dropped lifted' },
+  holds: { s: 'on what why group change', 'o s': 'until', a: 'outside quotes cuts reaches knocks', o: 'proposal accepted dropped lifted' },
   kind: 'pruning',
   fields: {
     on: null, branch: false, what: '', why: '', until: null, group: null, outside: null, change: null, quotes: null, proposed: false, proposal: null, accepted: null, dropped: null, lifted: null, cuts: null, knocks: [],

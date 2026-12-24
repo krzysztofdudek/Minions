@@ -46,9 +46,10 @@ const SAID_HOLDS = holding({
   'o': 'baseParts breaks set settle touched',
   'o s': 'until',
   'o s n b a': 'batch ref run',
-  's': 'accepts allowed answers area at base by card change class cmd commit date default difficulty do for from goal id key kind loop machine meets mode moment note overturns parent plain preset pruning question repo result state summary system tag target  text title to version via waits what why words',
+  's': 'accepts allowed answers area at base by card change class cmd commit date default difficulty do for from goal id key kind loop machine meets mode moment note overturns parent plain preset pruning  repo result state summary system tag target  text title to version via waits what why words',
   'a b o s': 'tests',
   'n s': 'no',
+  'a o s n b': 'question',
 });
 const OF_A_PROBE = ['run', 'review', 'batch'];
 const OF_A_RELEASE = ['batch'];

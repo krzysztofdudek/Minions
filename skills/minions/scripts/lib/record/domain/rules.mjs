@@ -45,7 +45,8 @@ function hear(held, board) {
 }
 
 const HOLDS = holding({
-  s: 'text until about overturns change pending accepts meets',
+  'o s': 'until',
+  s: 'text about overturns change pending accepts meets',
   a: 'replaces over quotes',
   as: 'reach',
   b: 'boundary',
