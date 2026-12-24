@@ -221,7 +221,7 @@ This is the form of the record that holds only what stands now. Only the tests c
 Things are named as a person names them: `12` a card, `Q12` a question, `D12` a rule, `C12` a change, `O12` a text. A field that has nothing to say is left out, except where the table says `null`.
 A field the tool's list does not name is kept under `more` and told to whoever writes the board; the tests take that as an error.
 
-**What ends leaves its file with a second write.** The first write holds the thing whole, with what ended it. The second one, on top of it and in the same move of the tip, takes the file away, and its line says what went and with what: `gone: Q12; D7 with 5 tag:web`. The last text of the file stays in the history.
+**What ends leaves its file with a second write.** The first write holds the thing whole, with what ended it. The second one, on top of it and in the same move of the tip, takes the file away, and its line says what went and with what: `gone: Q12; D7 with 5 tag:web`. Whatever else it hangs on comes after that, since it may end while the thing is away: the other cards and tags of a rule, and the cards a question about a tag or a reference ended with, as in `D7 with 5 beside tag:web`. `show` tells only what it ended with (7.3). The last text of the file stays in the history.
 
 - **A question** that was answered stays exactly as long as somebody can be told what is left to do about it. The reason to stay and the move that `next` prints for it come from one place (`leftToDo` in `about.mjs`), so no answered question stays without a move, and no move names a question that has gone. There is one move for each of these:
   - whoever leads the board has not heard the answer;
@@ -237,9 +237,9 @@ A field the tool's list does not name is kept under `more` and told to whoever w
   The thread that asked is the one to hear the answer. `clones.json` keeps the title of the lead's thread of each machine that has one. When no other machine has one, `next` tells the answer to whoever leads the board, and it is heard there.
   Three kinds of answered questions stay for another reason. One that somebody other than the owner answered makes no rule, so it stays while something it was about is open: the briefs of its cards tell the answer. One that was passed on to another question stays until that one is answered. One marked `permanent` stays.
   A question that was withdrawn goes at once, unless it came from a remark on a pull request that is open.
-- **A rule** goes when it is ended or replaced, when its day, its tag or its card is over, and when it reaches only cards and the last of them has ended. A rule that waits as a part of a change stays.
+- **A rule** goes when it is ended or replaced, when its day, its tag or its card is over, when the requirement it lasts until is met, and when it reaches only cards and the last of them has ended. A rule that waits as a part of a change stays.
 - **A text that goes out** goes once it went out or was turned down. One of a matter stands with that matter.
-- **Coming back:** when a card, a tag, a reference or a change named in that line is open again, what went with it is put back as it was, before the act that opened it is applied. So is a question or a rule that an act names by itself, as `--from Q12` and `--replaces D7` do.
+- **Coming back:** when a card, a tag, a reference or a change named in that line is open again, what went with it is put back as it was, before the act that opened it is applied. A requirement is open again for this when it was met and is not any more: its landing was reverted, its card came back, or its text changed. So is a question or a rule that an act names by itself, as `--from Q12` and `--replaces D7` do.
 - **Reading it back:** whatever has gone is read by its number, from the history: `show` prints it as it stood last, and who ended it (7.3). So does every command that is given the number of one thing: it says what became of it, not that there is none. Of the lists only `list decisions --all` and `filed --all` read what has gone; every other list prints what stands.
 
 **The start of every thing**, first in its file:

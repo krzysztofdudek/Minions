@@ -160,6 +160,11 @@ const onItsWay = (leaf) => [
   { ...WORK, from_cards: [leaf] },
   { do: 'change', no: 1, what: 'edit', on: leaf, set: { title: 'the yard is swept daily' }, baseParts: { title: 'the yard is swept', plain: 'the yard is swept.', criteria: TWO, doc: null }, cards: ['old.2'], held: true },
 ];
+const landedAs = (batch, card) => [
+  { do: 'batch.open', no: 1, cards: [card], worker: 'lead', branch: 'main', base: COMMIT, here: true, ...BY_LEAD },
+  { do: 'batch.report', batch, tip: COMMIT, cards: { [card]: { state: 'done' } }, ...BY_LEAD },
+  { do: 'batch.land', batch, commit: COMMIT, depth: 2, commits: { [card]: [COMMIT] }, ...BY_LEAD },
+];
 const SHORT = {
   'a change whose new requirement was dropped keeps the yes it is held by, and waits for its card as before': (leaf) => [
     ...onItsWay(leaf),
@@ -194,13 +199,42 @@ const SHORT = {
   'a landing is taken back from the requirement it brought the code to, though its card was returned and names another one by now, and that one was dropped': (leaf) => [
     { ...PAGE, from_cards: [leaf] },
     { do: 'card.add', no: 91, kind: 'task', brings: [{ ref: 'old.1', criteria: [1] }], from_cards: ['old.1'] },
-    { do: 'batch.open', no: 1, cards: ['old.2'], worker: 'lead', branch: 'main', base: COMMIT, here: true, ...BY_LEAD },
-    { do: 'batch.report', batch: 'old.3', tip: COMMIT, cards: { 'old.2': { state: 'done' } }, ...BY_LEAD },
-    { do: 'batch.land', batch: 'old.3', commit: COMMIT, depth: 2, commits: { 'old.2': [COMMIT] }, ...BY_LEAD },
+    ...landedAs('old.3', 'old.2'),
     { do: 'card.return', card: 'old.2', why: 'it is still dusty' },
     { do: 'card.edit', card: 'old.2', set: { brings: [{ ref: leaf, criteria: [1] }], from_cards: [leaf] } },
     { do: 'card.mark', cards: ['old.1'], state: 'dropped', why: 'so' },
     { do: 'batch.revert', batch: 'old.3', commit: COMMIT, depth: 3, why: 'so' },
+  ],
+  'a card sent back takes back what it met of the requirement in the place of a retired one, though that one was dropped since': (leaf) => [
+    { ...PAGE, from_cards: [leaf] },
+    { ...PAGE, no: 91, title: 'the gate is kept', plain: 'The gate is kept.', from_cards: [leaf] },
+    { do: 'card.add', no: 92, kind: 'task', brings: [{ ref: 'old.1', criteria: [1] }], from_cards: ['old.1'] },
+    ...landedAs('old.4', 'old.3'),
+    { ...WORK, no: 93, from_cards: ['old.2'] },
+    { do: 'change', no: 1, what: 'edit', on: 'old.2', set: { title: 'the gate is kept daily' }, baseParts: { title: 'the gate is kept', plain: 'The gate is kept.', criteria: PAGE.criteria, doc: null }, cards: ['old.7'], held: true },
+    { do: 'change.part', change: 'old.8', part: { what: 'retire', on: 'old.1', into: ['old.2'] } },
+    { do: 'change.agree', change: 'old.8' },
+    { do: 'card.done', cards: ['old.7'], note: 'there', ...BY_LEAD },
+    { do: 'card.mark', cards: ['old.2'], state: 'dropped', why: 'so' },
+    { do: 'card.return', card: 'old.3', why: 'it is still dusty' },
+    { do: 'card.mark', cards: ['old.2'], state: 'open', why: 'so' },
+  ],
+  'a rule that a tag and a requirement end is back once neither does, whichever of them ended it first': (leaf) => [
+    { do: 'tag', tag: 'web', title: 'web', criteria: [], state: 'open', declare: true },
+    { do: 'decision', no: 1, text: 'the yard stays shut', scope: ['tag:web'], until: leaf, meets: 'card' },
+    { do: 'tag', tag: 'web', state: 'closed', why: 'so' },
+    { do: 'card.see', cards: [leaf], note: 'there', ...BY_LEAD, by: 'tester' },
+    { do: 'tag', tag: 'web', state: 'open', why: 'so' },
+    { do: 'card.edit', card: leaf, set: { criteria: [{ text: 'it is wet', by: 'see' }] }, tests: 'own' },
+  ],
+  'a question about a tag that was closed is open again with a card of that tag': (leaf) => [
+    { do: 'tag', tag: 'web', title: 'web', criteria: [], state: 'open', declare: true },
+    { ...WORK, from_cards: [leaf], tags: ['web'] },
+    { do: 'question', no: 1, text: 'which broom?', options: [{ choice: 'the old' }, { choice: 'the new' }], recommend: 1, because: 'it is there', waits: 'held', tags: ['web'], to: 'owner', ...BY_LEAD },
+    { do: 'card.done', cards: ['old.2'], note: 'there', ...BY_LEAD },
+    { do: 'card.see', cards: ['old.2'], note: 'so', ...BY_LEAD, by: 'r9' },
+    { do: 'tag', tag: 'web', state: 'closed', why: 'so' },
+    { do: 'card.return', card: 'old.2', why: 'it is lost' },
   ],
   'a requirement whose title changes after it was dropped is read again, though its criteria are still told for the earlier text': (leaf) => [
     { do: 'card.mark', cards: [leaf], state: 'dropped', why: 'so' },
