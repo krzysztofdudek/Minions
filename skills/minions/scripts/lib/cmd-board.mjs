@@ -1148,7 +1148,7 @@ function selfNamed(ctx, inp) {
   const by = ctx.who.by;
   const named = ctx.toolNamedAgent();
   if (named) return named !== by;
-  return !(['owner', 'lead', 'console'].includes(by) || (by === 'engine' && ctx.command === 'engine'));
+  return !(['owner', 'lead'].includes(by) || (by === 'engine' && ctx.command === 'engine'));
 }
 
 export function letInLine(b, c) {

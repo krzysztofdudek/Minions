@@ -4294,6 +4294,11 @@ const HANDLERS = {
     } else if (workIn(c)) takeProofBack(b, c, e, { returned: true });
     c.returns.push({ why: e.why ?? e.words ?? null, by: e.by, words: e.words, n: e.n, at: e.at });
     c.landed = null;
+    // his words that a matter filed as done is not done are his accept of it
+    if (c.done?.register && !c.accepted && e.by === 'owner') {
+      c.accepted = { rule: 'owner', by: 'owner', n: e.n, words: e.words ?? null, at: e.at };
+      c.thing = thingOf(b, c);
+    }
     c.done = null;
     c.ticks = new Set();
     c.tickN = {};

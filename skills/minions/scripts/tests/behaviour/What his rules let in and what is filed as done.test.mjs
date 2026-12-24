@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, commitFile, wtOf } from '../board.mjs';
+import { withEnv, commitFile, script, wtOf } from '../board.mjs';
 
 const PLAIN = 'The prices of the three suppliers stand side by side.';
 const WORDS = ['--words', 'do it'];
@@ -50,6 +50,49 @@ test('only a rule with the owner\'s words, beside his own accept, lets in a find
   commitFile(wt, 'totals.txt', 'x\n', 'totals');
   const raised = numberOf(e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'a total skips a discount', '--again'], { cwd: wt }));
   assert.equal(column(e, raised), 'ready', 'the worker the tool raised is matched');
+
+  e.ok(['decide', 'what reviewers file goes in', '--scope', 'all', '--accepts', 'by:r*', ...WORDS]);
+  e.ok(['decide', 'what the console files goes in', '--scope', 'all', '--accepts', 'by:console', ...WORDS]);
+  const other = numberOf(e.ok(['add', 'ask the florist', '--plain', PLAIN, '--result', 'record', '--by', 'r4'], { cwd: wt }));
+  assert.equal(column(e, other), 'ideas', 'a raised worker under another name');
+  assert.equal(column(e, matter('ask the printer', '--by', 'console')), 'ideas', 'console is no name a rule matches');
+}));
+
+// a suite whose one test fails while broken.txt is there
+const SUITE = `import fs from 'node:fs';
+const bad = fs.existsSync('broken.txt');
+fs.writeFileSync('report.xml', '<testsuite><testcase name="tax">' + (bad ? '<failure/>' : '') + '</testcase></testsuite>');
+process.exitCode = bad ? 1 : 0;
+`;
+
+test('a red result on the target takes no waiting finding into Ready, with no rule, a rule that does not match and one that ended', withEnv({}, (e) => {
+  const cmd = script(e, 'suite.mjs', SUITE);
+  e.board('a shop', ['--check', `fast=${cmd}`]);
+  e.ok(['set', 'checks.fast.outcomes', 'junit report.xml', ...WORDS]);
+  e.ok(['set', 'checks.fast.only', `${cmd} {tests}`, ...WORDS]);
+  commitFile(e.dir, '.gitignore', 'report.xml\n', 'ignore');
+  const leaf = e.leaf('invoices show the tax', '[run] invoices show the tax', WORDS);
+  e.ok(['probe', String(leaf), '--test', 'tax', '--criterion', '1']);
+  e.ok(['decide', 'matters of the office go in', '--scope', 'all', '--accepts', 'area:office', ...WORDS]);
+  e.ok(['tag', 'pass', '--title', 'Pass', ...WORDS]);
+  e.ok(['decide', 'defects go in', '--scope', 'all', '--accepts', 'kind:defect', '--until', 'tag:pass', ...WORDS]);
+  e.ok(['tag', 'pass', '--close', ...WORDS]);
+  commitFile(e.dir, 'broken.txt', 'x\n', 'the tax breaks');
+  e.run(['run', 'fast', '--test', 'tax']);
+  const found = numberOf(e.ok(['add', '--kind', 'defect', '--under', `${leaf}.1`, '--test', 'tax', '--by', 'agentB']));
+  assert.equal(column(e, found), 'ideas');
+  e.run(['run', 'fast']);
+  assert.equal(column(e, found), 'ideas');
+}));
+
+test('the owner\'s words that a matter filed as done is not done bring it to Ready', withEnv({}, (e) => {
+  e.board('a shop', e.passing());
+  const bare = numberOf(e.ok(['add', 'sent letter', '--plain', PLAIN, '--result', 'record', '--done']));
+  const judged = numberOf(e.ok(['add', 'sent parcel', '--plain', PLAIN, '--result', 'record', '--c', '[see] it was sent', '--done']));
+  for (const no of [bare, judged]) {
+    assert.match(e.ok(['return', String(no), '--words', 'it was not sent']), /back in Ready/);
+    assert.equal(column(e, no), 'ready');
+  }
 }));
 
 test('add --done from the owner\'s words or the lead files a matter, with criteria or without, straight into done, and refuses an agent', withEnv({}, (e) => {
