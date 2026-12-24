@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { git, makeRepo, script, until, withEnv } from '../board.mjs';
+import { fileURLToPath } from 'node:url';
 import { pidAlive } from '../../lib/util.mjs';
 import { POSIX } from '../Say kit.mjs';
 import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
@@ -84,6 +86,7 @@ test('`engine on` and `engine off` change only the clone they run on; `stop --ha
   assert.ok(pidAlive(pid), 'nothing reaches into the other machine');
   assert.match(two.ok('sync'), /the board is stopped: stopped A\d+ here/);
   await until('the agent of the other clone is stopped', () => !pidAlive(pid), 20000);
+  assert.doesNotMatch(two.ok('sync'), /the board is stopped/, 'it is said once');
   round(two);
   assert.deepEqual(agentsOf(two).filter((a) => a.state === 'running'), []);
   assert.doesNotMatch(round(two), /started on/);
@@ -96,3 +99,44 @@ test('`engine on` and `engine off` change only the clone they run on; `stop --ha
   two.ok('stop', '--hard', ...WORDS);
   one.ok('sync');
 }));
+
+// the CI of what was pushed is asked in the middle of a round, after the round has looked at the board and before it starts anything
+function askedInTheRound(e, m, during) {
+  const armed = path.join(e.base, 'armed');
+  const ci = script(e, 'ci.mjs', `import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+if (fs.existsSync(${JSON.stringify(armed)})) {
+  fs.rmSync(${JSON.stringify(armed)});
+  const env = { ...process.env };
+  delete env.MINIONS_ROOT;
+  for (const [cwd, args] of ${JSON.stringify(during)}) execFileSync(process.execPath, [${JSON.stringify(fileURLToPath(new URL('../../minions.mjs', import.meta.url)))}, ...args], { cwd, env, stdio: 'ignore' });
+}
+console.log(JSON.stringify({ state: 'not answering' }));
+`);
+  const shop = path.join(e.base, 'shop');
+  git(e.base, 'init', '-q', '--bare', 'shop-remote.git');
+  git(shop, 'remote', 'add', 'origin', path.join(e.base, 'shop-remote.git'));
+  m.ok('set', 'push.branch', 'main', ...WORDS);
+  m.ok('set', 'push.ci', ci, ...WORDS);
+  fs.writeFileSync(armed, '');
+  return () => assert.ok(!fs.existsSync(armed), 'the CI was asked');
+}
+
+for (const [given, during] of [
+  ['`stop --hard`', (one, two) => [[one.dir, ['stop', '--hard', ...WORDS]], [two.dir, ['sync']]]],
+  ['`stop`', (one, two) => [[one.dir, ['stop', ...WORDS]], [two.dir, ['sync']]]],
+  ['`engine off`', (one, two) => [[two.dir, ['engine', 'off', '--why', 'a quiet evening']]]],
+]) {
+  test(`a round that ${given} reaches in its middle starts nobody after it`, POSIX, withEnv(ON_TRIAL, (e) => {
+    const { one, two } = twoMachines(e);
+    two.ok('set', 'engine.tags', 'feature:beta', ...WORDS);
+    two.ok('engine', 'on', ...WORDS);
+    one.ok('sync');
+    const asked = askedInTheRound(e, two, during(one, two));
+    const said = round(two);
+    asked();
+    assert.doesNotMatch(said, /started on/);
+    assert.deepEqual(agentsOf(two), []);
+    two.ok('stop', '--hard', ...WORDS);
+  }));
+}

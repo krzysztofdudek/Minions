@@ -85,6 +85,8 @@ Each clone has its own engine: `engine on` and `engine off` are written beside t
 An engine takes only the cards under the tags set on its machine, and nothing where none is set.
 No machine drives another's work, and none needs another to be reached.
 The board's stop is shared: after `stop --hard` every clone stops its own agents and checks at its next sync or round, and after `start` it resumes those agents (7.9).
+Whatever still runs on a clone of a hard-stopped board is stopped there, however it came to run.
+An engine starts no agent and opens no review once the board is stopped, softly or hard, or the engine is off, also in a round that began before: it looks as the last thing, under the record's lock.
 
 **What the work stands on.**
 For each board `hub --status --json` gives `stands`: `on` (`owner`, `gates`, `credit`, `outside`, `away` or `nothing`), `line`, `counts` (things on the owner, pull requests waited for, credit, questions outside, repositories with no checkout here), `agents` at work and `stale` (each stale batch and stalled review with `label`, `text` and its `move`).

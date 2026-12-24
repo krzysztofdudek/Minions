@@ -562,6 +562,7 @@ export class Tick {
         if (b.shut(b.cardsOf(batch.active))) continue;
         if (!this.canStart()) return;
         const opened = openReview(this.ctx, batch, { engine: true });
+        if (!opened) return;
         review = this.b.reviews.get(opened.review.id);
         this.say(`V${review.no} opened on B${batch.no}`);
         this.reviewer(review);
@@ -650,6 +651,7 @@ export class Tick {
       // the review covers what is written down as landed, up to the target's tip: both must tell of the same landings
       if (this.lander) yield* this.landingQuiet();
       const opened = openDebtReview(this.ctx, { repo: repo ?? undefined, engine: true });
+      if (!opened) return;
       const r = this.b.reviews.get(opened.review.id);
       this.say(`V${r.no} opened on the debt`);
       this.reviewer(r);

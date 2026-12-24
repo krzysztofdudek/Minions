@@ -2621,7 +2621,6 @@ function endSweepFolder(ctx, repoDir, wt) {
   }
 }
 
-// an engine driven on another machine lands no batch whose checkout is here, so the report lands it
 export function engineLands(ctx, repo = null) {
   const b = ctx.board();
   return !!b.engine.on && !!b.config.get('land.auto') && !deliversPr(b, repo) && !!engineDriver(ctx.root);
