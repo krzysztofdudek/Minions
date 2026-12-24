@@ -11,7 +11,7 @@ import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, removedRunnerLine, resumeTold, AGENT_TOKEN } from './runners.mjs';
 import { waitsNews, toldNews, newsSince, turnOf, waitsUnreproduced } from './news.mjs';
 import { proposals, liveAgent, debtStill, handHeld, handHolder, isStale, workGone } from './moves.mjs';
-import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, findingsNote, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, placedPrompt, remadeCopy, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
+import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, findingsNote, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, placedPrompt, checkoutRests, remadeCopy, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
@@ -261,7 +261,14 @@ export class Tick {
     if (liveWorkers(b) >= b.config.get('wip')) return null;
     // a refusal to make the copy again would stop the round, so a batch with nothing left to start on is passed over: only cancel moves it
     if (workGone(this.ctx, batch) || (!seat && !this.canStart())) return null;
-    const made = remadeCopy(this.ctx, batch, { not: 'cannot start', again: this.ctx.cmd('next') });
+    let made;
+    try {
+      made = remadeCopy(this.ctx, batch, { not: 'cannot start', again: this.ctx.cmd('next') });
+    } catch (e) {
+      if (!e.unmade) throw e;
+      this.say(e.message);
+      return null;
+    }
     const placed = !!made || (!!batch.bring && !!batch.worktree && fs.existsSync(batch.worktree));
     return this.start('worker', batch.id, {
       seat, note: findingsNote(this.ctx, batch),
@@ -665,7 +672,7 @@ export class Tick {
       if (!b.dispatchSlots()) return;
       const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) })
         .map((x) => ({ ...x, cards: x.cards.filter((c) => !held.has(c.id) && !waitsUnreproduced(b, c, this.ctx)) }))
-        .find((x) => x.cards.length && !x.shut && !this.away(x.repo) && !this.ctx.lacks(x.cards).length);
+        .find((x) => x.cards.length && !x.shut && !this.away(x.repo) && !this.ctx.lacks(x.cards).length && !checkoutRests(b, x.repo));
       if (!p) return;
       if (!this.canStart()) return;
       const seat = this.seat(null);

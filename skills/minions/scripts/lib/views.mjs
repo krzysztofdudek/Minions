@@ -1,7 +1,7 @@
 import path from 'node:path';
 
 import { partsLinesOf } from './parts.mjs';
-import { aboutOf, answerArgs, cardsAbout, cardsHeld, meanwhileOf, namesNothing, pickOwed } from './about.mjs';
+import { aboutOf, answerArgs, cardsAbout, cardsHeld, meanwhileOf, namesNothing, pickOwed, newestWording } from './about.mjs';
 import { runLogFile } from './carried.mjs';
 import { readText, quote, personAt, runLabel, runName } from './util.mjs';
 import { goneText, logOf, reportLog, siftLog } from './logs.mjs';
@@ -1061,9 +1061,12 @@ export function cmdShow(ctx) {
       const inForce = !end && b.decisionInForce(ent);
       out.push(`${inForce ? 'in force' : 'ended'} · ${reachNow(b, ent)}${ent.accepts ? ` · accepts ${ent.accepts}` : ''}`);
       const dropped = ent.ended ? b.changes.get(ent.ended.by) : null;
+      // his words that a new wording read as a question back ended with that wording, not with a later decision
+      const askedBack = !!ent.ended && /^Q\d+$/.test(b.label(ent.ended.by));
       if (dropped) out.push(`ended with C${dropped.no}, which it was a part of and which was dropped`);
+      else if (askedBack) out.push(`ended: the words it was made of were a question back to you, asked anew as ${b.label(ent.ended.by)}`);
       else if (ent.ended) out.push(`ended by the later decision "${cut(b.decisions.get(ent.ended.by)?.text ?? '', 200)}"`);
-      if (ent.ended && !dropped && b.past) out.push(replacedText(b, ent));
+      if (ent.ended && !dropped && !askedBack && b.past) out.push(replacedText(b, ent));
       const ender = ent.ended ? b.decisions.get(ent.ended.by) : null;
       if (ender?.by === 'owner' && ender.words) out.push(`ended with the owner's words "${cut(ender.words, 200)}"`);
       if (ent.overturns) out.push(`overturns the earlier decision "${cut(namedOn(b, ent.overturns)?.thing.text ?? '', 200)}"`);
@@ -1078,6 +1081,7 @@ export function cmdShow(ctx) {
       out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
       if (ent.unclear) out.push(unclearMark(ent.unclear));
       if (ent.rewrites) out.push(`rewrites ${b.label(ent.rewrites)}`);
+      if (ent.answer?.rewritten) out.push(`asked anew as ${newestWording(b, ent)}: an answer goes there`);
       if (ent.default && ent.waits !== 'option') out.push(`default: ${ent.default} (since ${ent.at})`);
       if (ent.waits) partsLines(ctx, ent).forEach((l) => out.push(l));
       else {
