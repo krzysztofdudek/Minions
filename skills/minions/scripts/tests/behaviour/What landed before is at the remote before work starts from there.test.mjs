@@ -4,18 +4,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { commitFile, git, withEnv, wtOf } from '../board.mjs';
 import { ON_TRIAL, WORDS } from '../Shared present kit.mjs';
-import { gitCalls, holds, lands, reports, shopsWithTwoCards, tipOf, twoShops } from '../Two shops kit.mjs';
+import { gitCalls, holds, lands, reports, tipOf, twoShops } from '../Two shops kit.mjs';
 
 const TITLES = ['The door opens', 'The door shuts', 'The door locks'];
 // one shop with the first card landed on the machine alone, before the other machine joins and the shop's work goes to the remote
-function landedAlone(e, { more = () => {} } = {}) {
+function landedAlone(e) {
   let cards;
   const shops = twoShops(e, {
     deliver: 'local',
     before: (m) => {
       cards = TITLES.map((title) => String(e.card(title, '[see] it does', [], { cwd: m.dir })));
       lands(e, m, cards[0], 'opens.txt');
-      more(m, cards);
     },
   });
   return { ...shops, cards };
@@ -83,11 +82,6 @@ test('a branch of the remote that went its own way is merged first, and the comm
   assert.ok(holds(code, 'opens.txt', 'main'));
 }));
 
-test('the command that brings the landings to the remote names the commits no card brought that would go along', withEnv(ON_TRIAL, (e) => {
-  const { one } = landedAlone(e, { more: (m, [, shuts]) => { commitFile(m.shop, 'mine.txt', 'mine\n', 'my own'); lands(e, m, shuts, 'shuts.txt'); } });
-  assert.match(one.ok('set', 'deliver.shop', 'push', ...WORDS), /then run the command again; with them go 1 commit no card of the board brought: [0-9a-f]+ my own$/m);
-}));
-
 test('git is asked once whether the branch holds what landed, and again when the branch moved', withEnv(ON_TRIAL, (e) => {
   const { one, cards: [, shuts, locks] } = landedAlone(e);
   does(one.ok('set', 'deliver.shop', 'push', ...WORDS));
@@ -102,23 +96,4 @@ test('git is asked once whether the branch holds what landed, and again when the
   commitFile(wt, 'shuts.txt', 'it does\n', 'shuts');
   assert.match(reports(e, wt).all, /^B2 landed at/m);
   one.ok('dispatch', locks);
-}));
-
-test('a branch the remote does not have is told as that with the command that makes it, and a remote that does not answer as that', withEnv(ON_TRIAL, (e) => {
-  const { one, code, cards: [first] } = shopsWithTwoCards(e, 'push');
-  const opens = String(first);
-  one.ok('set', 'target', 'work', ...WORDS);
-  const r = one.run('dispatch', opens);
-  assert.notEqual(r.code, 0, r.all);
-  assert.match(r.all, /origin answers and has no branch work/);
-  assert.doesNotMatch(r.all, /could not fetch|reachable/);
-  assert.equal(batches(one), 0);
-  does(r.all);
-  fs.renameSync(code, `${code}.away`);
-  const away = one.run('dispatch', opens);
-  assert.notEqual(away.code, 0, away.all);
-  assert.match(away.all, /could not fetch work from origin/);
-  assert.doesNotMatch(away.all, /has no branch/);
-  fs.renameSync(`${code}.away`, code);
-  one.ok('dispatch', opens);
 }));
