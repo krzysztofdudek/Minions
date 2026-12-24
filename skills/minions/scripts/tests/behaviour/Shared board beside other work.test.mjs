@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { commitFile, git, makeRepo, withEnv } from '../board.mjs';
+import { commitFile, git, withEnv } from '../board.mjs';
 import { cloneRepo } from '../helpers.mjs';
+import { codeAtRemote } from '../Two shops kit.mjs';
 import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
 import { snapshot, write } from '../sync-kit.mjs';
 
@@ -84,10 +85,11 @@ test('a number names one thing on every machine: a matter, a question, a rule an
 }));
 
 test('while one machine works a card of a board in a topic folder to its landing and another finishes a matter by its report, each sees what the other did', withEnv(ON_TRIAL, (e) => {
-  const code = makeRepo(path.join(e.base, 'code'));
+  const code = codeAtRemote(e);
   const { machines: [one, two] } = sharedBoard(e);
   for (const m of [one, two]) m.ok('repo', 'add', 'shop', cloneRepo(code, path.join(e.base, `shop of ${m.name}`)));
   one.ok('set', 'product', 'shop', ...WORDS);
+  one.ok('set', 'deliver.shop', 'push', ...WORDS);
   one.ok('set', 'worktrees', `${one.top}.trees/{name}`, ...WORDS);
   const work = e.card('The door shuts', '[see] it shuts', [], { cwd: one.dir });
   const checkout = one.ok('dispatch', String(work)).match(/^B\d+ open: .* · (.+)$/m)[1];

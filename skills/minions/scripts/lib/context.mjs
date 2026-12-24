@@ -11,7 +11,7 @@ import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords } fr
 import { parseLabel, KINDS, splitId } from './ids.mjs';
 import { machineName } from './machine.mjs';
 import { resourceNames } from './resources.mjs';
-import { matterBatch } from './ownfolder.mjs';
+import { matterBatch, worksInOwnFolder } from './ownfolder.mjs';
 import { OWNER_ACTS } from './owneracts.mjs';
 import { isOfMachine } from './record/door.mjs';
 import { refuseInRun } from './ofrun.mjs';
@@ -439,6 +439,13 @@ export class Ctx {
     if (batch.machine && batch.machine !== machineName(this.env)) return batch.machine;
     if (fs.existsSync(batch.worktree) || splitId(batch.id)[0] === writerId(this.root)) return null;
     return batch.machine ?? 'another clone';
+  }
+
+  // whether these cards change a repository that keeps its landings on one machine, on a board whose machines share their code: no other machine would get the work
+  keepsHere(cards) {
+    const [card] = [cards].flat();
+    const b = this.board();
+    return b.sharesCode() && (card.result ?? 'merge') === 'merge' && !b.landsAtRemote(card.repo ?? null) && !worksInOwnFolder(this);
   }
 
   noCheckout(repo) {
