@@ -274,6 +274,19 @@ export function gitStore(dir, { old = OLD, start = startGit } = {}) {
     for (const name of fs.readdirSync(dir)) if (name.startsWith('fast_import_crash_')) fs.rmSync(path.join(dir, name), { force: true });
   }
 
+  function textsNamed(names, what) {
+    const texts = [];
+    while (texts.length < names.length) {
+      const some = git(['cat-file', '--batch'], `${names.slice(texts.length).join('\n')}\n`);
+      const found = textsOf(some.out);
+      texts.push(...found);
+      if (some.killed || (some.ok && found.length === 0)) throw failed(what, some);
+      // git ends at a text that breaks off on the disk, and says nothing of those after it
+      if (texts.length < names.length) texts.push(null);
+    }
+    return texts;
+  }
+
   function read(tip) {
     if (tip === null) return { tip: null, files: new Map() };
     if (tip !== undefined && !ID.test(tip)) return null;
@@ -343,16 +356,7 @@ export function gitStore(dir, { old = OLD, start = startGit } = {}) {
       }
       const changes = changesOf(r.out.toString('utf8'));
       const names = changes.flatMap(({ tip, id }) => (id === null ? [tip] : [tip, id]));
-      const texts = [];
-      while (texts.length < names.length) {
-        const some = git(['cat-file', '--batch'], `${names.slice(texts.length).join('\n')}\n`);
-        const read = textsOf(some.out);
-        texts.push(...read);
-        if (some.killed || (some.ok && read.length === 0)) throw failed(`read the past of ${file}`, some);
-        // git ends at a text that breaks off on the disk, and says nothing of those after it
-        if (texts.length < names.length) texts.push(null);
-      }
-      const texted = texts.values();
+      const texted = textsNamed(names, `read the past of ${file}`).values();
       return changes.map(({ tip, id }) => {
         const commit = texted.next().value;
         if (commit === null) throw failed(`read the past of ${file}`, { err: `its write ${tip} is damaged` });
@@ -360,6 +364,7 @@ export function gitStore(dir, { old = OLD, start = startGit } = {}) {
         return { tip, ...(id !== null && text === null ? { damaged: true } : { text }), lines: linesOf(commit.slice(commit.indexOf('\n\n') + 2), tip, commit.match(/^author (.*) <[^<]*$/m)?.[1]) };
       });
     },
+    texts: (places) => textsNamed(places.map(({ tip, path: file }) => `${ID.test(tip) ? tip : NO_TIP}:${file}`), 'read texts of its past'),
     changedBetween(a, b) {
       if (![a, b].every((tip) => tip === null || ID.test(tip))) return null;
       const r = git(['diff-tree', '-r', '-z', '--name-only', '--no-renames', a ?? EMPTY_TREE, b ?? EMPTY_TREE]);

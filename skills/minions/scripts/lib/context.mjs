@@ -461,9 +461,15 @@ export class Ctx {
     const is = (one) => one.kind === p.kind && one.no === p.no;
     const unread = b.unread?.find(({ of }) => of.some(is));
     if (unread) throw new Refusal(`${unread.of.find(is).label} cannot be read: the file ${unread.file} of the record does not read (${unread.why}); no act changes it`, this.cmd('doctor'));
-    const ent = b.findLabel(p);
+    const ent = b.findLabel(p) ?? this.goneThing(p);
     if (!ent) throw new Refusal(`there is no ${KINDS[p.kind].name} ${b.label({ kind_: p.kind, no: p.no })}`, this.cmd(`list ${listName(p.kind)}`));
     return b.wholeOf(ent);
+  }
+
+  // a question, a rule or a text that has left the record, on a board that has it again: the command reads it as it stood, and an act that names it brings it back
+  goneThing(p) {
+    const was = this.boardOf ? null : this.board().past?.withGone(this.board().label({ kind_: p.kind, no: p.no }));
+    return was ? this.take(was).findLabel(p) : null;
   }
 
   inside(dir) {

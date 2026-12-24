@@ -116,7 +116,8 @@ A reviewer never judges a change it made: a review whose list holds a change of 
 Nothing records what the owner has seen.
 What changed is counted from a moment that no agent can move, the start of today on the machine's clock (`today`, `filed --all`, the owner's words in `health`), and counting it records nothing.
 
-The board as it stood then is the record's events folded up to the last event before the moment; for a board started after it, that is an empty board, and every card is new.
+Whether an act is of today is told by its own time, not by its number: an act that waited on a machine without a connection keeps its time and gets its number when it is sent. One from before midnight that arrives today is no act of today, and a card that only such acts changed is not listed as changed.
+The board as it stood then is the record's events folded up to the last event before the first one of today; for a board started after it, that is an empty board, and every card is new.
 What was recorded in his name, the rulings decided without asking him, the changes of the plan and of the rules all count from the same moment.
 A `seen` that an earlier page recorded stays in the record and counts for nothing.
 

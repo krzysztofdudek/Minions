@@ -9,10 +9,19 @@ import { untilText } from './later.mjs';
 
 const NOT_FILING = new Set(['seen', 'run', 'run.end', 'agent.start', 'agent.end', 'remote.down', 'remote.up', 'batch.retry']);
 
-function sentences(b, since, keep = () => true) {
+const byTime = (x, y) => Date.parse(x.at) - Date.parse(y.at) || x.n - y.n;
+
+// his acts, the oldest first. A board that holds only what stands now has them as the lines of its history, and tells more of those it still keeps whole
+function hisActs(b) {
+  const kept = new Map(b.ownerActs.map((e) => [e.id, e]));
+  const acts = b.past ? b.past.acts().filter((e) => e.by === 'owner').map((e) => kept.get(e.id) ?? e) : [...b.ownerActs];
+  return acts.sort(byTime);
+}
+
+function sentences(b, since = null) {
   const out = new Map();
-  for (const e of b.ownerActs) {
-    if (e.n <= since || NOT_FILING.has(e.do) || !keep(e)) continue;
+  for (const e of hisActs(b)) {
+    if ((since && !b.isSince(e, since)) || NOT_FILING.has(e.do)) continue;
     let s = out.get(e.words);
     if (!s) out.set(e.words, (s = { words: e.words, events: [] }));
     s.events.push(e);
@@ -20,8 +29,7 @@ function sentences(b, since, keep = () => true) {
   return [...out.values()];
 }
 
-const lastN = (s) => s.events.at(-1).n;
-const latest = (list) => list.reduce((a, s) => (!a || lastN(s) > lastN(a) ? s : a), null);
+const latest = (list) => list.reduce((a, s) => (!a || byTime(s.events.at(-1), a.events.at(-1)) > 0 ? s : a), null);
 const loose = (text) => String(text ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 function scopeText(b, s) {
@@ -36,10 +44,11 @@ function cardEntry(b, card) {
   };
 }
 
-function ruleEntry(b, d) {
+// stands: whether a rule is still on the board, which one that reached only cards leaves with the last of them
+function ruleEntry(b, d, stands) {
   return {
     label: `D${d.no}`, text: d.text, scope: d.scope.length ? d.scope.map((s) => scopeText(b, s)) : ['lead'], boundary: d.boundary,
-    replaces: d.replaces.map((id) => b.label(id)), inForce: b.decisionInForce(d),
+    replaces: d.replaces.map((id) => b.label(id)), inForce: stands(d.id) && b.decisionInForce(d),
   };
 }
 
@@ -111,16 +120,16 @@ function otherAct(b, e) {
   }
 }
 
-function entry(b, s) {
+function entry(b, s, stands) {
   const added = new Set(s.events.filter((e) => e.do === 'card.add').map((e) => e.id));
   const out = { words: s.words, via: s.events.at(-1).via ?? null, at: s.events.at(-1).at, cards: [], rules: [], changes: [], also: [] };
   for (const e of s.events) {
     if (e.do === 'card.add') {
-      const card = b.cards.get(e.id);
+      const card = b.wholeOf(b.cards.get(e.id));
       if (card) out.cards.push(cardEntry(b, card));
     } else if (e.do === 'decision') {
       const d = b.decisions.get(e.id);
-      if (d) out.rules.push(ruleEntry(b, d));
+      if (d) out.rules.push(ruleEntry(b, d, stands));
     } else {
       const changes = cardChanges(b, e);
       for (const [id, what] of changes) {
@@ -160,15 +169,17 @@ export function cmdFiled(ctx) {
   let list;
   if (a.has('words')) {
     const start = loose(a.get('words'));
-    const found = latest(sentences(b, 0).filter((s) => loose(s.words).startsWith(start)));
+    const found = latest(sentences(b).filter((s) => loose(s.words).startsWith(start)));
     if (!found) throw new Refusal(`no sentence of the owner starts with "${a.get('words')}"`, 'do: give the first words of something recorded in his name; filed --all shows what came since the start of today');
     list = [found];
   } else if (a.bool('all')) {
-    list = sentences(b, b.since.n);
+    list = sentences(b, b.since);
   } else {
-    list = [latest(sentences(b, 0))].filter(Boolean);
+    list = [latest(sentences(b))].filter(Boolean);
   }
-  const out = list.map((s) => entry(b, s));
+  // what his words made may have ended since and left the board
+  const whole = b.past?.withNamed(list.flatMap((s) => s.events.map((e) => e.id))) ?? b;
+  const out = list.map((s) => entry(whole, s, (id) => b.decisions.has(id)));
   if (ctx.json) return { sentences: out.map((s) => ({ ...s, cards: s.cards.map(({ classGiven, ...c }) => c) })) };
   if (!out.length) ctx.out(a.bool('all') ? 'nothing is recorded in the owner\'s name since the start of today' : 'nothing is recorded in the owner\'s name');
   out.forEach((s, i) => {

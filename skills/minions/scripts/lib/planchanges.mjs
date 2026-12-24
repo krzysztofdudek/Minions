@@ -118,11 +118,12 @@ function stateWords(c0, c1, col1, agreedAgain) {
 export function planChanges(b) {
   return b.m('planChanges', () => {
     const { upTo, was } = baseline(b);
-    const { last, agreed, lastTag } = b.shapedSince(upTo);
+    const { last, agreed, lastTag, late } = b.shapedSince(upTo);
     const common = [...b.cards.keys()].filter((id) => was.cards.has(id) && !was.cards.get(id).over && !b.cards.get(id).over);
     const moved = orderMoves(was, b, common);
     const cards = [];
     for (const card of b.cards.values()) {
+      if (late.has(card.id) && !last.has(card.id)) continue;
       const then = was.cards.get(card.id);
       const c0 = then?.whole && !card.over ? { ...then, ...then.whole(b) } : then;
       const c1 = card.over && then && !then.over ? b.past.whole(card, b) : card;
@@ -172,7 +173,7 @@ export function planChanges(b) {
     for (const c of cards) for (const k of c.kinds) counts[k] = (counts[k] ?? 0) + 1;
     const others = {};
     for (const e of b.ownerActs) {
-      if (e.n <= upTo || SHAPING.includes(e.do)) continue;
+      if (!b.isSince(e) || SHAPING.includes(e.do)) continue;
       const k = OTHER[e.do] ?? 'other';
       others[k] = (others[k] ?? 0) + 1;
     }
