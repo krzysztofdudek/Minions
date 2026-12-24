@@ -32,6 +32,15 @@ What he answers in another program that shows his list is in the record already,
 
 When the work went on while the question was open, name the option his words mean in `--pick <n>`, or `--pick none`: the tool never guesses it, and refuses the answer without it (`answer` in [The commands](<The commands.md>)).
 
+## What his answer still leaves to do
+
+`next` keeps a move for each answer that somebody has something left to do about, and the question stays on the board exactly that long. What holds already, whoever did it, is nothing left to do:
+
+- The act of the option he picked was refused, or nothing says it was done: run the command the move prints.
+- His words did not tick what you asked him about: file a card for what is missing with `--from Q<n>`. When nothing is missing, run `answer Q<n> --pick none`, and ask him for the tick anew.
+- He picked against what the work went on with: file a card for what must be undone with `--from Q<n>`. When nothing must be undone, run `answer Q<n> --pick none`.
+- The question came from a remark on a pull request that is open: see that the remark is answered there.
+
 ## What waits for you before he sees it
 
 Some things wait for you before he can be told; `minions next` and, under `to be written up for you`, `minions owner` list them, each line with its command. Until you act, he does not see them.
