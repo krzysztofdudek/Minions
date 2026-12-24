@@ -17,9 +17,6 @@ import { fileOfLabel, goneOf, isRule, mayGo } from '../domain/leaving.mjs';
 import { fileOfTag } from '../domain/tags.mjs';
 import { goneIn } from './act.mjs';
 
-// the file went with the newest write that changed it, unless the number is another thing's by now
-const NEAR = 2;
-
 export function goneFrom({ store, tip, lines, files, boardWith, reads }) {
   const tipsOf = () => [...new Set(lines().map((line) => line.tip))];
   const acts = () => lines().filter((line) => !line.second);
