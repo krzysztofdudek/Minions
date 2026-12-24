@@ -1,3 +1,4 @@
+import { parseLabel } from './ids.mjs';
 import { lookEntry } from './lookplan.mjs';
 import { actInPlace, tickOwed } from './inplace.mjs';
 
@@ -119,6 +120,30 @@ export function meanwhileOf(b, q) {
 }
 
 const awaits = (q) => !!q && !q.answer && !q.withdrawn;
+
+// An answer in his own words that no lead has read yet, so it may still be read as a question back to him. Reaching the lead's thread is no reading: F8 adds
+// the record of how a lead read them, and they are unread until it stands.
+export const unreadWords = (q) => !!q?.answer && q.answer.by === 'owner' && q.answer.pick == null && !!q.answer.take && !q.answer.relayed && !q.answer.points && !q.answer.rewritten;
+
+// The number of the wording that stands last in the chain a question was asked anew in. A record that holds only what stands may have lost some of the
+// chain, and each of those is read from the past.
+export function newestWording(b, q) {
+  let on = b;
+  let at = q;
+  let label = `Q${q.no}`;
+  while (at?.answer?.rewritten) {
+    const id = at.answer.rewritten;
+    let next = on.questions.get(id);
+    label = next ? `Q${next.no}` : String(id);
+    const p = next ? null : parseLabel(label);
+    if (p) {
+      on = b.findLabel(p) ? b : b.past?.withGone(label) ?? on;
+      next = on.findLabel(p);
+    }
+    at = next;
+  }
+  return label;
+}
 
 // whether the default a question was asked with is in force: until it is answered, and while the question it was passed on to is open
 export function runsOnDefault(b, q) {
