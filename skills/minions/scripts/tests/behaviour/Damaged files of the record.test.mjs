@@ -113,7 +113,7 @@ test('the command doctor prints for the last version that read quotes a file who
   const file = 'checks/no name/fast.json';
   half(e.dir, file);
   const line = e.ok(['doctor']).split('\n').find((one) => one.includes(`the file ${file} of the record does not read`));
-  assert.match(line, /show '[0-9a-f]{40}:checks\/no name\/fast\.json'$/);
+  assert.match(line, /show (["'])[0-9a-f]{40}:checks\/no name\/fast\.json\1$/);
 }));
 
 test('the engine leaves out a card whose file does not read, says so once and starts the others', withEnv(ON_TRIAL, (e) => {
