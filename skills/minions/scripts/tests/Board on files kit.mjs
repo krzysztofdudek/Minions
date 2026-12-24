@@ -273,7 +273,9 @@ export function heardByLead(events, roll) {
   const line = [...events];
   events.filter((x) => x.do === 'answer' && x.take).forEach((x, i) => {
     const from = line.indexOf(x) + 1;
-    line.splice(from + roll(Math.min(8, line.length - from + 1)), 0, { do: 'answer.taken', id: `told.${i + 1}`, at: x.at, by: 'engine', question: x.question, answer: x.id, thread: 'told' });
+    // the rules an answer makes are written with it, so nobody hears it before they are there
+    const at = Math.max(from + roll(Math.min(8, line.length - from + 1)), line.findLastIndex((y) => y.answers === x.question) + 1);
+    line.splice(at, 0, { do: 'answer.taken', id: `told.${i + 1}`, at: x.at, by: 'engine', question: x.question, answer: x.id, thread: 'told' });
   });
   return line.map((x, i) => ({ ...x, n: i + 1 }));
 }
@@ -398,7 +400,7 @@ export function withEveryField() {
     refused: 1, unclear: ['wide'], withdrawn: { why: 'settled', by: 'lead', n: 30, at }, rewrites: 'm.26', passed: [{ id: 'm.26', same: 1 }], waits: 'option', meanwhile: 1, default: 'wide', allowed: 'go on',
   });
   Object.assign(answered.answer, { who: 'alice', heldThen: true, points: 'm.11', rewritten: 'm.11', relayed: 'm.11', refused: 'it is done' });
-  Object.assign(question.answer, { settled: true });
+  Object.assign(question.answer, { settled: true, over: true, owes: ['tick', 'undo'] });
   Object.assign(board.decisions.get('m.10'), { ...clone, until: 'm.4', over: ['m.10'], replaces: ['m.10'], about: 'm.4', overturns: 'm.10', change: 'm.10', pending: 'm.10', boundary: true, meets: 'card', imported: 'R1', inForceN: 31, quotes: [{ ref: 'SHOP-1', lines: [1], text: ['wide'] }], ended: { by: 'm.10', n: 31 } });
   Object.assign(board.duties.get('m.21'), { ...clone, agreed: { by: 'owner', words: 'yes', n: 32, at }, out: { at, where: 'the chat' }, edited: at });
   // the card has landed, so what stands beside it is in the write before its file goes
@@ -423,4 +425,18 @@ export function withAgents(acts, ref) {
     act(3, { do: 'agent.start', no: 2, role: 'worker', ref, runner: 'cmd', model: 'small', pid: 42, attempt: 2 }),
     lead, act(5, { do: 'lead.close', lead: lead.id, note: 'so be it' }),
   ];
+}
+
+// the board as the record keeps it after each of these acts, once what ended has gone from it
+export function standingAfterEach(acts) {
+  const past = pastInMemory();
+  const boardWithPast = (files) => Object.assign(readFiles(files), { past });
+  const hands = { boardOf: boardWithPast, goOn: taken, past, unknown: throwing };
+  let files = settled(fold([]), { unknown: throwing }).standing;
+  return acts.map((one) => {
+    const kept = standingAfter(hands, files, [one]);
+    past.keep(kept);
+    files = kept.standing;
+    return () => boardWithPast(kept.standing);
+  });
 }
