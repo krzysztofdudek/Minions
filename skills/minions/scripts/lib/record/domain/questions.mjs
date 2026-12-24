@@ -73,8 +73,8 @@ function saidOf(q, waits) {
 
 const PASSED = ['rewritten', 'points', 'relayed'];
 const answerOf = (a, board) => ({
-  id: a.id, n: a.n, at: a.at, by: a.by, via: given(a.via), who: given(a.who), text: a.text, reach: list(a.scope.map((one) => scopeSaid(board, one))), act: given(a.act), in_place: a.heldThen || undefined,
-  take: a.take, settled: a.settled, elsewhere: a.said ? true : undefined, ...Object.fromEntries(PASSED.filter((key) => a[key]).map((key) => [key, labelOf(board, a[key])])),
+  id: a.id, n: a.n, at: a.at, by: a.by, via: given(a.via), who: given(a.who), text: a.text, reach: list(a.scope.map((one) => scopeSaid(board, one))), act: given(a.act), in_place: a.heldThen || undefined, over: a.over,
+  take: a.take, owes: a.owes, ruled: a.ruled, settled: a.settled, elsewhere: a.said ? true : undefined, ...Object.fromEntries(PASSED.filter((key) => a[key]).map((key) => [key, labelOf(board, a[key])])),
 });
 
 function answerMeant(held, board) {
@@ -82,7 +82,8 @@ function answerMeant(held, board) {
   return {
     text: a.text, scope: (a.reach ?? []).map((one) => scopeMeant(board, one)), by: a.by, words: said.words ?? undefined, via: a.via, who: a.who ?? null, n: a.n, at: a.at, id: a.id,
     ...(a.settled ? { settled: true } : { pick: said.pick, act: a.act ?? null, heldThen: !!a.in_place, refused: said.refused }),
-    ...(a.elsewhere ? { said: { person: said.person, print: said.print, at: said.at } } : {}), ...(a.take ? { take: true } : {}),
+    ...(a.over ? { over: true } : {}),
+    ...(a.elsewhere ? { said: { person: said.person, print: said.print, at: said.at } } : {}), ...(a.take ? { take: true } : {}), ...(a.owes ? { owes: a.owes } : {}), ...(a.ruled ? { ruled: true } : {}),
     ...Object.fromEntries(PASSED.filter((key) => a[key]).map((key) => [key, idOf(board, a[key])])), ...(said.taken ? { taken: { at: said.taken } } : {}),
   };
 }
