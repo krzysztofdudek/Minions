@@ -20,7 +20,7 @@ import { openCards } from './opens.mjs';
 import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue, budgetReached } from './holds.mjs';
 import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
-import { pushBranch, pushTarget, followCi, followCiThrough, unpushed, pushesHere, pushesWait, recallTries, keepTries } from './pushes.mjs';
+import { ciBranch, pushBranch, pushTarget, followCi, followCiThrough, unpushed, pushesHere, pushesWait, recallTries, keepTries } from './pushes.mjs';
 import { dueGates, runGate, checkingProbesDue, checkingProbesRun, ciChecksOwed, runCiCheck } from './gates.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { Lander } from './lander.mjs';
@@ -433,8 +433,11 @@ export class Tick {
     return `${this.ctx.root}\0land\0${batch.id}`;
   }
 
+  // the branch at a remote is fetched here, so what another machine landed is a reason to try again
   landSeen(batch) {
-    return `${batch.tip}\0${revParse(this.ctx.repoDir(batch.repo ?? null, { quiet: true }), `refs/heads/${this.b.branchOf(batch.repo ?? null)}`)}`;
+    const repo = batch.repo ?? null;
+    const dir = this.ctx.repoDir(repo, { quiet: true });
+    return `${batch.tip}\0${dir && this.b.deliversPush(repo) ? this.target(dir, repo).tip : revParse(dir, `refs/heads/${this.b.branchOf(repo)}`)}`;
   }
 
   turnOf(batch) {
@@ -482,7 +485,7 @@ export class Tick {
   *follows() {
     const b = this.b;
     for (const repo of repoKeys(b)) {
-      if (!pushBranch(b, repo) || this.ctx.noCheckout(repo)) continue;
+      if (!ciBranch(b, repo) || this.ctx.noCheckout(repo)) continue;
       yield;
       const ci = this.step('a look at the CI of what was pushed', () => followCi(this.ctx, repo));
       if (ci) this.say(ci);
@@ -490,7 +493,7 @@ export class Tick {
   }
 
   carriedRepos() {
-    return [...repoKeys(this.b)].filter((repo) => pushBranch(this.b, repo) && !this.ctx.noCheckout(repo) && pushesHere(this.ctx, repo));
+    return [...repoKeys(this.b)].filter((repo) => ciBranch(this.b, repo) && !this.ctx.noCheckout(repo) && pushesHere(this.ctx, repo));
   }
 
   // All that goes on by itself while the engine is off: what landed goes to the push branch, and its CI run is read, also into the checks that read it.
@@ -671,7 +674,7 @@ export class Tick {
       if (!b.dispatchSlots()) return;
       const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) })
         .map((x) => ({ ...x, cards: x.cards.filter((c) => !held.has(c.id) && !waitsUnreproduced(b, c)) }))
-        .find((x) => x.cards.length && !x.shut && !this.away(x.repo) && !this.ctx.lacks(x.cards).length && !checkoutRests(b, x.repo));
+        .find((x) => x.cards.length && !x.shut && !this.away(x.repo) && !this.ctx.lacks(x.cards).length && !checkoutRests(b, x.repo) && !this.ctx.keepsHere(x.cards));
       if (!p) return;
       if (!this.canStart()) return;
       const seat = this.seat(null);
@@ -705,14 +708,14 @@ export class Tick {
   *remotes() {
     for (const [key, down] of [...this.b.remotes]) {
       const repo = key || null;
-      if (!deliversPr(this.b, repo)) continue;
+      if (!this.b.landsAtRemote(repo)) continue;
       const dir = this.ctx.repoDir(repo, { quiet: true });
       if (!dir || !this.b.target || clockMs() < remoteTryDue(this.b, down)) continue;
       yield;
       if (!freshTarget(this.ctx, dir, { repo }).unfetched) this.say(`${down.remote} answers again`);
     }
     for (const batch of this.b.openBatches()) {
-      if (batch.state !== 'reported' || !batch.remote || !deliversPr(this.b, batch.repo ?? null) || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || !this.b.config.get('land.auto')) continue;
+      if (batch.state !== 'reported' || !batch.remote || !this.b.landsAtRemote(batch.repo ?? null) || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || !this.b.config.get('land.auto')) continue;
       yield;
       this.ctx.append([{ do: 'batch.retry', batch: batch.id }]);
       try {
@@ -796,7 +799,7 @@ export class Tick {
   laneState() {
     const tips = new Map([...repoKeys(this.b)].map((repo) => {
       const dir = this.ctx.repoDir(repo, { quiet: true });
-      return [repo, dir ? revParse(dir, `refs/heads/${this.b.branchOf(repo)}`) : null];
+      return [repo, dir ? revParse(dir, targetOf(this.b, repo).ref) : null];
     }));
     return { tips, mark: `${eventsMark(this.ctx.root)}\n${[...tips.values()].join(' ')}` };
   }

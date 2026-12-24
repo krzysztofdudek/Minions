@@ -483,7 +483,7 @@ function leftWork(b, a) {
 function remoteGone(ctx, a) {
   const b = ctx.board();
   const ent = b.batches.get(a.ref) ?? b.reviews.get(a.ref);
-  if (!ent || !b.target || !b.deliversPr(ent.repo ?? null)) return false;
+  if (!ent || !b.target || !b.landsAtRemote(ent.repo ?? null)) return false;
   const repo = ent.repo ?? null;
   const dir = ctx.repoDir(repo, { quiet: true });
   if (!dir) return false;

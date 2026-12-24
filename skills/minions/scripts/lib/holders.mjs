@@ -182,6 +182,7 @@ export class Holders {
     });
     if (blocking.length) return this.all(blocking);
     if (b.unshaped(card)) return held('the session that leads the board, which writes what done means for it');
+    if (ctx.keepsHere(card)) return held('the owner, who says how its work reaches the other machines: straight onto the branch of the remote or through a pull request');
     if (ctx.noCheckout(card.repo)) return this.lead(`a checkout of ${card.repo} here`);
     const lack = ctx.lacks(card);
     if (lack.length) return none(`a machine that reaches ${lack.join(' and ')}`, { move: ctx.cmd(`reach ${lack.join(' ')}`) });

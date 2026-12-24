@@ -103,7 +103,7 @@ export function backReason(b, batch) {
   if (f.kind === 'red') return `landing check red (${f.ran?.label})`;
   if (f.kind === 'tests') return `${f.detail}${f.run ? ` (${f.ran?.label})` : ''}`;
   if (f.kind === 'guard') return `a standing probe turned red (${f.ran?.label})`;
-  if (f.kind === 'conflict') return `conflict with ${b.deliversPr(batch.repo ?? null) ? `${b.config.get('deliver.remote')}/${b.branchOf(batch.repo ?? null)}` : b.branchOf(batch.repo ?? null)}${f.detail ? ` in ${f.detail}` : ''}`;
+  if (f.kind === 'conflict') return `conflict with ${b.landsAtRemote(batch.repo ?? null) ? `${b.config.get('deliver.remote')}/${b.branchOf(batch.repo ?? null)}` : b.branchOf(batch.repo ?? null)}${f.detail ? ` in ${f.detail}` : ''}`;
   if (f.kind === 'probe') return `${f.detail ?? 'a probe'} still fails${f.run ? ` (${f.ran?.label})` : ''}`;
   if (f.kind === 'changes') return `${f.v?.label} asked for changes`;
   if (f.kind === 'closed') return `its pull request was closed: ${f.detail}`;
@@ -474,7 +474,14 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const tags = [...new Set([...h.card.tags, ...h.tags])];
     add(`card ${h.card.no} holds card${h.held.length > 1 ? 's' : ''} ${h.held.map((c) => c.no).join(' ')} under the engine's tags, while it is outside them: the engine takes neither`, `${m} edit ${h.card.no} --tag ${tags.join(' --tag ')}${h.card.accepted ? ' --words "<the owner\'s exact words>"' : ''}`, { owner: !!h.card.accepted, engine: false });
   }
-  const offered = offeredProposals(ctx);
+  const all = offeredProposals(ctx);
+  const kept = all.filter((x) => ctx.keepsHere(x.cards));
+  for (const repo of new Set(kept.map((x) => b.repoKey(x.repo)))) {
+    const nos = kept.filter((x) => b.repoKey(x.repo) === repo).flatMap((x) => x.cards.map((c) => c.no));
+    const name = repo || b.product;
+    add(`card${nos.length > 1 ? 's' : ''} ${nos.slice(0, 6).join(' ')}${nos.length > 6 ? ' …' : ''} stay${nos.length > 1 ? '' : 's'} in Ready: ${name} keeps its landings on one machine (deliver local), and the machines of this board share their code; the owner says whether work goes straight onto the branch of the remote (push) or through pull requests (pr)`, `${m} set deliver.${name} <push or pr> --words "…"`, { owner: true, engine: false });
+  }
+  const offered = all.filter((x) => !kept.includes(x));
   for (const p of offered.filter((x) => !ctx.noCheckout(x.repo) && ctx.lacks(x.cards).length)) {
     const nos = p.cards.map((c) => c.no).join(' ');
     const lack = ctx.lacks(p.cards);

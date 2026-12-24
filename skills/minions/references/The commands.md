@@ -838,6 +838,8 @@ Common refusals and the next move:
 - `card <n> waits for the release`: a probe reads `CHANGELOG.md`, so a batch may not edit it. Wait for `minions release`.
 - `card <n> has no agreed requirement behind it`: put it under the requirement it builds or keeps (`edit <card> --from <requirement>`), or bring the requirement or change it needs with it for his one yes. The card stays in Ready.
 - `card <n> promises what requirement <r> does not, as the decision model reads it`: edit the card so it promises only what the requirement says (the edit asks the model again), or bring the change the requirement needs with it (`edit <requirement> --add-c "…" --with <card>`) for his one yes. With no answer from the model the card waits, and the next dispatch or round asks again.
+- `<name> keeps its landings on one machine (deliver local)`: the machines of a shared board would not get the work. Ask him which way it goes, and set it with his words: `set deliver.<name> push` or `set deliver.<name> pr`. The card stays in Ready.
+- `git could not fetch <branch> from <remote>` on a shared board: make the remote reachable, then dispatch again.
 - With `deliver pr`, cards of more than one request (cards under different outside references): dispatch them apart, as the refusal's `do:` line says.
 - A stack (batches whose pull requests each stand on the one below) deeper than `pr.depth`: wait for the pull request below to land.
 
@@ -900,7 +902,7 @@ The JSON, which the worker's brief describes in full: `cards` (each `done` with 
 
 #### `land`
 
-Console. Lands a batch whose checks are green. The tool does it itself after a report when `land.auto` is on, so by hand it is for a batch that waits. It merges the batch's reported tip into the target in the batch's worktree, runs there the landing checks, the probes of its cards and the named results that showed the findings it was sent back for, and moves the target only when all are green. A conflict or a red check sends the batch back to its worker; conflict markers send it back and hold it for the console (`takeover`, or his `fine`). One landing runs in a repository at a time: asked for while another runs, it ends at once with `lands next`, and the running one lands it, together with every other batch asked for meanwhile under one check, one at a time when that check is red. The landing a report or a verdict starts goes the same way. With `deliver pr` it moves nothing: before a pull request is recorded it runs the landing check against the fetched target, which gives the reported tip the green check `pr` needs; after the merge it finds the batch's work in the fetched target and records the landing.
+Console. Lands a batch whose checks are green. The tool does it itself after a report when `land.auto` is on, so by hand it is for a batch that waits. It merges the batch's reported tip into the target in the batch's worktree, runs there the landing checks, the probes of its cards and the named results that showed the findings it was sent back for, and moves the target only when all are green. A conflict or a red check sends the batch back to its worker; conflict markers send it back and hold it for the console (`takeover`, or his `fine`). One landing runs in a repository at a time: asked for while another runs, it ends at once with `lands next`, and the running one lands it, together with every other batch asked for meanwhile under one check, one at a time when that check is red. The landing a report or a verdict starts goes the same way. With `deliver push` it checks on the fetched target and pushes the landing onto its branch, never by force; when other machines move the branch three times meanwhile, the batch waits for the next round. With `deliver pr` it moves nothing: before a pull request is recorded it runs the landing check against the fetched target, which gives the reported tip the green check `pr` needs; after the merge it finds the batch's work in the fetched target and records the landing.
 
 `minions land <B> [--commit <commit>]`
 `minions land --here <cards> [--since <commit>]`
@@ -957,7 +959,7 @@ Console. Closes a batch without landing it. Its cards go back to Ready and a run
 
 #### `revert`
 
-Console. Takes a landed batch back out of the target. It makes the revert commit, runs the landing checks and probes on it, then moves the target. The batch's cards go back to Ready. A batch that brought no commit is reverted in the record only. With `deliver pr` it moves nothing: the revert waits on a branch for a pull request.
+Console. Takes a landed batch back out of the target. It makes the revert commit, runs the landing checks and probes on it, then moves the target, with `deliver push` on the remote. The batch's cards go back to Ready. A batch that brought no commit is reverted in the record only. With `deliver pr` it moves nothing: the revert waits on a branch for a pull request.
 
 `minions revert <B> --why "…" [--message "…"] [--commit <commit>]`
 `minions revert <B> --closed --why "…"`
