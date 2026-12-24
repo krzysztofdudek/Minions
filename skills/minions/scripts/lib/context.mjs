@@ -56,6 +56,8 @@ export class Ctx {
     this.after = [];
     this.m = ownName(env);
     this.endsAgents = false;
+    // the answers of the owner that whoever leads the board has heard with this act
+    this.heardWith = null;
     this._board = null;
     // who holds the board and adds to it what came, in place of a fold of the whole record
     this.boardOf = null;
@@ -217,7 +219,8 @@ export class Ctx {
 
   // check sees the record as it stands under its lock, so that what another process wrote since this board was read can still refuse the write
   append(items, who, { check, here } = {}) {
-    const list = Array.isArray(items) ? items : [items];
+    const list = [...(Array.isArray(items) ? items : [items])];
+    if (!who) list.push(...(this.heardWith?.(list) ?? []));
     const read = this.readBefore(list);
     const held = this.heldChanges();
     const ofMachine = list.every((e) => e?.do === 'config' && isOfMachine(e.key));

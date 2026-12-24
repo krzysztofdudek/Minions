@@ -96,17 +96,21 @@ export function keptActs(q, options) {
 // the entry that ends the old question, written in the same act as the new one, which is the first of the act
 export const endOf = (q) => (written) => ({ do: 'answer', question: q.id, rewritten: written[0].id, text: `asked anew as Q${written[0].no}`, back: q.answer ? true : undefined });
 
-export const stillWaiting = (ctx, q) => (now) => {
-  const late = now.questions.get(q.id);
-  if (!late || (!late.answer && now.withdrawnOf(late))) throw new Refusal(`Q${q.no} left the list while this was being written; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
-  if (late.answer && !(q.answer && unreadWords(late))) throw new Refusal(`Q${q.no} was answered while this was being written: "${cut(late.answer.text, 80)}"; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
-  if (late.answer?.rewritten) throw new Refusal(`Q${q.no} was asked anew while this was being written; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
-};
+// an answered question that nobody has to be told of has left the board, so what has gone says how it ended
+const lateOf = (now, q) => now.questions.get(q.id) ?? now.past?.withGone(`Q${q.no}`)?.questions.get(q.id);
 
+export const stillWaiting = (ctx, q) => (now) => {
+  const late = lateOf(now, q);
+  const refuse = (why) => { throw new Refusal(`Q${q.no} ${why}; nothing is recorded`, ctx.cmd(`show Q${q.no}`)); };
+  if (!late) refuse('left the list while this was being written');
+  if (late.answer?.rewritten) refuse('was asked anew while this was being written');
+  if (late.answer && !(q.answer && unreadWords(late))) refuse(`was answered while this was being written: "${cut(late.answer.text, 80)}"`);
+  if (!late.answer && (late.withdrawn || now.withdrawnOf(late))) refuse('was withdrawn while this was being written');
+};
 
 // an answer or a withdrawal that another act of this computer came before is refused and not recorded beside it
 export const stillOpen = (ctx, q) => (now) => {
-  const late = now.questions.get(q.id);
+  const late = lateOf(now, q);
   if (late?.answer?.rewritten) throw askedAnew(ctx, late);
   if (!late || late.answer || late.withdrawn) throw new Refusal(`Q${q.no} was ${late?.answer ? 'answered' : 'withdrawn'} while this was being written; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
 };

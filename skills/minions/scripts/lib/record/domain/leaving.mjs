@@ -2,8 +2,8 @@
 // that one takes its file away (use-cases/act.mjs). So its last version is found in the history, and whoever reads the newest state meets only what holds.
 //
 //   a rule         that was ended, whose day, tag or card is over, or that reaches only cards of which none is open
-//   a question     that was withdrawn, or that was answered when nothing is left to do about it: its answer was taken, the act of its option went through, and a
-//                  rule says it, or no card it is about is open. An answer that made no rule stays until then, since only the question tells it to whoever works on them
+//   a question     when nobody can be told anything that is left to do about it (leftToDo in about.mjs). An answer of somebody other than the owner makes no rule, so it stays
+//                  until no card it is about is open: the briefs of these cards tell it from the question
 //   a text         that is owed to another system and went out, or never will
 //
 // The line of the second write says what left, and with what: "Q12; D7 with 5 6; D3 with C7". When a card, a tag, a reference or a change named there is open
@@ -61,8 +61,10 @@ function ruleLeaves(board, open, rule) {
   return until && !end.startsWith('date:') ? [labelOf(board, until)] : [];
 }
 
-function questionLeaves(board, open, question, rules) {
+function questionLeaves(board, open, question) {
   const { answer } = question;
+  if (question.asked?.permanent && answer && !answer.rewritten && !answer.points) return null;
+  if (board.leftToDo(question).length) return null;
   if (!answer) {
     const withdrawn = board.withdrawnOf(question);
     if (!withdrawn) return null;
@@ -72,14 +74,9 @@ function questionLeaves(board, open, question, rules) {
     // it waits with the question it was passed on to
     if (answer.points) {
       const other = board.questions.get(answer.points);
-      return other && !other.answer ? questionLeaves(board, open, other, rules) : [];
+      return other && !other.answer ? questionLeaves(board, open, other) : [];
     }
-    if (answer.take && !answer.taken && !answer.relayed) return null;
-    if (['open', 'refused'].includes(answer.act) || question.asked?.permanent) return null;
-    // words of his that no lead has read may still be read as a question back, so they stay while a rule made of them does
-    const unread = board.unreadWords(question);
-    if (rules.told.has(question.id) && !unread) return [];
-    if (rules.stay.has(question.id) && unread) return null;
+    if (answer.ruled || !board.briefTells(question)) return [];
   }
   const { cards, refs, tags, meets } = board.namedBy(question);
   const names = [...[...cards].map((id) => labelOf(board, id)), ...[...refs].map((ref) => `ref:${ref}`), ...[...tags].map((tag) => `tag:${tag}`)];
@@ -90,13 +87,9 @@ function questionLeaves(board, open, question, rules) {
 
 // What leaves with the acts that made this board: { label, file, names } for each, names being what brings it back
 export function leaving(board, open = openNames(board)) {
-  // the rules first: a question that waits on a rule of its own goes in the act in which that rule goes
-  const gone = new Map([...board.decisions.values()].map((rule) => [rule, ruleLeaves(board, open, rule)]));
-  const answering = [...gone.keys()].filter((rule) => rule.answers && !rule.pending);
-  const rules = { told: new Set(answering.map((rule) => rule.answers)), stay: new Set(answering.filter((rule) => !gone.get(rule)).map((rule) => rule.answers)) };
   const why = {
-    decisions: (rule) => gone.get(rule),
-    questions: (question) => questionLeaves(board, open, question, rules),
+    decisions: (rule) => ruleLeaves(board, open, rule),
+    questions: (question) => questionLeaves(board, open, question),
     duties: (text) => (text.state !== 'open' && !(text.card && board.cards.has(text.card)) ? [] : null),
   };
   return Object.entries(why).flatMap(([part, leaves]) => {

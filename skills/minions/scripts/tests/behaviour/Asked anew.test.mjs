@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { withEnv } from '../board.mjs';
+import { makeLeadSender } from '../../lib/leadthread.mjs';
 import { asked, boardOn, callOf, inProcess, rulesOf, say, shared, told } from '../Say kit.mjs';
 
 const NEW = 'Should the export drop the orders older than a year?';
@@ -160,3 +163,37 @@ test('a yes to a text from another program made at the same moment as an edit or
     else assert.equal(waits(m).some((w) => w.item === t.label), act.code === 0, act.all);
   }
 }));
+
+const theLeadHears = async (e) => {
+  const sent = [];
+  const sender = makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sent.push(message), { ok: true, said: '' }), say: () => {} });
+  for (const _ of [1, 2]) { await sender.pass([e.dir]); await sender.looked?.(); }
+  assert.ok(sent.some((x) => x.includes('which orders are old')), sent.join('\n'));
+};
+
+const AFTER = {
+  'told of them': [],
+  'told of them, its card done': [['done']],
+  'told of them, its card done and returned': [['done'], ['return']],
+};
+
+for (const [name, acts] of Object.entries(AFTER)) {
+  for (const scoped of [false, true]) {
+    test(`words of his are read as a question back once the lead's thread was ${name}${scoped ? ', the answer scoped to the card' : ''}`, withEnv({ git: false }, async (e) => {
+      e.board('g');
+      fs.mkdirSync(path.join(e.dir, '.minions', 'local'), { recursive: true });
+      fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'lead-thread.json'), JSON.stringify({ thread: 't1', title: 'Shop Lead' }));
+      const m = boardOn(e);
+      const page = String(e.matter('the export page'));
+      m.ok(['ask', 'Should the export leave out old orders?', '--context', 'The export reads every order.', '--option', 'Leave them out => quick', '--option', 'Keep them => slow', '--recommend', '1', '--because', 'nobody asked',
+        ...(scoped ? ['--nothing-waits', '--scope', 'all'] : ['--blocks', page])]);
+      m.ok(['answer', 'Q1', 'which orders are old?', ...(scoped ? ['--scope', `card:${page}`] : []), '--words', 'which orders are old?']);
+      await theLeadHears(e);
+      for (const [act] of acts) m.ok([act, page, ...(act === 'done' ? ['--note', 'made'] : []), '--words', 'yes']);
+      const next = m.ok(['ask', NEW, '--instead', 'Q1']).split(' ')[0];
+      assert.deepEqual(waits(m).map((w) => [w.item, w.instead]), [[next, 'Q1']]);
+      assert.deepEqual(m.json(['list', 'decisions']).decisions.filter((d) => d.text.includes('which orders are old')), []);
+      assert.match(m.run(['show', 'Q1']).all, new RegExp(`asked anew as ${next}`));
+    }));
+  }
+}

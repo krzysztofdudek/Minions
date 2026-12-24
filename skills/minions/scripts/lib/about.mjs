@@ -1,12 +1,13 @@
 import { parseLabel } from './ids.mjs';
 import { lookEntry } from './lookplan.mjs';
+import { actInPlace, tickOwed } from './inplace.mjs';
 
 // What a question is about, and what follows from it: which cards wait now, under which option work went on, and which cards its answer reaches.
 // Asking, passing on, putting off, withdrawing and answering all ask here, so no part of a question counts in one of them and not in another.
 // q is a question of the board, or a draft of one with the same fields. A question another one was passed to stands for both.
 
 const FINISHED = ['done', 'delivered', 'dropped'];
-const waiting = (c) => !c.landed && !c.done && c.mark !== 'dropped';
+export const waiting = (c) => !c.landed && !c.done && c.mark !== 'dropped';
 
 // grounds of one kind in a scope each hold on their own; grounds of several kinds meet on one card, as they do in the rule, so they stay together
 function scopeThings(scope) {
@@ -251,4 +252,87 @@ export function thingsText(b, t) {
 // the command that answers it, which its own check lets through once the words in quotes are filled in
 export function answerArgs(b, q, { pick = pickOwed(b, q) ? '<n>|none' : null, text = '…' } = {}) {
   return `answer Q${q.no} "${text}"${pick ? ` --pick ${pick}` : ''}${q.to === 'outside' ? ' --who "…"' : ''}`;
+}
+
+// A remark stays filed until its pull request is closed. A machine that does not have the batch cannot see that, so it leaves the question as it stands until a card of
+// it shows that the batch has landed.
+function remarkOpen(b, q) {
+  const batch = b.batches.get(q.remark.batch);
+  return batch ? b.isOpenBatch(batch) : !namedCards(b, q).some((c) => c.landed?.batch === q.remark.batch);
+}
+
+// what the picked option does was not done, or nobody said which option his words mean; an act that holds by now, whoever did it, is nothing left to do
+function actLeft(b, q) {
+  const { act, pick, heldThen, over, n } = q.answer;
+  if (over || !['open', 'refused'].includes(act)) return false;
+  if (pick) return !!q.acts[pick - 1] && !actInPlace(b, q.acts[pick - 1], n);
+  return heldThen || q.acts.some((x) => x && !actInPlace(b, x, n));
+}
+
+// What somebody can be told is left to do about a question. A question that was answered stays on the board as long as this names something, and `next` has one move for
+// each name (leftMoves in moves.mjs), so neither is ever there without the other:
+//   hear     whoever leads the board has not been told the answer
+//   act      what the picked option does was not done, or nobody said which option his words mean
+//   tick     his words did not tick what he was asked about, he is still waited for, and no card is filed for what is missing
+//   undo     work went on under another option, and no card is filed for what must be undone
+//   remark   the pull request that holds the remark is open
+export function leftToDo(b, q) {
+  const a = q.answer;
+  const left = q.remark && remarkOpen(b, q) ? ['remark'] : [];
+  // an answer that another question gives is told and carried out there
+  if (!a || a.rewritten || a.points || a.relayed) return left;
+  if (a.take && !a.taken) left.push('hear');
+  if (actLeft(b, q)) left.push('act');
+  if (a.owes?.includes('tick') && tickOwed(b, { tag: q.series, card: q.card }, a.n)) left.push('tick');
+  if (a.owes?.includes('undo')) left.push('undo');
+  return left;
+}
+
+// a referral ("asked the owner: Q…") and a rewrite only pass the question on; the engine's own withdrawal decides nothing either
+export const decides = (a) => !!a && !a.points && !a.rewritten && a.by !== 'engine';
+
+// whether an answer is told by the briefs of the cards it is about: the owner's stand among the rules
+export const briefTells = (a) => decides(a) && a.by !== 'owner';
+
+const noTick = (a) => { a.owes = a.owes.filter((what) => what !== 'tick'); };
+
+// he was asked anew for a tick: what he said about it before has nothing left to do
+export function askedAnew(b, q) {
+  if (q.to !== 'owner' || !(q.series || q.card)) return;
+  for (const x of b.questions.values()) if (x !== q && x.answer?.owes?.includes('tick') && (q.series ? x.series === q.series : x.card === q.card)) noTick(x.answer);
+}
+
+// what a question asks a tick of, as the card that is filed for what is missing keeps it
+export const tickKey = ({ tag, card }) => (tag ? `tag:${tag}` : `card:${card}`);
+
+// a card is filed for what an answer left to do: the card carries that work from here on, and the tick that was asked for waits until it is done
+export function filedForAnswer(b, card) {
+  const q = card.from ? b.questions.get(card.from) : null;
+  if (!q?.answer?.owes?.length) return;
+  if (q.answer.owes.includes('tick')) card.tickAfter = tickKey({ tag: q.series, card: q.card });
+  q.answer.owes = [];
+}
+
+// What held once was done, whatever becomes of it later: a board that holds only what stands writes it down with the act after which it held
+export function keepDone(b) {
+  for (const q of b.questions.values()) {
+    const a = q.answer;
+    if (!a) continue;
+    if (['open', 'refused'].includes(a.act) && !actLeft(b, q)) a.over = true;
+    if (a.owes?.includes('tick') && !tickOwed(b, { tag: q.series, card: q.card }, a.n)) noTick(a);
+  }
+}
+
+// Whether a question asks for a tick that is owed: its tag's, or its card's when the card is finished or an option ticks it. Before that a question that names one card is
+// about its work.
+function asksOwedTick(b, q) {
+  if (q.to !== 'owner') return false;
+  if (q.series) return tickOwed(b, { tag: q.series }, q.n);
+  const card = q.card ? b.cards.get(q.card) : null;
+  return !!card && (!waiting(card) || tickActs(q).some((a) => a.cards?.includes(q.card))) && tickOwed(b, { card: q.card }, q.n);
+}
+
+// what an answer leaves to do beside its act, at the moment it is given: undo as whoever records it says
+export function owedBy(b, q, { by, undo }) {
+  return [...(by === 'owner' && asksOwedTick(b, q) ? ['tick'] : []), ...(undo ? ['undo'] : [])];
 }

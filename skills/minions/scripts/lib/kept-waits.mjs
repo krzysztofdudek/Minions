@@ -1,5 +1,7 @@
 import { bearerOf, questionItem, sinceOf, waitOf } from './shown.mjs';
 import { openItems } from './owed.mjs';
+import { splitId } from './ids.mjs';
+import { keepDone } from './about.mjs';
 import { ownTasks, ownerChanges, ownerIdeas, shownLooks } from './views.mjs';
 
 // What a board that holds only what stands keeps with each thing that waits for a person: which kind of request it is, since when, and the title of the lead's thread
@@ -26,10 +28,19 @@ function waiting(b) {
   return items;
 }
 
+// A result to look at and a pull request to merge are worked out from the batch behind them, which only the machine that made it has. Any other machine keeps what
+// the record says of them, until the card shows that it is over.
+function unseenHere(b, id, { kind }) {
+  const card = b.cards.get(id);
+  if (!card || card.mark === 'dropped' || card.done) return false;
+  if (kind === 'look') return !!card.landed && !b.batches.has(card.landed.batch) && !b.ownerLooked(card);
+  return kind === 'merge' && !card.landed && !!card.batch && !b.batches.has(card.batch);
+}
+
 // what comes back unchanged is a new request, so it says anew since when it waits and who asked
 function keepWaits(b, asks) {
   const items = waiting(b);
-  for (const id of [...b.waits.keys()]) if (!items.has(id)) b.waits.delete(id);
+  for (const [id, had] of [...b.waits]) if (!items.has(id) && !unseenHere(b, id, had)) b.waits.delete(id);
   for (const [id, { kind, since }] of items) {
     const had = b.waits.get(id);
     if (had?.kind !== kind || had.since !== since) b.waits.set(id, { kind, since, asks });
@@ -69,6 +80,14 @@ function keepSaid(b) {
   }
 }
 
+// which machines have a thread that leads the board: the one that wrote these acts says it of itself
+function keepLeadThread(b, e, asks) {
+  if (!e) return;
+  const [writer] = splitId(e.id);
+  if (asks) b.leadThreads.set(writer, asks);
+  else b.leadThreads.delete(writer);
+}
+
 // the board taken further by these acts, with what waits on it as it stands after them; asks: the title of the thread that leads the board at this moment, or null
 export function goOnWaiting(b, events, asks) {
   let from = 0;
@@ -80,6 +99,8 @@ export function goOnWaiting(b, events, asks) {
     from = i;
   }
   b.more(events.slice(from));
+  keepLeadThread(b, events.at(-1), asks);
+  keepDone(b);
   keepWaits(b, asks);
   keepSaid(b);
   keepOutcomes(b);

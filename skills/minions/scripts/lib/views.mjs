@@ -13,7 +13,7 @@ import { compareNos, parseLabel } from './ids.mjs';
 import { asideLines } from './heard.mjs';
 import { syncState, unsyncedLine, lastSeen } from './sync.mjs';
 import { asksOf, bearerOf, waitOf } from './shown.mjs';
-import { leadOf } from './watch.mjs';
+import { answerEvents, leadOf } from './watch.mjs';
 import { treeIndex, homeOf, homeText, homeJson } from './tree.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, groupMoves, consoleMoves, backReason, heldText, prText, checkoutWait } from './moves.mjs';
@@ -783,8 +783,11 @@ export function cmdNext(ctx) {
     ctx.quiet = true;
     return;
   }
-  if (ctx.json) return { ci, lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews, outside: d.outside, handed: d.handed, waiting: d.waiting };
-  [...ci, ...d.lines].forEach((l) => ctx.out(l));
+  const heard = ctx.heardWith?.(null) ?? [];
+  const answers = answerEvents(ctx).filter((x) => heard.some((y) => y.question === x.question)).map((x) => x.line);
+  if (heard.length) ctx.append(heard, undefined, { here: true });
+  if (ctx.json) return { ci, ...(answers.length ? { answers } : {}), lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews, outside: d.outside, handed: d.handed, waiting: d.waiting };
+  [...ci, ...answers, ...d.lines].forEach((l) => ctx.out(l));
 }
 
 function batchLine(ctx, x) {

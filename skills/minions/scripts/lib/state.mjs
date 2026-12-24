@@ -269,6 +269,8 @@ export class Board {
     // whatever waits for a person, by its id: since when and which lead's thread asked, and of an answered question what the person was shown (waits.mjs).
     // Only a board that holds what stands now keeps it: from the past entries it is worked out
     this.waits = new Map();
+    // the title of the thread that leads the board on each machine that has one, as its last act told it: only that machine can say whether an answer reached it
+    this.leadThreads = new Map();
     this.releases = new Map();
     this.owedLines = new Map();
     this.refStates = new Map();
@@ -2699,8 +2701,14 @@ export class Board {
     return { why: `${why} after the question was asked`, final: true };
   }
 
-  unreadWords(q) {
-    return about.unreadWords(q);
+  // what somebody still has to do with a question that was answered
+  leftToDo(q) {
+    return about.leftToDo(this, q);
+  }
+
+  // whether an answer that made no rule is told by the briefs of the cards it is about
+  briefTells(q) {
+    return about.briefTells(q.answer);
   }
 
   // what a question names, with each reach of several kinds as its grounds: whoever takes a question off the record asks what is still open of it
@@ -4116,6 +4124,7 @@ const HANDLERS = {
     card.selfNamed = e.self_named === true;
     b.create('card', e, card);
     b.treeMoved(card);
+    about.filedForAnswer(b, card);
     if (Array.isArray(e.brings)) {
       card.brings = namedLeaves(e.brings);
       b.bringing.add(card.id);
@@ -4142,6 +4151,7 @@ const HANDLERS = {
     const { kind } = c;
     if ('from_cards' in e.set) relink(c, e);
     setCard(b, c, set);
+    if ('from' in set) about.filedForAnswer(b, c);
     c.result = resultAfter({ for: owned ? 'owner' : null }, c);
     // handed back before he took it, it still waits for him
     if (owned && c.for !== 'owner' && !c.accepted) {
@@ -5001,6 +5011,8 @@ const HANDLERS = {
     });
     // a rule filed as a part of a change holds nothing, and ends nothing it replaces, until the change comes into force
     if (d.pending) return;
+    const answered = d.answers ? b.questions.get(d.answers)?.answer : null;
+    if (answered) answered.ruled = true;
     for (const id of d.replaces) {
       const old = b.decisions.get(id);
       if (old && !old.ended) old.ended = { by: d.id, n: e.n };
@@ -5012,6 +5024,7 @@ const HANDLERS = {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(lookEntry) : [];
     const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), previews: options.map((o) => o.preview ?? null), asked: e.asked ?? null, acts: options.map((o) => (o.act && o.act.do !== 'engine' ? o.act : null)), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, allowed: e.allowed ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], scope: Array.isArray(e.scope) && e.scope.length ? e.scope : null, to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, tags: Array.isArray(e.tags) ? e.tags : [], finished: !!e.finished, passed: [], lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, answer: null });
+    about.askedAnew(b, q);
     if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
     if (e.default) workBuildsUnder(b, e.at);
   },
@@ -5046,9 +5059,12 @@ const HANDLERS = {
       return;
     }
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
-    const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
-    const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
+    // acting: the act of the option comes next, and until it is there the answer is still to be carried out
+    const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : e.acting ? 'open' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
+    const heldThen = act === 'open' && !pick && q.acts.some((x) => x && actInPlace(b, x));
     q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.said ? { said: e.said } : {}), ...(e.take ? { take: true } : {}), ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}) };
+    const owes = e.rewritten || e.points ? [] : about.owedBy(b, q, e);
+    if (owes.length) q.answer.owes = owes;
     const aimed = e.points ? b.questions.get(e.points) : null;
     if (aimed && !aimed.answer) aimed.passed.push({ id: q.id, same: e.same ?? null });
     for (const x of b.questions.values()) {
@@ -5072,6 +5088,10 @@ const HANDLERS = {
   'answer.act'(b, e) {
     const q = b.questions.get(e.question);
     if (!q?.answer) return;
+    if (e.nothing) {
+      q.answer.owes = [];
+      return;
+    }
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     q.answer.pick = pick ?? q.answer.pick;
     q.answer.act = pick && q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : 'none';
