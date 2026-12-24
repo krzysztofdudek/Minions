@@ -194,7 +194,7 @@ function changeTakenOut() {
   const more = [
     { ...owner, do: 'change', no: 1, what: 'edit', on: 'm.3', set: { criteria: [...criteria, { text: 'prints well', by: 'see' }] }, base: 'title: the page', baseParts: { title: 'the page', plain: 'It shows the shop.', criteria, doc: null }, summary: 'the criteria of requirement 2', cards: ['m.4'] },
     { by: 'lead', do: 'card.edit', card: 'm.4', set: { brings: [{ ref: 'm.3', criteria: [2] }], from_cards: ['m.3'] } },
-    { by: 'lead', do: 'batch.open', no: 1, cards: ['m.4'], prior: { 'm.4': null }, worker: 'w1', repo: 'shop', branch: 'page', base, worktree: '/w/page' },
+    { by: 'lead', do: 'batch.open', no: 1, cards: ['m.4'], worker: 'w1', repo: 'shop', branch: 'page', base, worktree: '/w/page' },
     { by: 'w1', do: 'batch.report', batch: 'm.7', carrier: 'w1', tip, cards: { 'm.4': { state: 'done' } }, commits: { 'm.4': [tip] } },
     { by: 'w1', do: 'batch.land', batch: 'm.7', commit: tip, depth: 2, commits: { 'm.4': [tip] } },
     { ...owner, do: 'batch.revert', batch: 'm.7', commit: reverted, depth: 3, why: 'not this way' },

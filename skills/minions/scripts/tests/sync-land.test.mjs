@@ -101,50 +101,6 @@ test('a batch worked in place on another machine stays that machine\'s to land, 
   assert.ok(!fs.existsSync(path.join(same, 'page.txt')));
 }));
 
-test('two batches on one card that never saw each other stay a conflict after one of them landed: the other is held, not landed again', withEnv({ git: false }, (e) => {
-  const w = world(e);
-  const mac = onMachine(e, w.one.m, 'Mac');
-  const gaia = onMachine(e, w.two.m, 'Gaia');
-  // a board that names a code repository lands what it works, so one of the two batches lands
-  const code = makeRepo(path.join(e.base, 'code'));
-  for (const m of [mac, gaia]) m.ok(['repo', 'add', 'code', code]);
-  letPush(mac);
-  mac.ok(['add', '--tag', 'feature:work', 'the card', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
-  mac.ok(['sync']);
-  gaia.ok(['sync']);
-  mac.ok(['dispatch', '1', '--here', '--worker', 'w-mac']);
-  gaia.ok(['dispatch', '1', '--here', '--worker', 'w-gaia']);
-  const file = path.join(e.base, 'report.json');
-  fs.writeFileSync(file, JSON.stringify({ cards: { 1: { state: 'done', proof: 'look at it' } }, not_covered: 'nothing' }));
-  assert.match(mac.ok(['report', 'B1', '--file', file]), /^B1 landed/m);
-  mac.ok(['sync']);
-  gaia.ok(['sync']);
-  mac.ok(['sync']);
-  gaia.ok(['sync']);
-  const twin = /card 1 is in (B[\w-]+) and (B[\w-]+) at once, opened in two places: (B[\w-]+) brought it to the target already, so (B[\w-]+) cannot land: cancel it\s+→ .*cancel (B[\w-]+) --why/;
-  const seen = gaia.ok(['next']).match(twin);
-  assert.ok(seen, 'gaia shows the two batches on card 1');
-  assert.deepEqual(mac.ok(['next']).match(twin)?.slice(1), seen.slice(1));
-  const [landed, held] = [seen[3], seen[4]];
-  assert.notEqual(landed, held);
-  assert.equal(seen[5], held);
-  assert.deepEqual([seen[1], seen[2]].sort(), [landed, held].sort());
-  for (const m of [mac, gaia]) assert.equal(m.json(['show', '1']).column, 'checking');
-  const out = gaia.ok(['report', held, '--file', file]);
-  assert.match(out, new RegExp(`^${held} reported, held: card 1 is in`, 'm'));
-  assert.doesNotMatch(out, new RegExp(`^${held} landed`, 'm'));
-  assert.match(gaia.run(['land', held]).all, new RegExp(`${held} cannot land`));
-  gaia.ok(['cancel', held, '--why', 'the mac carried it']);
-  gaia.ok(['sync']);
-  mac.ok(['sync']);
-  for (const m of [mac, gaia]) {
-    assert.doesNotMatch(m.ok(['next']), /opened in two places/);
-    const card = m.json(['show', '1']);
-    assert.equal(card.batch, landed);
-    assert.equal(card.column, 'checking');
-  }
-}));
-
 test('with deliver pr the driving clone lands a merged pull request of a batch another clone opened, also one it has to check again; that clone removes the checkout and branch of each at its next sync unless they hold work', withEnv({ git: false }, (e) => {
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');

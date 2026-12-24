@@ -646,49 +646,27 @@ export class Board {
     return !!x && (OPEN_BATCH.has(x.state) || (x.state === 'landed' && !x.reverted));
   }
 
-  knewOf(x, cardId) {
-    if (!x.prior) return null;
-    const seen = new Set();
-    let id = x.prior[cardId] ?? null;
-    while (id && !seen.has(id)) {
-      seen.add(id);
-      id = this.batches.get(id)?.prior?.[cardId] ?? null;
-    }
-    return seen;
-  }
-
-  apart(x, y, cardId) {
-    const [kx, ky] = [this.knewOf(x, cardId), this.knewOf(y, cardId)];
-    if (!kx || !ky) return OPEN_BATCH.has(x.state) && OPEN_BATCH.has(y.state);
-    return !kx.has(y.id) && !ky.has(x.id);
-  }
-
-  twinBatches() {
-    return this.m('twinBatches', () => {
+  // Two clones may file a card each for the same criteria before either hears of the other, and the second card is dropped then. A batch opened on it by that
+  // time would bring the same work a second time.
+  secondBatches() {
+    return this.m('secondBatches', () => {
       const out = [];
-      const having = new Map();
-      for (const x of this.batches.values()) {
-        if (!this.liveBatch(x)) continue;
-        for (const id of new Set(x.active)) (having.get(id) ?? having.set(id, []).get(id)).push(x);
-      }
-      for (const c of this.cards.values()) {
-        const live = (having.get(c.id) ?? []).sort((x, y) => x.n - y.n);
-        if (live.length < 2) continue;
-        const apart = live.filter((x) => live.some((y) => y !== x && this.apart(x, y, c.id)));
-        if (apart.length > 1 && apart.some((x) => OPEN_BATCH.has(x.state))) out.push({ card: c, batches: apart, open: apart.filter((x) => OPEN_BATCH.has(x.state)), landed: apart.filter((x) => x.state === 'landed') });
-      }
-      // a batch opened on a card before its clone heard that the card is a twin would bring the same work a second time
+      const live = [...this.batches.values()].filter((x) => this.liveBatch(x));
       for (const c of this.cards.values()) {
         const first = c.mark === 'dropped' && c.twinOf ? this.cards.get(c.twinOf) : null;
         if (!first || first.mark === 'dropped') continue;
-        const theirs = having.get(first.id) ?? [];
-        for (const x of having.get(c.id) ?? []) {
+        const theirs = live.filter((x) => x.active.includes(first.id));
+        for (const x of live.filter((y) => y.active.includes(c.id))) {
           const open = OPEN_BATCH.has(x.state) ? [x] : theirs.filter((y) => OPEN_BATCH.has(y.state));
-          if (open.length) out.push({ card: first, dropped: c, batches: [...theirs, x], open, landed: OPEN_BATCH.has(x.state) ? [] : [x] });
+          if (open.length) out.push({ card: first, dropped: c, batches: [...theirs, x], open, landed: OPEN_BATCH.has(x.state) ? null : x });
         }
       }
       return out;
     });
+  }
+
+  secondOf(batch) {
+    return this.secondBatches().find((t) => t.open.some((x) => x.id === batch.id)) ?? null;
   }
 
   slotBatches() {
@@ -3030,19 +3008,9 @@ export function guardText(cards) {
   return `${cardsPhrase(cards)}: ${cards.map((c) => c.title).join(' · ')}`;
 }
 
-export function twinText(twin) {
-  if (twin.dropped) {
-    const on = twin.open.map((x) => `B${x.no}`).join(' and ');
-    const why = twin.landed.length ? `B${twin.landed[0].no} brought them to the target already` : `card ${twin.dropped.no} was dropped as the later of the two`;
-    return `cards ${twin.card.no} and ${twin.dropped.no} name the same criteria, filed in two places: ${why}, so ${on} cannot land: cancel it`;
-  }
-  const head = `card ${twin.card.no} is in ${twin.batches.map((x) => `B${x.no}`).join(' and ')} at once, opened in two places`;
-  if (!twin.landed.length) return `${head}: neither lands until one is cancelled`;
-  return `${head}: ${twin.landed.map((x) => `B${x.no}`).join(' and ')} brought it to the target already, so ${twin.open.map((x) => `B${x.no}`).join(' and ')} cannot land: cancel ${twin.open.length > 1 ? 'them' : 'it'}`;
-}
-
-export function twinToCancel(twin) {
-  return twin.open[twin.open.length - 1];
+export function secondText({ card, dropped, open, landed }) {
+  const why = landed ? `B${landed.no} brought them to the target already` : `card ${dropped.no} was dropped as the later of the two`;
+  return `cards ${card.no} and ${dropped.no} name the same criteria, filed in two places: ${why}, so ${open.map((x) => `B${x.no}`).join(' and ')} cannot land: cancel it`;
 }
 
 // the fix the tool files for a check red on the target: it stands before every card with a priority, and no command sets it
@@ -4695,14 +4663,12 @@ const HANDLERS = {
       built: e.built ? { decisions: [...e.built.decisions ?? []], defaults: [...e.built.defaults ?? []] } : null,
       carrier: e.carrier ? { name: e.carrier, n: e.n, at: e.at } : null, stands: [], tally: newTally(), verdicts: [],
     });
-    batch.prior = e.prior ?? null;
     for (const id of cards) {
       const c = b.cards.get(id);
       if (c) {
         const was = c.batch ? b.batches.get(c.batch) : null;
-        const apart = e.prior ? b.liveBatch(was) && (e.prior[id] ?? null) !== was.id : b.inOpenBatch(c);
-        if (!apart) {
-          if (was && was !== batch && OPEN_BATCH.has(was.state) && !was.active.includes(id) && was.cards.includes(id)) {
+        if (!b.inOpenBatch(c)) {
+          if (was && was !== batch && OPEN_BATCH.has(was.state) && was.cards.includes(id)) {
             was.cards = was.cards.filter((x) => x !== id);
             was.left.push({ card: id, to: batch.id, why: c.stuck?.state ?? null, n: e.n, at: e.at });
           }
@@ -4811,7 +4777,6 @@ const HANDLERS = {
       const c = b.cards.get(id);
       if (!c) continue;
       c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, depth: e.depth ?? null, n: e.n, at: e.at, result: e.result ?? null, tip: e.tip ?? null };
-      if (c.batch !== batch.id && batch.prior) c.batch = batch.id;
     }
   },
   'batch.green'(b, e) {
