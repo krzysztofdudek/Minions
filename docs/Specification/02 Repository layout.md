@@ -26,7 +26,6 @@ docs/spec.md                              this file
 .devcontainer/                            Dockerfile + devcontainer.json (node 22, git)
 scripts/test.sh                           runs named test files inside the dev container; the whole suite runs on GitHub
 scripts/Long run.mjs                      starts a long run of a commit on GitHub (.github/workflows/long.yml) and reads its end (13)
-scripts/Record trial.mjs                  runs tests of the tool on the new form of the record, against scripts/Record trial list.mjs (13)
 ```
 
 The plugin's files for the five platforms sit beside this: `plugin.json` (Codex and Copilot CLI), `.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/`, `.antigravity-plugin/` with `hooks.json` at the root (Antigravity's, which no other platform reads), `.agents/plugins/` and `.github/plugin/` (marketplace files), `hooks/` (one hook file per platform, none named `hooks.json`, because two platforms would read that name by default with the wrong platform argument), `agents/` and `com.github.copilot/` (the three role definitions and Copilot's hook).
@@ -70,4 +69,4 @@ This is a requirement of the owner, and these rules follow from it:
 
 Code comments follow the repository owner's rule: none, unless the comment says what the code cannot (a constraint from outside, a trap someone would "fix", where a value comes from).
 
-Suggested modules: `store` (events, lock, fold order), `state` (the fold into a board), `ids` (labels and resolution), `config`, `git`, `runs`, `probes`, `batches` (dispatch, report, land), `reviews`, `briefs`, `views` (next, show, list, owner, health, stats, gate, board), `hook`, `hub` (finds and drives the boards), `server` (what the hub answers, and how a running hub is found and stopped), `engine`, `runners`, `cli` (argument parsing, refusals).
+Suggested modules: `record` (the area that keeps the record, behind its one door), `store` (reads and writes of the record for the commands), `state` (what a command asks of a board), `ids` (labels and resolution), `config`, `git`, `runs`, `probes`, `batches` (dispatch, report, land), `reviews`, `briefs`, `views` (next, show, list, owner, health, stats, gate, board), `hook`, `hub` (finds and drives the boards), `server` (what the hub answers, and how a running hub is found and stopped), `engine`, `runners`, `cli` (argument parsing, refusals).

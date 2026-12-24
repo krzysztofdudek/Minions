@@ -53,7 +53,7 @@ While a board waits, its next moves wait for `a seat on this machine (<running> 
 `hub resource` alone, for a kept resource, asks the keeper's `hello` and says whether it answers or why not, and lists this machine's own entries that hold or wait there.
 
 **Driving.**
-At every look (every 5 seconds) the hub starts, for each board whose last `engine` event says on, an engine process of its own (`_engine --root <board> --parent <hub pid> --via hub --url <the hub's address>`, 11), so a board whose tick is slow never delays another.
+At every look (every 5 seconds) the hub starts, for each board whose engine is on, an engine process of its own (`_engine --root <board> --parent <hub pid> --via hub --url <the hub's address>`, 11), so a board whose tick is slow never delays another.
 Each line an engine prints goes to the hub's output after the board's folder name.
 When a board's engine is turned off, its record is no longer found, or it is driven on another machine, the hub stops that board's engine.
 While an agent or a run that this record started is still open, a board turned off or moved keeps its engine, or gets one, until their ends are recorded; such an engine starts no work.
@@ -65,7 +65,7 @@ A file the hub cannot write for an engine or a pass it starts (`hub-started/`, b
 
 **Reading the records.**
 One reader, in a thread of its own beside the hub's answers, holds the record of each board, and everything in the hub that asks about a board asks it: what drives the engines, the passes that push, the watch's messages to a lead, the clearing of logs.
-It reads an entry once, at the hub's start or when it comes, and adds it to the board it holds; it reads a record whole again only when a file of it was rewritten or an entry came that belongs before the last one, as another clone's may.
+It reads a record at the hub's start, and again only when its newest write or what this machine keeps of its own changed; then it reads the files that differ.
 A look at a record that did not change reads nothing.
 Only a board with a lead thread is held whole; of another board the reader holds its entries, and builds the board once a day to clear its logs.
 The reader also finds the boards, so what has to be waited for in place, such as git or a slow disk, is waited for there: the hub answers while the reader works or waits, and at its start it needs no part of a record before its first answer.
@@ -81,7 +81,7 @@ It waits for a round only when the engine that holds the lock makes it and that 
 A lock that names no live holder (one being taken, or left by a process stopped while it took it) is waited for, up to 15 s, and then taken.
 
 **The machine that drives a shared board.**
-`engine on` records the machine's name in the `engine` event (`machine`): `machine` in the settings, else the host name.
+`engine on` records the machine's name with it (`machine`): `machine` in the settings, else the host name.
 On a board started with `--shared`, an engine on a machine of another name makes no move, not even the reconciling of agents and runs, and prints `the engine of this shared board runs on <machine>: this machine does not drive it; the owner's words move it here (engine on --words "…")`; the engine's `why` is `it runs on <machine>` and `lead` is `the engine on <machine>`.
 An engine on a shared board whose record names no machine writes its own name there.
 Such a claim by the engine counts only while the board is on and names no machine, so it never outranks the owner's own move, whatever order the records meet in.

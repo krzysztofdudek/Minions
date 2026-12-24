@@ -1,6 +1,6 @@
 ## 4. Configuration
 
-Configuration is the fold of `config` events over these defaults.
+Configuration is what the board's settings say, over these defaults.
 `minions config` prints the effective values; for `worktrees` it prints the value in force, and when `MINIONS_WORKTREES` set it, it says so (`config --json` then carries `worktrees.from`).
 
 Every setting has one home, told by its key, and there is no overlay and no flag. What decides whether work is good enough is the board's and goes to every machine of it. What says how one computer runs agents is that machine's own: it is written beside the record, under `.minions/local/`, no act about it is sent, and each clone sets it for itself.
@@ -36,12 +36,10 @@ Every other key is kept by the board. `set` writes a key into its home and says 
 | `deliver` | `local` | how work reaches the target: `local` (the tool moves the target after the landing check, 7.7) or `pr` (through pull requests into the target on the remote, 7.7.1) |
 | `deliver.remote` | `origin` | the remote whose target branch a board with `deliver pr` fetches and looks in |
 | `deliver.<name>` | the board's `deliver` | the owner's: how the work of the repository `repo add` named `<name>` reaches its target, `local` or `pr`, as `deliver` does for the board; `none` takes the board's again (7.7.1) |
-| `sync.push` | `false` | the owner's: `sync` pushes a shared record's line (7.11); off, it commits and fetches only |
 | `sync.timeout` | `300` | seconds a whole `sync` may take, however many calls to the remote it makes and however long `remote.timeout` lets each wait; past it the sync stops with `sync stopped: the sync gave no answer within <n> s and was stopped`, the record stands unsynced, and nothing more is changed; `0` sets no limit. A sync the hub starts keeps the hub's own limit |
 | `push.branch` | none | the owner's: the branch on `deliver.remote` that the engine pushes the target's tip to after landings, such as `next`, once the CI run of the push before has ended, and whose CI it follows (11.1, step 2b); `none` pushes nothing; `main` on the remote moves only at a release; with `deliver pr` nothing is pushed |
 | `push.branch.<name>` | the board's `push.branch` | the owner's: the branch the engine pushes the target of the repository `repo add` named `<name>` to, as `push.branch` does for the board; `none` takes the board's again (11.1, step 2b) |
 | `push.ci` | none | a command of the owner's that answers the CI of each push to `push.branch`, run through the shell in the checkout with `MINIONS_PUSH_COMMIT`, `MINIONS_PUSH_BRANCH`, `MINIONS_PUSH_REMOTE` and `MINIONS_PUSH_AT` set; it prints one JSON object: `{"state":"passed"}`, `{"state":"red","failed":[…]}`, or `{"state":"not answering","ended":true|false,"said":"…"}`, and exits 127 when it cannot run on this machine. A board in a repository whose remote is on GitHub gets `node "{templates}/GitHub CI.mjs"` when `init` makes it. Without it, on a GitHub remote the ready script above is used; elsewhere the engine follows no CI and nothing waits for one (11.1, step 2b) |
-| `sync.keep` | `30` | days a picture of finished work stays on a shared record's line (7.11) |
 | `log.days` | `14` | days a day's folder of the log stays on the machine that made it (7.11) |
 | `pr.depth` | `2` | with `deliver pr`, the most batches in one stack of pull requests, each standing on the one below (7.7.1, item 8); `1` stacks nothing |
 | `pr.open` | `3` | with `deliver pr`, the most batches that wait for their pull request at once (green at the reported tip, recorded or not); while that many wait, nothing new is dispatched (7.7.1, item 10) |
@@ -67,7 +65,7 @@ Every other key is kept by the board. `set` writes a key into its home and says 
 | `dispatch.bring` | `false` | batches are opened for a checkout the platform makes (7.4.1) |
 | `agents.<role>.<difficulty>` | none; `runner preset` writes them | what to start for a role at a difficulty: a model and `name=value` options, `provider=<id>` among them (11.2) |
 | `models.<role>.<class>` | none | the older way, still read where no `agents` line answers: text passed to runners as `{model}` and printed with spawn prompts |
-| `runner.<role>.cmd` | none | command the engine starts an agent with (11.2); roles `worker`, `reviewer`; a `runner.lead.*`, `agents.lead.*` or `models.lead.*` setting is refused as no setting any more, since no agent is raised to decide one thing for the lead (11.5), and one an older record holds is read as nothing |
+| `runner.<role>.cmd` | none | command the engine starts an agent with (11.2); roles `worker`, `reviewer`; a `runner.lead.*`, `agents.lead.*` or `models.lead.*` setting is refused as no setting any more, since no agent is raised to decide one thing for the lead (11.5) |
 | `runner.<role>.output` | `text` | how the agent's output is read for people: `t3-json`, `text` (11.2); the readers of the platforms that were removed are gone, and setting one of them is refused |
 | `runner.<role>.timeout` | `7200` | seconds |
 | `runner.<role>.session` | `local` | where the runner starts its agent: `local` (a child of the engine, with its environment) or `remote` (in another program's session, which does not inherit the engine's environment; 11.2) |
@@ -123,9 +121,8 @@ Nothing records what the owner has seen.
 What changed is counted from a moment that no agent can move, the start of today on the machine's clock (`today`, `filed --all`, the owner's words in `health`), and counting it records nothing.
 
 Whether an act is of today is told by its own time, not by its number: an act that waited on a machine without a connection keeps its time and gets its number when it is sent. One from before midnight that arrives today is no act of today, and a card that only such acts changed is not listed as changed.
-The board as it stood then is the record's events folded up to the last event before the first one of today; for a board started after it, that is an empty board, and every card is new.
+The board as it stood then is the record as the last act before the first one of today left it; for a board started after it, that is an empty board, and every card is new.
 What was recorded in his name, the rulings decided without asking him, the changes of the plan and of the rules all count from the same moment.
-A `seen` that an earlier page recorded stays in the record and counts for nothing.
 
 The worker of an open batch cannot edit the cards of that batch at all: it reports, and the report is the record.
 
@@ -164,7 +161,7 @@ out: {"answers": {"<id>": {"choice": "<answer>", "probabilities": {"<answer>": <
 An answer whose choice is not one of its question's answers is left out; `"tokens": <n>` stands for `usage` when the command counts them itself.
 A command that ends with another exit code, prints no such object, answers no question or takes longer than `sift.timeout` gives no answer, and that call is recorded too, with why.
 `sift <requirement>` makes one call for each file, and the whole command runs within `sift.timeout`, on one clock: finding the places, reading the files, the calls and writing what they got. Each call gets what is left, less a little kept for the end; the one still running then is stopped, and no further file is opened or asked about (7.2).
-Each call is one `sift` event with its token count (3.4); `stats` adds them up (9).
+Each call is one `sift` entry of this machine's log with its token count (3.4); `stats` adds them up (9).
 
 It does eight things, each where the work meets it:
 
@@ -179,7 +176,7 @@ It does eight things, each where the work meets it:
 A question an agent asks the owner is read as it is filed, in one call that reads each part of it as a person stopped in the street would, one who has read nothing of the project: not the board, its code, its files or any earlier question (rule D895 of the owner: nothing reaches him that a stranger could not answer).
 For the question, its context, each option with what it leads to, and the reason, it asks `clear_question`, `clear_context`, `clear_option_<n>` and `clear_reason` (`yes`, `no`): reading only the question as it is written, could that person understand this part well enough to answer.
 A part is read as not understandable when its answer is `yes` under 0.5.
-A question with such a part is refused and not filed: the refusal names those parts, says how to write them (what each thing is, why it has to be decided now, what each option gives him or costs him), counts the refusal and prints the `ask` command to complete; the call is recorded as a `sift` event of the task `stranger` on the card the question is about (`--card`, else its first held card, else `asker:<agent>`), with the parts in `unclear`, and nothing else is recorded.
+A question with such a part is refused and not filed: the refusal names those parts, says how to write them (what each thing is, why it has to be decided now, what each option gives him or costs him), counts the refusal and prints the `ask` command to complete; the call is recorded as a `sift` entry of the task `stranger` on the card the question is about (`--card`, else its first held card, else `asker:<agent>`), with the parts in `unclear`, and nothing else is recorded.
 The third reading like this for the same card files the question all the same, marked as hard to follow (`unclear` on the question, with its parts; its count of refusals in `refused`): `owner` and `show` show the mark (`hard to follow: after three tries, the decision model still read <parts> as not understandable to a person who has read nothing of the board`); a question filed for the card starts the count again.
 `stats` counts the questions refused, those rewritten after a refusal and filed, and those filed with the mark (`questions to the owner read as a stranger would: refused <n> · rewritten after a refusal and filed <n> · filed marked as hard to follow <n>`, and `sift.strangers` in its JSON).
 With no decision model, or with one that answers none of these four kinds of question, `ask` does what it does without this reading. Moving the `differ` cut to 0.4 or 0.6 moved the questions waiting on him in the trial by at most one; moving the `undo` cut did more, so both stay at 0.5.

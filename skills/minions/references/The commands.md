@@ -121,7 +121,7 @@ Anyone. Reads back from the record what a sentence of the owner put on the board
 
 #### `watch`
 
-Console. The one watch of the board, run by the console in the background: it ends when something new stands and prints each once on this machine. The events: `owner` (each item that waits on him, as `owner` prints it), `answer` (an answer of his that the lead has not taken: go on with what it freed; with no lead thread, one that `next` has printed or whose question or cards you ran a command on does not come again), `stuck` (a card reported stuck, a batch with no sign of work for `stale` minutes, or a wait the engine cannot move by itself: a batch that used its tries, the daily budget used, a runner that cannot start, a pull request its last visit left as it found it; each only when `decide` does not send it, so a stop whose question went to the lead and a batch you are to decide about come once; the engine asks him nothing about those), `red` (a gate red on the target), `delivery` (the remote not answering, a push failed or refused, a CI red or that cannot be followed) and `decide` (a matter only the lead decides, which no agent is raised for: a question an agent asked the lead, a batch that used its tries or rounds or that was handed out by hand and went stale, a stalled review, a tick, conflict markers, references, a missing checkout, a wait nobody holds past `wait.limit`, a drift entry or a doubt of a review). The list is the same on every board, and the watch says nothing about whether to act or to tell: the owner's rules say that, and what they leave open you ask him. As a rule of thumb for what each event needs: on `owner`, relay the item; on `stuck`, the moves of Driving by hand (an answer to the stuck question, a takeover; for a wait of the engine, the line says what ends it); on `red`, read the run (`log R<n>`): the tool has filed the defect for it already (a fix for a check red on the target, in the core's model), so see that it is worked rather than filing another; on `delivery`, read `health push`, settle the remote (reachability, credentials) and retry only a push his words already cover (`deliver pr`, `push.branch`, `sync.push`), else tell him, and file a defect for a red CI; on `decide`, settle it within the owner's rules and run the command the line names (`answer`, `takeover`, `cancel`, `review`, `accept`, `defer`, `drop`, `fine`, `edit --ref`, `repo add`, `drift`, `doubt`, or an `ask` that puts to him what is his). Telling him: one message, as Asking the owner, in the core, says. One per machine: a newer watch replaces an older one, which ends saying so. In T3 Code, pass the background task's id to `t3_background_wait`.
+Console. The one watch of the board, run by the console in the background: it ends when something new stands and prints each once on this machine. The events: `owner` (each item that waits on him, as `owner` prints it), `answer` (an answer of his that the lead has not taken: go on with what it freed; with no lead thread, one that `next` has printed or whose question or cards you ran a command on does not come again), `stuck` (a card reported stuck, a batch with no sign of work for `stale` minutes, or a wait the engine cannot move by itself: a batch that used its tries, the daily budget used, a runner that cannot start, a pull request its last visit left as it found it; each only when `decide` does not send it, so a stop whose question went to the lead and a batch you are to decide about come once; the engine asks him nothing about those), `red` (a gate red on the target), `delivery` (the remote not answering, a push failed or refused, a CI red or that cannot be followed) and `decide` (a matter only the lead decides, which no agent is raised for: a question an agent asked the lead, a batch that used its tries or rounds or that was handed out by hand and went stale, a stalled review, a tick, conflict markers, references, a missing checkout, a wait nobody holds past `wait.limit`, a drift entry or a doubt of a review). The list is the same on every board, and the watch says nothing about whether to act or to tell: the owner's rules say that, and what they leave open you ask him. As a rule of thumb for what each event needs: on `owner`, relay the item; on `stuck`, the moves of Driving by hand (an answer to the stuck question, a takeover; for a wait of the engine, the line says what ends it); on `red`, read the run (`log R<n>`): the tool has filed the defect for it already (a fix for a check red on the target, in the core's model), so see that it is worked rather than filing another; on `delivery`, read `health push`, settle the remote (reachability, credentials) and retry only a push his words already cover (`deliver pr`, `push.branch`, a shared board), else tell him, and file a defect for a red CI; on `decide`, settle it within the owner's rules and run the command the line names (`answer`, `takeover`, `cancel`, `review`, `accept`, `defer`, `drop`, `fine`, `edit --ref`, `repo add`, `drift`, `doubt`, or an `ask` that puts to him what is his). Telling him: one message, as Asking the owner, in the core, says. One per machine: a newer watch replaces an older one, which ends saying so. In T3 Code, pass the background task's id to `t3_background_wait`.
 
 ```
 minions watch [--for <minutes>]
@@ -591,7 +591,7 @@ minions answer <Q> --pick <n>|none --words "…"
 
 #### `say`
 
-Whoever runs the program that shows the owner his list (`owner --json`) and brings his answer back; the console records an answer with `answer`. Records the option he picked on a question (the rule it makes and what the option does), on a text to agree (`O3`: approve or drop it) or on a task of his own (the card's number: done, not mine, take it), as one act: all of it stands, or nothing. On a shared record it is done once the remote has taken it, so `sync.push` has to be on. An agent of the board never calls it.
+Whoever runs the program that shows the owner his list (`owner --json`) and brings his answer back; the console records an answer with `answer`. Records the option he picked on a question (the rule it makes and what the option does), on a text to agree (`O3`: approve or drop it) or on a task of his own (the card's number: done, not mine, take it), as one act: all of it stands, or nothing. On a shared record it is done once the remote has taken it. An agent of the board never calls it.
 
 `minions say <Q|O|card> --print <print> --pick <n> [--person "<who answered>" --at <moment>] --json`
 
@@ -1281,26 +1281,24 @@ Console. After a stop, each stopped agent goes on in its own T3 thread. A batch 
 
 #### `sync`
 
-Console. Carries a shared record between clones of its git repository: it fetches the record's branch (its own git branch, `minions-record/…`), joins it with this clone's events, and commits the result. It pushes only when `sync.push` is on (his words). It is refused for a local record and for a repository with no remote. It never touches the working copy.
+Console. Brings what other machines wrote on a shared board and sends what waits on this one. The record lies on a git branch of its own (`minions-board/…`). Every other command does the same for its own act, so `sync` is for a first look on a new clone and for what waited while the remote was away. It is refused for a local record and for a repository with no remote. It never touches the working copy.
 
 `minions sync`
 
-It prints one line saying what it committed, took in and pushed. If it stops, `next` shows `record unsynced since <time>` until a sync goes through. While the record is local, never synced on this machine, or holds record commits the remote does not, `next` and `health` (the `record` line) say so with the command that changes it. When it stops:
+It prints one line saying what it took in and sent, then each number that changed (`renumbered: 12 → 14`) and each act put aside because it no longer fits, with the reason. If it stops, `next` shows `record unsynced since <time>` until a sync goes through. While the record is local, has nothing to carry it, or holds acts that wait here, `next` and `health` (the `record` line) say so with the command that changes it. When it stops:
 
 - no remote: add one (`git remote add origin <address>`); a local record is refused (`share` makes it shared);
-- fetching failed: settle what git says, then `sync` again;
-- the remote holds no record branch yet: the clone that started the board pushes it first;
-- commits wait to be pushed while `sync.push` is off: pushing is his word (`set sync.push true`);
-- another clone pushed first five times in a row, or a push failed: run `sync` again, or settle what git says;
-- two clones wrote the same file differently: two clones share one writer id (`.minions/local/writer`, random per clone; one clone was copied with that folder). No command settles it: tell him, and sync neither clone until he says which one keeps the id.
+- the remote was not reached or refused: settle what git says, then `sync` again;
+- the remote holds no branch of the board yet: run `sync` on the clone that started the board;
+- the branch there was moved back or written anew, or somebody changed it without the tool: no machine writes on it until that is undone. The message names the write; tell him.
 
 #### `share`
 
-His words. Makes a local board shared, in place: every card, event and number stays as it was, and the record then travels between clones as a board made with `init --shared` does. It is refused for a record already shared, for a folder in no git repository, for a repository with no remote, and for a repository the board works on (`repo add`). Nothing is written when it is refused.
+His words. Makes a local board shared, in place: every card and number stays as it was, and the record then lies on its branch at the remote as that of a board made with `init --shared` does. His words are the leave to send it. It is refused for a record already shared, for a folder in no git repository, for a repository with no remote, and for a repository the board works on (`repo add`). Nothing is written when it is refused.
 
 `minions share --words "…"`
 
-Then, as after `init --shared`: commit `.minions` in that repository once, allow the push (`set sync.push true`, his words) and run `sync`. The clone that shared the board goes on numbering its cards.
+Then, as after `init --shared`: commit `.minions` in that repository once, so other clones know the board.
 
 #### `tidy`
 
@@ -1360,18 +1358,6 @@ His words. Sets the review policy for all three classes at once.
 `none` lands with no review, `checkpoint` lands and joins the review debt, `before` is reviewed before it lands.
 
 An explicit `review.<class>` key overrides the preset.
-
-#### `renumber`
-
-Console. Gives a duplicate number the next free one when two clones numbered things alike. It never renumbers a card.
-
-```
-minions renumber
-minions renumber --take
-```
-
-- No flags: renumbers what clashes.
-- `--take`: makes this clone the one that numbers cards.
 
 #### `close`
 

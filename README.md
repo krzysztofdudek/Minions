@@ -161,7 +161,7 @@ The numbers I have are from small trials with Claude Code, Haiku as the worker a
 
 The engine removes what ended work left behind: working copies, branches and temporary folders. It does that after a crash too. Without the engine, `minions tidy` does the same.
 
-By default it pushes nothing to your remote. It pushes only when you turn that on: batches as pull requests (`deliver pr`), your branch to a branch of your choice for CI (`push.branch`), or a shared board's record (`sync.push`). Your agents talk to their own provider. Apart from what you turn on here, Minions sends nothing anywhere.
+By default it pushes nothing to your remote. It pushes only when you turn that on: batches as pull requests (`deliver pr`), your branch to a branch of your choice for CI (`push.branch`), or the record of a board you share (`share`, `init --shared`, or a board made in a folder below the top of a repository with a remote). Your agents talk to their own provider. Apart from what you turn on here, Minions sends nothing anywhere.
 
 ## What it does not do
 
