@@ -122,8 +122,11 @@ function tickSince(b, t) {
   return latest(...b.tagCards(t.tag).map((c) => finishedAt(c) || (c.mark === 'dropped' ? c.markAt : null)), ...[s, ...b.tagAncestors(t.tag).map((x) => b.series.get(x))].map((x) => x?.reopened), s.owedAt, s.askedUntil);
 }
 
-// conflict markers stand since the batch came back; of cards with no reference and of a missing checkout nothing says since when
-const thingStands = (b, t) => (t.kind === 'tick' ? `${t.key}:${tickSince(b, t)}` : t.kind === 'markers' ? `${t.key}:${t.batch.lastBack.at}` : t.key);
+// conflict markers stand since the batch came back; nothing says since when cards have no reference or no checkout, so a group of them is known by its cards
+function thingStands(b, t) {
+  if (t.kind === 'tick') return `${t.key}:${tickSince(b, t)}`;
+  return `${t.key}:${t.batch?.lastBack.at ?? t.cards.map((c) => c.id).join(',')}`;
+}
 
 function thingMatters(ctx, b) {
   return consoleThings(ctx).map((t) => ({
