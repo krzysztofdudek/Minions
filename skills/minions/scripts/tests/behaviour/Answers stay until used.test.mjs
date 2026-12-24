@@ -5,6 +5,7 @@ import path from 'node:path';
 import { cloneRepo, commitFile, git, makeRepo, script, withEnv, wtOf } from '../board.mjs';
 import { WORDS, sharedBoard } from '../Shared board kit.mjs';
 import { actsIn, keptBy } from '../Board on files kit.mjs';
+import { standAfter } from '../record.mjs';
 
 const TWO_WAYS = ['--context', 'There are two ways.', '--option', 'left => they go left', '--option', 'right => they go right', '--recommend', '1', '--because', 'it is shorter'];
 const YES = ['--words', 'yes'];
