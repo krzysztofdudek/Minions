@@ -1,7 +1,7 @@
 // What a board asks of its past: the history of its record up to one tip, read when it is first asked for. A board that was read from that tip carries it.
 //
-// Handed in: store; tip; files, those of the board; boardAt(tip), the board as a tip has it, without what one machine keeps of its own; and boardWith(files), this board
-// with these files.
+// Handed in: store; tip; files, those of the board; boardAt(tip, unread), the board as a tip has it, without what one machine keeps of its own, which puts into unread
+// each file it passed by; and boardWith(files), this board with these files.
 //
 //   tip              the write the board was read from
 //   acts()           every act before this board was read, the oldest first, as far as its line tells it (lines.mjs)
@@ -12,6 +12,7 @@
 // and what gone.mjs tells of the things that have ended.
 import { filesOfWhole, readThing } from '../domain/board.mjs';
 import { actOf } from '../domain/lines.mjs';
+import { unsound } from '../domain/reads.mjs';
 import { goneFrom } from './gone.mjs';
 
 // the file went with the newest write that changed it, unless the number is another thing's by now
@@ -22,20 +23,29 @@ export function pastOf({ store, tip, files, boardAt, boardWith }) {
   const written = () => (held ??= store.lines(null, tip));
   const lines = () => written().filter((line) => !line.second);
   const brought = new Map();
+  const unread = new Map();
+  // an older version that does not read is passed by for the one before it, and said once
+  const reads = (file) => (version) => {
+    if (typeof version.text !== 'string') return false;
+    const why = unsound(file, version.text);
+    if (why) unread.set(file, why);
+    return !why;
+  };
   const past = {
     tip,
     brought,
+    unread,
     acts: () => lines().map(actOf),
     upTo(n) {
       const last = lines().findLast((line) => line.n <= n);
       // an act may stand in two writes, and the board after it is that of the second
       const then = last ? written().findLast((line) => line.id === last.id).tip : null;
-      return { key: String(then), then: () => boardAt(then) };
+      return { key: String(then), then: () => boardAt(then, unread) };
     },
     whole(thing, board) {
       for (const most of [NEAR, Infinity]) {
         for (const file of filesOfWhole(thing)) {
-          const text = store.versions(file, most, tip).find((version) => version.text && JSON.parse(version.text).id === thing.id)?.text;
+          const text = store.versions(file, most, tip).filter(reads(file)).find((version) => version.text.includes(JSON.stringify(thing.id)) && JSON.parse(version.text).id === thing.id)?.text;
           if (!text) continue;
           brought.set(file, text);
           return readThing(file, text, board);
@@ -44,7 +54,7 @@ export function pastOf({ store, tip, files, boardAt, boardWith }) {
       throw new Error(`the history of the board does not hold ${thing.id} as it was when it ended`);
     },
     // an act of this process may have moved the tip since
-    ...goneFrom({ store, tip: () => past.tip, lines: written, files, boardWith }),
+    ...goneFrom({ store, tip: () => past.tip, lines: written, files, boardWith, reads }),
   };
   return past;
 }

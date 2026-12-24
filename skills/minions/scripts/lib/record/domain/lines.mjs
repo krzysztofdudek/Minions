@@ -16,11 +16,37 @@ const TOLD = {
 };
 const AN_AGENT = 'agent';
 
-// who, machine: the person and the machine of the write; isAgent(name); work: the act is an edit by the worker whose batch has the card, as its report makes one
-export function lineOf(event, { person = null, machine, isAgent = () => false, work = false }) {
+// The numbers of the things an act is about, as a person names them. A batch, a run, a review, an agent and a call of a lead have numbers of one machine alone,
+// so an act about one of them names the cards it is for.
+const FIELDS = ['id', 'card', 'question', 'decision', 'change', 'pruning', 'duty', 'probe', 'batch', 'review', 'agent', 'run', 'lead', 'ref', 'on', 'target', 'overturns'];
+const LISTS = ['cards', 'prunings', 'replaces', 'over'];
+// what was put off is named by its sort and its id
+const PUT_OFF = /^(?:q|task|change|pruning):(.+)$/;
+const OF_A_MACHINE = { batch: (x) => x.cards, review: (x) => [x.batch], run: (x) => [x.batch], agent: (x) => [x.ref], lead: (x) => [x.ref] };
+
+function numbersOf(board, act) {
+  const found = new Set();
+  const seen = new Set();
+  const look = (id) => {
+    const thing = typeof id === 'string' && !seen.has(id) ? board.entity(id) : null;
+    seen.add(id);
+    if (!thing) return;
+    const through = OF_A_MACHINE[thing.kind_];
+    if (through) through(thing).forEach(look);
+    else found.add(board.label(thing));
+  };
+  for (const field of FIELDS) look(act[field]);
+  // a report says of its cards by their ids, and its batch already names them
+  for (const list of LISTS) if (Array.isArray(act[list])) act[list].forEach(look);
+  for (const item of Array.isArray(act.items) ? act.items : []) look(String(item).match(PUT_OFF)?.[1]);
+  return [...found];
+}
+
+// board: the one the act leaves; who, machine: the person and the machine of the write; isAgent(name); work: the act is an edit by the worker whose batch has the card, as its report makes one
+export function lineOf(event, { board, person = null, machine, isAgent = () => false, work = false }) {
   const by = isAgent(event.by) ? AN_AGENT : event.by;
   const of = Object.fromEntries((TOLD[event.do] ?? []).filter((key) => key in event).map((key) => [key, event[key]]));
-  return { id: event.id, n: event.n, person: person ?? by, machine, at: event.at, act: event.do, words: event.words ?? null, by, ...(Object.keys(of).length ? { of } : {}), ...(work ? { work } : {}) };
+  return { id: event.id, n: event.n, person: person ?? by, machine, at: event.at, act: event.do, nos: numbersOf(board, event), words: event.words ?? null, by, ...(Object.keys(of).length ? { of } : {}), ...(work ? { work } : {}) };
 }
 
 // the act as the questions of a board ask it of an entry, from its line

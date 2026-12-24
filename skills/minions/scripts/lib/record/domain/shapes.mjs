@@ -112,7 +112,9 @@ export function atItsId(kind, files, [id, ...keys]) {
 }
 
 // a file of its own for each thing of a map
-export const numbered = (forms = {}, hereOnly = []) => ({
+export const numbered = (forms = {}, hereOnly = [], holds = {}) => ({
+  holds,
+  needs: ['id', 'n'],
   write({ part, file, place }, map, { fields }, { board }) {
     const names = filesOf(file, map);
     return inOrder({ part }, map).flatMap(([id, thing]) => fields(thing, [...place, id], { forms: formsOf(forms, hereOnly), board }).map(([key, text]) => [names.get(id), key, text]));
@@ -130,7 +132,9 @@ const still = (value) => {
 // A file of its own for each thing of a map, which says the thing in fields of the record's own:
 //   tell(thing, board, unknown) -> what the file says; a field with no value is left out
 //   hear(held, board)           -> the thing again, asked when the whole board stands. What it takes from the file as it is stays as it is
-export const told = ({ kind_, tell, hear }) => ({
+export const told = ({ kind_, tell, hear, holds }) => ({
+  holds,
+  needs: ['id', 'n'],
   write({ part, file, place }, map, { spell, stands }, { board, unknown }) {
     const names = filesOf(file, map);
     return inOrder({ part }, map).flatMap(([id, thing]) => {
@@ -162,6 +166,8 @@ export const withoutBeside = (content) => Object.fromEntries(Object.entries(cont
 
 // the same for a kind of few things that tells them field by field (told.mjs)
 export const toldBy = (teller) => ({
+  holds: teller.holds,
+  needs: ['id', 'n'],
   write({ part, file, place }, map, { fields, stands }, { board, unknown, homes }) {
     const named = fileNames();
     return inOrder({ part }, map).flatMap(([id, thing]) => {

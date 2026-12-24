@@ -31,7 +31,7 @@ function withThoseBack(files, opened, named, past) {
 
 const without = (map, names) => new Map([...map].filter(([name]) => !names.has(name)));
 
-export function standingAfter({ boardOf, goOn, past, unknown }, files, acts, now = boardOf(files)) {
+export function standingAfter({ boardOf, goOn, past, unknown, bad = [] }, files, acts, now = boardOf(files)) {
   const [had, before] = [thingsOf(now), openNames(now)];
   const away = namedBy(acts).filter((id) => !now.entity(id) && !acts.some((e) => e.id === id));
   const named = away.length ? filesNamed(past.gone(), away, past.textOf) : [];
@@ -39,16 +39,17 @@ export function standingAfter({ boardOf, goOn, past, unknown }, files, acts, now
   const opened = openedSince(before, openNames(board));
   const whole = withThoseBack(files, new Set([...opened].filter((name) => !isNew(board, had, name))), named, past);
   if (whole) board = goOn(boardOf(whole), acts);
-  return settled(board, { unknown, came: whole ? new Set([...whole.shared.keys()].filter((name) => !files.shared.has(name) && !named.includes(name))) : undefined });
+  return settled(board, { unknown, stuck: new Set(bad.map(({ file }) => file)), came: whole ? new Set([...whole.shared.keys()].filter((name) => !files.shared.has(name) && !named.includes(name))) : undefined });
 }
 
-// came: the files that came back with what these acts opened; one that goes again was never here
-export function settled(board, { unknown, came = new Set() } = {}) {
+// came: the files that came back with what these acts opened; one that goes again was never here. stuck: the files that do not read, which stay as they are, so
+// no write says that one left
+export function settled(board, { unknown, came = new Set(), stuck = new Set() } = {}) {
   const wholes = new Map();
   const written = writeBoard(board, unknown, wholes);
   const all = leaving(board);
   const again = new Set(all.map(({ file }) => file).filter((file) => came.has(file)));
-  const left = all.filter(({ file }) => !again.has(file));
+  const left = all.filter(({ file }) => !again.has(file) && !stuck.has(file));
   const kept = { ...written, shared: again.size ? without(written.shared, again) : written.shared };
   const standing = left.length ? { ...kept, shared: without(kept.shared, new Set(left.map(({ file }) => file))) } : kept;
   const first = wholes.size ? { ...kept, shared: withWholes(kept.shared, wholes) } : kept;

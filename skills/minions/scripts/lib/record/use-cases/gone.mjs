@@ -2,7 +2,7 @@
 // and the act that ended it.
 //
 // Handed in: store; tip(), the write the board stands at; lines(), those of the history up to where the board was read; files, those of the board; and
-// boardWith(files), this board with these files.
+// boardWith(files), this board with these files; reads(file), which says of a version of a file whether it reads: one that does not is passed by.
 //
 //   withGone(label)     this board with a question, a rule or a text that has gone, and with every rule that ended it or was ended by it, each as it stood last;
 //                       null when there was none of that number
@@ -17,13 +17,10 @@ import { fileOfLabel, goneOf, isRule, mayGo } from '../domain/leaving.mjs';
 import { fileOfTag } from '../domain/tags.mjs';
 import { goneIn } from './act.mjs';
 
-// the file went with the newest write that changed it, unless the number is another thing's by now
-const NEAR = 2;
-
-export function goneFrom({ store, tip, lines, files, boardWith }) {
+export function goneFrom({ store, tip, lines, files, boardWith, reads }) {
   const tipsOf = () => [...new Set(lines().map((line) => line.tip))];
   const acts = () => lines().filter((line) => !line.second);
-  const textOf = (file) => (tip() === null ? null : store.versions(file, NEAR, tip()).find((one) => typeof one.text === 'string')?.text ?? null);
+  const textOf = (file) => (tip() === null ? null : store.versions(file, Infinity, tip()).find(reads(file))?.text ?? null);
 
   function withGone(label) {
     const whole = new Map(files);
@@ -60,7 +57,7 @@ export function goneFrom({ store, tip, lines, files, boardWith }) {
     }
     const places = [...stood].map(([path, at]) => ({ tip: at, path }));
     const texts = places.length ? store.texts(places) : [];
-    const back = places.map(({ path }, i) => [path, texts[i]]).filter(([, text]) => text !== null);
+    const back = places.map(({ path }, i) => [path, texts[i] === null || reads(path)({ text: texts[i] }) ? texts[i] : textOf(path)]).filter(([, text]) => text !== null);
     return boardWith(new Map([...files, ...back]));
   }
 
@@ -81,7 +78,8 @@ export function goneFrom({ store, tip, lines, files, boardWith }) {
 
   function tagTurned(tag, state) {
     if (tip() === null) return null;
-    const versions = store.versions(fileOfTag(tag), Infinity, tip());
+    const file = fileOfTag(tag);
+    const versions = store.versions(file, Infinity, tip()).filter((version) => typeof version.text !== 'string' || reads(file)(version));
     const before = versions.findIndex(({ text }) => typeof text !== 'string' || JSON.parse(text).state !== state);
     const first = versions[(before < 0 ? versions.length : before) - 1];
     return first ? { ...first.lines.findLast((line) => !line.second), with: [] } : null;

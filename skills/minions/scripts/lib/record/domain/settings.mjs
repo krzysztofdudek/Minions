@@ -16,6 +16,7 @@ const NAME = 'settings';
 // ofMachine: whether these are the settings of this machine, which are read after those of the board
 export const SETTINGS = (ofMachine) => ({
   folder: false,
+  holds: { [NAME]: 'o' },
   write: ({ file, place }, raw, { spell }) => [[file, NAME, `{${Object.keys(raw).filter((key) => isOfMachine(key) === ofMachine && !GONE_SETTINGS.includes(key)).map((key) => `\n  ${JSON.stringify(key)}: ${spell(plain(raw[key]), [...place, key])}`).join()}}`]],
   read({ file }, files, { value }, put, board) {
     const all = Object.entries(value(fieldOf(files, file, NAME))).map(([key, { value: set, by, words, n, at, preset }]) => [key, { value: set, by, words, n, at, preset }]);

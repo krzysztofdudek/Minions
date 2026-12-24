@@ -39,12 +39,13 @@ const NONE = undefined;
 // The forms of the fields that are told in another way than the board has them, by the name in the file: from which fields of the card, and back to them.
 const FORMS = {
   // which act gave each criterion its words, and with which change
-  worded: { of: ['said'], write: ({ said }) => said ?? NONE, read: (x) => ({ said: x }) },
-  accepted: { of: ['accepted'], write: ({ accepted }) => (accepted ? ruled(accepted) : NONE), read: (x) => ({ accepted: readRuled(x) }) },
-  shelved: { of: ['shelved'], write: ({ shelved }) => (shelved ? ruled(shelved) : NONE), read: (x) => ({ shelved: readRuled(x) }) },
-  demoted: { of: ['demoted'], write: ({ demoted }) => (demoted ? { ...demoted, was: ruled(demoted.was) } : NONE), read: (x) => ({ demoted: { ...x, was: readRuled(x.was) } }) },
+  worded: { holds: 'a', of: ['said'], write: ({ said }) => said ?? NONE, read: (x) => ({ said: x }) },
+  accepted: { holds: 'o', of: ['accepted'], write: ({ accepted }) => (accepted ? ruled(accepted) : NONE), read: (x) => ({ accepted: readRuled(x) }) },
+  shelved: { holds: 'o', of: ['shelved'], write: ({ shelved }) => (shelved ? ruled(shelved) : NONE), read: (x) => ({ shelved: readRuled(x) }) },
+  demoted: { holds: 'o', of: ['demoted'], write: ({ demoted }) => (demoted ? { ...demoted, was: ruled(demoted.was) } : NONE), read: (x) => ({ demoted: { ...x, was: readRuled(x.was) } }) },
   // The text it was agreed by is told only where the requirement reads otherwise by now.
   agreed: {
+    holds: 'o',
     of: ['agreed'],
     write(card, board) {
       if (!card.agreed) return NONE;
@@ -59,11 +60,12 @@ const FORMS = {
     },
   },
   // put away, with why and by whom; dropped is told the same way until its line is written
-  parked: { of: ['mark', 'markWhy', 'markBy', 'markWords', 'markAt', 'markN'], write: (card) => (card.mark === 'deferred' ? markText(card) : NONE), read: (x) => readMark('deferred', x) },
-  dropped: { of: [], write: (card) => (card.mark === 'dropped' ? markText(card) : NONE), read: (x) => readMark('dropped', x) },
-  broughtBack: { of: [], write: (card) => (!card.mark && card.markN != null ? markText(card) : NONE), read: (x) => readMark(null, x) },
+  parked: { holds: 'o', of: ['mark', 'markWhy', 'markBy', 'markWords', 'markAt', 'markN'], write: (card) => (card.mark === 'deferred' ? markText(card) : NONE), read: (x) => readMark('deferred', x) },
+  dropped: { holds: 'o', of: [], write: (card) => (card.mark === 'dropped' ? markText(card) : NONE), read: (x) => readMark('dropped', x) },
+  broughtBack: { holds: 'o', of: [], write: (card) => (!card.mark && card.markN != null ? markText(card) : NONE), read: (x) => readMark(null, x) },
   // each tick of a criterion, by its place from 1, or of all of them
   ticks: {
+    holds: 'ao',
     of: ['ticks', 'tickN', 'tickWhen'],
     write: ({ ticks, tickN, tickWhen }) => (ticks.size ? [...ticks].map((which) => ({ of: which === 'all' ? which : which + 1, ...(tickWhen[which] ?? { n: tickN[which] }) })) : NONE),
     read(list) {
@@ -73,6 +75,7 @@ const FORMS = {
   },
   // who joined it to each card it came from, where that is not whoever filed it with the card
   linked: {
+    holds: 'o',
     of: ['linked'],
     write(card) {
       const other = Object.entries(card.linked ?? {}).filter(([, x]) => !same(x, filedWith(card)));
@@ -82,6 +85,7 @@ const FORMS = {
   },
   // which of the criteria it names each of its own criteria is: the place of the requirement in brings and of the criterion there, or the tests of the fault it mends
   whence: {
+    holds: 'a',
     of: ['whence'],
     write: ({ whence, brings }) => whence?.map((from) => {
       if (!from.point) return { test: from.test };
@@ -92,6 +96,7 @@ const FORMS = {
   },
   // Who holds it: the machine and the clone whose batch has it, or who carries it with no batch. Which person that is no entry of a board says yet.
   held: {
+    holds: 'o',
     of: ['holder', 'carried'],
     write(card, board) {
       const batch = board.inOpenBatch(card) ? board.batchOf(card) : null;
@@ -103,7 +108,7 @@ const FORMS = {
     },
   },
   // the texts it had while the product did another one, each with what the product did then
-  earlier: { of: ['held'], write: ({ held }) => held ?? NONE, read: (x) => ({ held: x }) },
+  earlier: { holds: 'a', of: ['held'], write: ({ held }) => held ?? NONE, read: (x) => ({ held: x }) },
 };
 
 const filled = (fields) => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null && value !== undefined));
@@ -126,7 +131,24 @@ const IMPLIED = {
   named: (card) => !!card.whence && same(card.named, namedThere(card.whence)),
 };
 
+// what the fields that a new card has not yet hold
+const HOLDS = {
+  s: 'why plain doc area repo repoGiven for result on thing twinOf prunedUnder batch did from firstVersion',
+  n: 'docN rank priority textN didN editN',
+  b: 'form',
+  o: 'asked planned pick out unshownWork handedBack breaks redTest passed unreproduced agreed standing landed done released retired reread over',
+  ao: 'brings',
+  as: 'tags from_cards caused_by refs',
+  a: 'quotes exhibits textNames criteria',
+  'o s n b a': 'markAnswer',
+  'o s': 'window remark seen argues source carried',
+  'o s n': 'imported',
+  'o b s': 'stops',
+  'a o': 'named aside untouched held found commits whence said',
+};
+
 const TELLER = teller({
+  holds: HOLDS,
   kind: 'card',
   fields: FIELDS,
   forms: FORMS,
@@ -208,6 +230,7 @@ const LINE_FORMS = {
   },
   // what let it in to work, which one that was dropped may never have had
   accepted: {
+    holds: 'o',
     of: ['accepted'],
     write: ({ accepted }) => (accepted ? ruled({ ...accepted, by: person(accepted.by) }) : NONE),
     read: (x) => ({ accepted: readRuled(x) }),
@@ -246,6 +269,7 @@ const LINE_FORMS = {
   },
 };
 const LINES = {
+  holds: { ...HOLDS, o: `${HOLDS.o} ended`, a: `${HOLDS.a} found texts commits worked serves ticks`, 'a o': 'named aside untouched held whence said', b: 'form' },
   fields: LINE,
   forms: LINE_FORMS,
   quiet: ['linked'],
@@ -282,6 +306,7 @@ const ENDING = leavingLines({
   linesIn: (folder) => `finished/${folder}.jsonl`,
   lineOnly: ['over', 'found', 'textNames'],
   more: {
+    holds: { standing: 'o' },
     write(card, { spell, place }, board) {
       const not = Object.entries(NOT_SO).filter(([, isSo]) => isSo(card)).map(([key]) => [key, 'null']);
       return card.standing ? [...not, ['standing', STANDING.write(card.standing, card, { spell, place: [...place, 'standing'] }, board)]] : not;

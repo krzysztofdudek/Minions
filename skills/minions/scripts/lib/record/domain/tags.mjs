@@ -1,5 +1,6 @@
 // A tag: its title, its criteria with what was ticked, its parent, and whether it is open, parked or closed.
 import { nameIn, nameOf } from './filenames.mjs';
+import { holding } from './holds.mjs';
 import { plain } from './shapes.mjs';
 
 const tagOf = ({ file }, name) => nameIn(name.slice(file.length + 1).replace(/\.json$/, ''));
@@ -9,6 +10,7 @@ export const fileOfTag = (tag) => fileIn('tags', tag);
 
 export const TAGS = {
   folder: true,
+  holds: holding({ s: 'parent parkedBy state stateAt why by title words at', a: 'criteria ticks', o: 'tickN', n: 'n', b: 'declared' }),
   keyOf: tagOf,
   write: ({ file, place }, tags, { spell, stands }) => [...tags].flatMap(([tag, one]) => {
     stands(one, [...place, tag]);

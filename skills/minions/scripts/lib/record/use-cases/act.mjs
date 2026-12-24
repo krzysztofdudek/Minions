@@ -17,7 +17,7 @@ import { patience } from './patience.mjs';
 export const LONGEST_ACT = 120_000;
 
 // without a line of its own the second write would pass on another machine for one made by hand
-const secondOf = ({ id, person, machine, at, act: did }, gone) => ({ id, person, machine, at, act: `finishes the act before: ${did}${gone ? `${GONE}${gone}` : ''}`, words: null, second: true });
+const secondOf = ({ id, person, machine, at, act: did, nos }, gone) => ({ id, person, machine, at, act: `finishes the act before: ${did}${gone ? `${GONE}${gone}` : ''}`, ...(nos && { nos }), words: null, second: true });
 
 const GONE = ' · gone: ';
 // what the second writes of these lines say went

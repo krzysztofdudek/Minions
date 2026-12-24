@@ -20,6 +20,7 @@ import { nowIso, processCache, readJson, Refusal, writeJson } from '../util.mjs'
 import { sharedAct } from './use-cases/shared-act.mjs';
 import { LONGEST_ACT } from './use-cases/act.mjs';
 import { standingAfter, writesFrom } from './use-cases/standing.mjs';
+import { readable, touched } from './use-cases/readable.mjs';
 import { clashes, endedAs, firstOf, isOnce, madeAgain, saidOf } from './domain/clash.mjs';
 import { withWholes, writeBoard } from './domain/board.mjs';
 import { gitRemote } from './adapters/remote/git.mjs';
@@ -86,6 +87,9 @@ function inOneLine(said) {
   return { ...said, words: [...new Set([...lines.filter((line) => line.startsWith('remote:')), lines.at(-1)])].join(' · ') };
 }
 
+// a file that does not read stays in the store also when what it held has ended
+const without = (changes, bad) => new Map([...changes].filter(([name]) => !bad?.some(({ file }) => file === name)));
+
 const awayRemote = (words) => ({ bring: () => ({ answer: 'away', words }), handOver: () => ({ answer: 'away', words }) });
 
 // hands: what belongs to one board and its keeper. recordDir, its store and the branch at the place; limit, how long one call there may take; seen(), the newest
@@ -132,9 +136,9 @@ export function sharedRecord(root, hands) {
     if (tip === null) return known({ tip, files: new Map(), own: new Map() });
     const was = hands.kept(tip);
     if (was) return known(was);
-    const { files } = held.read(tip);
+    const { files, bad } = readable(held, held.read(tip));
     const own = readJson(ownFile(root, tip), null);
-    return known({ tip, files, own: own ? new Map(Object.entries(own)) : ownAt(tip) });
+    return known({ tip, files, bad, own: own ? new Map(Object.entries(own)) : ownAt(tip) });
   }
 
   const keepOwn = (state) => {
@@ -149,7 +153,7 @@ export function sharedRecord(root, hands) {
       if (tip === null) return null;
       // it was made on that tip, so nothing there is missing in it
       between.set(`${tip}..${write.from}`, []);
-      const { first, kept, standing, events, asks } = next;
+      const { first, kept, standing, events, asks, bad } = next;
       // the first of two writes: what ended goes with the second
       if (standing.shared !== first.shared && write.from !== next.tip) {
         Object.assign(next, { tip, from: write.from });
@@ -158,7 +162,7 @@ export function sharedRecord(root, hands) {
       const from = standing.shared !== first.shared ? next.from : write.from;
       madeOn = from;
       between.set(`${tip}..${from}`, []);
-      keepOwn(known({ tip, files: standing.shared, own: first.own, seen: kept.shared, waits: { events, from, asks } }));
+      keepOwn(known({ tip, files: standing.shared, bad, own: first.own, seen: kept.shared, waits: { events, from, asks } }));
       return tip;
     },
     move(from, to) {
@@ -225,13 +229,16 @@ export function sharedRecord(root, hands) {
       });
       return { refused: why.join('; '), met };
     }
-    next = { ...after, events, asks };
-    return { ...writesFrom(state.files, after), lines: events.map(lineOf(machine, after.board)), events, moved };
+    const writes = writesFrom(state.files, after);
+    const unread = touched(state.bad, writes.changes);
+    if (unread) return { refused: unread };
+    next = { ...after, events, asks, bad: state.bad };
+    return { ...writes, ...(writes.after ? { after: without(writes.after, state.bad) } : {}), lines: events.map(lineOf(machine, after.board)), events, moved };
   }
 
   // the board of a state taken further by these entries, as the two writes of an act leave it
   function standsAfter(state, board, events, asks) {
-    const steps = { boardOf: ({ shared, own }) => boardOf({ ...state, files: shared, own }), goOn: (one, acts) => goOn(one, acts, asks), past: board.past };
+    const steps = { boardOf: ({ shared, own }) => boardOf({ ...state, files: shared, own }), goOn: (one, acts) => goOn(one, acts, asks), past: board.past, bad: state.bad };
     return standingAfter(steps, { shared: state.files, own: state.own }, events, board);
   }
 

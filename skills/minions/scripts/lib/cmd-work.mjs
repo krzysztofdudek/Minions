@@ -19,7 +19,7 @@ import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, wr
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
-import { Refusal, UsageError, cut, short, pidAlive, readJson, readText, samePath, hasWords, runLabel } from './util.mjs';
+import { Refusal, UsageError, cut, short, pidAlive, readJson, readText, samePath, hasWords, runLabel, quote } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, markPaused, askToStop, agentThread, resumeStopped, isT3Runner } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
@@ -491,6 +491,13 @@ export function cmdClose(ctx) {
   ctx.out(`closed: ${ctx.rec} removed${keepsKeys ? `, all but ${PEOPLE}, which is a file of the repository` : ''}`);
 }
 
+// a file of the record that does not read, with the last version of it that did and the command that shows that one
+function unreadLine({ file, why, good, store }) {
+  const by = good?.line ? ` as ${good.line.person} left it on ${good.line.machine} at ${good.line.at}` : '';
+  const last = good ? `it last read${by}: git --git-dir=${quote(store)} show ${quote(`${good.tip}:${file}`)}` : 'no version of it ever read';
+  return `the file ${file} of the record does not read: ${why}; no act changes it; ${last}`;
+}
+
 export function cmdDoctor(ctx) {
   const b = ctx.board();
   const lines = [];
@@ -505,6 +512,7 @@ export function cmdDoctor(ctx) {
   const lock = localDir(ctx.root, 'lock');
   if (fs.existsSync(lock)) lines.push(`stale record lock ${lock}`);
   for (const d of damagedLines(ctx.root)) lines.push(`a damaged line in ${d.file}, line ${d.line}: the fold skips it`);
+  for (const one of b.unread ?? []) lines.push(unreadLine(one));
   if (repoDir) {
     const branches = new Set([...b.batches.values()].map((x) => x.branch).filter(Boolean));
     for (const w of worktreeList(repoDir)) {

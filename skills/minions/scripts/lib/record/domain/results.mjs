@@ -22,6 +22,7 @@ const under = (files, field, { value }) => [...files].filter(([, held]) => Objec
 const redIn = (run) => (run.tests ?? []).filter(({ outcome }) => outcome === 'failed').map(({ name }) => name);
 
 export const LAST_RUNS = {
+  holds: { last: 'o' },
   write: (kind, map, { spell }, { board }) => [...map].map(([key, run]) => {
     const of = partsOf(key);
     return [fileOf(kind, of.repo, of.check), 'last', spell(plain({ ...mentionOf(board, run, of), red: redIn(run) }), [...kind.place, key])];
@@ -42,6 +43,7 @@ export const LAST_RUNS = {
 };
 
 export const GREEN_RUNS = {
+  holds: { green: 'o' },
   write: (kind, map, { spell }, { board }) => [...map].map(([key, { green, first }]) => {
     const of = partsOf(key);
     const run = green === board.proofs.last.get(key) ? {} : { run: mentionOf(board, green, of) };
@@ -120,6 +122,7 @@ const resultsIn = (tests) => [...tests].flatMap(([check, repos]) => [...repos].f
 
 // the results of the tests that criteria name now
 export const NAMED_RESULTS = {
+  holds: { named: 'ao' },
   write(kind, tests, { spell }, { board }) {
     const named = board.resultsNamed();
     const files = new Map();
@@ -165,6 +168,7 @@ export const OTHER_RESULTS = {
 
 // The results of the gates. Which batches broke one is known to the machine that landed them, so it stands in a file of its own there.
 export const GATES = {
+  holds: { gate: 'ao' },
   write(kind, list, { spell }, { board }) {
     const files = new Map();
     for (const g of list) {

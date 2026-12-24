@@ -15,6 +15,7 @@ import { LATER, LATER_MERGE, LATER_OF_NOTHING, WAITS } from './beside.mjs';
 import { CARDS, HERE } from './cards.mjs';
 import { CHANGES, PRUNING, closedCards } from './changes.mjs';
 import { GREEN_RUN, LAST_RUN } from './criteria.mjs';
+import { MADE_HOLDS, holding } from './holds.mjs';
 import { GIVEN, THINGS } from './machine.mjs';
 import { DEBT, FLAGS, LET_OUT } from './owed.mjs';
 import { QUESTIONS } from './questions.mjs';
@@ -29,9 +30,27 @@ import { COUNTER, START } from './whole.mjs';
 const SHARED = 'shared';
 const OWN = 'own';
 
-const kind = (part, file, shape, lies) => Object.freeze({ part, place: Object.freeze(part.split('.')), file, shape, lies });
+// holds: what kind of value each field this kind writes into its file has (holds.mjs); lineHolds: the same for a line of it
+const kind = (part, file, shape, lies, holds = shape.holds, lineHolds = shape.lineHolds ?? holds) => Object.freeze({ part, place: Object.freeze(part.split('.')), file, shape, lies, holds, lineHolds });
 
 const PRUNINGS = toldBy(PRUNING);
+const PROBE_HOLDS = { ...MADE_HOLDS, ...holding({ s: 'kind_ replaces review cmd card', 'o s': 'run retired', 'o s n': 'criterion batch', o: 'last greens', a: 'attached' }) };
+// an act of a person, a line each, as the act said it: a field nobody lists here is one of an act that takes it, and any value of it reads
+const SAID_HOLDS = holding({
+  'a': 'blocks brings cards caused_by changes commits criteria from_cards items leaves needs options outside refs replaces scope tags tasks untouched',
+  'a b n s': 'value',
+  'a s': 'after',
+  'b': 'back boundary branch declare filed matter standing take',
+  'b s': 'on',
+  'n': 'index meanwhile n  pick rank',
+  'o': 'baseParts breaks set settle touched',
+  'o s': 'until',
+  'o s n b a': 'batch ref run',
+  's': 'accepts allowed answers area at base by card change class cmd commit date default difficulty do for from goal id key kind loop machine meets mode moment note overturns parent plain preset pruning  repo result state summary system tag target  text title to version via waits what why words',
+  'a b o s': 'tests',
+  'n s': 'no',
+  'a o s n b': 'question',
+});
 const OF_A_PROBE = ['run', 'review', 'batch'];
 const OF_A_RELEASE = ['batch'];
 const OF_A_KNOWN_RED = ['run'];
@@ -43,7 +62,7 @@ export const KINDS = Object.freeze([
   kind('cards', 'work/cards.json', ownFields(HERE), OWN),
   kind('endedFindings', 'work/findings.json', FIELD, OWN),
   kind('batches', 'work', THINGS.batches, OWN),
-  kind('probes', 'probes', numbered({ last: LAST_RUN, greens: GREEN_RUN }, OF_A_PROBE), SHARED),
+  kind('probes', 'probes', numbered({ last: LAST_RUN, greens: GREEN_RUN }, OF_A_PROBE, PROBE_HOLDS), SHARED),
   kind('probes', 'work/probes.json', ownFields(OF_A_PROBE), OWN),
   kind('decisions', 'rules', RULES, SHARED),
   kind('questions', 'questions', QUESTIONS, SHARED),
@@ -56,16 +75,16 @@ export const KINDS = Object.freeze([
   kind('waits', 'prunings', WAITS('prunings', PRUNINGS), SHARED),
   kind('agents', 'work', THINGS.agents, OWN),
   kind('leads', 'work', THINGS.leads, OWN),
-  kind('ownerActs', 'said', LIST, SHARED),
+  kind('ownerActs', 'said', LIST, SHARED, SAID_HOLDS),
   kind('sifts', 'log/sifts', LIST, OWN),
 
   kind('init', 'board.json', START, SHARED),
-  kind('goal', 'board.json', FIELD, SHARED),
-  kind('n', 'board.json', field('acts'), SHARED),
-  kind('at', 'board.json', FIELD, SHARED),
-  kind('closed', 'board.json', FIELD, SHARED),
-  kind('paused', 'board.json', FIELD, SHARED),
-  kind('doorStart', 'board.json', FIELD, SHARED),
+  kind('goal', 'board.json', FIELD, SHARED, { goal: 's' }),
+  kind('n', 'board.json', field('acts'), SHARED, { acts: 'n' }),
+  kind('at', 'board.json', FIELD, SHARED, { at: 's' }),
+  kind('closed', 'board.json', FIELD, SHARED, { closed: 'o' }),
+  kind('paused', 'board.json', FIELD, SHARED, { paused: 'o s b' }),
+  kind('doorStart', 'board.json', FIELD, SHARED, { doorStart: 'o' }),
   kind('nos.card', 'board.json', COUNTER('cards', 'card'), SHARED),
   kind('nos.probe', 'board.json', COUNTER('probes', 'probe'), SHARED),
   kind('nos.decision', 'board.json', COUNTER('decisions', 'rule'), SHARED),
@@ -77,36 +96,36 @@ export const KINDS = Object.freeze([
   kind('cfgRaw', 'settings.json', SETTINGS(true), OWN),
   kind('engine', 'work/engine.json', FIELD, OWN),
 
-  kind('dups', 'numbers.json', FIELD, SHARED),
-  kind('numbers', 'numbers.json', FIELD, SHARED),
+  kind('dups', 'numbers.json', FIELD, SHARED, { dups: 'a' }),
+  kind('numbers', 'numbers.json', FIELD, SHARED, { numbers: 'o' }),
   kind('nos.batch', 'work/numbers.json', GIVEN('batches'), OWN),
   kind('nos.review', 'work/numbers.json', GIVEN('reviews'), OWN),
   kind('nos.run', 'work/numbers.json', GIVEN('runs'), OWN),
   kind('nos.agent', 'work/numbers.json', GIVEN('agents'), OWN),
   kind('nos.lead', 'work/numbers.json', GIVEN('leads'), OWN),
 
-  kind('writers', 'clones.json', FIELD, SHARED),
-  kind('machinesOf', 'clones.json', FIELD, SHARED),
+  kind('writers', 'clones.json', FIELD, SHARED, { writers: 'o' }),
+  kind('machinesOf', 'clones.json', FIELD, SHARED, { machinesOf: 'o' }),
   kind('landedBy', 'work/batches.json', FIELD, OWN),
   // it names the agents that wrote, and every act changes it
   kind('actsBy', 'work/counts.json', FIELD, OWN),
-  kind('dutyAt', 'duties.json', FIELD, SHARED),
+  kind('dutyAt', 'duties.json', FIELD, SHARED, { dutyAt: 'o' }),
 
   kind('laters', 'later.json', LATER_OF_NOTHING, SHARED),
   kind('laters', 'cards', LATER('cards', CARDS), SHARED),
   kind('laters', 'cards', LATER_MERGE(CARDS), SHARED),
   kind('laters', 'changes', LATER('changes', CHANGES), SHARED),
   kind('laters', 'prunings', LATER('prunings', PRUNINGS), SHARED),
-  kind('owedLines', 'owed.json', FIELD, SHARED),
-  kind('refStates', 'refs.json', FIELD, SHARED),
-  kind('repointed', 'refs.json', FIELD, SHARED),
-  kind('sources', 'sources', named((ref) => [ref], ([ref]) => ref), SHARED),
+  kind('owedLines', 'owed.json', FIELD, SHARED, { owedLines: 'o a' }),
+  kind('refStates', 'refs.json', FIELD, SHARED, { refStates: 'o a' }),
+  kind('repointed', 'refs.json', FIELD, SHARED, { repointed: 'o a' }),
+  kind('sources', 'sources', named((ref) => [ref], ([ref]) => ref), SHARED, { ref: 's', copies: 'ao', context: 'o' }),
   kind('series', 'tags', TAGS, SHARED),
-  kind('outsideOpen', 'outside.json', FIELD, SHARED),
-  kind('outsideRepo', 'outside.json', FIELD, SHARED),
-  kind('outsideHeld', 'outside.json', FIELD, SHARED),
-  kind('outsideTaken', 'outside.json', FIELD, SHARED),
-  kind('outsideBranches', 'outside.json', FIELD, SHARED),
+  kind('outsideOpen', 'outside.json', FIELD, SHARED, { outsideOpen: 's o a' }),
+  kind('outsideRepo', 'outside.json', FIELD, SHARED, { outsideRepo: 's o a' }),
+  kind('outsideHeld', 'outside.json', FIELD, SHARED, { outsideHeld: 's o a' }),
+  kind('outsideTaken', 'outside.json', FIELD, SHARED, { outsideTaken: 'b o a' }),
+  kind('outsideBranches', 'outside.json', FIELD, SHARED, { outsideBranches: 's o a' }),
 
   kind('cardFindings', 'work/findings.json', FIELD, OWN),
   // what was said to a flag names the batch and the review it was said of; what is left to judge goes to every machine by its commit
@@ -116,10 +135,10 @@ export const KINDS = Object.freeze([
   kind('entries', 'work/flags.json', FIELD, OWN),
   kind('elsewhere.flags', 'flags', FLAGS, SHARED),
   kind('elsewhere.debt', 'debt', DEBT, SHARED),
-  kind('releases', 'releases', named((key, { version }) => [key.slice(0, -version.length - 1), version], ([repo, version]) => `${repo}@${version}`, OF_A_RELEASE), SHARED),
+  kind('releases', 'releases', named((key, { version }) => [key.slice(0, -version.length - 1), version], ([repo, version]) => `${repo}@${version}`, OF_A_RELEASE), SHARED, holding({ n: 'n', s: 'version repo at date batch words', as: 'cards', o: 'outsideOld' })),
   kind('releases', 'work/releases.json', ownFields(OF_A_RELEASE), OWN),
   kind('letOut', 'released-over.json', LET_OUT, SHARED),
-  kind('commitsLetOut', 'released-over.json', FIELD, SHARED),
+  kind('commitsLetOut', 'released-over.json', FIELD, SHARED, { commitsLetOut: 'o a' }),
 
   kind('proofs.last', 'checks', LAST_RUNS, SHARED),
   kind('proofs.whole', 'checks', GREEN_RUNS, SHARED),
@@ -127,13 +146,13 @@ export const KINDS = Object.freeze([
   kind('proofs.tests', 'work/results.json', OTHER_RESULTS, OWN),
   kind('gateRuns', 'checks', GATES, SHARED),
   kind('gateRuns', 'work/gates.json', GATES_BROKEN_BY, OWN),
-  kind('cis', 'ci', byRepository('last'), SHARED),
-  kind('lasts.redCi', 'ci', byRepository('red'), SHARED),
-  kind('lasts.known', 'known', named((key) => key.split('\0'), (names) => names.join('\0'), OF_A_KNOWN_RED), SHARED),
+  kind('cis', 'ci', byRepository('last'), SHARED, { last: 'o' }),
+  kind('lasts.redCi', 'ci', byRepository('red'), SHARED, { red: 'o' }),
+  kind('lasts.known', 'known', named((key) => key.split('\0'), (names) => names.join('\0'), OF_A_KNOWN_RED), SHARED, holding({ s: 'probe check commit card repo run key', n: 'n' })),
   kind('lasts.known', 'work/known.json', ownFields(OF_A_KNOWN_RED), OWN),
-  kind('proofs.reverts', 'target.json', FIELD, SHARED),
-  kind('proofs.tips', 'target.json', FIELD, SHARED),
-  kind('proofs.repos', 'target.json', FIELD, SHARED),
+  kind('proofs.reverts', 'target.json', FIELD, SHARED, { 'proofs.reverts': 'o a' }),
+  kind('proofs.tips', 'target.json', FIELD, SHARED, { 'proofs.tips': 'o a' }),
+  kind('proofs.repos', 'target.json', FIELD, SHARED, { 'proofs.repos': 'o a' }),
   // which act brought each commit in; the batches that tell it lie in the log, which may go
   kind('targetMoves', 'work/target.json', FIELD, OWN),
   // the newest commit whose place on the target git counted here, so that a run there does not ask it again
@@ -160,6 +179,7 @@ export const NOT_WRITTEN = Object.freeze({
   events: 'the past entries, which the record does not keep',
   byId: 'the past entries by their name',
   past: 'what answers for the past entries',
+  unread: 'the files that do not read, told by whoever reads the record',
   config: 'worked out again from the settings',
   cfgHistory: 'the past settings, which only tell apart what an older version wrote',
   trace: 'that a board once switched its tree on, which nobody asks for any more',

@@ -6,6 +6,7 @@ const FORM = 1;
 // The key names the board in every print of what a person was shown, so it is given at the start and stays when the board is shared.
 export const START = {
   folder: false,
+  holds: { form: 'n', key: 's', start: 'o', shared: 'o' },
   write({ file, place }, init, { spell }) {
     const { loop = null, shared = null, ...start } = init ?? {};
     return [[file, 'form', String(FORM)], [file, 'key', JSON.stringify(loop)], [file, 'start', init ? spell(plain(start), place) : 'null'], [file, 'shared', JSON.stringify(shared)]];
@@ -39,6 +40,7 @@ function follows(map, last) {
 // The last number given to one kind of thing: the next stands above it, also when what it was given to has gone. Numbers that do not follow from the things are all told.
 export const COUNTER = (part, name) => ({
   folder: false,
+  holds: { [`last ${name}`]: 'n o a' },
   write({ file, place }, nos, { spell }, { board }) {
     const last = lastOf(nos);
     return [[file, `last ${name}`, sameMap(standing(nos), given(board[part])) ? JSON.stringify(last) : spell(nos, place)]];

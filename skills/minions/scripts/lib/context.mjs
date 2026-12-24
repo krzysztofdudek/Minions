@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canClose, judgeClosing } from './closing.mjs';
-import { readKept, dropKeptBoard, eventsMark, forgetEvents, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
+import { readKept, dropKeptBoard, eventsMark, forgetEvents, appendWith, recordRefusal, landingIds, localDir, recDir, writerId } from './store.mjs';
 import { changeAgreed, MOVES_LEAVES } from './state.mjs';
 import { namedCriteria, namedBacks } from './criteria.mjs';
 import { requireRoot } from './root.mjs';
@@ -227,6 +227,10 @@ export class Ctx {
     this.sendBack(read, evs);
     if (evs.length && held.length) this.tellLetGo(held);
     return evs;
+  }
+
+  recordRefusal(items) {
+    return recordRefusal(this.root, this.who, items, this.env);
   }
 
   heldChanges() {
@@ -456,6 +460,9 @@ export class Ctx {
       const want = kinds ? kinds.map((k) => KINDS[k].name).join(' or ') : 'label';
       throw new Refusal(`${text} is not a ${want}`, this.cmd(`list ${listName(kinds?.[0] ?? 'card')}`));
     }
+    const is = (one) => one.kind === p.kind && one.no === p.no;
+    const unread = b.unread?.find(({ of }) => of.some(is));
+    if (unread) throw new Refusal(`${unread.of.find(is).label} cannot be read: the file ${unread.file} of the record does not read (${unread.why}); no act changes it`, this.cmd('doctor'));
     const ent = b.findLabel(p) ?? this.goneThing(p);
     if (!ent) throw new Refusal(`there is no ${KINDS[p.kind].name} ${b.label({ kind_: p.kind, no: p.no })}`, this.cmd(`list ${listName(p.kind)}`));
     return b.wholeOf(ent);

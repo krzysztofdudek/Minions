@@ -5,6 +5,7 @@
 //   said      the words behind it: who, which, when, and the answer they came from as [item, print]; the print says which wording was answered
 //   replaces, overturns, over, answers, about, change, pending   other things of the board, by their labels
 import { idOf, idsOf, labelOf, labelsOf, scopeMeant, scopeSaid } from './labels.mjs';
+import { MADE_HOLDS, holding } from './holds.mjs';
 import { told } from './shapes.mjs';
 import { asUsual, headOf, madeOf, tellOdd, unusual } from './usual.mjs';
 
@@ -43,4 +44,14 @@ function hear(held, board) {
   };
 }
 
-export const RULES = told({ kind_: 'decision', tell, hear });
+const HOLDS = holding({
+  'o s': 'until',
+  s: 'text about overturns change pending accepts meets',
+  a: 'replaces over quotes',
+  as: 'reach',
+  b: 'boundary',
+  o: 'said ended more',
+  n: 'inForceN',
+  'o s': 'imported',
+});
+export const RULES = told({ kind_: 'decision', tell, hear, holds: { ...MADE_HOLDS, ...HOLDS } });
