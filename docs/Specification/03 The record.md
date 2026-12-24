@@ -299,7 +299,8 @@ A field the tool's list does not name is kept under `more` and told to whoever w
 | `answer.in_place` | that the options had an act that changes a thing in place, and none was picked |
 | `answer.over` | that an act which was refused or still open held at some moment since, so nothing is left to do about it. `answer.act` and `said.refused` go on saying what became of the act itself |
 | `answer.take` | that the lead has to be told |
-| `answer.owes` | what the answer left to do beside its act: `tick`, `undo`. Empty once a card is filed from it, once nobody waits for the tick, or once somebody said that nothing is left |
+| `answer.owes` | what the answer left to do beside its act: `tick`, `undo`. Empty once nobody waits for the tick, or once somebody said that nothing is left. After a card was filed from it, it stays as it was then |
+| `answer.filed` | that a card was filed from it: the cards filed from it do what it left, and the tick waits until each of them is done |
 | `answer.ruled` | that a rule was made of it, also when that rule has ended since |
 | `answer.settled` | that somebody settled it by saying the change is fine |
 | `answer.elsewhere` | that it came with `say` |
@@ -572,6 +573,7 @@ A command that names an ended card or change reads it whole from the history. An
 | `tags` | as in its file |
 | `refs` | as in its file: an outside system may still be owed a text |
 | `caused_by` | as in its file: health counts the defects that got past a check by it |
+| `textN` | as in its file: what was agreed under a requirement whose text changed later is read again, also once that requirement is dropped |
 | `repo` | as in its file |
 | `repoGiven` | as in its file |
 | `for` | as in its file |
@@ -590,7 +592,7 @@ A command that names an ended card or change reads it whole from the history. An
 | `ended` | `how` (`landed`, `done` or `dropped`), `n` and `at`; for a dropped one also `why`, `under` which pruning, and whose words |
 | `worked` | of a dropped requirement: from when and where the product did it, and since when no more. A version asks this |
 | `accepted` | what let it into work, as in its file, with no name of an agent: health counts it, and a rule lists the cards it let in |
-| `serves` | the cards and requirements it came `of`, each with the `criteria` it met there; `only` when it named one and did not come from it |
+| `serves` | the cards and requirements it came `of`, each with the `criteria` it met there, an empty list when it named the requirement and none of its criteria; `only` when it named one and did not come from it |
 | `ticks` | the owner's ticks on criteria a repair brought back; of any other card his last one |
 
 A line says `by` only when a person filed the card, and it holds no agent. What stands behind the colon says who asks for the field after the card has ended.

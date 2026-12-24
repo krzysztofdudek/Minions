@@ -4,6 +4,7 @@ import { withEnv, wtOf } from '../board.mjs';
 import { dice } from '../Random orders kit.mjs';
 import { play, doubled } from '../Random orders of the board kit.mjs';
 import { memoryRecord } from '../sim/record/store.mjs';
+import { speller } from '../../lib/record/domain/spelling.mjs';
 import { begunAgain, board as shop, mend, opened, sentBack, verdict, finding } from '../Mended findings kit.mjs';
 import { actsIn, afterEach, amongOtherClones, boardOf, differences, goneOnFrom, longer, metAnotherClone, readFiles, throughStore, writeBoard, writtenAndRead } from '../Board on files kit.mjs';
 
@@ -145,6 +146,48 @@ test('a board goes through the store and back; with nothing new it changes no fi
   const again = throughStore(hands(record), after, own);
   assert.deepEqual(changed().filter((name) => name.startsWith('cards/')), ['cards/0/2.json']);
   assert.deepEqual(differences(again.back(), after).found, []);
+}));
+
+// the shortest orders in which a board that goes on from what the record keeps once wrote or knew something else than one that kept everything
+const SHORT = {
+  'a requirement whose title changes after it was dropped is read again, though its criteria are still told for the earlier text': (leaf) => [
+    { do: 'card.mark', cards: [leaf], state: 'dropped', why: 'so' },
+    { do: 'card.edit', card: leaf, set: { title: 'the yard is swept daily' }, tests: 'own' },
+    { do: 'card.edit', card: leaf, set: { tags: ['later'] }, tests: 'own' },
+  ],
+  'a requirement agreed under a text that changed stays to be read again after the one above it was dropped': (leaf) => [
+    { do: 'card.add', no: 90, kind: 'requirement', title: 'the gate is swept', plain: 'The gate is swept.', criteria: [], from_cards: [leaf] },
+    { do: 'card.edit', card: leaf, set: { title: 'the yard is swept daily' }, tests: 'own' },
+    { do: 'card.mark', cards: [leaf], state: 'dropped', why: 'so' },
+    { do: 'card.edit', card: 'old.1', set: { tags: ['later'] }, tests: 'own' },
+  ],
+  'a card that ended is known to have named a requirement, though the criterion it named was gone by then': (leaf) => [
+    { do: 'card.add', no: 90, kind: 'task', brings: [{ ref: leaf, criteria: [2] }], from_cards: [leaf] },
+    { do: 'card.edit', card: leaf, set: { criteria: [{ text: 'it is clean', by: 'see' }] }, tests: 'own' },
+    { do: 'card.done', cards: ['old.1'], note: 'there' },
+  ],
+};
+for (const [name, said] of Object.entries(SHORT)) {
+  test(name, withEnv({}, (e) => {
+    e.board();
+    e.leaf('the yard is swept', ['[see] it is clean', '[see] it is dry']);
+    const acts = actsIn(e);
+    const { n, at } = acts.at(-1);
+    const more = said(acts.findLast((x) => x.do === 'card.add' && x.kind === 'requirement').id).map((x, i) => ({ id: `old.${i + 1}`, n: n + 1 + i, at, by: 'owner', via: 'lead', words: 'yes', ...x }));
+    const all = [...acts, ...more];
+    assert.deepEqual(goneOnFrom(all, afterEach(all)), []);
+  }));
+}
+
+test('a thing whose home is a place the board has not is told whole, and whoever writes the board hears of it', small((e) => {
+  const board = boardOf(actsIn(e));
+  const names = { factOfThing: () => null, fact: () => null, isHere: () => false };
+  const heard = [];
+  const spelling = speller(names, ([part]) => part, (what) => heard.push(what), board);
+  const held = { text: 'so' };
+  assert.equal(spelling.spell(held, ['cards', 'k.1', 'madeFor', 'said']), '{"text":"so"}');
+  assert.equal(spelling.spell(held, ['cards', 'k.2', 'said']), '{"text":"so"}');
+  assert.deepEqual(heard, ['cards > k.2 > said is the same as cards > k.1 > madeFor > said, and the board has something else there']);
 }));
 
 test('a part of the board that the list of kinds does not name is an error at the first write, and so is a file no kind of the list has', small((e) => {

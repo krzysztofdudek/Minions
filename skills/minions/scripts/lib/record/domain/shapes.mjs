@@ -122,7 +122,7 @@ export const numbered = (forms = {}, hereOnly = []) => ({
   folder: true,
 });
 
-const still = (value) => {
+export const still = (value) => {
   if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) Object.values(Object.freeze(value)).forEach(still);
   return value;
 };
