@@ -62,8 +62,8 @@ test('a matter an agent filed waits for the owner\'s yes under any intake and an
 
 test('product work that went in without the owner\'s words becomes a matter only with them', withEnv({}, (e) => {
   e.ok(['init', 'g', ...words]);
-  ruledByLead(e, 'every task goes into work', ['all'], { accepts: 'kind:task' });
   e.ok(['add', 'a page', '--c', '[see] ok', '--plain', PLAIN]);
+  e.ok(['accept', '1']);
   assert.equal(card(e, 1).column, 'ready');
   for (const how of [['--result', 'record'], ['--for', 'owner']]) refused(e, ['edit', '1', ...how], /card 1 went into work without the owner's words, and a matter takes his yes or a rule of his own words/);
   owner(e, ['edit', '1', '--result', 'record']);
