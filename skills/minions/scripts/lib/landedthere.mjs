@@ -30,7 +30,7 @@ function lackingOf(dir, commits, tip) {
 }
 
 // The landed cards that the fetched branch t lacks, null when it holds them all. Asked of git once for a tip and a set of landings, and read from this machine's note after that.
-export function missingThere(ctx, dir, t) {
+function missingThere(ctx, dir, t) {
   const b = ctx.board();
   if (!t.remote || !t.tip) return null;
   const cards = landedCards(b, t.repo);
@@ -97,7 +97,7 @@ function bringThere(ctx, dir, t, missing) {
 }
 
 // what a person reads when landed work is not where the next work starts, and what brings it there
-export function lackText(ctx, dir, t, missing) {
+function missingText(ctx, dir, t, missing) {
   const n = missing.cards.length;
   return { said: `${t.name} at ${short(t.tip)} does not hold ${n > 1 ? `${n} landed cards` : 'a landed card'}: ${whereText(ctx.board(), missing.cards)}`, todo: bringThere(ctx, dir, t, missing) };
 }
@@ -105,7 +105,7 @@ export function lackText(ctx, dir, t, missing) {
 export function refuseLacking(ctx, dir, t, stay) {
   const missing = missingThere(ctx, dir, t);
   if (!missing) return;
-  const { said, todo } = lackText(ctx, dir, t, missing);
+  const { said, todo } = missingText(ctx, dir, t, missing);
   throw Object.assign(new Refusal(`${said}; whoever starts from it starts without that work${stay ? `: ${stay}` : ''}`, todo), { behind: said });
 }
 
@@ -120,7 +120,7 @@ export function lackLines(ctx, repos, fresh) {
     if (!t.tip) return [`${t.remote} answers and has no branch ${t.branch}: no work starts until it is there`];
     const missing = missingThere(ctx, dir, t);
     if (!missing) return [];
-    const { said, todo } = lackText(ctx, dir, t, missing);
+    const { said, todo } = missingText(ctx, dir, t, missing);
     return [`${said}; no work starts until it does`, todo];
   });
 }
