@@ -40,7 +40,7 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.match(brief, /^- D3 \(owner: "no, use ISO dates"\) \[card 1\]: dates are written as ISO$/m);
   assert.match(e.ok(['show', 'D1']), /^ended · [^\n]*\nended by the later decision "dates are written as ISO"$/m);
   assert.match(e.ok(['show', 'D3']), /^overturns the earlier decision "dates stay as written"$/m);
-  assert.match(e.ok(['show', '3']), /^ {2}D1 \(lead\) \[card 1\]: dates stay as written \(about card 1, which it came from\) · ended by D3$/m);
+  assert.doesNotMatch(e.ok(['show', '3']), /^ {2}D1 \((?!.* · ended by D3$)/m, 'under the card nothing says that it still holds');
   assert.deepEqual(e.state().decided, []);
   assert.doesNotMatch(e.ok(['list', 'decisions']), /dates stay as written/);
   assert.match(e.ok(['list', 'decisions', '--all']), /^D1 \(lead\) \[card 1\]: dates stay as written \(ended\) · reaches nobody now \(it has ended\)$/m);

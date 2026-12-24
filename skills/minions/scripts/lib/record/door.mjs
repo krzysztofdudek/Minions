@@ -24,6 +24,8 @@ import { clashes, endedAs, firstOf, isOnce, madeAgain, saidOf } from './domain/c
 import { withWholes, writeBoard } from './domain/board.mjs';
 import { gitRemote } from './adapters/remote/git.mjs';
 
+export { homeOf, isOfMachine } from './domain/settings.mjs';
+
 const local = (root, ...parts) => path.join(root, REC, 'local', ...parts);
 const waitingFile = (root, id) => local(root, 'waiting', `${id}.json`);
 const asideFile = (root) => local(root, 'aside.json');
@@ -34,6 +36,23 @@ const ownFile = (root, tip) => local(root, 'own', `${tip}.json`);
 const LOOK_HOLDS = 10_000;
 // how far back the writes of a file are read to say who was first
 const PAST = 50;
+
+// A write of what this machine keeps of its own may leave the tip where it was, so it has a mark of its own: whoever asks whether anything changed asks for both
+const markFile = (root) => local(root, 'own', 'mark');
+
+export function ownMark(root) {
+  try {
+    return Number(fs.readFileSync(markFile(root), 'utf8')) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+// parts: what each of these states keeps of its own, by its tip
+export function writeOwn(root, parts) {
+  for (const [tip, own] of parts) writeJson(ownFile(root, tip), Object.fromEntries(own));
+  fs.writeFileSync(markFile(root), String(ownMark(root) + 1));
+}
 
 const looks = processCache();
 const carriers = processCache();
@@ -119,7 +138,7 @@ export function sharedRecord(root, hands) {
   }
 
   const keepOwn = (state) => {
-    if (state.tip !== null && !fs.existsSync(ownFile(root, state.tip))) writeJson(ownFile(root, state.tip), Object.fromEntries(state.own));
+    if (state.tip !== null && !fs.existsSync(ownFile(root, state.tip))) writeOwn(root, [[state.tip, state.own]]);
   };
 
   const store = {
@@ -324,7 +343,21 @@ export function sharedRecord(root, hands) {
     return { ...said, here, took, written: said.tip ? written : [], met, nothing: said.refused === '', before: from, there, remote: remote.name, missing: remote.missing, renumbered: [...renumbered.values()].flat() };
   }
 
+  // What only this machine holds is written beside the record and nothing of it is sent. Each state kept here takes it, so that an act that waits, done again
+  // on what others wrote, goes on from a state that has it.
+  function keep(events) {
+    const tip = held.tip();
+    const state = stateAt(tip);
+    const { own } = writeBoard(goOn(boardOf(state), events, null));
+    const changed = [...own].filter(([name, text]) => state.own.get(name) !== text);
+    const after = new Map([...state.own, ...changed]);
+    const older = namesIn(local(root, 'own')).map((name) => name.slice(0, -5)).filter((name) => name !== tip);
+    writeOwn(root, [[tip, after], ...older.map((name) => [name, Object.entries({ ...readJson(ownFile(root, name), {}), ...Object.fromEntries(changed) })])]);
+    hands.keep({ ...state, own: after });
+  }
+
   return {
+    keep,
     run,
     // looks at the place alone, so that nobody on this machine waits for a place that is slow to answer; the act or the look that follows goes by what it saw
     ask({ fresh = false } = {}) {
