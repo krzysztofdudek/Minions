@@ -33,6 +33,7 @@ function machineIn(e, base, name) {
     card: (no) => m.json('show', String(no)),
     titles: () => m.json('list', 'cards').cards.map((c) => `${c.no} ${c.title}`),
     tip: () => git(recordOf(dir), 'rev-parse', 'refs/heads/board'),
+    writes: () => Number(git(recordOf(dir), 'rev-list', '--count', 'refs/heads/board')),
     goesAway: () => git(top, 'remote', 'set-url', 'origin', path.join(base, 'nowhere.git')),
     comesBack: () => git(top, 'remote', 'set-url', 'origin', origin),
   };

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { commitFile, git, withEnv, wtOf } from '../board.mjs';
-import { ON_TRIAL, WORDS } from '../Shared present kit.mjs';
+import { commitFile, git, makeRepo, withEnv, wtOf } from '../board.mjs';
+import { ON_TRIAL, WORDS, workspaces } from '../Shared present kit.mjs';
 import { check, twoShops } from '../Two shops kit.mjs';
 
 // the card built, reported and landed on this machine, on the code of the shop as it stands there
@@ -79,4 +79,37 @@ test('a machine calls a check red on the target no longer once another machine s
   assert.match(check(e, one).all, /^R1 fast green/m);
   two.ok('sync');
   assert.doesNotMatch(two.ok('next'), /fast is red on main/);
+}));
+
+test('a machine that takes back its landing of a card which another machine landed again since hears that the card stays landed, by whom and at which commit', withEnv(ON_TRIAL, (e) => {
+  const { one, two } = twoShops(e);
+  commitFile(one.shop, 'opens.txt', 'it does\n', 'opens');
+  git(two.shop, 'pull', '-q', one.shop, 'main');
+  const card = e.card('The door shuts', '[see] it shuts', [], { cwd: one.dir });
+  const built = (m, file) => {
+    const wt = wtOf(m.ok('dispatch', String(card)));
+    commitFile(wt, file, 'it does\n', file);
+    e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  };
+  built(one, 'shuts.txt');
+  git(two.shop, 'pull', '-q', one.shop, 'main');
+  two.ok('sync');
+  two.ok('return', String(card), ...WORDS);
+  built(two, 'shuts again.txt');
+  git(one.shop, 'pull', '-q', two.shop, 'main');
+  one.ok('sync');
+  assert.match(one.ok('revert', 'B1', '--why', 'the first one', ...WORDS), new RegExp(`card ${card} stays landed by a batch of two on \\S+ at [0-9a-f]{7}`));
+  assert.equal(one.card(card).column, two.card(card).column);
+}));
+
+test('on a board of one machine a dispatch stays one write, with its checkout made', withEnv(ON_TRIAL, (e) => {
+  const { machines: [one] } = workspaces(e, ['one']);
+  one.ok('init', 'sell shoes', '--local', ...WORDS);
+  one.ok('repo', 'add', 'shop', makeRepo(path.join(e.base, 'shop')));
+  one.ok('set', 'product', 'shop', ...WORDS);
+  const card = e.card('The door opens', '[see] it opens', [], { cwd: one.dir });
+  const before = one.writes();
+  const wt = wtOf(one.ok('dispatch', String(card)));
+  assert.equal(one.writes(), before + 1);
+  assert.equal(git(wt, 'rev-parse', '--abbrev-ref', 'HEAD'), one.json('show', 'B1').branch);
 }));

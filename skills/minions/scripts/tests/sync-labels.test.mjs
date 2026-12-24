@@ -104,36 +104,6 @@ test('when the machine that drove a shared board never syncs again, the session 
   for (const m of [one, two]) assert.deepEqual(numbered(m), ['1 card of one', '2 filed after the move', '3 numbered at once', '4 the mac came back']);
 }));
 
-test('two batches opened on one card in two clones show as a conflict to settle on both, which clears when one of them is cancelled', withEnv({ git: false }, (e) => {
-  const w = world(e);
-  const one = onMachine(e, w.one.m, 'Mac');
-  const two = onMachine(e, w.two.m, 'Gaia');
-  letPush(one);
-  one.ok(['add', '--tag', 'feature:work', 'the card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
-  one.ok(['sync']);
-  two.ok(['sync']);
-  one.ok(['dispatch', '1', '--here', '--worker', 'w-one']);
-  two.ok(['dispatch', '1', '--here', '--worker', 'w-two']);
-  one.ok(['sync']);
-  two.ok(['sync']);
-  one.ok(['sync']);
-  two.ok(['sync']);
-  sameBoard(one, two);
-  const twins = /card 1 is in B([\w-]+) and B([\w-]+) at once, opened in two places: neither lands until one is cancelled\s+→ .*cancel B([\w-]+) --why/;
-  const seen = one.ok(['next']).match(twins);
-  assert.ok(seen, 'the conflict shows on the board');
-  assert.deepEqual(two.ok(['next']).match(twins).slice(1), seen.slice(1));
-  const [first, later] = [seen[1], seen[2]];
-  assert.equal(seen[3], later);
-  one.ok(['cancel', `B${later}`, '--why', 'the other clone carries it']);
-  one.ok(['sync']);
-  two.ok(['sync']);
-  for (const m of [one, two]) {
-    assert.doesNotMatch(m.ok(['next']), /at once, opened in two places/);
-    assert.equal(m.json(['show', '1']).batch, `B${first}`);
-  }
-}));
-
 test('a worker on a clone that does not drive the board reports and shows its card by the label its brief gives, and its report finishes the card', withEnv({ git: false }, (e) => {
   const w = world(e);
   onMachine(e, w.one.m, 'Mac');

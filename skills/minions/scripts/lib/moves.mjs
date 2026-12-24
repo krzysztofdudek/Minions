@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { earlierText, renameMove } from './rewording.mjs';
-import { byRank, isProposal, twinText, twinToCancel, staleDocumentText } from './state.mjs';
+import { byRank, isProposal, secondText, staleDocumentText } from './state.mjs';
 import { changesProduct, isMatter, filedMatter, matterRule, ideaStep } from './door.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { splitId } from './ids.mjs';
@@ -10,6 +10,7 @@ import { pidAlive, cut, plural, personAt, quote } from './util.mjs';
 import { notRunOf, notRunReason } from './runs.mjs';
 import { pickKey } from './agents.mjs';
 import { commitInfo, uncommittedPaths, revParse } from './git.mjs';
+import { isUnmade } from './unmade.mjs';
 import { reviewStalled, engineStarts } from './engine.mjs';
 import { landsAfter, turnText } from './turns.mjs';
 import { isCardWait } from './waits.mjs';
@@ -202,7 +203,7 @@ function checkoutSeen(b, dir) {
 
 // a batch whose checkout and branch were both removed under it, as a tidy-up of merged worktrees does: nothing is left to report, finish or take over, and only cancel moves it
 export function workGone(ctx, batch) {
-  if (batch.here || !batch.worktree || fs.existsSync(batch.worktree) || ctx.awayBatch(batch)) return false;
+  if (batch.here || !batch.worktree || fs.existsSync(batch.worktree) || ctx.awayBatch(batch) || isUnmade(ctx, batch)) return false;
   if (!batch.branch) return true;
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   return !!repoDir && !revParse(repoDir, `refs/heads/${batch.branch}`);
@@ -504,7 +505,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
   const numberer = b.numbering;
   const waiting = b.mode === 'shared' ? [...b.cards.values()].filter((c) => typeof c.no === 'string') : [];
   if (waiting.length && numberer && numberer.writer === writerId(ctx.root)) add(`card${waiting.length > 1 ? 's' : ''} ${waiting.map((c) => c.no).join(' ')} filed in another clone wait${waiting.length > 1 ? '' : 's'} for a number`, `${m} renumber`, { engine: true });
-  for (const t of b.twinBatches()) add(twinText(t), `${m} cancel B${twinToCancel(t).no} --why "…"`, { engine: false });
+  for (const t of b.secondBatches()) add(secondText(t), `${m} cancel B${t.open.at(-1).no} --why "…"`, { engine: false });
   if (b.dups.length) add(`${b.dups.length} duplicate number${b.dups.length > 1 ? 's' : ''} from two writers`, `${m} renumber`, { engine: false });
   if (engineOn) return moves.filter((x) => !x.engine);
   return moves;
