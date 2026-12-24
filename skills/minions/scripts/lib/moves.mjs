@@ -103,13 +103,13 @@ export function backReason(b, batch) {
   if (f.kind === 'red') return `landing check red (${f.ran?.label})`;
   if (f.kind === 'tests') return `${f.detail}${f.run ? ` (${f.ran?.label})` : ''}`;
   if (f.kind === 'guard') return `a standing probe turned red (${f.ran?.label})`;
-  if (f.kind === 'conflict') return `conflict with ${b.deliversPr(batch.repo ?? null) ? `${b.config.get('deliver.remote')}/${b.branchOf(batch.repo ?? null)}` : b.branchOf(batch.repo ?? null)}${f.detail ? ` in ${f.detail}` : ''}`;
+  if (f.kind === 'conflict') return `conflict with ${b.landsAtRemote(batch.repo ?? null) ? `${b.config.get('deliver.remote')}/${b.branchOf(batch.repo ?? null)}` : b.branchOf(batch.repo ?? null)}${f.detail ? ` in ${f.detail}` : ''}`;
   if (f.kind === 'probe') return `${f.detail ?? 'a probe'} still fails${f.run ? ` (${f.ran?.label})` : ''}`;
   if (f.kind === 'changes') return `${f.v?.label} asked for changes`;
   if (f.kind === 'closed') return `its pull request was closed: ${f.detail}`;
   if (f.kind === 'ruling') return f.detail;
   if (f.kind === 'criteria' || f.kind === 'wording' || f.kind === 'readagain') return f.detail;
-  if (f.kind === 'below') return f.detail;
+  if (f.kind === 'below' || f.kind === 'foreign') return f.detail;
   if (f.kind === 'left') return f.detail;
   if (f.kind === 'question') {
     const w = b.answerWait(batch);
@@ -414,7 +414,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
     else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: b.config.get('land.auto') && !b.deliversPr(x.repo ?? null) });
   }
   for (const x of b.batches.values()) {
-    if (x.state === 'landed' && x.reverting) add(`B${x.no}'s revert waits for its pull request on ${x.reverting.branch}; its cards stay landed until the target holds it`, `${m} revert B${x.no}`, { engine: false });
+    if (x.state === 'landed' && x.reverting && !x.reverting.branch) add(`the push of B${x.no}'s revert got no answer, so nobody knows yet whether it went in`, `${m} revert B${x.no}`, { engine: false });
+    else if (x.state === 'landed' && x.reverting) add(`B${x.no}'s revert waits for its pull request on ${x.reverting.branch}; its cards stay landed until the target holds it`, `${m} revert B${x.no}`, { engine: false });
   }
   // what only the lead decides, the same matters the watch sends to its thread: a thing of 7.3 with its own moves, the rest as the watch says it; a wait other than a card's is told by its own move above
   for (const t of consoleThings(ctx)) {
@@ -475,7 +476,14 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const tags = [...new Set([...h.card.tags, ...h.tags])];
     add(`card ${h.card.no} holds card${h.held.length > 1 ? 's' : ''} ${h.held.map((c) => c.no).join(' ')} under the engine's tags, while it is outside them: the engine takes neither`, `${m} edit ${h.card.no} --tag ${tags.join(' --tag ')}${h.card.accepted ? ' --words "<the owner\'s exact words>"' : ''}`, { owner: !!h.card.accepted, engine: false });
   }
-  const offered = offeredProposals(ctx);
+  const all = offeredProposals(ctx);
+  const kept = all.filter((x) => ctx.keepsHere(x.cards));
+  for (const repo of new Set(kept.map((x) => b.repoKey(x.repo)))) {
+    const nos = kept.filter((x) => b.repoKey(x.repo) === repo).flatMap((x) => x.cards.map((c) => c.no));
+    const name = repo || b.product;
+    add(`card${nos.length > 1 ? 's' : ''} ${nos.slice(0, 6).join(' ')}${nos.length > 6 ? ' …' : ''} stay${nos.length > 1 ? '' : 's'} in Ready: ${name} keeps its landings on one machine (deliver local), and the machines of this board share their code; the owner says whether work goes straight onto the branch of the remote (push) or through pull requests (pr)`, `${m} set deliver.${name} <push or pr> --words "…"`, { owner: true, engine: false });
+  }
+  const offered = all.filter((x) => !kept.includes(x));
   for (const p of offered.filter((x) => !ctx.noCheckout(x.repo) && ctx.lacks(x.cards).length)) {
     const nos = p.cards.map((c) => c.no).join(' ');
     const lack = ctx.lacks(p.cards);
