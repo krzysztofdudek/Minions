@@ -1,0 +1,129 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { script, withEnv } from '../board.mjs';
+import { libCtx, settle, setup, tick } from '../engine-kit.mjs';
+import { card } from '../engine-tree-kit.mjs';
+import { bareRemote } from '../push-kit.mjs';
+import { watchEvents } from '../../lib/watch.mjs';
+import { forgetProcessCaches } from '../../lib/util.mjs';
+import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
+import { ask, leadHub, watch } from '../Watch kit.mjs';
+
+const FORMS = [['entries of the past', {}], ['what stands now', ON_TRIAL]];
+
+for (const [form, on] of FORMS) {
+  test(`next gives the lead each answer whole, as many as fit, and none counts as heard before it was given, on a board that holds ${form}`, withEnv(on, (e) => {
+    e.board('g');
+    const lead = (...args) => e.ok(args, { env: { T3CODE_THREAD_ID: 'thread-lead' } });
+    const answers = Array.from({ length: 6 }, (_, i) => `Paint it ${'with care '.repeat(i ? 150 : 600)}and leave the hinges, said ${i + 1}`);
+    for (const [i, words] of answers.entries()) {
+      e.ok(ask('door'));
+      e.ok(['answer', `Q${i + 1}`, words, ...WORDS]);
+    }
+    e.ok(['watch', 'thread', 'thread-lead']);
+    const saidIn = (text) => [...text.matchAll(/hinges, said (\d)/g)].map((m) => Number(m[1]));
+    const elsewhere = e.ok(['next']);
+    assert.match(elsewhere, /was answered, and the lead has not taken the answer: .* · 6 questions/);
+    const first = lead('next');
+    assert.deepEqual(saidIn(first), [1], 'one that is longer than all the room is given whole all the same');
+    assert.match(first, /^5 more answers wait to be heard \(Q2 Q3 Q4 Q5 Q6\): the next minions next gives what fits of them$/m);
+    assert.match(lead('show', 'Q6'), /hinges, said 6/, 'what did not fit is there to read');
+    const second = JSON.parse(lead('next', '--json'));
+    assert.deepEqual([saidIn(second.answers.join('\n')), second.answers_left], [[2, 3], ['Q4', 'Q5', 'Q6']]);
+    assert.deepEqual([saidIn(lead('next')), saidIn(lead('next'))], [[4, 5], [6]]);
+    assert.doesNotMatch(lead('next'), /answered/);
+  }));
+}
+
+test('a question, an idea and a tick that stopped waiting and wait again are told once more, and a thing that waited all the time is not', withEnv(ON_TRIAL, async (e) => {
+  e.board('g');
+  e.ok(['watch', 'thread', 'thread-lead']);
+  e.ok(['tag', 'feature:house', '--title', 'The house', ...WORDS]);
+  const files = (title, ...flags) => e.ok(['add', title, '--result', 'record', '--c', '[see] ok', '--plain', `${title}.`, ...flags]).match(/^(\d+) /m)[1];
+  const [walls, floor, shed] = ['Paint the walls', 'Oil the floor', 'Clear the shed'].map((title) => files(title, ...WORDS));
+  const idea = files('Mend the step', '--tag', 'feature:house');
+  const fair = files('Hold the fair', ...WORDS, '--c', '[owner] he likes the shelf');
+  e.ok(['done', fair, '--note', 'it was held', ...WORDS]);
+  e.ok(ask('door', '--blocks', walls));
+  e.ok(['ask', 'Which key opens the gate?', '--to', 'lead', '--blocks', walls]);
+  e.ok(ask('roof', '--blocks', `${walls},${floor}`));
+  e.ok(ask('lamp', '--blocks', shed));
+  const hub = leadHub(e, (line) => (line.startsWith(`owner · ${idea} `) ? 'step' : line.includes(`card ${fair} waits for the owner's tick`) ? 'shelf' : null));
+  const tell = async () => {
+    const [seen, sent] = await Promise.all([watch(e), hub()]);
+    const named = seen.map((x) => (x.includes(`card ${fair} waits for the owner's tick`) ? 'shelf' : x)).sort();
+    assert.deepEqual(named, sent, 'the watch and the hub tell the same');
+    return named;
+  };
+  const after = async (...acts) => {
+    for (const act of acts) {
+      e.clock.shift(5000);
+      e.ok(act);
+    }
+    return tell();
+  };
+  assert.deepEqual(await tell(), ['door', 'gate', 'lamp', 'roof', 'shelf', 'step']);
+  assert.deepEqual(await after(['drop', walls, '--why', 'no walls', ...WORDS], ['reopen', walls, '--why', 'they stand', ...WORDS]), ['door', 'gate'], 'the floor kept the third question waiting');
+  assert.deepEqual(await after(['tag', 'feature:house', '--park', ...WORDS], ['tag', 'feature:house', '--unpark', ...WORDS]), ['step']);
+  assert.deepEqual(await after(['later', 'Q4', '--until', '2099-01-01', ...WORDS], ['later', 'Q4', '--back', ...WORDS]), ['lamp']);
+  assert.deepEqual(await after([...ask('door', '--blocks', fair)], ['withdraw', 'Q5', '--why', 'not yet', ...WORDS]), ['shelf']);
+  assert.deepEqual(await after(['edit', walls, '--why', 'guests see them']), []);
+}));
+
+test('a machine that slept while another one dropped a card and brought it back tells the question about it once more', withEnv(ON_TRIAL, async (e) => {
+  let walls;
+  const { machines: [one, two] } = sharedBoard(e, ['one', 'two'], (m) => {
+    walls = String(m.files('Paint the walls'));
+    m.ok(...ask('door', '--blocks', walls));
+    m.ok(...ask('lamp'));
+  });
+  assert.deepEqual(await watch(e, two.dir), ['door', 'lamp']);
+  one.goesAway();
+  e.clock.shift(60000);
+  one.ok('drop', walls, '--why', 'no walls', ...WORDS);
+  e.clock.shift(60000);
+  one.ok('reopen', walls, '--why', 'they stand', ...WORDS);
+  e.clock.shift(60000);
+  one.ok('edit', walls, '--why', 'guests see them');
+  assert.deepEqual(await watch(e, one.dir), ['door', 'lamp'], 'it tells them for the first time');
+  one.comesBack();
+  one.ok('sync');
+  assert.deepEqual(await Promise.all([watch(e, two.dir), watch(e, one.dir)]), [['door'], []], 'acts written anew on the newest record give the same moment');
+}));
+
+// lands one more piece of work, with one round of the engine after it; the keys of what stands of the delivery
+async function lands(e, title) {
+  e.clock.shift(60000);
+  card(e, title, '[see] it works', ['--area', 'a']);
+  tick(e);
+  await settle(e);
+  tick(e);
+  tick(e);
+  forgetProcessCaches();
+  return watchEvents(libCtx(e)).filter((x) => x.event === 'delivery').map((x) => x.key);
+}
+
+test('a CI that cannot be followed is one matter over any number of pushes, and another one once it could be followed in between', withEnv({ env: ON_TRIAL.env }, async (e) => {
+  setup(e);
+  bareRemote(e);
+  e.ok(['set', 'push.branch', 'next', ...WORDS]);
+  const reads = (name, code) => e.ok(['set', 'push.ci', script(e, name, code), ...WORDS]);
+  reads('gone.mjs', 'process.exit(127);');
+  const first = await lands(e, 'one');
+  assert.equal(first.length, 1);
+  assert.deepEqual(await lands(e, 'two'), first);
+  reads('green.mjs', "console.log(JSON.stringify({ state: 'passed' }));");
+  assert.deepEqual(await lands(e, 'three'), []);
+  reads('gone.mjs', 'process.exit(127);');
+  const again = await lands(e, 'four');
+  assert.equal(again.length, 1);
+  assert.notDeepEqual(again, first);
+}));
+
+test('a push that fails over several landings is one matter', withEnv({ env: ON_TRIAL.env }, async (e) => {
+  setup(e);
+  e.ok(['set', 'push.branch', 'next', ...WORDS]);
+  const first = await lands(e, 'one');
+  assert.equal(first.length, 1);
+  assert.deepEqual(await lands(e, 'two'), first);
+}));

@@ -128,12 +128,18 @@ function closed(b, c) {
 // a stop whose question went to the lead, and a batch the lead is to decide about, reach it once, as the decide event that names the command
 const askedLead = (b, c) => [...b.questions.values()].some((q) => q.to === 'lead' && q.card === c.id && q.n >= c.stuck.n);
 
+// since when a card is stuck: its worker stopped, or the card or a tag of it was brought back after that
+function stuckSince(b, c) {
+  const tags = c.tags.flatMap((t) => [t, ...b.tagAncestors(t)]).map((t) => b.series.get(t)).filter((s) => s?.state === 'open').map((s) => s.stateAt);
+  return [c.stuck.since ?? c.stuck.at, c.mark ? null : c.markAt, ...tags].filter(Boolean).sort().at(-1);
+}
+
 function stuckEvents(ctx, b) {
   const out = [];
   for (const c of b.cards.values()) {
     if (c.stuck?.state !== 'stuck' || closed(b, c) || askedLead(b, c)) continue;
     const batch = b.batches.get(c.stuck.batch);
-    out.push({ key: `stuck:card:${c.id}:${c.stuck.n}`, stands: `stuck:card:${c.id}:${c.stuck.batch}:${c.stuck.at}`, line: `card ${c.no} (${cut(c.title, 60)}): its worker${batch ? ` in B${batch.no}` : ''} reported it stuck${c.stuck.note ? `: ${cut(c.stuck.note, 160)}` : ''}`, cmd: ctx.cmd(`show ${c.no}`) });
+    out.push({ key: `stuck:card:${c.id}:${c.stuck.n}`, stands: `stuck:card:${c.id}:${c.stuck.batch}:${stuckSince(b, c)}`, line: `card ${c.no} (${cut(c.title, 60)}): its worker${batch ? ` in B${batch.no}` : ''} reported it stuck${c.stuck.note ? `: ${cut(c.stuck.note, 160)}` : ''}`, cmd: ctx.cmd(`show ${c.no}`) });
   }
   for (const x of staleBatches(b).filter((y) => !escalationWhy(ctx, b, y))) {
     out.push({ key: `stuck:stale:${x.id}`, stands: `stuck:stale:${x.id}:${staleSince(b, x)}`, line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) has had no agent, commit or event for ${b.config.get('stale')} min${x.state === 'back' ? `, since it came back: ${backReason(b, x)}` : ''}`, cmd: ctx.cmd(`show B${x.no}`) });

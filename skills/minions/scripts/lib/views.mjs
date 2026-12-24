@@ -1606,9 +1606,10 @@ export function writeUpItems(ctx) {
 const OFF_KEY = { question: 'q', merge: 'merge', task: 'task', change: 'change' };
 const offKey = (b, it) => `${b.prunings.has(it.ref) ? 'pruning' : OFF_KEY[it.kind]}:${it.ref}`;
 
-// What names a thing that waits for the owner for as long as it waits: the thing, since when, and the last time it was put off and came back by itself.
+// What names a thing that waits for the owner for as long as it waits: the thing, since when, the last time it was put off and came back by itself, and the last time
+// it was brought back after it had stopped waiting.
 // Another text of what goes out is no other thing that waits
-export const ownerStands = (b, it) => [it.kind, it.ref, it.kind === 'text' ? it.since : sinceOf(b, it), b.laters.get(offKey(b, it))?.at].filter(Boolean).join(':');
+export const ownerStands = (b, it) => [it.kind, it.ref, it.kind === 'text' ? it.since : sinceOf(b, it), b.laters.get(offKey(b, it))?.at, b.waits.get(bearerOf(b, it))?.again].filter(Boolean).join(':');
 
 // everything that waits for the owner, in the form another program reads: what he is shown of each thing and the print of it, the most important first,
 // then what he put off

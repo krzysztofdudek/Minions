@@ -4037,6 +4037,9 @@ function keepPlanned(card, set, work) {
   if (card.planned || Object.keys(planned).length) card.planned = Object.keys(planned).length ? planned : null;
 }
 
+// the same stop of a card, reported again with the rest of its batch
+const stuckBefore = (c, batch, r) => (c.stuck?.batch === batch.id && c.stuck.note === (r?.note ?? null) ? c.stuck : null);
+
 const HANDLERS = {
   init(b, e) {
     b.init = { target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, standing: e.standing === true, at: e.at, n: e.n };
@@ -4057,8 +4060,13 @@ const HANDLERS = {
   tag(b, e) {
     const s = b.series.get(e.tag) ?? { tag: e.tag, title: null, criteria: [], state: 'open', ticks: new Set(), declared: false, n: e.n, at: e.at };
     if (e.title != null) s.title = e.title;
-    if (Array.isArray(e.criteria)) s.criteria = e.criteria;
+    if (Array.isArray(e.criteria)) {
+      const owed = about.tagOwes(s);
+      s.criteria = e.criteria;
+      if (!owed && about.tagOwes(s)) s.owedAt = e.at;
+    }
     if (e.state) {
+      if (s.state === 'closed' && e.state !== 'closed') s.reopened = e.at;
       if (e.state !== s.state) s.stateAt = e.at;
       // who put it away first stays, until the owner says it with his words; giving it a title says nothing of where it stands
       if (e.state === 'parked' && (e.state !== s.state || (e.by === 'owner' && !e.declare))) s.parkedBy = e.by;
@@ -4708,14 +4716,14 @@ const HANDLERS = {
       const c = b.cards.get(id);
       if (r && r.state === 'stuck' && waits.has(id)) {
         keep.push(id);
-        if (c) c.stuck = { note: r.note ?? null, state: 'stuck', batch: batch.id, n: e.n, at: e.at, waits: true };
+        if (c) c.stuck = { note: r.note ?? null, state: 'stuck', batch: batch.id, n: e.n, at: e.at, since: stuckBefore(c, batch, r)?.since ?? e.at, waits: true };
       } else if (r && r.state === 'done') {
         keep.push(id);
         if (c?.stuck?.waits) c.stuck = null;
         if (c) c.proof = r.proof ?? c.proof;
       } else if (c) {
         const lost = r?.reproduced === false;
-        c.stuck = { note: r?.note ?? (r ? null : 'missing from the report'), state: r?.state ?? 'missing', batch: batch.id, n: e.n, at: e.at, ...(lands.has(id) ? { lands: true } : {}), ...(lost ? { unreproduced: true, ...(e.met?.[id] ? { met: e.met[id] } : {}) } : {}) };
+        c.stuck = { note: r?.note ?? (r ? null : 'missing from the report'), state: r?.state ?? 'missing', batch: batch.id, n: e.n, at: e.at, since: stuckBefore(c, batch, r)?.since ?? e.at, ...(lands.has(id) ? { lands: true } : {}), ...(lost ? { unreproduced: true, ...(e.met?.[id] ? { met: e.met[id] } : {}) } : {}) };
         if (lost) c.unreproduced = { note: r.note ?? null, batch: batch.id, n: e.n };
       }
     }
@@ -5208,7 +5216,7 @@ const HANDLERS = {
   ci(b, e) {
     const before = b.cis.get(b.repoKey(e.repo));
     // a red run is a run of its commit; what cannot be followed stays so over any number of commits
-    const stands = before?.state === e.state && before.said === (e.said ?? null) && (e.state === 'blind' || before.commit === e.commit);
+    const stands = before?.state === e.state && (e.state === 'blind' ? before.said === (e.said ?? null) : before.commit === e.commit);
     b.cis.set(b.repoKey(e.repo), { commit: e.commit, branch: e.branch, state: e.state, said: e.said ?? null, tests: e.tests ?? [], card: e.card ?? null, since: stands ? before.since ?? before.at : e.at, at: e.at, n: e.n });
   },
   'batch.retry'(b, e) {

@@ -2,14 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { PATIENCE, SCRIPT, commitFile, git, makeRepo, track, withEnv } from '../board.mjs';
+import { PATIENCE, SCRIPT, commitFile, git, makeRepo, withEnv } from '../board.mjs';
 import { cloneRepo } from '../helpers.mjs';
 import { forgetProcessCaches, pidAlive } from '../../lib/util.mjs';
-import { LEAD_SEND, makeLeadSender } from '../../lib/leadthread.mjs';
 import { engineCtx, engineLoop, engineTick } from '../../lib/engine.mjs';
 import { HEAD, runner } from '../engine-kit.mjs';
 import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
+import { ask, leadHub, watch } from '../Watch kit.mjs';
 
 // a worker that writes down each of its turns, stops on a question in the first one and ends the others without a report
 const ASKS_ONCE = `${HEAD}const inCode = fs.existsSync('stock.txt');
@@ -131,30 +130,12 @@ test('an engine stopped in the middle of a round leaves the rest to the next one
   assert.equal(new Set(started()).size, 3, 'one worker for each card');
 }));
 
-// what a watch started now tells: the words that name its new things, or nothing when it ends with none
-function watch(e, dir) {
-  const child = track(spawn(process.execPath, [SCRIPT, 'watch', '--for', '0.01', '--json'], { cwd: dir, env: e.env(), stdio: ['ignore', 'pipe', 'inherit'] }));
-  let out = '';
-  child.stdout.on('data', (d) => { out += d; });
-  return new Promise((resolve) => child.once('close', () => resolve(JSON.parse(out).new.map((x) => x.line.match(/the (door|gate|roof|step|lamp)/)?.[1] ?? x.line).sort())));
-}
-
-const ask = (what) => ['ask', '--scope', 'once', `Which colour is the ${what}?`, '--context', 'It is not said.', '--option', 'red => it is seen', '--option', 'grey => it is quiet', '--recommend', '1', '--because', 'guests look for it', '--nothing-waits'];
-
 test('a watch and the lead thread each tell once what stands after a break, and nothing that ended meanwhile; what ended and came back is told again', withEnv(ON_TRIAL, async (e) => {
   e.board('g');
   e.ok(['watch', 'thread', 'thread-lead']);
-  const sends = [];
-  let at = 0;
   let idea;
-  // a hub started anew each time, so that it knows only what is written down
-  const hub = async () => {
-    const before = sends.length;
-    at += 2 * 60 * LEAD_SEND.idleLookMs;
-    await makeLeadSender({ env: e.env(), send: async (env, thread, message) => (sends.push(message), { ok: true, said: '' }), now: () => at }).pass([e.dir]);
-    // among several things an idea is named by its number alone
-    return sends.slice(before).flatMap((m) => m.split('\n')).map((l) => (l.startsWith(`owner · ${idea} `) ? 'step' : l.match(/^owner · .*the (door|gate|roof|lamp)/)?.[1])).filter(Boolean).sort();
-  };
+  // among several things an idea is named by its number alone
+  const hub = leadHub(e, (line) => (line.startsWith(`owner · ${idea} `) ? 'step' : null));
   for (const what of ['door', 'gate', 'roof']) e.ok(ask(what));
   idea = e.ok(['add', 'Mend the step', '--result', 'record', '--c', '[see] ok', '--plain', 'Nobody trips over the step.']).match(/^(\d+) /m)[1];
   e.ok(['withdraw', 'Q2', '--why', 'there is no gate', ...WORDS]);

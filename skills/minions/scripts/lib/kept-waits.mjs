@@ -1,12 +1,16 @@
 import { bearerOf, questionItem, sinceOf, waitOf } from './shown.mjs';
 import { openItems } from './owed.mjs';
 import { splitId } from './ids.mjs';
-import { keepDone } from './about.mjs';
+import { keepDone, waiting as atWork } from './about.mjs';
+import { heldRests } from './matters.mjs';
 import { ownTasks, ownerChanges, ownerIdeas, shownLooks } from './views.mjs';
 
 // What a board that holds only what stands keeps with each thing that waits for a person: which kind of request it is, since when, and the title of the lead's thread
 // that asked. The act that begins the waiting writes it, so a lead who takes the board over later does not become the one who asked. An answer adds what the person was
 // shown, with its print, because the thing itself may read otherwise a moment later.
+//
+// What waited, stopped and waits again says since when it does (again), so whoever was told of it before is told once more, whatever else about it reads as it did. The
+// act that brings it back writes that. A question stays on the board while the cards it holds are away, so its block says that it rests.
 
 // each thing that waits, put off or not, by the id of what the block lies on: a pull request lies on the first card of its batch
 function waiting(b) {
@@ -37,13 +41,63 @@ function unseenHere(b, id, { kind }) {
   return kind === 'merge' && !card.landed && !!card.batch && !b.batches.has(card.batch);
 }
 
-// what comes back unchanged is a new request, so it says anew since when it waits and who asked
-function keepWaits(b, asks) {
+// a question that is on the board and waits for nobody: what it holds is dropped, parked or done
+const rests = (b, q) => !q.answer && (q.to === 'lead' ? heldRests(b, q) : !b.awaitsAnswer(q));
+
+// What comes back unchanged is a new request, so it says anew since when it waits and who asked. back: the acts end with one that may bring things back, and these are the
+// ids of what was put off before it
+function keepWaits(b, asks, back = null) {
   const items = waiting(b);
   for (const [id, had] of [...b.waits]) if (!items.has(id) && !unseenHere(b, id, had)) b.waits.delete(id);
   for (const [id, { kind, since }] of items) {
     const had = b.waits.get(id);
-    if (had?.kind !== kind || had.since !== since) b.waits.set(id, { kind, since, asks });
+    const known = had?.kind === kind;
+    const q = kind === 'question' ? b.questions.get(id) : null;
+    if (known && q?.answer) continue;
+    const rest = !!q && rests(b, q);
+    const cameBack = known ? (had.rests && !rest) || (back?.has(id) && !putOff(b).has(id)) : !q && !!back && since < b.at;
+    const again = cameBack ? b.at : known ? had.again : undefined;
+    const same = known && had.since === since;
+    if (same && had.again === again && !!had.rests === rest) continue;
+    b.waits.set(id, { ...(same ? had : { kind, since, asks }), again, rests: rest || undefined });
+  }
+}
+
+// what a person put off and has not come back yet, by the id of what its block lies on
+function putOff(b) {
+  const out = new Set();
+  for (const key of b.laters.keys()) {
+    if (!b.laterOf(key)) continue;
+    const [kind, ref] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+    if (kind !== 'merge') out.add(ref);
+    else if (b.batches.has(ref)) out.add(bearerOf(b, { kind, ref }));
+  }
+  return out;
+}
+
+// the acts that can bring back what waited before
+const BACK = {
+  'card.mark': (e) => e.state === 'open',
+  'card.edit': (e) => 'tags' in e.set,
+  'card.return': () => true,
+  'batch.revert': () => true,
+  tag: (e) => !!e.state && e.state !== 'parked',
+  later: (e) => !!e.back,
+};
+
+// A tick waits for whoever leads the board to ask him for it, but not while he is asked, nor while a card filed for what he said is missing is at work. The end of either is
+// kept with the card or the tag, because the question and the card leave the board.
+function keepAsked(b) {
+  const keep = (thing, at) => {
+    if (at && thing?.criteria?.some((c) => c.by === 'owner') && !(thing.askedUntil >= at)) thing.askedUntil = at;
+  };
+  for (const q of b.questions.values()) {
+    if (q.to === 'owner' && q.waits !== 'option') keep(q.series ? b.series.get(q.series) : b.cards.get(q.card), q.answer?.at ?? q.withdrawn?.at);
+  }
+  for (const c of b.cards.values()) {
+    if (!c.tickAfter || atWork(c)) continue;
+    const [kind, ref] = [c.tickAfter.slice(0, c.tickAfter.indexOf(':')), c.tickAfter.slice(c.tickAfter.indexOf(':') + 1)];
+    keep((kind === 'tag' ? b.series : b.cards).get(ref), c.landed?.at ?? c.done?.at ?? c.markAt);
   }
 }
 
@@ -91,17 +145,32 @@ function keepLeadThread(b, e, asks) {
 // the board taken further by these acts, with what waits on it as it stands after them; asks: the title of the thread that leads the board at this moment, or null
 export function goOnWaiting(b, events, asks) {
   let from = 0;
+  let back = null;
   for (const [i, e] of events.entries()) {
-    if (!ANSWERS[e.do]) continue;
-    b.more(events.slice(from, i));
-    keepWaits(b, asks);
-    keepShown(b, e);
+    const answers = !!ANSWERS[e.do];
+    const brings = !!BACK[e.do]?.(e);
+    if (!answers && !brings) continue;
+    if (answers || i > from) {
+      b.more(events.slice(from, i));
+      keepWaits(b, asks);
+    }
+    if (answers) keepShown(b, e);
     from = i;
+    if (!brings) continue;
+    const off = putOff(b);
+    if (i === events.length - 1) {
+      back = off;
+      break;
+    }
+    b.more([e]);
+    keepWaits(b, asks, off);
+    from = i + 1;
   }
   b.more(events.slice(from));
   keepLeadThread(b, events.at(-1), asks);
   keepDone(b);
-  keepWaits(b, asks);
+  keepAsked(b);
+  keepWaits(b, asks, back);
   keepSaid(b);
   keepOutcomes(b);
   return b.reused();

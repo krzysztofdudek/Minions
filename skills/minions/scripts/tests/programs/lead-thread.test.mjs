@@ -113,8 +113,10 @@ test('naming a lead thread sends it no message for anything that waited before, 
   assert.match(hub.sends[0].message, /Which font should the invoice use\?/);
   assert.doesNotMatch(hub.sends[0].message, /Which colour|Which paper/);
   const fromLead = () => e.ok(['next'], { env: { T3CODE_THREAD_ID: 'thread-lead' } });
-  assert.match(fromLead(), /the lead has not taken the answer/, 'nobody but the lead hears it for the lead');
-  assert.doesNotMatch(fromLead(), /the lead has not taken the answer/, 'the lead has heard it once next showed it there');
+  const told = fromLead();
+  assert.match(told, /^Q2 was answered, and here is the answer whole, so the lead has heard it:\nQ2 "Which paper should the invoice use\?" answered by the owner at /m, 'nobody but the lead hears it for the lead');
+  assert.doesNotMatch(told, /has not taken the answer/);
+  assert.doesNotMatch(fromLead(), /Q2 /, 'the lead has heard it once next showed it there');
 }));
 
 test('a thread named while a message is on its way to the one before it hears only what comes from then on', withEnv({}, async (e) => {

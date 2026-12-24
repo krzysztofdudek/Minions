@@ -21,6 +21,12 @@ function finished(b, c) {
   return !!(c.landed || c.done || c.mark) || ['done', 'delivered', 'dropped', 'parked'].includes(b.column(c));
 }
 
+// every card that a question to the lead holds ended or was put away, as every machine of a shared board can tell; one that was asked about finished cards never rests
+export function heldRests(b, q) {
+  const cards = cardsHeld(b, q);
+  return cards.length > 0 && !q.finished && cards.every((c) => c.over || c.landed || c.done || c.mark || b.seriesParked(c));
+}
+
 // a question an agent put to the lead waits while it is open and something it holds is still open
 function stuckWaits(b, q) {
   if (!q || !b.awaitsAnswer(q)) return false;
@@ -35,7 +41,7 @@ function stuckMatters(ctx, b) {
     const card = b.cards.get(q.card ?? q.blocks[0]) ?? null;
     const batch = card?.stuck ? b.batches.get(card.stuck.batch) : card ? b.batchOf(card) : null;
     const who = batch ? `worker ${batch.worker} of B${batch.no}${card ? ` stopped on card ${card.no}` : ''}` : card ? `card ${card.no}` : 'an agent';
-    out.push({ kind: 'stuck', key: `stuck:${q.id}`, ref: q.id, cards: card ? [card] : [], line: `Q${q.no} to the lead, from ${who}: "${cut(q.text, 200)}"`, cmd: ctx.cmd(answerArgs(b, q, { text: '<your answer>' })) });
+    out.push({ kind: 'stuck', key: `stuck:${q.id}`, stands: `stuck:${q.id}:${b.waits.get(q.id)?.again ?? ''}`, ref: q.id, cards: card ? [card] : [], line: `Q${q.no} to the lead, from ${who}: "${cut(q.text, 200)}"`, cmd: ctx.cmd(answerArgs(b, q, { text: '<your answer>' })) });
   }
   return out;
 }
@@ -67,7 +73,7 @@ function escalatedMatters(ctx, b) {
     const cards = b.cardsOf(x.active);
     const dispute = unanswered(b, x)?.key;
     const byHand = !dispute && x.state !== 'reported' && handHolder(b, x) && staleByHand(b, x);
-    const stands = ['escalated', x.id, x.takeovers.length, x.reports.length, x.backs, dispute ?? (byHand ? staleSince(b, x) : '')].join(':');
+    const stands = ['escalated', x.id, x.takeovers.length, x.reports.length, x.backs, x.tally.workers.length, dispute ?? (byHand ? staleSince(b, x) : '')].join(':');
     if (workGone(ctx, x)) {
       out.push({ kind: 'escalated', key: `escalated:${x.id}:${x.takeovers.length}`, stands, ref: x.id, cards, line: `B${x.no} (cards ${cards.map((c) => c.no).join(' ')}) gets no worker until you decide, and ${workGoneText(x)}: no worker can take it over; cancel it, and its cards go back to Ready`, cmd: workGoneMove(ctx, x) });
       continue;
@@ -105,15 +111,23 @@ function thingLine(t) {
   return t.line;
 }
 
-// a tick is waited for since the last thing it is about was finished, conflict markers since the batch came back
-function thingStands(t) {
-  const over = t.kind === 'tick' ? t.about.flatMap((c) => [c.landed?.at, c.done?.at]).filter(Boolean).sort().at(-1) : t.batch?.lastBack.at;
-  return [t.key, t.answer?.answer.id, over, t.cards.map((c) => c.id).join(',')].map((x) => x ?? '').join(':');
+const latest = (...at) => at.filter(Boolean).sort().at(-1) ?? '';
+const finishedAt = (c) => latest(c.landed?.at, c.done?.at);
+
+// Since when a tick waits: the last card it is about was finished, or dropped where it never was; its card or its tag came back; what was asked of the tag came anew; or he
+// stopped being asked
+function tickSince(b, t) {
+  if (!t.tag) return latest(finishedAt(t.cards[0]), t.cards[0].mark ? null : t.cards[0].markAt, t.cards[0].askedUntil);
+  const s = b.series.get(t.tag);
+  return latest(...b.tagCards(t.tag).map((c) => finishedAt(c) || (c.mark === 'dropped' ? c.markAt : null)), ...[s, ...b.tagAncestors(t.tag).map((x) => b.series.get(x))].map((x) => x?.reopened), s.owedAt, s.askedUntil);
 }
+
+// conflict markers stand since the batch came back; of cards with no reference and of a missing checkout nothing says since when
+const thingStands = (b, t) => (t.kind === 'tick' ? `${t.key}:${tickSince(b, t)}` : t.kind === 'markers' ? `${t.key}:${t.batch.lastBack.at}` : t.key);
 
 function thingMatters(ctx, b) {
   return consoleThings(ctx).map((t) => ({
-    kind: t.kind, key: `${t.key}:${t.answer?.answer.n ?? 0}:${t.cards.map((c) => c.no).join(',')}`, stands: thingStands(t), ref: t.ref, cards: t.cards, line: thingLine(t), cmd: thingCmd(ctx, b, t),
+    kind: t.kind, key: `${t.key}:${t.answer?.answer.n ?? 0}:${t.cards.map((c) => c.no).join(',')}`, stands: thingStands(b, t), ref: t.ref, cards: t.cards, line: thingLine(t), cmd: thingCmd(ctx, b, t),
   }));
 }
 
@@ -148,7 +162,7 @@ function redMatters(ctx, b) {
   return unfiledReds(b).flatMap((x) => {
     const red = `check ${x.check} is red on ${b.branchOf(x.repo) ?? 'the target'}${x.run.commit ? ` at ${short(x.run.commit)}` : ''} (${runName(x.run)})`;
     const lastGreen = (b.lasts.greens.get(resultKey(x.check)) ?? []).find((r) => b.sameRepo(r.repo, x.repo) && b.isVerdict(r, x.check));
-    const matter = (which, names, cmd, line) => ({ kind: 'red', key: `red${which}:${x.check}:${b.repoKey(x.repo)}:${names.join(',')}`, stands: `red${which}:${x.check}:${b.repoKey(x.repo)}:${lastGreen?.id ?? ''}:${names.join(',')}`, ref: x.run.id, cards: [], cmd, line: `${red} and ${line}` });
+    const matter = (which, names, cmd, line) => ({ kind: 'red', key: `red${which}:${x.check}:${b.repoKey(x.repo)}:${names.join(',')}`, stands: `red${which}:${x.check}:${b.repoKey(x.repo)}:${lastGreen?.id ?? ''}:${names.toSorted().join(',')}`, ref: x.run.id, cards: [], cmd, line: `${red} and ${line}` });
     return [
       ...(x.names.length ? [matter('', x.names, nameCheckCmd(ctx, x.check), unfiledText(x.names, x.check))] : []),
       ...(x.owed.length ? [matter(':owed', x.owed, ctx.cmd(`run ${x.check}`), `no open defect holds ${x.owed.map((n) => resultText(n, x.check)).join(', ')}: its next run on the target files it`)] : []),

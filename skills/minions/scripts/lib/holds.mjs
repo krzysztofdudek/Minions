@@ -80,7 +80,7 @@ function budget(b) {
   if (!k) return null;
   const u = budgetUse(b)[k];
   return {
-    kind: 'budget', title: 'Daily budget used', stops: true, since: null, next: null, said: null,
+    kind: 'budget', title: 'Daily budget used', stands: [localDay(clockNow()), u.limit, b.cfgRaw[`budget.${k}.day`]?.at].filter(Boolean).join(':'), stops: true, since: null, next: null, said: null,
     line: () => `the daily budget of ${k} is used (${u.used} of ${u.limit} today): the engine starts no agent until tomorrow, or until budget.${k}.day is raised`,
     short: () => `the daily budget of ${k} is used`,
   };
@@ -88,7 +88,7 @@ function budget(b) {
 
 function runners(b) {
   return [...b.runnerFails.values()].map((f) => ({
-    kind: 'runner', title: 'A runner cannot start', stops: true, since: f.at, next: null, said: f.said, role: f.role,
+    kind: 'runner', title: 'A runner cannot start', stops: true, since: f.at, next: null, said: f.said, role: f.role, stands: `${f.role}:${f.since ?? f.at}`,
     line: (time) => `the ${f.role} runner could not start on ${b.label(f.ref)} at ${time(f.at, 'since')} ("${cut(f.said, 160)}"): the engine tries it again each round, and the wait ends once an agent of it starts or runner.${f.role} is changed`,
     short: (time) => `the ${f.role} runner could not start since ${time(f.at, 'since')}`,
   }));
