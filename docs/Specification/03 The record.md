@@ -235,7 +235,7 @@ A field the tool's list does not name is kept under `more` and told to whoever w
   - the question came from a remark on a pull request, and that pull request is open.
 
   An act that holds by now is nothing left to do, whoever did it: a card he wanted dropped was dropped later, a tag was ticked through another question. Neither is a tick that nobody waits for any more, because its criterion is gone or is not the owner's any more, its tag is closed, its card was sent back, or he was asked anew. The question goes with the act after which that is so, and nothing that happens later brings it back.
-  A card filed from an answer (`--from <Q>`) carries what was left to do from then on. The card keeps which tick was asked for, and that tick waits until the card has ended.
+  A card filed from an answer (`--from <Q>`) carries what was left to do from then on. Several cards may be filed from one answer. Each keeps which tick was asked for, and that tick waits until the last of them has ended.
   Whoever leads the board ends the third and the fourth by saying that nothing is left (`answer <Q> --pick none`, 7.2).
   Only the machine that has the batch sees whether a pull request is open. Any other machine leaves the question of a remark as it stands, until a card of it has landed with that batch.
   The thread that asked is the one to hear the answer. `clones.json` keeps the title of the lead's thread of each machine that has one. When no other machine has one, `next` tells the answer to whoever leads the board, and it is heard there.
