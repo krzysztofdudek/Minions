@@ -145,7 +145,7 @@ function placeInFiles(dir) {
       up = path.dirname(at);
       if (up === at) return null;
       // git goes no further up than the disk the folder is on
-      if (fs.statSync(up).dev !== fs.statSync(at).dev) return undefined;
+      if (fs.statSync(up).dev !== fs.statSync(at).dev) return null;
     }
   } catch {
     return undefined;

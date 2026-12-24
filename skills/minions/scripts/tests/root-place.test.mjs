@@ -130,12 +130,15 @@ test('init in a working copy whose main checkout has the board at the same place
   assert.ok(again.err.includes(`a record exists at ${path.join(root, '.minions')}`), again.err);
 }));
 
-test('a command finds its place with no start of git in a checkout and in a linked checkout, and with one where only git can tell', withEnv({ name: 'repo z ą' }, (e) => {
+test('a command finds its place with no start of git in a checkout, in a linked checkout and in a folder outside git, and with one where only git can tell', withEnv({ name: 'repo z ą' }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const linked = path.join(e.base, 'linked ż');
   git(e.dir, 'worktree', 'add', '-q', linked, '-b', 'side');
   fs.mkdirSync(path.join(e.dir, 'sub dir'));
-  for (const cwd of [e.dir, path.join(e.dir, 'sub dir'), linked]) {
+  const outside = path.join(e.base, 'outside git');
+  fs.mkdirSync(outside);
+  e.ok(['init', 'g', '--words', 'go'], { cwd: outside });
+  for (const cwd of [e.dir, path.join(e.dir, 'sub dir'), linked, outside]) {
     assert.deepEqual(lookups(e, cwd, ['list']), { together: 0, alone: 0 }, cwd);
   }
   assert.deepEqual(lookups(e, path.join(e.dir, '.git'), ['list']), { together: 1, alone: 0 });
