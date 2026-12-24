@@ -1,12 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { git, withEnv } from './helpers.mjs';
-import { changeActs } from './record.mjs';
 import { absent, open, add, drop, work, gates, runsOf, tip } from './gate-when-kit.mjs';
 
 const has = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?0:1)"`;
-// the record's own line of one setting turned into the line of another, as an older version wrote it: the board reads a changed file again whole
-const oldSetting = (e, from, key, value) => changeActs(e.dir, (act) => (act.do === 'config' && act.key === from ? { ...act, key, value } : act));
 
 test('the release gate runs every gate whatever its setting, and a red one holds the release', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--mode', 'fast', '--check', 'fast=node -e 0', '--check', `full=${absent('bad.txt')}`, '--check', 'mid=node -e 0']);
@@ -29,22 +26,19 @@ test('the release gate runs every gate whatever its setting, and a red one holds
   assert.deepEqual(runsOf(e, (r) => ['full', 'mid'].includes(r.check) && r.commit === tip(e)).map((r) => [r.check, r.where]).sort(), [['full', 'target'], ['mid', 'target']]);
 }));
 
-test('a board configured with land.check, land.probes or checkpoint.check works as before, with nothing written to its record', withEnv({}, (e) => {
+test('a board configured with land.check or checkpoint.check runs its checks when they say, with nothing written to its record', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0', '--check', 'full=node -e 0']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'land.check', 'full', '--words', 'w']);
   e.ok(['set', 'checkpoint.check', 'full', '--words', 'w']);
-  e.ok(['set', 'land.size', '2048', '--words', 'w']);
-  // land.probes is no setting now: a record an older version wrote holds it, so the line is put there by hand
-  oldSetting(e, 'land.size', 'land.probes', 'all');
   const written = e.events().length;
   const c = e.json(['config']);
-  assert.deepEqual([c['land.check'], c['checks.full.when'], c['checks.fast.when'], 'land.probes' in c, 'probes.when' in c], ['full', 'landing', 'release', false, false]);
-  assert.equal(e.events().length, written, 'reading the old settings writes nothing');
+  assert.deepEqual([c['land.check'], c['checks.full.when'], c['checks.fast.when']], ['full', 'landing', 'release']);
+  assert.equal(e.events().length, written, 'reading the settings writes nothing');
   assert.equal(e.events().filter((x) => x.do === 'config' && /when$/.test(x.key)).length, 0);
   work(e, 1, 'B1', add('keep.txt'), { probe: has('keep.txt') });
   const { out } = work(e, 2, 'B2', drop('keep.txt'));
-  assert.match(out, /^B2 landed at /m, 'land.probes all: the probe of a done card guards no landing');
+  assert.match(out, /^B2 landed at /m, 'the probe of a done card guards no landing');
   assert.equal(runsOf(e, (r) => r.check === 'fast').length, 0, 'land.check full: fast does not run before a landing');
   assert.equal(gates(e).length, 0);
   e.ok(['set', 'land.check', 'none', '--words', 'w']);

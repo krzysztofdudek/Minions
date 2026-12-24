@@ -202,15 +202,10 @@ const recordOfLead = (e, fields) => actOfOldTool(e.dir, fields);
 
 const cardId = (e, no) => actsOf(e.dir).find((x) => x.do === 'card.add' && x.no === Number(no)).id;
 
-// no command agrees a requirement for the session any more, but the records of older boards hold such agreements
-export function agreedBySession(e, ...nos) {
-  recordOfLead(e, { do: 'card.accept', cards: nos.map((no) => cardId(e, no)), session: true, tests: 'own' });
-}
-
-// no command records a rule without the owner's words any more, but the lead's answer to a question is a ruling of its own, and the records of older boards hold such rulings
+// no command records a rule without the owner's words any more, but the lead's answer to a question is a ruling of its own
 export function ruledByLead(e, text, scopes, fields = {}) {
   const no = Math.max(0, ...actsOf(e.dir).filter((x) => x.do === 'decision').map((x) => x.no)) + 1;
-  recordOfLead(e, { do: 'decision', no, text, scope: scopes.map((s) => (s.startsWith('card:') ? `card:${cardId(e, s.slice(5))}` : s)), replaces: [], meets: 'card', ...fields });
+  recordOfLead(e, { do: 'decision', no, text, scope: scopes.map((s) => (s.startsWith('card:') ? `card:${cardId(e, s.slice(5))}` : s)), replaces: [], ...fields });
 }
 
 export function wtOf(out) {
@@ -619,8 +614,7 @@ export class Env {
       COMMANDS.add.run = run;
     }
   }
-  // no command gives a card that changes the product words of its own, but the records of older boards hold such cards
-  // and the tool files some itself: add as it was, always inside this process
+  // no command gives a card that changes the product words of its own, but the tool files such cards itself: add as it was, always inside this process
   older(args, { cwd = this.dir, input, env = {}, fails = false } = {}) {
     const r = this.addWith(undefined, args, { cwd, input, env });
     if (fails) return r;
@@ -932,8 +926,6 @@ if (args[0] === 'rmi') {
 // Moves every event recorded so far to the day before, so what is recorded next counts as changed since the start of today (spec 4.1).
 export const yesterday = (e) => changeActs(e.dir, (act) => ({ ...act, at: `${new Date(Date.parse(act.at) - 86400000).toISOString().slice(0, 19)}Z` }));
 
-// no agent files a requirement any more, so a finding's proposal stands only in an older record: this makes the added card <no> the one such a record holds
-export const olderRecordCard = (e, no, fields) => changeActs(e.dir, (act) => (act.do === 'card.add' && act.no === no ? { ...act, ...fields } : act));
 
 // a report that hands in the cards of a batch, with the reason a fix of a defect shown by a command gives when no test can show it
 const NO_TEST = 'no test of the suite can show this fault';

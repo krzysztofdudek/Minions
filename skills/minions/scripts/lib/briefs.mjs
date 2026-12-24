@@ -636,7 +636,7 @@ export function workerBrief(ctx, batch) {
     `${k++}. A criterion that needs the owner's act waits on him and stops nothing else: report that card done and name the criterion in its proof. A card reported stuck is {"state": "stuck", "note": "<the question>"}.` + (cards.some((c) => c.kind === 'defect') ? ' A defect no command shows: work it by its criteria, and say in the proof what you tried.' : ''),
     ...waitingItems(b, batch, cards).map((text) => `${k++}. ${text}`),
     `${k++}. ${plainOwn ? 'Done' : 'Everything committed'}: write your report as JSON into this file, with your file tool, not the shell:`,
-    inboxFile(ctx, `B${batch.first}`),
+    inboxFile(ctx, `B${batch.no}`),
     '',
     `{"cards": ${example},`,
     ...(landsCommit ? [' "landing_message": "the landing commit\'s message, by the repository\'s rules",'] : []),
@@ -835,7 +835,7 @@ function findingBrief(ctx, review, { code, fromEnv }) {
   const from = b.reviews.get(review.finding.slice(0, at));
   const f = from.verdict.findings[Number(review.finding.slice(at + 1))];
   const cards = b.cardsOf(f.about ? [f.about] : batch.active);
-  const lbl = `V${review.first}`;
+  const lbl = `V${review.no}`;
   const out = [`# Reviewer brief · review V${review.no} of finding ${label} on batch B${batch.no}`];
   out.push(`Another reviewer confirmed this finding, and it keeps the batch from landing. Judge the finding itself, not the rest of the work. The work stands at ${short(review.to)} in ${reviewCheckout(ctx, review)}. Change no file there.`, NO_USER, DECIDE_FINDING);
   const dec = decisions(b, 'reviewer', cards);
@@ -918,7 +918,7 @@ function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const green = runs.filter((r) => r.exit === 0).pop() ?? runs.pop();
   const logRef = green ? `\`${ctx.cmd(`log R${green.no}`)}\` shows its output.` : `\`${ctx.cmd('runs')}\` lists what ran.`;
   const critical = !debt && cards.some((c) => c.class === 'critical');
-  const lbl = `V${review.first}`;
+  const lbl = `V${review.no}`;
   let rule4 = debt ? '4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a result or a command that fails now shows it.' : '4. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and a result or a command that fails now shows it.';
   if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no result and no command can show (a design or security argument) may come with neither; say exactly what breaks and for whom.';
   if (swaps.length) rule4 += ' This batch replaces a probe of its own card: a finding that the replacement is wrong may block with neither; say what the old probe guarded and the new one does not.';

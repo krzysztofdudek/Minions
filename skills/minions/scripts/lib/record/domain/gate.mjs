@@ -1,6 +1,6 @@
 // The one gate between a board and the files that every machine of it gets. Whatever goes into them passes here:
 //
-//   a text        one that names a batch, a run, a review, an agent or a call of a lead goes on with its facts, under whatever field it stands (names.mjs)
+//   a text        one that names a batch, a run, a review or an agent goes on with its facts, under whatever field it stands (names.mjs)
 //   an act        ACTS says of each whether it is about the board or about the work of one machine; of the second kind only OF_WORK may go on
 //   a copy        an object that says what such a thing was: only the fields COPIES gives its kind go on
 //   a field       ONLY_HERE names those that hold a process, a thread or a place, which mean nothing on another machine
@@ -12,17 +12,16 @@
 import { AGENTS_AT, isMade } from './names.mjs';
 
 const BOARD_ACTS = [
-  'answer', 'answer.act', 'answer.read', 'branch.set', 'card.accept', 'card.add', 'card.agree', 'card.carry', 'card.changelog', 'card.confirm', 'card.consider', 'card.cut', 'card.demote', 'card.done', 'card.edit',
-  'card.finding', 'card.form', 'card.home', 'card.mark', 'card.priority', 'card.rank', 'card.return', 'card.see', 'card.source', 'card.under', 'change', 'change.account', 'change.agree', 'change.apply', 'change.cut',
-  'change.drop', 'change.hold', 'change.join', 'change.part', 'change.rewrite', 'ci', 'ci.seen', 'clone', 'close', 'config', 'criterion.tests', 'decision', 'door.start', 'duty', 'duty.agree', 'duty.done', 'duty.edit',
-  'duty.skip', 'engine', 'exhibit', 'fine', 'gate.over', 'goal', 'init', 'later', 'number', 'numbers.hand', 'numbers.take', 'outside.take', 'outside.taken', 'owed.line', 'pause', 'phrase', 'probe.add', 'probe.attach',
-  'probe.detach', 'probe.repair', 'probe.retire', 'probe.unretire', 'prune', 'prune.accept', 'prune.drop', 'prune.knock', 'prune.lift', 'prune.outside', 'question', 'quote', 'ref.state', 'release', 'renumber', 'seen',
-  'series', 'share', 'source.context', 'source.copy', 'source.override', 'source.under', 'tag', 'tick', 'trace', 'withdraw',
+  'answer', 'answer.act', 'card.accept', 'card.add', 'card.agree', 'card.carry', 'card.done', 'card.edit', 'card.finding', 'card.form', 'card.mark', 'card.priority', 'card.rank', 'card.return', 'card.see',
+  'card.under', 'change', 'change.account', 'change.agree', 'change.apply', 'change.drop', 'change.hold', 'change.join', 'change.part', 'change.rewrite', 'ci', 'ci.seen', 'close', 'config', 'criterion.tests',
+  'decision', 'door.start', 'duty', 'duty.agree', 'duty.done', 'duty.edit', 'duty.skip', 'engine', 'exhibit', 'fine', 'gate.over', 'goal', 'init', 'later', 'outside.take', 'owed.line', 'pause', 'probe.add',
+  'probe.retire', 'probe.unretire', 'prune', 'prune.accept', 'prune.drop', 'prune.knock', 'prune.lift', 'prune.outside', 'question', 'quote', 'ref.state', 'release', 'share', 'source.context', 'source.copy',
+  'source.override', 'source.under', 'tag', 'tick', 'withdraw',
 ];
 const WORK_ACTS = [
-  'agent.end', 'agent.gone', 'agent.resume', 'agent.start', 'answer.taken', 'batch.adopt', 'batch.cancel', 'batch.fail', 'batch.green', 'batch.join', 'batch.keep', 'batch.land', 'batch.landing', 'batch.mark', 'batch.open',
-  'batch.pr', 'batch.report', 'batch.retry', 'batch.revert', 'batch.reverting', 'batch.stand', 'batch.sweep', 'batch.takeover', 'batch.unreverting', 'batch.unshown', 'finding.end', 'gate', 'lead.close', 'lead.open',
-  'pr.blind', 'pr.seen', 'pr.wake', 'push', 'push.held', 'remote.down', 'remote.up', 'review.code', 'review.open', 'review.settle', 'review.verdict', 'run', 'run.end', 'runner.fail', 'sift', 'visit.checkout',
+  'agent.end', 'agent.gone', 'agent.resume', 'agent.start', 'answer.taken', 'batch.adopt', 'batch.cancel', 'batch.fail', 'batch.green', 'batch.join', 'batch.keep', 'batch.land', 'batch.landing', 'batch.mark',
+  'batch.open', 'batch.pr', 'batch.report', 'batch.retry', 'batch.revert', 'batch.reverting', 'batch.stand', 'batch.sweep', 'batch.takeover', 'batch.unreverting', 'batch.unshown', 'finding.end', 'gate', 'pr.blind',
+  'pr.seen', 'pr.wake', 'push', 'push.held', 'remote.down', 'remote.up', 'review.code', 'review.open', 'review.settle', 'review.verdict', 'run', 'run.end', 'runner.fail', 'sift', 'visit.checkout',
 ];
 // the name of each act, and whether it is about the work of one machine
 export const ACTS = new Map([...BOARD_ACTS.map((name) => [name, false]), ...WORK_ACTS.map((name) => [name, true])]);
@@ -31,11 +30,11 @@ export const ACTS = new Map([...BOARD_ACTS.map((name) => [name, false]), ...WORK
 // the revert that took the change out again
 const OF_WORK = new Set(['id', 'n', 'at', 'do', 'by', 'words', 'via', 'batch', 'card', 'cards', 'run', 'review', 'change', 'commit', 'out']);
 
-const COPIES = { batch: null, run: null, review: new Set(['kind_', 'id', 'kind', 'batch', 'reviewer', 'n', 'tip', 'verdict']), agent: null, lead: null };
+const COPIES = { batch: null, run: null, review: new Set(['kind_', 'id', 'kind', 'batch', 'reviewer', 'n', 'tip', 'verdict']), agent: null };
 
 const ONLY_HERE = ['pid', 'thread', 'log', 'worktree', 'checkout'];
 // a field named after such a thing holds what names it, and never the number its machine gave it
-const NAMED_BY = ['batch', 'run', 'review', 'agent', 'lead'];
+const NAMED_BY = ['batch', 'run', 'review', 'agent'];
 
 const oddIn = (value, known) => Object.keys(value).filter((key) => !known.has(key)).join(', ');
 

@@ -1921,7 +1921,7 @@ function keptRef(b, batch) {
 
 function dropScopeRefs(b, batch, repoDir) {
   if (!repoDir) return;
-  for (const r of b.batchReviews(batch)) if (r.merged && r.from) dropKeptRef(repoDir, b.loop, `V${r.first}-from`);
+  for (const r of b.batchReviews(batch)) if (r.merged && r.from) dropKeptRef(repoDir, b.loop, `V${r.no}-from`);
 }
 
 function uncommitted(ctx, batch) {
@@ -2634,7 +2634,7 @@ function landLocked(ctx, batch, { repoDir, auto, named, lockWait, turn }) {
         const back = leftBack(ctx, batch, gone);
         return { ...back, lines: [...recovered, ...back.lines] };
       }
-      const r = batch.here ? landHereBatch(ctx, batch, { repoDir, auto }) : deliversPr(ctx.board(), batch.repo ?? null) ? landPr(ctx, batch, { repoDir, auto, named, away }) : landInWorktree(ctx, batch, { repoDir, auto, turn });
+      const r = batch.here ? landHereBatch(ctx, batch, { repoDir, auto }) : deliversPr(ctx.board(), batch.repo ?? null) ? landPr(ctx, batch, { repoDir, auto, named }) : landInWorktree(ctx, batch, { repoDir, auto, turn });
       return { ...r, lines: [...recovered, ...r.lines] };
     } catch (e) {
       throw withLines(e, recovered);
@@ -3916,7 +3916,7 @@ export function takeover(ctx, batch, { worker, model, why, hand = false, carrier
 // not the agent that makes this call: a worker that reports a batch left with no card cancels it from its own process
 function stopAgentsOn(ctx, batch, why) {
   const self = String(ctx.env.MINIONS_AGENT ?? '');
-  const running = [...ctx.board().agents.values()].filter((a) => a.ref === batch.id && a.state === 'running' && `${splitId(a.id)[0]}-A${a.first}` !== self);
+  const running = [...ctx.board().agents.values()].filter((a) => a.ref === batch.id && a.state === 'running' && `${splitId(a.id)[0]}-A${a.no}` !== self);
   const working = running.filter((a) => lingeringThreadOf(ctx, a));
   const stopped = running.filter((a) => !working.includes(a));
   for (const a of stopped) stopAgentTree(ctx, a, why);
@@ -3973,7 +3973,7 @@ function carrierArg(ctx, carrier) {
 function engineAgentHere(ctx, batch) {
   const self = String(ctx.env.MINIONS_AGENT ?? '');
   if (!self) return null;
-  return [...ctx.board().agents.values()].find((a) => a.ref === batch.id && a.by === 'engine' && `${splitId(a.id)[0]}-A${a.first}` === self) ?? null;
+  return [...ctx.board().agents.values()].find((a) => a.ref === batch.id && a.by === 'engine' && `${splitId(a.id)[0]}-A${a.no}` === self) ?? null;
 }
 
 // An agent the engine started on a batch that someone else carries by hand, and that hands in no work and no done card, found that worker there: the batch stays with its carrier.

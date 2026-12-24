@@ -266,27 +266,6 @@ export function landedUnbackedWork(b, inScope = () => true) {
   return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && !exempt(c) && c.landed && c.landed.n > b.doorStart.n && !c.released && inScope(c) && !partly.has(c.id) && unbacked(b, c, { light: true })).sort(compareNos);
 }
 
-// the entries of the two lists split by the ratchet: those a landing opened after the rule took hold hold the release, the older ones refuse nothing
-export function splitOutside(b, entries) {
-  const start = b.doorStart;
-  const taken = b.outsideTaken;
-  const fresh = (e) => {
-    if (!start) return false;
-    if (e.opened === null) return false;
-    if (e.opened === undefined) return !!taken && (taken.n ?? 0) > start.n;
-    return (e.opened.n ?? 0) > start.n;
-  };
-  return { fresh: entries.filter(fresh), older: entries.filter((e) => !fresh(e)) };
-}
-
-export function olderTrend(b, count) {
-  const parts = [`${count} now`];
-  const rel = lastRelease(b);
-  if (rel?.outsideOld != null) parts.push(`${rel.outsideOld} at ${rel.version}`);
-  if (b.doorStart?.outsideOld != null) parts.push(`${b.doorStart.outsideOld} when the rule took hold on ${b.doorStart.at.slice(0, 10)}`);
-  return parts.join(' · ');
-}
-
 export function unprovenLines(b, x) {
   return [
     `requirement ${x.req.no} (${cut(x.req.title, 60)}) · in the product: ${x.landed.map(cardText).join(', ')}`,

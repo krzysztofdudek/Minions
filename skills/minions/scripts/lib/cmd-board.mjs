@@ -40,7 +40,7 @@ import { decisionLine, laterTarget, showTag, untaggedNote, endedRuleLines } from
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
-import { changedSinceAgreed, agreedRequirement, carriedText, blockerText, byRank, agreedText, OWN_TESTS, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText, newCriteria, partOn, partBase } from './state.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, blockerText, byRank, agreedText, ownTested, changeCards, readsAgain, FIX_PRIORITY, endingText, newCriteria, partOn, partBase } from './state.mjs';
 import { earlierOf, namedBeforeChange, renameText } from './rewording.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, forceRule, lackText, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree, refuseReplaced, refuseReplacedInPart, refuseSameRule } from './changes.mjs';
 import { criteriaBack } from './criteria.mjs';
@@ -111,7 +111,7 @@ export function cmdInit(ctx) {
   // a board at the top of a repository works on that repository; anywhere else the owner names the product himself
   const product = top && samePath(root, top) ? repoNameOf(top) : null;
   if (product) writeJson(ctx.local('repos.json'), { [product]: top });
-  const evs = [{ do: 'init', goal, target, mode: shared ? 'shared' : 'local', loop, commit, standing: true }];
+  const evs = [{ do: 'init', goal, target, mode: shared ? 'shared' : 'local', loop, commit }];
   if (product) evs.push({ do: 'config', key: 'product', value: product });
   if (mode) evs.push({ do: 'config', key: 'mode', value: mode });
   for (const [name, cmd] of checks) evs.push({ do: 'config', key: `checks.${name}.cmd`, value: cmd });
@@ -658,9 +658,9 @@ export function deliveryJson(r) {
 
 const runItems = (r) => r.own.items.filter((x) => x.c.by === 'run');
 
-// each [run] criterion of a requirement with the tests of its own, and whether only the whole suite proves it, as it did for a requirement agreed before tests of their own
+// each [run] criterion of a requirement with the tests of its own
 export function testsJson(r) {
-  return runItems(r).map((x) => ({ criterion: x.index + 1, tests: (x.tests ?? []).map((p) => `P${p.no}`), ...(x.named ? { named: namedJson(x.named) } : {}), proven: !!x.ok, wholeSuiteOnly: !!(x.suite && x.ok) }));
+  return runItems(r).map((x) => ({ criterion: x.index + 1, tests: (x.tests ?? []).map((p) => `P${p.no}`), ...(x.named ? { named: namedJson(x.named) } : {}), proven: !!x.ok }));
 }
 
 // the tests a criterion names, the check they are tests of, and how each went in the run that settles them
@@ -673,8 +673,7 @@ export function testsParts(r) {
   const nos = (xs) => xs.map((x) => `[run] ${x.index + 1}`).join(', ');
   const untested = items.filter((x) => !ownTested(x) && !x.earlier);
   const reworded = items.filter((x) => x.earlier);
-  const suite = untested.filter((x) => x.suite && x.ok);
-  return [...(reworded.length ? [`text changed, no result named on it yet: ${nos(reworded)}`] : []), ...(untested.length ? [`no test of its own: ${nos(untested)}`] : []), ...(suite.length ? [`proven by the whole suite only: ${nos(suite)}`] : [])];
+  return [...(reworded.length ? [`text changed, no result named on it yet: ${nos(reworded)}`] : []), ...(untested.length ? [`no test of its own: ${nos(untested)}`] : [])];
 }
 
 // agreeing a requirement asks for the test of each [run] criterion that has none
@@ -890,7 +889,6 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       ...(inp.finding ? { finding: true } : {}),
       ...(inp.cut ? { cut: true } : {}),
       ...(matter ? { matter: true } : {}),
-      ...(inp.kind === 'requirement' ? { tests: OWN_TESTS } : {}),
       ...(inp.inChange ? { in_change: inp.inChange.id } : {}),
     };
     const probe = inp.probe;
@@ -1616,7 +1614,7 @@ function editCard(ctx, card) {
   const moved = priority !== undefined && (card.priority ?? null) !== priority ? [{ do: 'card.priority', card: card.id, priority, rank: b.maxRank() + 1 }] : [];
   const shown = priority === undefined ? keys : [...keys, 'priority'];
   const { title } = card;
-  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...moved, ...backs.map((x) => x.event)]);
+  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(carriedBelow ? { carriedBelow: true } : {}) }, ...moved, ...backs.map((x) => x.event)]);
   else if (moved.length) ctx.append(moved);
   const follow = 'title' in set ? followTitle(ctx, title, card.id) : null;
   if (probeLine) ctx.out(probeLine);
@@ -1897,8 +1895,8 @@ export function cmdAccept(ctx) {
   // a requirement this act agrees counts as agreed while the act's other cards are judged: one yes takes both in
   const again = cards.filter((c) => c.accepted && (changedSinceAgreed(c) || b.staleAbove(c).length));
   const judged = [
-    ...(agreed.length && agreed.length < fresh.length ? [{ do: 'card.accept', cards: agreed.map((c) => c.id), tests: OWN_TESTS }] : []),
-    ...(again.length && fresh.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []),
+    ...(agreed.length && agreed.length < fresh.length ? [{ do: 'card.accept', cards: agreed.map((c) => c.id) }] : []),
+    ...(again.length && fresh.length ? [{ do: 'card.agree', cards: again.map((c) => c.id) }] : []),
   ];
   if (judged.length) ctx.judgeAfter(judged);
   const { ok, held } = sortAtDoor(ctx, fresh, { words: ctx.isOwner });
@@ -1913,7 +1911,6 @@ export function cmdAccept(ctx) {
     return tags.length ? [{ do: 'card.edit', card: c.id, set: { tags: sortTags([...c.tags, ...tags]) } }] : [];
   });
   if (!todo.length && !again.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
-  const tests = todo.some((c) => c.kind === 'requirement') ? { tests: OWN_TESTS } : {};
   const tasks = todo.filter((c) => c.kind === 'idea').map((c) => c.id);
   const letIn = todo.filter((c) => ruled.has(c.id)).map((c) => [c.id, ruled.get(c.id).id]);
   if (!takeIn) refuseDropped(ctx, ['note'], "the lead's taking in of an idea about work the owner commissioned");
@@ -1921,9 +1918,9 @@ export function cmdAccept(ctx) {
   ctx.ahead = null;
   ctx.append([
     ...brought.changes.map((ch) => ({ do: 'change.agree', change: ch.id })),
-    ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []),
+    ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id) }] : []),
     ...workTags,
-    ...(todo.length ? [{ do: 'card.accept', cards: todo.map((c) => c.id), ...(takeIn ? { note: ctx.args.get('note') } : {}), ...(tasks.length ? { tasks } : {}), ...(letIn.length ? { let_in: Object.fromEntries(letIn) } : {}), ...tests }] : []),
+    ...(todo.length ? [{ do: 'card.accept', cards: todo.map((c) => c.id), ...(takeIn ? { note: ctx.args.get('note') } : {}), ...(tasks.length ? { tasks } : {}), ...(letIn.length ? { let_in: Object.fromEntries(letIn) } : {}) }] : []),
   ]);
   const joined = todo.length ? joinRemarks(ctx, todo) : [];
   const nb = ctx.board();
@@ -2436,9 +2433,9 @@ export function reachText(b, d) {
   if (day && !d.ended && !b.decisionInForce(d)) return `reaches nobody (ended at the start of ${day})`;
   const roles = r.roles.includes('all') ? 'every brief' : r.roles.map((x) => (x === 'lead' ? 'the lead' : x + 's')).join(' and ');
   const one = (f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.startsWith('tag:') ? `tag ${f.slice(4)} or a tag under it` : f.startsWith('area:') ? `area ${f.slice(5)} or an area under it` : f.startsWith('ref:') ? `the reference ${f.slice(4)}` : f.replace(':', ' '));
-  // A card holds a tag and sits in an area; it is never said to hold another card, so each ground of a rule that meets on one card says what the card is.
+  // A card holds a tag and sits in an area; it is never said to hold another card, so each ground of a rule says what the card is.
   const verb = { card: 'that is', tag: 'holding', area: 'in', ref: 'with' };
-  const onOneCard = d.meets && r.filters.length > 1;
+  const onOneCard = r.filters.length > 1;
   const filters = b.clauses(d).map((cl) => {
     const text = cl.map(one).join(', or ');
     return onOneCard ? `${verb[cl[0].slice(0, cl[0].indexOf(':'))] ?? 'holding'} ${text}` : text;
@@ -2510,7 +2507,7 @@ function overArg(ctx, { scope, boundary, replaces }) {
   if (!list.length) return [];
   const none = 'nothing is recorded';
   if (boundary) throw new Refusal(`a boundary holds over every rule already: --over is for a rule; ${none}`, ctx.retry('', { drop: ['over'] }));
-  const probe = { id: '', n: Infinity, scope, boundary: false, meets: 'card' };
+  const probe = { id: '', n: Infinity, scope, boundary: false };
   for (const x of list) {
     if (replaces.some((r) => r.id === x.id)) throw new Refusal(`D${x.no} is replaced by this decision, so it holds over nothing: give it once, as --replaces or --over; ${none}`, ctx.retry('', { drop: ['over'] }));
     if (!b.decisionInForce(x)) throw new Refusal(`D${x.no} is not in force, so nothing gives way to this rule; ${none}`, ctx.cmd('list decisions'));
@@ -2564,7 +2561,7 @@ export function cmdDecide(ctx) {
     proposeChange(ctx, { what: 'rule', rules: replaces.map((x) => x.id), scope, argv: replayArgv(ctx), summary: `replace ${replaces.map((x) => 'D' + x.no).join(' ')} with "${cut(text, 100)}"` });
     return;
   }
-  const ev = { do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), over: over.length ? over.map((x) => x.id) : undefined, accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined, meets: 'card' };
+  const ev = { do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), over: over.length ? over.map((x) => x.id) : undefined, accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined };
   if (part) {
     addPart(ctx, part, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ ...ev, change: part.id }]);
     return;
@@ -2587,7 +2584,7 @@ export function cmdOverturn(ctx) {
     const ch = inChange(ctx);
     refuseReplacedInPart(ctx, ch, [old]);
     const instead = rest.join(' ').trim();
-    addPart(ctx, ch, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ do: 'decision', no: NEXT, text: instead || endingText(old), scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined, meets: old.meets ?? undefined, change: ch.id }]);
+    addPart(ctx, ch, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ do: 'decision', no: NEXT, text: instead || endingText(old), scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined, change: ch.id }]);
     return;
   }
   if (old.ended || ctx.isOwner) refuseReplaced(ctx, [old]);
@@ -2600,7 +2597,7 @@ export function cmdOverturn(ctx) {
   const instead = rest.join(' ').trim();
   const text = instead || endingText(old);
   const held = heldUnder(ctx, [old.id], `D${old.no}, which it was built under, was overturned`);
-  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined, meets: old.meets ?? undefined }, ...held.events]);
+  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined }, ...held.events]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
   ctx.outRecorded(instead ? `D${old.no} overturned: D${d.no} in its place, ${reachText(nb, nd)}` : `D${old.no} overturned: nothing takes its place; D${d.no} records it and holds no rule`);
@@ -3058,7 +3055,7 @@ export function cmdAnswer(ctx) {
   const from = who ?? ctx.saidBy?.person;
   const written = ctx.append([
     { do: 'answer', question: q.id, text, scope, who, pick: pick && q.options[pick - 1] != null ? pick : undefined, said: ctx.saidBy ?? undefined, ...(ctx.isOwner && !fromLead(ctx) ? { take: true } : {}) },
-    ...scopes.map((s) => ({ do: 'decision', no: NEXT, text: `${q.text} Answer${from ? ` from ${from}` : ''}: ${text}`, scope: s, answers: q.id, meets: 'card' })),
+    ...scopes.map((s) => ({ do: 'decision', no: NEXT, text: `${q.text} Answer${from ? ` from ${from}` : ''}: ${text}`, scope: s, answers: q.id })),
     ...held.events,
   ]);
   const made = written.slice(1, 1 + scopes.length);
@@ -3255,7 +3252,7 @@ export function cmdReturn(ctx) {
   refuseClosedCard(ctx, card, 'be returned');
   ctx.append([
     { do: 'card.return', card: card.id, why: ctx.who.words },
-    { do: 'decision', no: NEXT, text: ctx.who.words, scope: [`card:${card.id}`], meets: 'card' },
+    { do: 'decision', no: NEXT, text: ctx.who.words, scope: [`card:${card.id}`] },
   ]);
   if (card.kind === 'requirement') ctx.out(`${card.no} not delivered: back in agreed, with your words as a rule for it; your ticks on it are taken back, and its own criteria are proven again · ${requirementText(ctx.board(), ctx.board().cards.get(card.id))}`);
   else ctx.out(`${card.no} back in Ready at the top, with your words as a rule for it`);

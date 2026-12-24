@@ -4,7 +4,7 @@ import { classText } from './cmd-board.mjs';
 import { PICK_ROLES, pickText } from './agents.mjs';
 import { Refusal, cut, plural } from './util.mjs';
 import { filedForRefs } from './refs.mjs';
-import { tagEventText, tickedTag } from './tags.mjs';
+import { tagEventText } from './tags.mjs';
 import { untilText } from './later.mjs';
 
 const NOT_FILING = new Set(['seen', 'run', 'run.end', 'agent.start', 'agent.end', 'remote.down', 'remote.up', 'batch.retry']);
@@ -62,7 +62,6 @@ function cardChanges(b, e) {
   switch (e.do) {
     case 'card.edit': return one(e.card, editText(b, e.set));
     case 'card.accept': return each('accepted');
-    case 'card.consider': return each(e.back ? 'taken out of consideration' : `taken into consideration${note}`);
     case 'card.mark': return each(`${{ dropped: 'dropped', deferred: 'put away', open: 'reopened' }[e.state] ?? e.state}${why}`);
     case 'card.rank': return one(e.card, 'moved in the order');
     case 'card.priority': return one(e.card, e.priority == null ? 'priority cleared' : `priority ${e.priority}`);
@@ -70,7 +69,7 @@ function cardChanges(b, e) {
     case 'card.carry': return one(e.card, e.off ? `carried by nobody any more${why}` : `taken into work by ${e.carrier}`);
     case 'card.see': return each(`looked at${note}`);
     case 'card.return': return one(e.card, 'sent back to Ready');
-    case 'tick': return tickedTag(e) ? [] : e.cards ? each(e.cards.length > 1 ? `ticked in one act with ${plural(e.cards.length - 1, 'more card', 'more cards')}${e.select ? ` (${e.select})` : ''}` : 'ticked') : one(e.card, e.index == null ? 'ticked' : `ticked line ${e.index + 1}`);
+    case 'tick': return e.tag ? [] : e.cards ? each(e.cards.length > 1 ? `ticked in one act with ${plural(e.cards.length - 1, 'more card', 'more cards')}${e.select ? ` (${e.select})` : ''}` : 'ticked') : one(e.card, e.index == null ? 'ticked' : `ticked line ${e.index + 1}`);
     case 'probe.add': return one(e.card, b.probes.get(e.id)?.retired?.mended ? `probe P${b.probes.get(e.id)?.no} added: the defect was shown by a command` : `probe P${b.probes.get(e.id)?.no} added: \`${e.cmd}\``);
     case 'criterion.tests': return one(e.card, e.probes ? `[run] ${e.criterion + 1} proven by ${e.probes.map((id) => `P${b.probes.get(id)?.no}`).join(', ')} again: ${e.why}` : e.every ? `[run] ${e.criterion + 1} measured by ${e.check} over every item of its scope` : `[run] ${e.criterion + 1} proven by the tests ${(e.tests ?? []).map((t) => `"${t}"`).join(', ')} of ${e.check}`);
     case 'probe.retire': {
@@ -80,10 +79,6 @@ function cardChanges(b, e) {
     case 'probe.unretire': {
       const p = b.probes.get(e.probe);
       return p ? one(p.card, `probe P${p.no} guards again${why}`) : [];
-    }
-    case 'probe.attach': {
-      const p = b.probes.get(e.probe);
-      return p ? each(`probe P${p.no} guards this card too`) : [];
     }
     case 'exhibit': return one(e.card, `exhibit ${e.file}`);
     default: return [];
@@ -96,9 +91,8 @@ function otherAct(b, e) {
     case 'share': return 'record shared: it travels to the other machines';
     case 'goal': return `goal: ${e.goal}`;
     case 'config': return `setting ${e.key} = ${e.value}`;
-    case 'tag':
-    case 'series': return `tag ${e.tag} ${tagEventText(e, b.loopedParents.has(e.id))}`;
-    case 'tick': return `tag ${tickedTag(e)} ticked`;
+    case 'tag': return `tag ${e.tag} ${tagEventText(e)}`;
+    case 'tick': return `tag ${e.tag} ticked`;
     case 'engine': return `engine ${e.on ? 'on' : 'off'}`;
     case 'question': return `Q${b.questions.get(e.id)?.no} asked: ${e.text}`;
     case 'answer': return `${b.label(e.question)} answered: ${e.text}`;

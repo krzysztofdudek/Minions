@@ -16,7 +16,7 @@ import { changeParts, namesCriterion, newCriteria } from './state.mjs';
 const KEPT = 20;
 
 export function newProofs() {
-  return { landCheck: null, counted: null, last: new Map(), recent: new Map(), tests: new Map(), whole: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), asks: new Set(), defects: new Map(), requirements: [], changed: new Set(), far: new Set(), parents: new Set(), hears: new Map(), repos: new Set() };
+  return { landCheck: null, counted: null, last: new Map(), recent: new Map(), tests: new Map(), reverts: new Map(), tried: new Map(), tips: new Map(), waiting: new Map(), touched: new Set(), asks: new Set(), defects: new Map(), requirements: [], changed: new Set(), far: new Set(), parents: new Set(), hears: new Map(), repos: new Set() };
 }
 
 const workIn = (c) => !!(c.landed || c.done);
@@ -222,11 +222,9 @@ function greenAfter(b, x, r) {
   return x;
 }
 
-const provesWhole = (r) => r.configured && r.exit === 0 && r.expect !== 'fail';
-const provenByWhole = (b, req, index) => !!req.agreed && !req.agreed.ownTests && !b.testsOf(req, index).length;
 const wholeKey = (b, repo, check) => `${b.repoKey(repo)}\0${check}`;
 
-// the last green run of a command, or of a whole check, and the first, as far as they count for a criterion
+// the last green run of a command and the first, as far as they count for a criterion
 function greenFor(b, slot, key, x) {
   const ok = (r) => counts(b, slot, r);
   if (!x?.green || !ok(x.green)) return { run: null, first: null };
@@ -240,7 +238,7 @@ function namingNow(b, check, turned) {
 }
 
 function takeCheck(b, r) {
-  const { landCheck, touched, tests, whole, recent } = b.proofs;
+  const { touched, tests, recent } = b.proofs;
   // a run that lists no result speaks for the check's own name alone
   const listing = !!r.tests?.length;
   const repo = b.repoKey(r.repo);
@@ -251,8 +249,6 @@ function takeCheck(b, r) {
   for (const x of heard) if (takeNamed(b, x, r, byName)) turned.add(x);
   const last = b.proofs.last.get(wholeKey(b, repo, r.check));
   if (r.configured && !(last && behind(b, r, last))) b.proofs.last.set(wholeKey(b, repo, r.check), r);
-  const proves = provesWhole(r);
-  if (proves) whole.set(wholeKey(b, repo, r.check), greenAfter(b, whole.get(wholeKey(b, repo, r.check)), r));
   const list = recent.get(r.check) ?? recent.set(r.check, []).get(r.check);
   list.push(r);
   if (list.length > KEPT) {
@@ -267,9 +263,9 @@ function takeCheck(b, r) {
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i];
       const named = req.named?.[i];
-      if (slot.c.by !== 'run' || (named ? named.check !== r.check || !(listing || named.tests.includes(r.check)) : !proves || (slot.c.check || landCheck) !== r.check || !provenByWhole(b, req, i))) continue;
-      const x = named ? valuesOf(b, req, named) : null;
-      if (x ? turned.has(x) || (!slot.met && x.green?.run === r) : !slot.met) touched.add(req.id);
+      if (slot.c.by !== 'run' || named?.check !== r.check || !(listing || named.tests.includes(r.check))) continue;
+      const x = valuesOf(b, req, named);
+      if (turned.has(x) || (!slot.met && x.green?.run === r)) touched.add(req.id);
     }
   }
 }
@@ -592,9 +588,7 @@ function proven(b, req, slot, index) {
     if (tests.length) return { ...at, check, tests, ...commandsProof(b, req, slot, tests) };
     const earlier = namedEarlier(b, req, index);
     if (isNamed(earlier)) return { ...at, ok: false, run: null, check, tests, first: null, untested: true, earlier };
-    if (!provenByWhole(b, req, index)) return { ...at, ok: false, run: null, check, tests, first: null, untested: true };
-    const { run, first } = greenFor(b, slot, check, b.proofs.whole.get(wholeKey(b, req.repoGiven, check)));
-    return { ...at, ok: !!run, run, check, first, once: first, tests: [], untested: true, suite: true };
+    return { ...at, ok: false, run: null, check, tests, first: null, untested: true };
   }
   if (c.by === 'see') {
     const all = looksOn(b, req, slot);
@@ -648,11 +642,7 @@ function actOf(b, e) {
 
 // the checks whose green result would prove what of a requirement is not proven yet
 function checksAwaited(b, req) {
-  return req.standing.now.flatMap(({ c, ok }, i) => {
-    if (c.by !== 'run' || ok) return [];
-    if (req.named?.[i]) return [req.named[i].check];
-    return provenByWhole(b, req, i) && !isNamed(namedEarlier(b, req, i)) ? [c.check || b.proofs.landCheck] : [];
-  });
+  return req.standing.now.flatMap(({ c, ok }, i) => (c.by === 'run' && !ok && req.named?.[i] ? [req.named[i].check] : []));
 }
 
 function hear(b, req) {
@@ -726,7 +716,6 @@ function marked(b, e) {
 function nameProduct(b) {
   const p = b.proofs;
   for (const k of ['tips', 'reverts']) p[k] = new Map([...p[k]].map(([repo, commit]) => [b.repoKey(repo || null), commit]));
-  p.whole = new Map([...p.whole].map(([key, x]) => [wholeKey(b, x.green.repo, x.green.check), x]));
   p.last = new Map([...p.last].map(([, r]) => [wholeKey(b, r.repo, r.check), r]));
   for (const [check, repos] of p.tests) {
     const now = new Map();
@@ -784,7 +773,6 @@ const TAKE = {
     }
   },
   'probe.add': relabelled,
-  'probe.attach': relabelled,
 };
 
 // a run made before its command was kept on a card is a run of that command
@@ -794,9 +782,9 @@ function relabelled(b, e) {
 }
 
 // the writes of cards after which a criterion they name may read otherwise
-const CARDS = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.demote', 'card.mark', 'card.done', 'card.see', 'card.return', 'card.under', 'tick', 'probe.add', 'probe.retire', 'probe.unretire', 'criterion.tests', 'batch.open', 'batch.join', 'batch.cancel', 'batch.takeover', 'batch.land', 'batch.revert', 'review.verdict', 'prune.knock']);
+const CARDS = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.mark', 'card.done', 'card.see', 'card.return', 'card.under', 'tick', 'probe.add', 'probe.retire', 'probe.unretire', 'criterion.tests', 'batch.open', 'batch.join', 'batch.cancel', 'batch.takeover', 'batch.land', 'batch.revert', 'review.verdict', 'prune.knock']);
 // those after which the product may do another thing under a requirement, also when no criterion turned
-const DOES = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.demote', 'card.mark', 'card.done', 'card.return', 'batch.land', 'batch.revert', 'prune.knock']);
+const DOES = new Set(['card.add', 'card.edit', 'card.accept', 'card.agree', 'card.mark', 'card.done', 'card.return', 'batch.land', 'batch.revert', 'prune.knock']);
 
 function cardsOf(b, e) {
   const ids = [e.card, ...(Array.isArray(e.cards) ? e.cards : []), ...(Array.isArray(e.renames) ? e.renames : []).map((r) => r.card), b.probes.get(e.probe)?.card];

@@ -20,7 +20,7 @@ test('a board of the tests is the one init makes: it refuses a card of the produ
   assert.equal(refused.code, 1);
   assert.match(refused.err, /a card that changes the product holds no text of its own/);
   assert.equal(e.older, undefined);
-  for (const name of ['agreedBySession', 'ruledByLead', 'yesterday', 'olderRecordCard', 'Env']) assert.ok(!(name in helper), name);
+  for (const name of ['ruledByLead', 'yesterday', 'Env']) assert.ok(!(name in helper), name);
 }));
 
 test('a card of the tests is Ready and brings the code to the criteria of a requirement the owner agreed, and every such requirement hangs under the one top of its board', withEnv({}, (e) => {

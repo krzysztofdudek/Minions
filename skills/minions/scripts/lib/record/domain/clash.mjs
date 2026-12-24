@@ -18,12 +18,12 @@ import { KINDS } from './kinds.mjs';
 const MARK = '~';
 
 // What every act stamps and what the board works out from the rest: two acts that meet only there do not meet.
-const STAMP = /^(n|at|by|via|person|words|id|no|first|kind_)$|[a-z](N|At)$/;
+const STAMP = /^(n|at|by|via|person|words|id|no|kind_)$|[a-z](N|At)$/;
 const WORKED_OUT = new Set([
-  'thing', 'agreed', 'said', 'standing', 'held', 'did', 'aside', 'whence', 'linked', 'untouched', 'reread', 'refs', 'proof', 'released', 'stuck', 'shelved', 'twinOf',
-  'holder', 'over', 'tickWhen', 'cut', 'cuts', 'classGiven', 'handedBack', 'demoted', 'numbered', 'was', 'ahead', 'readAgain', 'awaitsProof', 'account', 'touched', 'heldThen',
+  'thing', 'agreed', 'said', 'standing', 'held', 'did', 'aside', 'whence', 'linked', 'untouched', 'reread', 'refs', 'proof', 'released', 'stuck', 'twinOf',
+  'holder', 'over', 'tickWhen', 'cut', 'cuts', 'classGiven', 'handedBack', 'was', 'ahead', 'readAgain', 'awaitsProof', 'account', 'touched', 'heldThen',
   // lists that only grow by one entry of an act
-  'items', 'sees', 'verdicts', 'exhibits', 'returns', 'findings', 'passed', 'knocks', 'rewrites', 'outs', 'attached',
+  'items', 'sees', 'verdicts', 'exhibits', 'returns', 'findings', 'passed', 'knocks', 'rewrites', 'outs',
   // how a mark was given stands beside the mark, and so does who put a tag away first
   'markBy', 'markWhy', 'markWords', 'parkedBy',
   // two acts that bring lines of a source are both kept, matched by their words

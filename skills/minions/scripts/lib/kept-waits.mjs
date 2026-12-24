@@ -38,11 +38,7 @@ function keepWaits(b, asks) {
 
 // an act that gives a question its answer, by the questions it may give one to
 const ANSWERS = {
-  answer: (b, e) => {
-    const q = b.questions.get(e.question);
-    const lead = q?.lead ? b.leads.get(q.lead) : null;
-    return [q, lead?.situation === 'stuck' ? b.questions.get(lead.ref) : null];
-  },
+  answer: (b, e) => [b.questions.get(e.question)],
   fine: (b, e) => b.flagDoubts(e.ref).map((d) => d.question),
 };
 

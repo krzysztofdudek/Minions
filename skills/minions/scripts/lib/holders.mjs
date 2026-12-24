@@ -150,7 +150,6 @@ export class Holders {
     const n = x.index + 1;
     const run = (h) => ({ ...h, move: h.move ?? this.ctx.cmd(`run ${x.check}`) });
     if (x.named) return run(this.runWait(card, x.named.check, x.named.every ? null : x.named.tests));
-    if (x.suite) return run(this.runWait(card, x.check));
     if (x.earlier) return none(`a result named on the text of criterion ${n} as it reads now`, { move: renameMove(this.ctx.m, card, x.index) });
     return none(`a test named on criterion ${n}`, { move: this.ctx.cmd(`probe ${card.no} --test "<test name>" --criterion ${n}`) });
   }

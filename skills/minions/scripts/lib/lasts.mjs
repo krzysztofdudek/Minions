@@ -106,7 +106,7 @@ const KEEP = {
 };
 
 // what shows that an agent can run again after one ran out of credit
-const WORK = new Set(['batch.report', 'review.verdict', 'lead.close', 'run']);
+const WORK = new Set(['batch.report', 'review.verdict', 'run']);
 
 export function keepLasts(b, e) {
   if (WORK.has(e.do) && e.by !== 'engine' && e.by !== 'owner') b.lasts.workedN = e.n;

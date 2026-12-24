@@ -251,7 +251,7 @@ function judgeFinding(ctx, review, data, code) {
     { do: 'review.verdict', review: review.id, verdict: 'judged', findings: [], says: data.says, because, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined },
     ...(data.says === 'stands' || over ? [] : endFindingEvents(ctx, review.finding, { how: 'review', says: data.says, review: review.id, why: because })),
   ], { by: review.reviewer });
-  writeLog(ctx.root, `V${review.first}.log`, JSON.stringify(data, null, 2));
+  writeLog(ctx.root, `V${review.no}.log`, JSON.stringify(data, null, 2));
   const batch = ctx.board().batches.get(review.batch);
   const next = data.says === 'stands' ? `B${batch.no} has it to mend` : `it holds B${batch.no} no more${batch.state === 'back' ? ', and its worker reports again' : ''}`;
   return { lines: [`V${review.no} judged ${label} ${data.says}: ${over ? 'it had ended already' : next}`], verdict: 'judged' };
@@ -688,8 +688,8 @@ function verdictIn(ctx, review, data, code, text, dir) {
   const word = review.kind === 'debt' || (late && confirmed.length) ? 'findings' : confirmed.length ? 'changes' : 'approve';
   // only findings marked waits stay ideas: a record written before the mark replays as it was, with such cards accepted; one that names what it breaks and that its probe shows goes in as a shown defect
   const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, addsTo: added, breaks: named, beyond, argues, stops, failed, cmd, pruned, shown, seen, brings }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, ...(shown ? { shown } : {}), ...(seen ? { seen } : {}), ...(added ? { adds_to: added } : {}), ...(named ? { breaks: named } : {}), ...(beyond ? { beyond } : {}), ...(argues ? { argues } : {}), ...(stops ? { stops } : {}), ...(pruned ? { pruned } : {}), ...(card && !c && (brings || !(named && failed && cmd)) ? { waits: true } : {}) }));
-  ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift: drift.map(driftEntry), flags: judgments.length ? judgments : undefined, entries: true }], who);
-  writeLog(ctx.root, `V${review.first}.log`, JSON.stringify(data, null, 2));
+  ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift: drift.map(driftEntry), flags: judgments.length ? judgments : undefined }], who);
+  writeLog(ctx.root, `V${review.no}.log`, JSON.stringify(data, null, 2));
   lines.push(...siftFindings(ctx, findings.filter((f) => !f.pruned && !(f.confirmed && !filesBlockers) && (f.card || f.addsTo)).map((f) => ({ card: f.card ?? f.addsTo, finding: f })), who));
   b = ctx.board();
   const entries = b.reviewEntries(review.id, 'drift').map((x) => entryLabel(b, x));

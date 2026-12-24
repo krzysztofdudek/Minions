@@ -17,6 +17,6 @@ export function exhibitFile(root, x) {
 }
 
 export function runLogFile(root, r) {
-  const own = findLog(root, `R${r.first}.log`);
+  const own = findLog(root, `R${r.no}.log`);
   return own && holds(own, r.log) ? own : null;
 }

@@ -122,8 +122,6 @@ export function localText(ctx) {
 // What the record's standing on this machine is: local, or shared with the acts the remote does not hold. The moves are the tool's arguments, or a command of its own under raw.
 function recordStanding(ctx) {
   const b = ctx.board();
-  // A record an earlier version started reads as it did, so it shows no standing line.
-  if (!b.init?.standing) return null;
   if (b.mode !== 'shared') {
     const home = codeHome(ctx);
     if (home) return { kind: 'local', ahead: 0, text: `local, on this machine alone: it sits in ${home}, which never carries its record`, moves: [] };

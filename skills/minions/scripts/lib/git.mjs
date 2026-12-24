@@ -344,9 +344,8 @@ export function keepRef(loop, name) {
   return `refs/keep/${crypto.createHash('sha256').update(`${loop}\0${name}`).digest('hex').slice(0, 16)}`;
 }
 
-// boards made before keepRef kept their commits under these names, and a batch open then may still hold one
 export function dropKeptRef(dir, loop, name) {
-  for (const ref of [keepRef(loop, name), `refs/minions/${loop}/${name}`]) git(dir, ['update-ref', '-d', ref], { allowFail: true });
+  git(dir, ['update-ref', '-d', keepRef(loop, name)], { allowFail: true });
 }
 
 // The git folder of a main checkout belongs to the repository: a pointer there would stay after the board is gone, so only a linked worktree's own folder takes one.

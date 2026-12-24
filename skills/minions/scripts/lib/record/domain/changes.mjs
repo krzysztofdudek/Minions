@@ -51,7 +51,7 @@ const ENDING = leavingLines({
   // the criteria a requirement took over from one that the change retired are not among those the change brought
   lineOf: (change, board) => ({ ...change, tookOver: change.tookOver ?? board.takenOver(change) }),
   files: (change, at) => `changes/${flat(at)}.json`,
-  takes: (name) => /^changes\/(?:unnumbered\/)?[^/]+\.json$|^finished\/changes\/[^/]+\.jsonl$/.test(name),
+  takes: (name) => /^changes\/[^/]+\.json$|^finished\/changes\/[^/]+\.jsonl$/.test(name),
   ended: /^finished\//,
   linesIn: (folder) => `finished/changes/${folder}.jsonl`,
   lineOnly: ['over', 'tookOver'],

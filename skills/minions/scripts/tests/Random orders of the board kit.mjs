@@ -252,7 +252,7 @@ export function stale(events) {
   return [...out];
 }
 
-const TWICE = new Set(['card.mark', 'card.accept', 'card.return', 'card.done', 'card.edit', 'card.see', 'batch.land', 'batch.revert', 'change.drop', 'change.agree', 'prune', 'prune.lift', 'tick', 'criterion.tests', 'release', 'run', 'run.end', 'gate.over', 'duty.agree', 'duty.done', 'duty.skip', 'clone', 'numbers.take']);
+const TWICE = new Set(['card.mark', 'card.accept', 'card.return', 'card.done', 'card.edit', 'card.see', 'batch.land', 'batch.revert', 'change.drop', 'change.agree', 'prune', 'prune.lift', 'tick', 'criterion.tests', 'release', 'run', 'run.end', 'gate.over', 'duty.agree', 'duty.done', 'duty.skip']);
 
 // the record with one entry written twice, as two clones that say the same leave it
 export function doubled(events, roll) {

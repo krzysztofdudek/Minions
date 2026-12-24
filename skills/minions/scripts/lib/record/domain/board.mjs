@@ -160,4 +160,4 @@ export function changesBetween(before, after) {
 export const withWholes = (files, wholes = new Map()) => (wholes.size ? new Map([...files, ...wholes]) : files);
 
 // the files of which the history may have a version with this thing, which has ended, whole
-export const filesOfWhole = (thing) => KINDS.find(({ shape }) => shape.of === thing.kind_).shape.wholeIn(thing);
+export const fileOfWhole = (thing) => KINDS.find(({ shape }) => shape.of === thing.kind_).shape.wholeIn(thing);

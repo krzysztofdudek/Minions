@@ -1,10 +1,7 @@
 import { cut } from './util.mjs';
 import { entryLabel } from './flags.mjs';
 
-// an older record keeps a drift entry as its question alone and asked it to the owner at once
-export function driftEntries(review) {
-  return (review?.verdict?.drift ?? []).map((d) => (typeof d === 'string' ? { question: d } : d));
-}
+export const driftEntries = (review) => review?.verdict?.drift ?? [];
 
 function became(b, x) {
   const name = entryLabel(b, x);
@@ -26,8 +23,8 @@ export function driftOf(b, review) {
   const entries = b.reviewEntries(review.id, 'drift');
   return driftEntries(review).map((d, i) => {
     const x = entries.find((y) => y.entry === i + 1);
-    if (x) return { question: d.question, entry: x, call: x.call, became: became(b, x) };
+    if (x) return { question: d.question, entry: x, became: became(b, x) };
     const q = [...b.questions.values()].find((y) => y.review === review.id && y.text === d.question);
-    return { question: d.question, entry: null, call: null, became: q ? askedText(b, q) : 'not recorded' };
+    return { question: d.question, entry: null, became: q ? askedText(b, q) : 'not recorded' };
   });
 }

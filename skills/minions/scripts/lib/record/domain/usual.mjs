@@ -8,17 +8,17 @@ export const unusual = (thing, usual) => Object.fromEntries(Object.keys(usual).f
 
 export const asUsual = (held, usual) => Object.fromEntries(Object.keys(usual).map((key) => [key, held[key] ?? usual[key]]));
 
-const HEAD = ['id', 'kind_', 'no', 'first', 'n', 'at', 'by', 'words', 'via', 'alias', 'dup', 'numbered'];
-const MAYBE = ['words', 'via', 'alias', 'dup', 'numbered'];
+const MAYBE = ['words', 'via'];
+const HEAD = ['id', 'kind_', 'no', 'n', 'at', 'by', ...MAYBE];
 
 // what the making of a thing left on it
 export function headOf(thing) {
-  const { id, no, first, n, by, at } = thing;
-  return { id, no, ...(first === no ? {} : { first }), n, at, by, ...Object.fromEntries(MAYBE.map((key) => [key, thing[key]])) };
+  const { id, no, n, by, at } = thing;
+  return { id, no, n, at, by, ...Object.fromEntries(MAYBE.map((key) => [key, thing[key]])) };
 }
 
 export const madeOf = (held, kind_) => ({
-  id: held.id, kind_, no: held.no, first: held.first ?? held.no, n: held.n, at: held.at, by: held.by, ...Object.fromEntries(MAYBE.filter((key) => held[key] !== undefined).map((key) => [key, held[key]])),
+  id: held.id, kind_, no: held.no, n: held.n, at: held.at, by: held.by, ...Object.fromEntries(MAYBE.filter((key) => held[key] !== undefined).map((key) => [key, held[key]])),
 });
 
 export function tellOdd(thing, known, unknown) {

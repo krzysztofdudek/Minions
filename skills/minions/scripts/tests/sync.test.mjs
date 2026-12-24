@@ -7,13 +7,13 @@ import { withEnv, makeRepo, git, SCRIPT } from './helpers.mjs';
 import { recordText } from './record.mjs';
 import { ALL_SENT, at, world, ownTip, sameBoard } from './sync-kit.mjs';
 
-test('a tag or series named like a card label (phase-2) is still a tag where no card carries that label', withEnv({}, (e) => {
+test('a tag with a number in its name (phase-2) is that tag wherever a tag is named, and show tells it', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
   e.ok(['add', 'a card', '--c', '[see] it shows', '--area', 'a', '--tag', 'phase-2', '--words', 'w']);
   e.ok(['tag', 'phase-2', '--title', 'the second phase', '--c', '[owner] the owner likes it', '--words', 'w']);
   e.ok(['tick', 'phase-2', '--words', 'it is fine']);
   e.ok(['decide', 'hold the old style until the second phase is done', '--scope', 'area:a', '--until', 'phase-2', '--words', 'w']);
-  assert.match(e.run(['show', 'phase-2']).all, /there is no card phase-2/);
+  assert.match(e.ok(['show', 'phase-2']), /^phase-2 \(the second phase\) 0\/1 · open$/m);
 }));
 
 test('a sync that cannot reach the remote stands unsynced until one goes through', withEnv({ git: false }, (e) => {

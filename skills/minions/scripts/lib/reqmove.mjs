@@ -5,19 +5,15 @@ import { KINDS, CLASSES, normDoc } from './cmd-board.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { parseCriterion } from './input.mjs';
 import { checkOfTest } from './bring.mjs';
-import { OWN_TESTS } from './state.mjs';
 import { Refusal, plural } from './util.mjs';
 
 const NONE = 'nothing is recorded';
 const REQUIREMENT_STAGES = ['proposed', 'agreed', 'delivered', 'stale', 'pruned'];
 const CARD_STAGES = ['ideas', 'ready', 'doing', 'owner'];
 const AGREED = ['agreed', 'delivered', 'stale', 'ready', 'doing'];
-// a file written while boards still had a column for analysis may say "in consideration": its card arrives as an idea, not agreed
-const MORE = ['in consideration', 'parked'];
-
 function stageOf(f) {
   const [base, ...more] = String(f.stage ?? (f.card ? 'ideas' : 'proposed')).split(',').map((s) => s.trim()).filter(Boolean);
-  return { base, analysed: more.includes('in consideration'), parked: more.includes('parked'), unknown: more.filter((m) => !MORE.includes(m)) };
+  return { base, parked: more.includes('parked'), unknown: more.filter((m) => m !== 'parked') };
 }
 
 // a file's quotes as the record holds them: one per source and point, a gone point's lines left behind with the point
@@ -107,7 +103,7 @@ export function cmdMove(ctx, dir, read, from) {
     const waits = !!f.change && AGREED.includes(s.base);
     const edited = !waits && f.changed && AGREED.includes(s.base);
     const pruned = s.base === 'pruned';
-    return { f, agreed: AGREED.includes(s.base) && !waits && !edited && !s.analysed, parked: s.parked, owner: s.base === 'owner', doing: s.base === 'doing', waits, edited, pruned };
+    return { f, agreed: AGREED.includes(s.base) && !waits && !edited, parked: s.parked, owner: s.base === 'owner', doing: s.base === 'doing', waits, edited, pruned };
   });
   const kept = all.length - plan.length;
   const requirements = plan.filter((p) => !p.f.card).length;
@@ -164,7 +160,7 @@ export function cmdMove(ctx, dir, read, from) {
     do: 'card.add', no: given.get(f), by: actor, breaks: f.breaks?.test != null ? { test: f.breaks.test } : undefined, first_version: f.version ?? undefined, imported: key(f.no), ...(f.brings.length ? namesOf(f, written) : wordsOf(f)),
     kind: f.kind, class: f.class ?? undefined, difficulty: f.difficulty ?? undefined, area: f.area ?? undefined,
     tags: f.tags, refs: f.refs.length ? f.refs : undefined, rank: base + i + 1,
-    ...(owner ? { for: 'owner' } : {}), ...(f.card ? {} : { tests: OWN_TESTS }),
+    ...(owner ? { for: 'owner' } : {}),
   }));
   const links = { parents: 'from_cards', after: 'after', related: 'related', cause: 'caused_by' };
   for (const { f } of plan) {
@@ -182,7 +178,7 @@ export function cmdMove(ctx, dir, read, from) {
   const ids = (written, list) => list.map((p) => idOf(written, p.f.no));
   const saidOf = (written) => Object.fromEntries(plan.filter((p) => p.agreed && p.f.agreed.length).map((p) => [idOf(written, p.f.no), { first: p.f.agreed[0], text: p.f.agreed.at(-1) }]));
   const agreed = plan.filter((p) => p.agreed);
-  if (agreed.length) items.push((written) => ({ do: 'card.accept', by: 'owner', cards: ids(written, agreed), said: saidOf(written), ...(agreed.some((p) => !p.f.card) ? { tests: OWN_TESTS } : {}) }));
+  if (agreed.length) items.push((written) => ({ do: 'card.accept', by: 'owner', cards: ids(written, agreed), said: saidOf(written) }));
   const parked = plan.filter((p) => p.parked);
   if (parked.length) items.push((written) => ({ do: 'card.mark', by: 'owner', cards: ids(written, parked), state: 'deferred', why: `parked on board ${old}, which it moved from` }));
   const written = ctx.append(items, undefined, { check: numberOn });

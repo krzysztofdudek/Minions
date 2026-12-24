@@ -3,7 +3,7 @@
 // The board has of an ended thing what its line tells, and over: how it ended, by which act and when. The write that ends it leaves the whole of it in the
 // history first (wholes). An act on such a thing has the whole of it brought back from there before (bringBack in state.mjs), and it ends anew with that write.
 import { idsOf, labelsOf } from './labels.mjs';
-import { NOBODY, atItsId, before, byId, byNumber, fileNames, inOneLine, inOrder, insideTold, plain, withoutBeside } from './shapes.mjs';
+import { NOBODY, atItsId, before, byNumber, fileNames, inOneLine, inOrder, insideTold, plain, withoutBeside } from './shapes.mjs';
 import { same, teller as tellerOf } from './told.mjs';
 
 // kind, fields, here  as teller() in told.mjs has them; teller: how the file tells it
@@ -76,9 +76,9 @@ export function leavingLines({ kind, fields: all, here = {}, teller, line, endOf
       at: (one, texts, keys) => insideTold(atItsId(one, texts, keys)),
       seen: (content, name) => (ended.test(name) ? lines.read(content, NOBODY) : teller.read(more ? more.read(content, NOTHING_AFTER).said : content, NOBODY)),
       readWhole,
-      // where the history may have the whole of a thing: by its number, or by its id when the number was another's too
+      // where the history has the whole of a thing
       of: kind,
-      wholeIn: (thing) => [byNumber(thing), byId(thing)].map((at) => files(thing, at)),
+      wholeIn: (thing) => files(thing, byNumber(thing)),
     },
   };
 }

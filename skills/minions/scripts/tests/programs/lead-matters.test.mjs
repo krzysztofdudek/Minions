@@ -72,7 +72,7 @@ test("init records the T3 thread of the session that runs it as the board's lead
   assert.equal(e.state().board.leadThread, 'thread-of-the-console');
   assert.deepEqual(e.json(['next']).moves.filter((m) => /lead thread/.test(m.text)), []);
 
-  // a board with none set: one started outside T3, or an older record
+  // a board with none set: one started outside T3
   e.ok(['watch', 'thread', '--off']);
   const [first] = e.json(['next']).moves;
   assert.deepEqual([first.text, first.cmd], ["this board has no lead thread, so the watch's events reach no session: set the T3 thread of the session that leads the board", 'minions watch thread here']);

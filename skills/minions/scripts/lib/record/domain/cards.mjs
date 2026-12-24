@@ -27,7 +27,7 @@ const FIELDS = {
   for: null, needs: [], result: null, on: null, out: null, pick: null, window: null, rank: null, priority: null,
   from: null, from_cards: [], linked: {}, caused_by: [], related: [], far_from: [], far_related: [], after: [], refs: [], about: [], quotes: null, remark: null, imported: null, source: null, firstVersion: null,
   breaks: null, redTest: null, passed: null, unreproduced: null, redFiled: false, seen: null, beyond: false, argues: null, stops: null, finding: false, selfNamed: false, cut: false, findings: [],
-  asked: null, markAnswer: null, thing: null, accepted: null, shelved: null, unshownWork: null, demoted: null, handedBack: null, mark: null, markWhy: null, markBy: null, markWords: null, markAt: null, markN: null, twinOf: null, prunedUnder: null,
+  asked: null, markAnswer: null, thing: null, accepted: null, unshownWork: null, handedBack: null, mark: null, markWhy: null, markBy: null, markWords: null, markAt: null, markN: null, twinOf: null, prunedUnder: null,
   brings: null, whence: null, said: null, named: null, aside: null, probes: [], agreed: null, textN: null, untouched: null, reread: null, retired: null, form: null, did: null, didN: null, held: null, standing: null,
   batch: null, carried: null, holder: null, over: null, found: null, commits: null, landed: null, done: null, released: null, sees: [], ticks: [], tickN: {}, tickWhen: {}, exhibits: [], items: [], returns: [], resetN: 0, backN: 0, editN: null, planned: null, textNames: null,
 };
@@ -41,8 +41,6 @@ const FORMS = {
   // which act gave each criterion its words, and with which change
   worded: { of: ['said'], write: ({ said }) => said ?? NONE, read: (x) => ({ said: x }) },
   accepted: { of: ['accepted'], write: ({ accepted }) => (accepted ? ruled(accepted) : NONE), read: (x) => ({ accepted: readRuled(x) }) },
-  shelved: { of: ['shelved'], write: ({ shelved }) => (shelved ? ruled(shelved) : NONE), read: (x) => ({ shelved: readRuled(x) }) },
-  demoted: { of: ['demoted'], write: ({ demoted }) => (demoted ? { ...demoted, was: ruled(demoted.was) } : NONE), read: (x) => ({ demoted: { ...x, was: readRuled(x.was) } }) },
   // The text it was agreed by is told only where the requirement reads otherwise by now.
   agreed: {
     of: ['agreed'],
@@ -277,7 +275,7 @@ const ENDING = leavingLines({
   endOf,
   lineOf,
   files: (card, at) => `${FOLDER[card.kind] ?? 'cards'}/${at}.json`,
-  takes: (name) => /^(?:cards|requirements)\/(?:\d+|unnumbered)\/[^/]+\.json$|^finished\/(?:\d+|unnumbered)\.jsonl$/.test(name),
+  takes: (name) => /^(?:cards|requirements)\/\d+\/[^/]+\.json$|^finished\/\d+\.jsonl$/.test(name),
   ended: /^finished\//,
   linesIn: (folder) => `finished/${folder}.jsonl`,
   lineOnly: ['over', 'found', 'textNames'],

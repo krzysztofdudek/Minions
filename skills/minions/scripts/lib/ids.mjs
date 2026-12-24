@@ -7,7 +7,6 @@ export const KINDS = {
   decision: { do: 'decision', prefix: 'D', map: 'decisions', name: 'decision' },
   question: { do: 'question', prefix: 'Q', map: 'questions', name: 'question' },
   agent: { do: 'agent.start', prefix: 'A', map: 'agents', name: 'agent' },
-  lead: { do: 'lead.open', prefix: 'L', map: 'leads', name: 'lead call' },
   duty: { do: 'duty', prefix: 'O', map: 'duties', name: 'duty' },
   pruning: { do: 'prune', prefix: 'X', map: 'prunings', name: 'pruning' },
   change: { do: 'change', prefix: 'C', map: 'changes', name: 'change' },

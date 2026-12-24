@@ -187,7 +187,7 @@ export class Tick {
   withdrawOwnAsked() {
     for (const q of this.b.questionsOpen()) {
       const first = this.b.originOf(q);
-      if (first.by !== 'engine' || q.to !== 'owner' || q.lead || q.blocks.length) continue;
+      if (first.by !== 'engine' || q.to !== 'owner' || q.blocks.length) continue;
       this.ctx.append([{ do: 'withdraw', question: q.id, why: 'the engine asks the owner nothing: what it waited for is named as a wait' }]);
       this.say(`Q${q.no} withdrawn: the engine asks the owner nothing`);
     }
@@ -677,7 +677,6 @@ export class Tick {
         if (!(e instanceof Refusal)) throw e;
         if (e.held) {
           e.held.forEach((id) => held.add(id));
-          if (e.unread) silent = true;
           this.say(`held in Ready: ${e.message}`);
           continue;
         }

@@ -5,7 +5,7 @@ import { dice } from '../Random orders kit.mjs';
 import { play, doubled } from '../Random orders of the board kit.mjs';
 import { memoryRecord } from '../sim/record/store.mjs';
 import { begunAgain, board as shop, mend, opened, sentBack, verdict, finding } from '../Mended findings kit.mjs';
-import { actsIn, afterEach, amongOtherClones, boardOf, differences, goneOnFrom, longer, metAnotherClone, readFiles, throughStore, writeBoard, writtenAndRead } from '../Board on files kit.mjs';
+import { actsIn, afterEach, amongOtherClones, boardOf, differences, goneOnFrom, longer, readByTheModel, readFiles, throughStore, writeBoard, writtenAndRead } from '../Board on files kit.mjs';
 
 // orders in which a landing, a return, a revert, a change and a version follow one another
 const SEEDS = [3, 139, 365];
@@ -81,11 +81,9 @@ test('a long record cut anywhere, written down and gone on from gives the board 
   assert.deepEqual(goneOnFrom(acts, cuts), [], `cut at ${cuts.join(', ')}`);
 }));
 
-test('two cards with one number, one that waits for its number and what the decision model read come back as they were, before and after the numbers are put right', small((e) => {
-  const acts = metAnotherClone(actsIn(e));
+test('what the decision model read comes back as it was', small((e) => {
+  const acts = readByTheModel(actsIn(e));
   assert.deepEqual(goneOnFrom(acts, afterEach(acts)), []);
-  const files = [...writeBoard(boardOf(acts.slice(0, -3))).shared.keys()].filter((name) => name.startsWith('cards/'));
-  assert.deepEqual(files, ['cards/0/1.json', 'cards/0/2.json', 'cards/unnumbered/attic.1.json', 'cards/unnumbered/garret.1.json']);
 }));
 
 test('a defect with words of its own that is given the criterion it breaks later holds that criterion from the same act on, written down or not', withEnv({}, (e) => {
@@ -112,7 +110,7 @@ for (const [how, names] of [['quotes', (ref, text) => ({ breaks: { ref, quote: t
     const acts = actsIn(e);
     const { n, at } = acts.at(-1);
     const { id: leaf, criteria } = acts.findLast((x) => x.do === 'card.add' && x.kind === 'requirement');
-    const texts = (list) => ({ do: 'card.edit', card: leaf, by: 'owner', words: 'yes', tests: 'own', set: { criteria: list } });
+    const texts = (list) => ({ do: 'card.edit', card: leaf, by: 'owner', words: 'yes', set: { criteria: list } });
     const more = [
       { do: 'card.add', no: 90, kind: 'defect', title: 'the yard is dirty', criteria: [], from: null, from_cards: [leaf], ...names(leaf, criteria[0].text) },
       { do: 'card.accept', cards: ['old.1'], by: 'owner', words: 'yes' },

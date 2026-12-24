@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, agreedBySession } from './helpers.mjs';
+import { withEnv } from './helpers.mjs';
 
 const DAY = '\\d{4}-\\d{2}-\\d{2}';
 
@@ -16,7 +16,7 @@ function copy(e, ref, text) {
   }
 }
 
-// 1 is the top, agreed by his sentence; 2 is agreed by his "1" to a question; 3 quotes a ticket line; 4 the session wrote from what exists, on an older board; 5 has only "tak" behind it
+// 1 is the top, agreed by his sentence; 2 is agreed by his "1" to a question; 3 quotes a ticket line; 4 is agreed by a sentence; 5 has only "tak" behind it
 function board(e) {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'invoices', '--kind', 'requirement', '--words', 'the shop needs invoices for its business customers']);
@@ -27,8 +27,7 @@ function board(e) {
   e.ok(['add', 'credit notes', '--kind', 'requirement', '--from', '1', '--plain', 'A credit note cancels an invoice.', '--c', '[run] cancelled']);
   e.ok(['quote', '3', 'jira:SHOP-7#3']);
   e.ok(['accept', '3', '--words', 'tak']);
-  e.ok(['add', 'invoices are numbered', '--kind', 'requirement', '--from', '1', '--plain', 'Each invoice has its own number.', '--c', '[run] numbered']);
-  agreedBySession(e, 4);
+  e.ok(['add', 'invoices are numbered', '--kind', 'requirement', '--from', '1', '--plain', 'Each invoice has its own number.', '--c', '[run] numbered', '--words', 'the tax office asks for a number on every invoice']);
   e.ok(['add', 'invoices go out by e-mail', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices are sent by e-mail.', '--c', '[run] sent', '--words', 'tak']);
 }
 
@@ -48,10 +47,6 @@ test('a requirement shows what ordered it, the question behind a short yes, and 
   assert.match(show, /^comes from: jira:shop-7, line 3 of the copy of 2026-12-01: "A credit note cancels an invoice\."$/im);
   assert.match(show, new RegExp(`^ordered by: a line of a source · agreed by the owner on ${DAY}$`, 'm'));
 
-  show = e.ok(['show', '4']);
-  assert.match(show, /^comes from: written from what the product already does$/m);
-  assert.match(show, new RegExp(`^ordered by: written from what exists · agreed by \\S+ on ${DAY}$`, 'm'));
-
 }));
 
 test('a requirement agreed with nothing behind its yes reads "no reason recorded" and is listed for the lead; the owner is asked nothing', withEnv({ git: false }, (e) => {
@@ -62,7 +57,7 @@ test('a requirement agreed with nothing behind its yes reads "no reason recorded
   const list = e.ok(['requirements', '--unreasoned']);
   assert.match(list, /^no reason recorded: 1 requirement, for the lead; the owner is asked nothing$/m);
   assert.match(list, new RegExp(`^5 · invoices go out by e-mail · under requirement 1 \\(invoices\\) · agreed by owner on ${DAY} with "tak"$`, 'm'));
-  assert.doesNotMatch(list, /^[1234] · /m, 'a sentence, a question, a source line or the session writing from what exists is a reason');
+  assert.doesNotMatch(list, /^[1234] · /m, 'a sentence, a question or a source line is a reason');
   assert.deepEqual(e.json(['requirements', '--unreasoned']).unreasoned.map((r) => [r.card, r.words, r.agreed.by]), [[5, 'tak', 'owner']]);
   assert.equal(e.events().filter((x) => x.do === 'question').length, asked, 'no question goes to the owner');
   e.ok(['quote', '5', 'jira:SHOP-7#1']);
@@ -89,8 +84,8 @@ test('a pruning, a dropped change and a dropped idea show their reason and the o
   assert.deepEqual(e.json(['show', '7']).mark, { state: 'dropped', why: 'customers read them in the browser', by: 'owner', words: 'nie, wystarczy przeglądarka' });
 }));
 
-test('every requirement under a branch shows which of the three origins it has', withEnv({ git: false }, (e) => {
+test('every requirement under a branch shows which of the two origins it has', withEnv({ git: false }, (e) => {
   board(e);
   e.ok(['add', 'invoices in euro', '--kind', 'requirement', '--from', '2', '--plain', 'Amounts are in euro.', '--c', '[run] euro', '--words', 'the client pays in euro only']);
-  assert.deepEqual([1, 2, 3, 4, 5, 6].map((no) => e.json(['show', String(no)]).origin.ordered.origin), ['owner', 'owner', 'source', 'exists', 'owner', 'owner']);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((no) => e.json(['show', String(no)]).origin.ordered.origin), ['owner', 'owner', 'source', 'owner', 'owner', 'owner']);
 }));

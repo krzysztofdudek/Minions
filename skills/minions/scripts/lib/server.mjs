@@ -45,7 +45,12 @@ export function recordSignature(root) {
     const st = fs.statSync(path.join(root, '.minions', 'local', 'runs'));
     parts.push(`runs:${st.mtimeMs}`);
   } catch {}
-  parts.push(`record:${tipOf(root)}`);
+  // one board that cannot be read must not keep the others from being looked at
+  try {
+    parts.push(`record:${tipOf(root)}`);
+  } catch {
+    parts.push('record:unreadable');
+  }
   try {
     const st = fs.statSync(path.join(root, '.minions', 'local', 'repos.json'));
     parts.push(`repos:${st.size}:${st.mtimeMs}`);

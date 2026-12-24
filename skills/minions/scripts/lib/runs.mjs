@@ -969,10 +969,10 @@ export function reconcileRuns(ctx) {
   const cutByGap = (r, spec, green) => !green && !!spec?.cwd && gapDuring(ctx, spec.started ?? Date.parse(r.at), clockMs());
   for (const r of b.runs.values()) {
     if (r.state !== 'running') continue;
-    const resultFile = ctx.local('runs', `R${r.first}.result.json`);
+    const resultFile = ctx.local('runs', `R${r.no}.result.json`);
     const res = readJson(resultFile, null);
-    const logFile = logPath(ctx.root, `R${r.first}.log`);
-    const specFile = ctx.local('runs', `R${r.first}.json`);
+    const logFile = logPath(ctx.root, `R${r.no}.log`);
+    const specFile = ctx.local('runs', `R${r.no}.json`);
     const spec = readJson(specFile, null);
     if (res) {
       let out = '';

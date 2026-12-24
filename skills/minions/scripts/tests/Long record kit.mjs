@@ -41,7 +41,7 @@ export function lengthenRecord(dir, total = 100000, { tree = false } = {}) {
       decision++;
       const req = reqs[(at * 5) % Math.max(1, reqs.length)];
       const scope = [['worker'], [`tag:part:${at % 3}`], [`card:${req ?? last}`], [`area:area${at % 12}`, `card:${last}`], ['reviewer']][at % 5];
-      put('owner', { ...owner, do: 'decision', no: decision, text: `Decision ${decision}: it holds where it says.`, scope, meets: at % 2 ? 'card' : undefined, boundary: at % 11 === 0 || undefined, replaces: [] });
+      put('owner', { ...owner, do: 'decision', no: decision, text: `Decision ${decision}: it holds where it says.`, scope, boundary: at % 11 === 0 || undefined, replaces: [] });
     } else if (i === 10 && at % 9 === 0) put('lead', { do: 'tag', tag: `part:${at % 7}`, parent: `part:${(at + 1) % 7}` });
     else if (i === 11 && at % 6 === 0) put('lead', { do: 'question', no: at, text: `Question ${at}?`, default: 'as it is', card: last, blocks: [], refs: [] });
     else return false;

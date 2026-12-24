@@ -12,7 +12,7 @@ function scopeThings(scope) {
   const grounds = (scope ?? []).filter((s) => s.includes(':'));
   const of = (kind) => grounds.filter((s) => s.startsWith(`${kind}:`)).map((s) => s.slice(kind.length + 1));
   const kinds = new Set(grounds.map((s) => s.slice(0, s.indexOf(':'))));
-  if (kinds.size > 1) return { cards: [], refs: [], tags: [], meets: [{ scope: grounds, meets: 'card' }] };
+  if (kinds.size > 1) return { cards: [], refs: [], tags: [], meets: [{ scope: grounds }] };
   return { cards: of('card').flatMap((s) => s.split(',')), refs: of('ref'), tags: of('tag'), meets: [] };
 }
 
@@ -186,7 +186,7 @@ export function overSince(b, q, { landed = false } = {}) {
 // A rule he was asked to agree the reach of stands first, and only what it does not reach takes another.
 export function ruleGrounds(b, q) {
   const { cards, refs, tags, meets } = join(asOne(b, q).map((x) => namedByParts(b, { ...x, scope: null })));
-  const asked = q.scope && !q.scope.includes('once') ? { id: '', n: Infinity, scope: q.scope, boundary: false, meets: 'card' } : null;
+  const asked = q.scope && !q.scope.includes('once') ? { id: '', n: Infinity, scope: q.scope, boundary: false } : null;
   const reach = asked ? b.decisionReach(asked) : null;
   const toWorkers = !!reach && (reach.roles.includes('all') || reach.roles.includes('worker'));
   // a scope of several kinds reaches only the cards they meet on, so it covers neither a whole tag nor every card of a reference

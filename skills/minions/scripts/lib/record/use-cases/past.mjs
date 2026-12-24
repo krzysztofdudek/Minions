@@ -10,7 +10,7 @@
 //   brought          the texts of all that was asked whole, by the file each had
 //   gone()           what the second writes say left the record without a line of its own, and textOf(file), the last text of such a file, null when there is none
 //   withGone(label)  this board with a question or a rule that has gone, as it stood last, or null when there was none of that number
-import { filesOfWhole, readThing } from '../domain/board.mjs';
+import { fileOfWhole, readThing } from '../domain/board.mjs';
 import { fileOfLabel } from '../domain/leaving.mjs';
 import { actOf } from '../domain/lines.mjs';
 import { goneIn } from './act.mjs';
@@ -35,13 +35,12 @@ export function pastOf({ store, tip, boardAt, boardWith }) {
       return { key: String(then), then: () => boardAt(then) };
     },
     whole(thing, board) {
+      const file = fileOfWhole(thing);
       for (const most of [NEAR, Infinity]) {
-        for (const file of filesOfWhole(thing)) {
-          const text = store.versions(file, most, tip).find((version) => version.text && JSON.parse(version.text).id === thing.id)?.text;
-          if (!text) continue;
-          brought.set(file, text);
-          return readThing(file, text, board);
-        }
+        const text = store.versions(file, most, tip).find((version) => version.text && JSON.parse(version.text).id === thing.id)?.text;
+        if (!text) continue;
+        brought.set(file, text);
+        return readThing(file, text, board);
       }
       throw new Error(`the history of the board does not hold ${thing.id} as it was when it ended`);
     },

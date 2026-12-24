@@ -41,7 +41,7 @@ export function logPath(root, name) {
 }
 
 export function agentLogPath(root, a) {
-  return logPath(root, `A${a.first}.log`);
+  return logPath(root, `A${a.no}.log`);
 }
 
 const keptFile = (root, no) => localDir(root, 'agents', `A${no}.kept`);
@@ -56,8 +56,8 @@ function textOf(file, limit = Infinity) {
 
 // what the tool reads of an agent's log to act on: what outlived the log, then the log itself
 export function agentText(root, a, limit) {
-  const log = findLog(root, `A${a.first}.log`);
-  return textOf(keptFile(root, a.first)) + (log ? textOf(log, limit) : '');
+  const log = findLog(root, `A${a.no}.log`);
+  return textOf(keptFile(root, a.no)) + (log ? textOf(log, limit) : '');
 }
 
 // the thread and the run an agent works in, and what the tool itself wrote about it
@@ -76,26 +76,25 @@ function distil(text) {
   return lines.length ? `${lines.join('\n')}\n` : '';
 }
 
-// an agent is still asked for its thread while its batch, review or lead is open, and for its checkout until the sweep is done with it
+// an agent is still asked for its thread while its batch or review is open, and for its checkout until the sweep is done with it
 function stillNeeded(root, b, a, text) {
   const batch = b.batches.get(a.ref);
   const review = b.reviews.get(a.ref);
-  const lead = b.leads.get(a.ref);
-  if (batch ? b.isOpenBatch(batch) : review ? b.isOpenReview(review) : lead?.state === 'open') return true;
+  if (batch ? b.isOpenBatch(batch) : review ? b.isOpenReview(review) : false) return true;
   // the checkout of a repository the board no longer names is one no sweep can reach
-  const repo = (batch ?? review ?? lead)?.repo;
+  const repo = (batch ?? review)?.repo;
   const aroundBoard = b.sameRepo(repo, null) && samePath(topLevel(root) ?? '', root);
   if (repo && !aroundBoard && !readJson(localDir(root, 'repos.json'), {})[repo]) return false;
   return !a.checkout && /"(threadId|runId)":"/.test(text) && !/"minions":"checkout"[^\n]*"state":"(removed|none)"/.test(text);
 }
 
-const agentLogs = (b) => new Map([...b.agents.values()].map((a) => [`A${a.first}`, a]));
+const agentLogs = (b) => new Map([...b.agents.values()].map((a) => [`A${a.no}`, a]));
 
 export function writeLog(root, name, text) {
   fs.writeFileSync(newLog(root, name), `${text}\n`, { mode: 0o600 });
 }
 
-export const reportLog = (batch, report) => `B${batch.first}.report-${report.n}.log`;
+export const reportLog = (batch, report) => `B${batch.no}.report-${report.n}.log`;
 export const siftLog = (sift) => `sift-${sift.n}.log`;
 
 // the day the log of an entry goes, from the record alone so that every machine says the same: counted from its verdict or its end,
@@ -128,14 +127,14 @@ export const goneText = (days) => `its log went after ${days} days`;
 // what is said of a number this machine gave to something of its log that has gone, or null
 export function forgottenText(b, named) {
   const { kind, no } = named;
-  const last = ['batch', 'run', 'review', 'agent', 'lead'].includes(kind) ? Math.max(0, ...[...b.nos[kind].keys()].filter(Number.isInteger)) : 0;
+  const last = ['batch', 'run', 'review', 'agent'].includes(kind) ? Math.max(0, ...[...b.nos[kind].keys()].filter(Number.isInteger)) : 0;
   return Number.isInteger(no) && no > 0 && no <= last && !b.findLabel(named) ? goneText(b.config.get('log.days')) : null;
 }
 
 // what has ended and still has something of its own on this machine's disk: a checkout nobody took away yet, or an agent somebody has to ask for one
 function standing(root, b, agents) {
   const withCheckout = [...b.batches.values(), ...b.reviews.values()].filter((x) => x.worktree && !x.here && !x.borrowed && fs.existsSync(x.worktree));
-  return new Set([...withCheckout, ...[...agents.values()].filter((a) => fs.existsSync(keptFile(root, a.first)))].map(({ id }) => id));
+  return new Set([...withCheckout, ...[...agents.values()].filter((a) => fs.existsSync(keptFile(root, a.no)))].map(({ id }) => id));
 }
 
 const sweptFile = (root) => path.join(logRoot(root), 'swept');
@@ -159,7 +158,7 @@ export function sweepLogs(root, b) {
   ownerOnlyDir(logRoot(root));
   fs.writeFileSync(sweptFile(root), sweptMark(days));
   const agents = agentLogs(b);
-  const own = [...[...agents.values()].map((a) => [`A${a.first}.log`, a]), ...[...b.runs.values()].map((r) => [`R${r.first}.log`, r])];
+  const own = [...[...agents.values()].map((a) => [`A${a.no}.log`, a]), ...[...b.runs.values()].map((r) => [`R${r.no}.log`, r])];
   const staying = new Set(own.filter(([, x]) => goesDay(x, days) > today()).map(([name]) => name));
   for (const day of dayFolders(root).reverse()) {
     if (goesOn(day, days) > today()) continue;
@@ -170,10 +169,10 @@ export function sweepLogs(root, b) {
       if (staying.has(n)) continue;
       const a = agents.get(n.replace(/\.log$/, ''));
       if (a) {
-        const kept = distil(textOf(keptFile(root, a.first)) + textOf(path.join(dir, n)));
+        const kept = distil(textOf(keptFile(root, a.no)) + textOf(path.join(dir, n)));
         if (kept && stillNeeded(root, b, a, kept)) {
           ownerOnlyDir(localDir(root, 'agents'));
-          fs.writeFileSync(keptFile(root, a.first), kept, { mode: 0o600 });
+          fs.writeFileSync(keptFile(root, a.no), kept, { mode: 0o600 });
         }
       }
       fs.rmSync(path.join(dir, n), { force: true });
@@ -181,7 +180,7 @@ export function sweepLogs(root, b) {
     try { fs.rmdirSync(dir); } catch {}
   }
   for (const a of agents.values()) {
-    const file = keptFile(root, a.first);
+    const file = keptFile(root, a.no);
     if (a.state !== 'running' && fs.existsSync(file) && !stillNeeded(root, b, a, agentText(root, a))) fs.rmSync(file, { force: true });
   }
   if (!begins) tidyRecord(root, { isPast: (day) => goesOn(day, days) <= today(), stays: standing(root, b, agents) });
