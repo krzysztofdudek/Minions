@@ -96,19 +96,26 @@ test('a run that lists fewer tests than the last whole run on the target says no
 
 const red = (e) => testCards(e).map((c) => e.thing(c.no));
 
-test('a red result whose only open defect an agent filed, waiting on the list of findings, lets that defect into Ready and files no other', withEnv({}, (e) => {
+test('a red result leaves an agent\'s waiting finding out of Ready, files its own defect and joins to it a finding that says no more; one that says more stays on the list', withEnv({}, (e) => {
   board(e);
   results(e, ['tax passed', 'other passed']);
   const one = requirement(e, 'invoices show the tax', ['tax']);
+  const two = requirement(e, 'invoices round each line', ['rounding']);
   const menu = e.card('menu', '[see] green', ['--area', 'menu', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', String(menu)]));
   results(e, ['tax failed', 'other passed']);
   e.run(['run', 'fast', '--test', 'tax']);
-  e.ok(['add', '--kind', 'defect', '--under', `${one}.1`, '--test', 'tax'], { cwd: wt });
-  assert.deepEqual(red(e).map((c) => c.column), ['ideas'], 'SETUP: the finding waits');
+  const same = Number(e.ok(['add', '--kind', 'defect', '--under', `${one}.1`, '--test', 'tax'], { cwd: wt }).match(/^(\d+) /m)[1]);
+  const more = Number(e.ok(['add', '--kind', 'defect', '--under', `${one}.1`, '--under', `${two}.1`, '--test', 'tax', '--again'], { cwd: wt }).match(/^(\d+) /m)[1]);
+  assert.deepEqual([same, more].map((n) => e.thing(n).column), ['ideas', 'ideas'], 'SETUP: the findings wait');
   commitFile(wt, 'menu.txt', 'menu\n', 'menu');
   e.run(['report', 'B1', '--done', 'all'], { cwd: wt });
-  assert.deepEqual(red(e).map((c) => c.column), ['ready']);
+  assert.deepEqual([same, more].map((n) => e.thing(n).column), ['dropped', 'ideas']);
+  const [tool, ...others] = testCards(e, 's > tax').filter((c) => c.column === 'ready');
+  assert.equal(others.length, 0);
+  assert.match(e.ok(['show', String(tool.no)]), new RegExp(`added by a finding of ${same} `));
+  assert.match(e.ok(['show', String(same)]), new RegExp(`the same fault as card ${tool.no}`));
+  assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [more]);
 }));
 
 test('the batch that mends one of two tests red on the target lands while the other still fails there', withEnv({}, (e) => {

@@ -10,6 +10,7 @@ import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { nameLeadThread, leadThread } from './watch.mjs';
 import { parseValue, REPO_NAME, whenText } from './config.mjs';
+import { homeOf } from './record/door.mjs';
 import { keyAct } from './owneracts.mjs';
 import { clearsGround, ruleOfWords } from './flags.mjs';
 import { readySettings } from './ready.mjs';
@@ -36,6 +37,7 @@ import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
 import { aboutFinished, aboutOf, answerArgs, cardsAbout, cardsHeld, namesNothing, ruleGrounds, saidOrShown, thingsOf, thingsText, wentOnWith } from './about.mjs';
+import { namedOn } from './ending.mjs';
 import { decisionLine, laterTarget, showTag, untaggedNote, endedRuleLines } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
@@ -152,7 +154,7 @@ export function setConfig(ctx, key, raw, extra = {}) {
   const signed = keyAct(key) === 'owner' || unlocks;
   if (signed) ctx.requireOwner('setting', `setting ${key}`);
   const written = ctx.append([{ do: 'config', key, value: p.value, ...extra }]);
-  ctx.out(`${key} = ${Array.isArray(p.value) ? p.value.join(' ') : (p.value ?? '(none)')}${old != null && JSON.stringify(old) !== JSON.stringify(p.value) ? ` (was ${Array.isArray(old) ? old.join(' ') : old})` : ''}`);
+  ctx.out(`${key} = ${Array.isArray(p.value) ? p.value.join(' ') : (p.value ?? '(none)')}${old != null && JSON.stringify(old) !== JSON.stringify(p.value) ? ` (was ${Array.isArray(old) ? old.join(' ') : old})` : ''}${isPresent(ctx.root) ? ` · kept by ${homeOf(key)}` : ''}`);
   if (key === 'product' && p.value && !ctx.repoDir(p.value, { quiet: true })) ctx.out(`no folder of ${p.value} is recorded on this machine, so none of its cards is worked here: ${ctx.cmd(`repo add ${p.value} <its folder>`)}`);
   if (signed) sayRule(ctx, ctx.args.get('words'));
   return written;
@@ -193,9 +195,10 @@ export function cmdConfig(ctx) {
   if (isPresent(ctx.root)) for (const key of GONE_WITH_SHARING) delete eff[key];
   const wt = worktreePattern(ctx);
   eff.worktrees = wt.pattern;
-  if (ctx.json) return { ...eff, ...(wt.fromEnv ? { 'worktrees.from': 'MINIONS_WORKTREES' } : {}), ...(clearsGround(b) ? { 'review.clears.ground': clearsGround(b) } : {}) };
+  const homes = isPresent(ctx.root) ? Object.fromEntries(Object.keys(eff).map((k) => [k, homeOf(k)])) : null;
+  if (ctx.json) return { ...eff, ...(homes ? { homes } : {}), ...(wt.fromEnv ? { 'worktrees.from': 'MINIONS_WORKTREES' } : {}), ...(clearsGround(b) ? { 'review.clears.ground': clearsGround(b) } : {}) };
   const ground = clearsGround(b);
-  for (const [k, v] of Object.entries(eff)) ctx.out(`${k} = ${v ?? '(none)'}${k === 'worktrees' && wt.fromEnv ? '   (set by the environment variable MINIONS_WORKTREES)' : ''}${k === 'review.clears' && ground ? `   (${ground})` : ''}`);
+  for (const [k, v] of Object.entries(eff)) ctx.out(`${k} = ${v ?? '(none)'}${k === 'worktrees' && wt.fromEnv ? '   (set by the environment variable MINIONS_WORKTREES)' : ''}${k === 'review.clears' && ground ? `   (${ground})` : ''}${homes ? `   · ${homes[k]}` : ''}`);
 }
 
 export function cmdGoal(ctx) {
@@ -935,7 +938,6 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       const at = inputs.indexOf(inp);
       throw new Refusal(`${inputs.length > 1 ? `card ${at + 1} of the list: ` : ''}a card filed done is blocked by: ${HELD}: filing it done is refused; ${at ? 'the cards before it are filed' : 'nothing is recorded'}`, `do: ${brings ? 'name a criterion of an agreed requirement (--under <requirement>.<n>)' : 'file it under the requirement it builds or keeps (--from <requirement>)'}, or as a register entry for something outside the product (--result record), then ${ctx.retry()}`);
     }
-    if (inp.done && bareMatter({ kind: ev.kind, for: forWho, result: res.result, criteria })) ctx.requireConsole('closing a matter with no criterion as it is filed');
     if (held) ev.unbacked = true;
     if ((inp.finding || (matter && !ctx.isOwner)) && !held && !inp.done) letFindingIn(ctx, ev, inp);
     const items = [ev];
@@ -943,7 +945,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
     for (const c of inp.with ?? []) items.push((prev) => ({ do: 'card.edit', card: c.id, set: { from_cards: [...new Set([...c.from_cards, prev[0].id])], ...namesToo(c, prev[0].id) } }));
     if (inp.with?.length) items.push((prev) => ({ do: 'change', no: NEXT, what: 'new', on: prev[0].id, cards: inp.with.map((c) => c.id), summary: `the new requirement "${cut(ev.title, 60)}"`, ...(ctx.isOwner && !ev.criteria?.length ? { held: true } : {}), owner: true }));
     if (inp.inChange) items.push((prev) => ({ do: 'change.part', change: inp.inChange.id, part: { what: 'new', on: prev[0].id } }));
-    if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(inp.by ? { by: inp.by } : {}) }));
+    if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(matter ? { register: true } : {}), ...(inp.by ? { by: inp.by } : {}) }));
     if (attach) items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, run: attach.run.id, filed: true }));
     if (deferred || waiting) items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, filed: true }));
     const reading = inp.with?.length ? readingAgainKeys(ctx.board()) : null;
@@ -1144,20 +1146,15 @@ function filesFinding(ctx, inp) {
   return !ctx.isOwner && !inp.done && (!ctx.isSession || !!inp.remark);
 }
 
-// a rule's by: matches an agent only under the name the engine or the tool gave it: an agent it raised that files under another name, or a caller
-// it did not raise that takes the name of one of its agents (r9, w3), is matched by no by:; a session beside the board keeps the name it files under
+// a rule's by: matches only a name the tool gave: the agent it raised, known by what the engine set or by its checkout, and its own words for the
+// session that leads the board and for its engine. A name a caller gives itself is matched by no by:
 function selfNamed(ctx, inp) {
   if (inp.by) return false;
   const by = ctx.who.by;
-  if (['owner', 'lead', 'console', 'engine'].includes(by)) return false;
   const named = ctx.toolNamedAgent();
   if (named) return named !== by;
-  const b = ctx.board();
-  return AGENT_NAME.test(by) || [...b.batches.values()].some((x) => x.workers.includes(by)) || [...b.reviews.values()].some((r) => r.reviewer === by);
+  return !(['owner', 'lead'].includes(by) || (by === 'engine' && ctx.command === 'engine'));
 }
-
-// the forms of the names the tool gives its agents: workers and their batches, reviewers and their reviews, agents and lead calls
-const AGENT_NAME = /^(w\d+(-\d+)?|B\d+|r\d+|V\d+|A\d+|L\d+)$/;
 
 export function letInLine(b, c) {
   return `card ${c.no} is a finding that ${b.label(c.accepted.decision)}, a rule of the owner's, takes into ${b.column(c)}`;
@@ -1217,6 +1214,7 @@ export function addCards(ctx, shape = () => {}) {
     parseCriteria(ctx, inp.criteria, false);
   });
   shape(ctx, inputs, { list });
+  if (inputs.some((inp) => inp.done)) ctx.requireConsole('filing a card as done');
   // a requirement brought with a change on its way is agreed by the yes on the change, so its words only file it
   if (a.has('words') && !a.has('file') && a.pos[0] !== '-' && !a.has('with') && !a.has('in')) inputs[0].acceptNow = true;
   if (a.has('with')) {
@@ -2967,7 +2965,7 @@ function ownerQuestionPointedAt(ctx, q, text) {
   const m = /^asked the owner:?\s*Q(\d+)\.?$/i.exec(String(text).trim());
   if (!m) return null;
   const b = ctx.board();
-  const to = b.find('question', Number(m[1]));
+  const to = namedOn(b, `Q${m[1]}`)?.thing;
   if (to?.to === 'owner' && b.awaitsAnswer(to)) return to;
   const why = !to ? `there is no Q${m[1]}` : to.to !== 'owner' ? `Q${to.no} is asked to ${askedTo(to)}` : to.answer ? `Q${to.no} is answered: "${cut(to.answer.text, 80)}"` : `Q${to.no} is withdrawn: ${b.withdrawnOf(to).why}`;
   throw new Refusal(`Q${q.no} is passed only to an open question to the owner, and ${why}; nothing is recorded`, ctx.cmd(answerArgs(b, q, { text: to?.to === 'owner' && to.answer ? to.answer.text : '<your answer>' })));

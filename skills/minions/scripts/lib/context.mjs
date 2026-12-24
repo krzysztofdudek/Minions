@@ -13,6 +13,7 @@ import { machineName } from './machine.mjs';
 import { resourceNames } from './resources.mjs';
 import { matterBatch } from './ownfolder.mjs';
 import { OWNER_ACTS } from './owneracts.mjs';
+import { isOfMachine } from './record/door.mjs';
 import { refuseInRun } from './ofrun.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -219,7 +220,8 @@ export class Ctx {
     const list = Array.isArray(items) ? items : [items];
     const read = this.readBefore(list);
     const held = this.heldChanges();
-    const evs = this.write((latest) => (check?.(latest()), list), who, { here });
+    const ofMachine = list.every((e) => e?.do === 'config' && isOfMachine(e.key));
+    const evs = this.write((latest) => (check?.(latest()), list), who, { here, ofMachine });
     if (evs.length) this.wrote = true;
     else this.invalidate();
     this.sendBack(read, evs);
@@ -241,7 +243,7 @@ export class Ctx {
 
   // The owner's words allow whatever he says. Any other act is judged by what it does to the board, under the record's lock and before it is written: the board the
   // command read takes in what came since and then the act, and is the board of the command from there on, or of nobody when the act is refused.
-  write(build, who, { here } = {}) {
+  write(build, who, { here, ofMachine } = {}) {
     refuseInRun(this.env, this.root, this.command);
     let after = null;
     const held = this.boardOf ? null : this._board;
@@ -257,7 +259,7 @@ export class Ctx {
         this._board = null;
       }
     };
-    const evs = this.put(who ?? this.who, build, { judge, held, here });
+    const evs = this.put(who ?? this.who, build, { judge, held, here, ofMachine });
     if (evs.length) this._board = after;
     return evs;
   }
@@ -454,9 +456,15 @@ export class Ctx {
       const want = kinds ? kinds.map((k) => KINDS[k].name).join(' or ') : 'label';
       throw new Refusal(`${text} is not a ${want}`, this.cmd(`list ${listName(kinds?.[0] ?? 'card')}`));
     }
-    const ent = b.findLabel(p);
+    const ent = b.findLabel(p) ?? this.goneThing(p);
     if (!ent) throw new Refusal(`there is no ${KINDS[p.kind].name} ${b.label({ kind_: p.kind, no: p.no })}`, this.cmd(`list ${listName(p.kind)}`));
     return b.wholeOf(ent);
+  }
+
+  // a question, a rule or a text that has left the record, on a board that has it again: the command reads it as it stood, and an act that names it brings it back
+  goneThing(p) {
+    const was = this.boardOf ? null : this.board().past?.withGone(this.board().label({ kind_: p.kind, no: p.no }));
+    return was ? this.take(was).findLabel(p) : null;
   }
 
   inside(dir) {
