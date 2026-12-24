@@ -166,7 +166,7 @@ test('a change that brings a new requirement is one item that takes his words, a
   assert.equal(it.today, null);
   assert.equal(it.will, 'Customers can return what they bought.');
   assert.deepEqual(it.branches, [8]);
-  assert.equal(it.cmd, 'minions accept 8 --words "…"');
+  assert.match(it.cmd, /^minions accept 8 --read [0-9a-f]{8} --words "…"$/);
   assert.ok(it.told.includes('A new promise, not agreed yet: Customers can return what they bought.'), it.told.join('\n'));
   assert.ok(it.told.includes('Nothing promises this today.'), it.told.join('\n'));
   assert.ok(it.told.includes('It starts a new part of your requirements near the top, which only your words agree: Customers can return what they bought.'), it.told.join('\n'));

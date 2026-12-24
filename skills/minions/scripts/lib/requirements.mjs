@@ -5,6 +5,7 @@ import { tagArg, sortTags } from './tags.mjs';
 import { byRank, isProposal } from './state.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { proposeChange, waitsAsProposal, replayArgv, touchOf, touchLines, countsText, inChange, addPart } from './changes.mjs';
+import { pruningMark, untilWords } from './agreed.mjs';
 import { linesText, copyOf } from './sources.mjs';
 import { proposalSay } from './foryou.mjs';
 import { deliveryJson } from './cmd-board.mjs';
@@ -98,6 +99,11 @@ function pruningsNamed(ctx, labels) {
 
 // One sentence of the owner puts a whole set of proposed prunings in force: one act in the record, naming every pruning it covered.
 function putInForce(ctx, list, group) {
+  const read = ctx.args.get('read');
+  if (read !== undefined) {
+    if (list.length > 1) throw new Refusal(`--read names the text of one pruning: put that one in force alone; ${NONE}`, ctx.cmd('owner'));
+    if (String(read).trim() !== pruningMark(ctx.board(), list[0])) throw new Refusal(`X${list[0].no} does not read as he read it; ${NONE}`, `do: show it to him as it reads now (${ctx.cmd('owner')}) and record his yes to that`);
+  }
   ctx.requireOwner('prune', list.length > 1 ? `putting ${list.map((p) => `X${p.no}`).join(' ')} in force` : `putting X${list[0].no} in force`);
   ctx.append([list.length > 1 || group ? { do: 'prune.accept', prunings: list.map((p) => p.id), group: group ?? undefined } : { do: 'prune.accept', pruning: list[0].id }]);
   const b = ctx.board();
@@ -133,9 +139,9 @@ export function proposalWait(ctx, p) {
   const onCard = b.cards.get(p.on);
   return {
     kind: 'change', item: name, label: name, name, say: proposalSay(name), title: proposalTitle(b, p), why: p.why ?? null, default: null, options: [], since: p.at, holds: 0, exhibits: [], ref: p.id, cards: [], by: p.by, card: null,
-    reaches: [...(onCard ? [onCard.no] : []), ...t.requirements.map((c) => c.no)], touches: touchLines(b, t),
+    droppable: true, reaches: [...(onCard ? [onCard.no] : []), ...t.requirements.map((c) => c.no)], touches: touchLines(b, t),
     line: `${name} · proposed prune: ${cut(p.what, 80)} · touches ${countsText(t)}`,
-    cmd: `${ctx.m} prune ${name} --words "…"`, partLines: [`or drop it: ${ctx.m} prune drop ${name} --why "…" --words "…"`],
+    cmd: `${ctx.m} prune ${name} --read ${pruningMark(b, p)} --words "…"`, partLines: [`or drop it: ${ctx.m} prune drop ${name} --why "…" --words "…"`],
   };
 }
 
@@ -201,13 +207,6 @@ export function branchText(b, on) {
   if (on.startsWith('tag:')) return `tag ${on.slice(4)}`;
   const c = b.cards.get(on);
   return c ? `${c.kind === 'requirement' ? 'requirement' : 'card'} ${c.no} (${cut(c.title, 60)})` : 'a card no longer on the board';
-}
-
-function untilWords(b, until) {
-  if (until.startsWith('date:')) return `until ${until.slice(5)}`;
-  if (until.startsWith('tag:')) return `until the tag ${until.slice(4)} closes`;
-  if (until.startsWith('words:')) return `until "${until.slice(6)}" (only shown: nothing ends it but the owner's words)`;
-  return `until card ${b.cards.get(until)?.no ?? '?'} is done`;
 }
 
 function untilJson(b, until) {

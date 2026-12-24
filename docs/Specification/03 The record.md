@@ -115,7 +115,7 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `card.see` | `cards[]`, `note` (someone other than the author accepts the `see` criteria) |
 | `card.return` | `card`, `why` (the owner says "not this": the card goes back to Ready with his words) |
 | `tick` | `card` or `tag`, `index` (criterion index, or null for all `owner` criteria). A record written by an earlier version names the tag in the field `series` |
-| `later` | `items[]` (what is put off: `q:<question id>`, `merge:<batch id>`, `task:<card id>`), `until` (`{day}`, `{card}` or `{tag}`), 7.3 |
+| `later` | `items[]` (what is put off: `q:<question id>`, `merge:<batch id>`, `task:<card id>`, for a finished result to look at too, `change:<change id>`, `pruning:<pruning id>`), `until` (`{day}`, `{card}` or `{tag}`), 7.3 |
 | `exhibit` | `card`, `file` (path under `local/exhibits/`), `caption`, `batch`; `sha` (sha256 of the file), `bytes` (its size; absent on older records) |
 | `probe.add` | `no`, `card`, `cmd` (the whole command, as text), `run` (null until its first run when `add` filed it in a dev container), `at` (the commit it was shown red on, with `--at`), `replaces` and `batch` (a twin registered when its batch landed: the probe it replaces and that batch, 6.4), `green` (a twin's green run at the landing, which then counts as a run of the new probe) |
 | `criterion.tests` | `card`, `criterion` (the index of a `[run]` criterion, from 0), `check`, `tests[]` (the names of the results that prove it, read from that check's runs, the check's own name among them; naming them again replaces them, 6.1, 6.3), `probes[]` (on an older record only: tests by command that stand on the criterion again), `why` (why a result named on the earlier text still covers it, 6.1), `change` (the change on its way that adds or rewords the criterion: `criterion` is then its index in the text the change leaves, and the tests go to the requirement when the change comes into force, 6.1), `every` (`true` when the check measures the criterion over a whole scope: `tests` is empty, and each result of a whole run is one item, 6.1) |
@@ -179,7 +179,7 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `duty.skip` | `duty`, `why` |
 | `prune` | `no`, `on` (the card it cuts, or `tag:<t>`), `branch` (true when the whole branch is out; without it only the situation `what` names is out), `what` (what is out, in words), `why`, `until` (`date:<day>`, a card, `tag:<t>`, or `words:<text>` that is only shown), `proposed` (true when it was filed without his words: it prunes nothing until a `prune.accept` puts it in force, or a `prune.drop` drops it), `change` (the change it is a part of: it prunes nothing until that change comes into force, and no `prune.accept` puts it in force, 6.1; absent on older records) |
 | `prune.lift` | `pruning`, `why` (owner only) |
-| `prune.accept` | `pruning`, `words` (the owner's): puts a proposed pruning in force |
+| `prune.accept` | `pruning`, `words` (the owner's), `texts{}` (the mark of the text his yes was given to, by pruning: when it reads otherwise, the act agrees nothing): puts a proposed pruning in force |
 | `prune.drop` | `pruning`, `why`, `words` (the owner's, when he gives them): drops a proposed pruning, so that the lines quoted onto it hold nothing |
 | `source.copy` | `ref` (`<system>:<key>`), `day` (the day the text was copied), `lines[]` (the text, line by line) |
 | `source.context` | `ref`, `day` and `copy` (the copy the lines are marked in), `lines[]` (the marked line numbers; empty takes the marks off), `text[]` (those lines as the copy has them): the lines of a source that ask for nothing (`quote context`); a new mark adds to the lines marked before for that source; an empty `lines` takes all of them off |
@@ -194,7 +194,7 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `change` | `no`, `what` (`edit`, `prune`, `lift`, `rule`, or `new` for a new requirement filed with its cards), `on` (the requirement it edits or brings, the branch it prunes or the pruning it lifts), `cards[]` (the cards it travels with: it comes into force by itself, 6.1; filed with the owner's words it is agreed at once), `held` (`true` when those words wait until its account is read, for a change that adds and rewords no criterion and so comes into force with his yes), `set{}` and `base` (for an edit: the fields it sets, and the agreed text it was proposed on), `argv[]` (for any other: the command to run again when it is applied), `rules[]` and `scope[]` (for a rule: the rules it changes and the reach it gives), `summary`, `touched` (the counts when proposed: `requirements`, `inWork`, `checks`, `other`), `owner` (`true` when only his yes applies it): a change above that waits (6.1) |
 | `change.apply` | `change` |
 | `change.drop` | `change`, `why` |
-| `change.agree` | `change`: the owner's yes on a change that travels with cards; it is on its way, and its text holds once it comes into force (6.1) |
+| `change.agree` | `change`, `text` (the mark of the text his yes was given to: when it reads otherwise, the act agrees nothing): the owner's yes on a change that travels with cards; it is on its way, and its text holds once it comes into force (6.1) |
 | `change.join` | `change`, `cards[]`: cards that join a change on its way |
 | `change.part` | `change`, `part{}`: a part that joins a change on its way (6.1): `what` (`new`, `edit`, `retire`, `rule` or `prune`), `on` (the requirement a part on a requirement is on), `set{}` and `base` (for `edit`), `into[]` and `place{}` (for `retire`: the requirements that replace it, and card id to requirement id for the cards still to land under it; a second part retiring the same requirement adds its places), `decision` (for `rule`), `pruning` (for `prune`); one filed by anyone but the owner on a change he agreed leaves it waiting for his yes again |
 | `close` | `summary` |
@@ -444,7 +444,7 @@ This is the form of these kinds in the record that holds only what stands now. O
 
 - **A field is told only where somebody made it different.** What reads as on a new thing of its kind is left out. A field the lists of the tool do not name is written all the same and told to whoever writes the board; the tests take that as an error.
 - **Every thing** may also hold `no`, `id`, `n` (which act of the board made it), `at`, `by`, `words`, `via`, `alias`, `dup`, `numbered`, and `first`, the number it was filed with when that is another one.
-- **The words of a person** are one block wherever they stand: `person`, `words`, `at` and `answer`, the question they answer. Where no person stands behind something, the block says `by` and has no words. The tables call this a block of words, and name what else it holds.
+- **The words of a person** are one block wherever they stand: `person`, `words`, `at` and `answer`, the question they answer or, for an answer that came with `say`, its `person`, `at`, `print` and `pick`. Where no person stands behind something, the block says `by` and has no words. The tables call this a block of words, and name what else it holds.
 - **What one machine alone knows** is not here: the report on a card, why its worker is stuck and the verdicts on it lie in that machine's `work/cards.json`. A batch is named by facts, as 13 says.
 
 **What ends leaves only its line.** A card ends when it landed or was declared done with every criterion met, or when it was dropped. A result shown to a person ends after that person looked at it. A matter stays while a text of it is still to go out. A change ends when it is in force, applied or dropped. A pruning keeps its file.
@@ -621,6 +621,7 @@ A line says `by` only when a person filed the card, and it holds no agent. What 
 | `outs` | each time a revert took it out of force |
 | `agreed` | the owner's yes, a block of words |
 | `held` | the words it was filed with, which agree it once `account` is complete |
+| `demoted` | the yes that was let go, as `was`, since the change read otherwise than he had read it: who moved it and when |
 | `applied` | who applied it, only in the write before its file goes |
 | `dropped` | who dropped it, only in the write before its file goes |
 | `was` | what a revert of its landing puts back |
@@ -662,6 +663,7 @@ A line says `by` only when a person filed the card, and it holds no agent. What 
 | `proposal` | who proposed it and when |
 | `accepted` | the owner's yes, a block of words |
 | `dropped` | who turned it down, a block of words with `why` |
+| `demoted` | the yes that was let go, as `was`, since the pruning read otherwise than he had read it |
 | `lifted` | who lifted it, a block of words with `why` |
 | `knocks` | the findings that fell under it. A card it closed says so on its own line |
 | `reaches` | the requirements it cuts, each with since when it does and does not |

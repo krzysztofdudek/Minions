@@ -28,20 +28,18 @@ export function ideaSay(name, proposal = false, takeable = true) {
   ]);
 }
 
-export function changeSay(name) {
-  return [
-    one(`${name}: yes`, 'it is applied, and what it touches changes now'),
-    one(`${name}: drop`, 'it is dropped and the earlier text holds'),
-    one(`${name}: later`, 'it waits until you can answer'),
-  ];
+const PUT_OFF = 'it waits, and comes back to your list tomorrow';
+
+export function changeSay(name, { travels = false, droppable = true } = {}) {
+  return numbered(name, [
+    travels ? 'it is agreed, all of it, and it holds once the work that brings it is in' : 'it is applied, and what it touches changes now',
+    PUT_OFF,
+    ...(droppable ? ['it is dropped and the earlier text holds'] : []),
+  ]);
 }
 
 export function proposalSay(name) {
-  return [
-    one(`${name}: yes`, 'it is put in force, and what it puts out is held or pruned from then on'),
-    one(`${name}: drop`, 'it is dropped, and nothing is pruned'),
-    one(`${name}: later`, 'it waits until you can answer'),
-  ];
+  return numbered(name, ['it is put in force, and what it leaves out is out from then on', PUT_OFF, 'it is dropped, and nothing is left out']);
 }
 
 export function taskSay(name, proposed) {
@@ -56,14 +54,11 @@ export function textSay(name) {
 }
 
 export function mergeSay(name) {
-  return [one(`${name}: later`, 'it waits until you merge it')];
+  return numbered(name, [PUT_OFF]);
 }
 
-export function lookSay(name) {
-  return [
-    one(`${name}: looked`, 'you have looked at it: the branch of its result goes away'),
-    one(`${name}: later`, 'it waits until you can look'),
-  ];
+export function lookSay(name, kept) {
+  return numbered(name, [kept ? 'you have looked at it, and the branch that keeps it goes away' : 'you have looked at it, and it leaves your list', PUT_OFF]);
 }
 
 export function laterSay(name) {

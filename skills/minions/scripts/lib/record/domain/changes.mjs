@@ -13,7 +13,7 @@ const entries = (map) => [...map];
 
 const FIELDS = {
   what: null, on: null, summary: '', set: null, base: null, baseParts: null, after: null, parts: [], cards: [], travels: false, rules: [], scope: [], touched: null, argv: null, account: {}, ahead: [], quotes: null,
-  agreed: null, held: null, his: false, awaitsProof: false, readAgain: null, rewrites: [], settle: null, inForce: null, was: null, outs: [], applied: null, dropped: null, over: null, tookOver: null,
+  agreed: null, held: null, his: false, awaitsProof: false, readAgain: null, rewrites: [], settle: null, inForce: null, was: null, outs: [], applied: null, dropped: null, demoted: null, over: null, tookOver: null,
 };
 const CHANGE = teller({
   kind: 'change',
@@ -81,7 +81,7 @@ export const pruningKept = (pruning) => ({ ...pruning, knocks: pruning.knocks.ma
 export const PRUNING = teller({
   kind: 'pruning',
   fields: {
-    on: null, branch: false, what: '', why: '', until: null, group: null, outside: null, change: null, quotes: null, proposed: false, proposal: null, accepted: null, dropped: null, lifted: null, cuts: null, knocks: [],
+    on: null, branch: false, what: '', why: '', until: null, group: null, outside: null, change: null, quotes: null, proposed: false, proposal: null, accepted: null, dropped: null, lifted: null, demoted: null, cuts: null, knocks: [],
   },
   forms: {
     accepted: block('accepted'),

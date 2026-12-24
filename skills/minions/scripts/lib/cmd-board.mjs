@@ -1,5 +1,6 @@
 import { offText } from './live.mjs';
 import { cardMark } from './shown.mjs';
+import { changeBringing, changeMark } from './agreed.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile, makeRecord, lookThere } from './store.mjs';
@@ -1877,7 +1878,8 @@ function refuseOtherText(ctx, cards) {
   const read = ctx.args.get('read');
   if (read === undefined) return;
   if (cards.length !== 1) throw new Refusal('--read names the text of one card: accept that card alone; nothing is recorded', ctx.cmd('owner'));
-  if (String(read).trim() !== cardMark(cards[0])) throw new Refusal(`card ${cards[0].no} does not read as he read it; nothing is recorded`, `do: show it to him as it reads now (${ctx.cmd('owner')}) and record his yes to that`);
+  const ch = changeBringing(ctx.board(), cards[0]);
+  if (String(read).trim() !== (ch ? changeMark(ctx.board(), ch) : cardMark(cards[0]))) throw new Refusal(`card ${cards[0].no} does not read as he read it; nothing is recorded`, `do: show it to him as it reads now (${ctx.cmd('owner')}) and record his yes to that`);
 }
 
 export function cmdAccept(ctx) {
@@ -1932,7 +1934,10 @@ export function cmdAccept(ctx) {
   if (!takeIn) refuseDropped(ctx, ['note'], "the lead's taking in of an idea about work the owner commissioned");
   // the act records what it judged, so the board reads the record from here on
   ctx.ahead = null;
+  // his yes to what he had put away brings it back with the same words
+  const away = ctx.isOwner ? todo.filter((c) => c.mark === 'deferred' && c.markBy === 'owner') : [];
   ctx.append([
+    ...(away.length ? [{ do: 'card.mark', cards: away.map((c) => c.id), state: 'open' }] : []),
     ...brought.changes.map((ch) => ({ do: 'change.agree', change: ch.id })),
     ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []),
     ...workTags,

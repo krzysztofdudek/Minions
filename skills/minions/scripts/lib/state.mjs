@@ -4,6 +4,7 @@ import { KINDS, label, compareNos, parseLabel, splitId, newNumbering, keepNumber
 import { Config, strictest } from './config.mjs';
 import { localDay, startOfDay } from './util.mjs';
 import { markOf } from './print.mjs';
+import { changeBringing, changeMark, pruningMark } from './agreed.mjs';
 import { tickedTag, tagAncestors, sortTags, familyOf, actName, tagEventText } from './tags.mjs';
 import { splitOption } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
@@ -3296,6 +3297,24 @@ function unagree(c, e, was = c.accepted) {
   c.agreed = null;
 }
 
+// The same of a change or a pruning: what stands otherwise than he read it waits for him again.
+const letGo = (thing, was, e) => { thing.demoted = { was, by: e.by, n: e.n, at: e.at, text: true }; };
+const yesOf = (e) => ({ by: e.by, words: e.words ?? null, n: e.n, at: e.at });
+const answerOf = (e) => (e.answer ? { answer: e.answer } : {});
+
+// somebody else moved a part of a change after his yes to it: that yes was given without the part
+function movedWithoutHim(b, ch, e) {
+  if (e.by === 'owner') return;
+  const req = ch.what === 'new' ? b.cards.get(ch.on) : null;
+  if (ch.agreed) letGo(ch, ch.agreed, e);
+  if (req?.accepted) {
+    unagree(req, e);
+    req.thing = thingOf(b, req);
+  }
+  ch.agreed = null;
+  ch.held = null;
+}
+
 function pinAgreed(card, e, again = false, keys = AGREED_PARTS) {
   if (card.kind !== 'requirement' || !card.accepted || (!again && card.agreed)) return;
   const before = card.agreed ?? null;
@@ -4215,7 +4234,8 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       const waited = c && !c.accepted;
-      if (waited && c.kind === 'requirement' && e.texts?.[id] && e.texts[id] !== textMark(c)) {
+      const brings = waited && e.change_texts?.[id] ? changeBringing(b, c) : null;
+      if (waited && c.kind === 'requirement' && ((e.texts?.[id] && e.texts[id] !== textMark(c)) || (brings && e.change_texts[id] !== changeMark(b, brings)))) {
         unagree(c, e, { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n });
         continue;
       }
@@ -4319,7 +4339,7 @@ const HANDLERS = {
   'card.see'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
-      if (c) c.sees.push({ by: e.by, note: e.note ?? null, n: e.n, at: e.at, commit: e.commit ?? null, tip: tipOf(b, c) });
+      if (c) c.sees.push({ by: e.by, note: e.note ?? null, n: e.n, at: e.at, commit: e.commit ?? null, tip: tipOf(b, c), ...answerOf(e) });
     }
   },
   'card.return'(b, e) {
@@ -4379,15 +4399,19 @@ const HANDLERS = {
     for (const id of e.prunings ?? [e.pruning]) {
       const p = b.prunings.get(id);
       if (!p?.proposed || p.change) continue;
+      if (e.texts?.[id] && e.texts[id] !== pruningMark(b, p)) {
+        letGo(p, yesOf(e), e);
+        continue;
+      }
       p.proposed = false;
-      p.accepted = { by: e.by, words: e.words ?? null, group: e.group ?? null, n: e.n, at: e.at };
+      p.accepted = { by: e.by, words: e.words ?? null, group: e.group ?? null, n: e.n, at: e.at, ...answerOf(e) };
     }
   },
   'prune.drop'(b, e) {
     const p = b.prunings.get(e.pruning);
     if (!p?.proposed) return;
     p.proposed = false;
-    p.dropped = { by: e.by, why: e.why ?? null, words: e.words ?? null, withdrawn: !!e.withdrawn, n: e.n, at: e.at };
+    p.dropped = { by: e.by, why: e.why ?? null, words: e.words ?? null, withdrawn: !!e.withdrawn, n: e.n, at: e.at, ...answerOf(e) };
   },
   // a finding or a proposed requirement that fell under a pruning: it is closed there, and the pruning counts it
   'prune.knock'(b, e) {
@@ -4431,7 +4455,11 @@ const HANDLERS = {
       ch.held = null;
       return;
     }
-    if (!ch.agreed) ch.agreed = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+    if (!ch.agreed && e.text && e.text !== changeMark(b, ch)) {
+      letGo(ch, yesOf(e), e);
+      return;
+    }
+    if (!ch.agreed) ch.agreed = { ...yesOf(e), ...answerOf(e) };
     if (e.by === 'owner') ch.his = true;
     ch.held = null;
   },
@@ -4458,19 +4486,16 @@ const HANDLERS = {
     const same = (ch.parts ?? []).findIndex((x) => x.what === p.what && REQUIREMENT_PARTS.has(p.what) && x.on === p.on);
     if (same >= 0) ch.parts[same] = { ...ch.parts[same], ...p, place: { ...(ch.parts[same].place ?? {}), ...(p.place ?? {}) } };
     else ch.parts.push(p);
-    if (e.by !== 'owner') {
-      ch.agreed = null;
-      ch.held = null;
-    }
+    movedWithoutHim(b, ch, e);
   },
   'change.apply'(b, e) {
     const ch = b.changes.get(e.change);
-    if (ch && !ch.applied && !ch.dropped) ch.applied = { by: e.by, words: e.words ?? null, note: e.note ?? null, n: e.n, at: e.at };
+    if (ch && !ch.applied && !ch.dropped) ch.applied = { by: e.by, words: e.words ?? null, note: e.note ?? null, n: e.n, at: e.at, ...answerOf(e) };
   },
   'change.drop'(b, e) {
     const ch = b.changes.get(e.change);
     if (ch && !ch.applied && !ch.dropped) {
-      ch.dropped = { by: e.by, words: e.words ?? null, why: e.why ?? null, n: e.n, at: e.at };
+      ch.dropped = { by: e.by, words: e.words ?? null, why: e.why ?? null, n: e.n, at: e.at, ...answerOf(e) };
       if (ch.travels) dropParts(b, ch, e);
     }
     if (ch && !ch.inForce) b.travelling.delete(ch.id);
@@ -4487,10 +4512,7 @@ const HANDLERS = {
     ch.readAgain = (ch.readAgain ?? []).filter((x) => x.on !== e.on);
     if (!ch.readAgain.length) ch.readAgain = null;
     ch.rewrites.push({ on: e.on, cause: 'hand', by: e.by, was, set: e.set, baseParts: e.baseParts ?? null, n: e.n, at: e.at });
-    if (e.by !== 'owner') {
-      ch.agreed = null;
-      ch.held = null;
-    }
+    movedWithoutHim(b, ch, e);
     settleWay(b, e.on, e, { cause: 'rewrite', by: ch.id });
   },
   // what a change says of a requirement or a rule it touches: changed, retired, narrowed, or untouched and why
@@ -5012,7 +5034,7 @@ const HANDLERS = {
   later(b, e) {
     for (const key of e.items ?? []) {
       if (e.back) b.laters.delete(key);
-      else b.laters.set(key, { until: e.until, n: e.n, at: e.at, by: e.by, words: e.words ?? null, put: true });
+      else b.laters.set(key, { until: e.until, n: e.n, at: e.at, by: e.by, words: e.words ?? null, put: true, ...answerOf(e) });
     }
   },
   withdraw(b, e) {

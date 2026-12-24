@@ -17,8 +17,8 @@ function waiting(b) {
   };
   for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y))) add('merge', { kind: 'merge', ref: x.id, since: b.lastLook(x).at });
   for (const { card } of shownLooks(b)) add('look', { kind: 'look', ref: card.id, since: card.landed.at });
-  for (const c of ownerIdeas(b)) add(c.kind === 'requirement' ? 'requirement' : 'idea', { kind: 'idea', ref: c.id, since: c.at });
   for (const off of [false, true]) {
+    for (const c of ownerIdeas(b, off)) add(c.kind === 'requirement' ? 'requirement' : 'idea', { kind: 'idea', ref: c.id, since: c.at });
     for (const { card } of ownTasks(b, off)) add('task', { kind: 'task', ref: card.id, since: card.at });
     for (const ch of ownerChanges(b, off)) add('change', { kind: 'change', ref: ch.id, since: ch.at });
   }

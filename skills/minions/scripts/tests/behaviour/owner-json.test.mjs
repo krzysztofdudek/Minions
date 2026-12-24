@@ -85,7 +85,7 @@ test('the print changes when anything he is shown changes, the text an option ac
   e.ok(['edit', String(second), '--title', 'the second page, in colour', '--words', 'w']);
   assert.equal(item(e, 'Q1').now.holds.length, 3);
   e.ok(['later', 'Q1', '--until', '2999-01-01', '--words', 'not now']);
-  assert.deepEqual(item(e, 'Q1').now.later, { person: null, until: '2999-01-01' });
+  assert.deepEqual({ ...item(e, 'Q1').now.later, since: null }, { person: null, until: '2999-01-01', since: null, why: 'not now' });
   assert.equal(print(), before);
   e.ok(['edit', String(slow), '--add-c', '[see] it takes a second', '--words', 'w']);
   assert.notEqual(print(), before);
@@ -122,8 +122,8 @@ test('owner --json lists what waits on him in the order of his list, each kind w
     [sign]: ['task', `take accept ${sign}@`, `not_mine drop ${sign}@`],
     [taken]: ['task', `done done ${taken}@`, `not_mine drop ${taken}@`],
     O1: ['text', 'approve agree O1@', 'drop drop O1@'],
-    C1: ['change', 'approve agree C1@', 'drop drop C1@'],
-    X1: ['pruning', 'approve agree X1@', 'drop drop X1@'],
+    C1: ['change', 'approve agree C1@', 'not_yet later C1', 'drop drop C1@'],
+    X1: ['pruning', 'approve agree X1@', 'not_yet later X1', 'drop drop X1@'],
   });
   const text = item(e, 'O1').shown;
   assert.deepEqual(text.agree, { text: 'The release is out.', place: 'the channel', to: 'the team' });
@@ -185,7 +185,7 @@ test('a matter, a task and a text that come back to him unchanged wait as new re
   const before = [item(e, tidy).print, item(e, 'O1').print];
   e.clock.shift(60 * 60 * 1000);
   e.ok(['defer', String(tidy), '--why', 'w', '--words', 'not now']);
-  assert.equal(item(e, tidy), undefined);
+  assert.equal(item(e, tidy).print, before[0], 'what he put away waits as it did');
   e.ok(['reopen', String(tidy), '--why', 'w', '--words', 'again']);
   e.ok(['duty', 'edit', 'O1', 'It was out.']);
   e.ok(['duty', 'edit', 'O1', 'It is out.']);

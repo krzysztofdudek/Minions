@@ -170,7 +170,7 @@ test('a requirement agreed under an earlier text above it is stale and suspended
   assert.match(e.ok(['show', '6']), /^requirement: agreed · /m, 'a candidate his account answers untouched does not turn stale');
 }));
 
-test('a change above that only his words apply is on For you under its name C<n>, which he answers with yes, drop or later; one whose account is open is not on it yet, and putting it off takes it away until it comes back', withEnv({}, (e) => {
+test('a change above that only his words apply is on For you under its name C<n>, which he answers with the number of an option; one whose account is open is not on it yet, and putting it off takes it away until it comes back', withEnv({}, (e) => {
   tree(e);
   e.ok(['prune', '--branch', '2', 'credit notes', '--why', 'none are sold yet', '--words', 'nie sprzedajemy']);
   e.ok(['prune', 'lift', 'X1', '--why', 'the shop sells credit notes after all']);
@@ -179,15 +179,15 @@ test('a change above that only his words apply is on For you under its name C<n>
 
   const c1 = waiting().find((x) => x.name === 'C1');
   assert.equal(c1.kind, 'change');
-  assert.deepEqual(c1.say.map((s) => s.said), ['C1: yes', 'C1: drop', 'C1: later']);
+  assert.deepEqual(c1.say.map((s) => s.said), ['C1: 1', 'C1: 2', 'C1: 3']);
   assert.match(c1.line, /^C1 · change above: lift X1, so that "credit notes" is no longer out of requirement 2 \(the total adds the lines\) · touches 1 requirement, 1 card in work and 2 checks; 2 other cards hang under it$/);
   assert.deepEqual(c1.touches, ['requirements under it: 2 (pruned)', 'cards in work under it: 3 (B2)', 'checks of those cards: card 3: [run] the total tests pass · P1 of card 3']);
   assert.equal(waiting().find((x) => x.name === 'C2'), undefined, 'its account is open, so it is not his to answer yet');
 
   const owner = e.ok(['owner']);
-  assert.match(owner, /^\d\. C1 {3}→ minions change apply C1 --words "…"\n {3}A proposal to bring back what you left out of a requirement you agreed: The total is the sum of the lines\.\n {3}What comes back: credit notes\.\n {3}It reaches 1 requirement and 1 piece of work in progress\.\n {3}If you say "yes", it is applied, and what it touches changes now\.$/m);
+  assert.match(owner, /^\d\. C1 {3}→ minions change apply C1 --read [0-9a-f]{8} --words "…"\n {3}A proposal to bring back what you left out of a requirement you agreed: The total is the sum of the lines\.\n {3}What comes back: credit notes\.\n {3}It reaches 1 requirement and 1 piece of work in progress\.\n {3}If you say "1", it is applied, and what it touches changes now\.$/m);
   assert.doesNotMatch(c1.told.join(' '), /\b[BCDPQVX]\d+\b|\b(?:card|requirement) \d/, 'the sentences name no label or number');
-  assert.match(owner, /^ {3}or drop it: minions change drop C1 --words "…"\n {3}he answers an agent with: C1: yes · C1: drop · C1: later$/m);
+  assert.match(owner, /^ {3}or drop it: minions change drop C1 --words "…"\n {3}he answers an agent with: C1: 1 · C1: 2 · C1: 3$/m);
 
   e.ok(['later', 'C1', '--words', 'później']);
   assert.equal(waiting().find((x) => x.name === 'C1'), undefined, 'put off: it leaves the list until then');
@@ -200,5 +200,5 @@ test('a change above that only his words apply is on For you under its name C<n>
   assert.equal(waiting().find((x) => x.name === 'C2'), undefined, 'its account is still open');
   const answers = skillPart('Recording his answers');
   assert.match(answers, /Every command in the right column runs with `--words "<his whole message>"`/);
-  assert.match(answers, /^\| `C1: yes` · `C1: drop` · `C1: later` \(a change above\) \| `change apply C1` · `change drop C1` · `later C1` \|$/m);
+  assert.match(answers, /^\| `C1: 1` · `C1: 2` · `C1: 3` \(a change above: approve it, put it off, drop it\) \| `change apply C1 --read <mark>` \(the command `owner` prints\) · `later C1` · `change drop C1` \|$/m);
 }));

@@ -12,13 +12,15 @@ Record a message of his shaped `<name>: <answer>` as the core says, under Asking
 |---|---|
 | `Q31: 2` | `answer Q31 --pick 2` (the text is option 2's) |
 | `Q31: <his own words>` | `answer Q31 "<his words>"`, with `--pick <n>` when you know the option he chose |
-| `<name>: later` · `<name>: now` (a question, a pull request to merge, his own task, a change or a pruning; a tick or an idea has no later and stays listed) | `later <name>` · `later <name> --back` |
+| `<name>: later` · `<name>: now` (a question, a pull request to merge, his own task, a finished result, a change or a pruning; a tick or an idea has no later) | `later <name>` · `later <name> --back` |
 | `156: tick` · `156: back <what is wrong>` (a tick) | `tick 156` · `return 156`; when the tick also waits as a question (one `owner` lists with that card's number, because a lead wrote it up for him), answer that question with the same words too: `answer Q<n> "<his words>" --words "…"` |
 | `157: 1` · `157: 2` · `157: 3` (a matter or an idea: take it, put it off, drop it; a proposed requirement: agree it, put it off, no) | `accept 157 --read <mark>` (the command `owner` prints) · `defer 157 --why "<reason>"` · `drop 157 --why "<reason>"` |
 | `157: 1` · `157: 2` (the same, where `owner` offers no taking: put it off, drop it) | `defer 157 --why "<reason>"` · `drop 157 --why "<reason>"` |
-| `C1: yes` · `C1: drop` · `C1: later` (a change above) | `change apply C1` · `change drop C1` · `later C1` |
-| `C2: yes` · `C2: drop` · `C2: later` (a change that travels with cards) | `change agree C2` · `change drop C2` · `later C2` |
-| `X1: yes` · `X1: drop` (a proposed pruning) | `prune X1` · `prune drop X1 --why "<his reason, or: dropped at his word>"` |
+| `C1: 1` · `C1: 2` · `C1: 3` (a change above: approve it, put it off, drop it) | `change apply C1 --read <mark>` (the command `owner` prints) · `later C1` · `change drop C1` |
+| `C2: 1` · `C2: 2` · `C2: 3` (a change that travels with cards: the same) | `change agree C2 --read <mark>`, or `accept <n> --read <mark>` for one that brings a new requirement (the command `owner` prints) · `later C2` · `change drop C2` |
+| `X1: 1` · `X1: 2` · `X1: 3` (a proposed pruning: approve it, put it off, drop it) | `prune X1 --read <mark>` (the command `owner` prints) · `later X1` · `prune drop X1 --why "<his reason, or: dropped at his word>"` |
+| `160: 1` · `160: 2` (a finished result: he has looked, put it off) | `see 160 --note "<what he said of it>"` · `later 160` |
+| `B12: 1` (a pull request he merges: put it off) | `later B12` |
 | `201: 1` · `201: 2` (his own task: done, not mine; one he has not taken yet: take it, not mine) | `tick 201` (`accept 201 --read <mark>` for one not taken) · `drop 201 --why "<reason>"` |
 | `O3: 1` · `O3: 2` (a text to go out: approve it, drop it) | `duty agree O3 --read <mark>` (the command `owner` prints) · `duty skip O3 --why "<reason>"` |
 | `157: drop` · `157: bring back` (a card he names by its number) | `drop 157 --why "<reason>"` · `reopen 157` |

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { cardsHeld, ruleGrounds } from './about.mjs';
-import { agreedShown, changeParts } from './state.mjs';
+import { agreedShown } from './state.mjs';
+import { changeApproves, changeMark, pruningApproves, pruningMark, scopeText } from './agreed.mjs';
 import { itemMark } from './owed.mjs';
 import { jargonProblem } from './plain.mjs';
 import { LIMITS } from './question-form.mjs';
@@ -25,8 +26,6 @@ const readable = (text) => !!text && !NUMBERED.test(text) && !jargonProblem(text
 const nameOf = (c) => (readable(c.title) ? c.title : c.plain ?? c.title);
 
 const cardMark = (c) => markOf([c.why ?? null, agreedShown(c)]);
-const changeMark = (ch) => markOf([ch.what, ch.on ?? null, ch.set ?? null, ch.rules ?? null, ch.argv ?? null, ch.summary ?? null, changeParts(ch).map((p) => [p.what, p.on ?? null, p.set ?? null, p.decision ?? null])]);
-const pruningMark = (p) => markOf([p.on ?? null, p.what, p.why, p.until ?? null, p.cuts ?? null, p.outside ?? null]);
 
 const marked = (label, mark) => `${label}@${mark}`;
 const cardRef = (c) => marked(c.no, cardMark(c));
@@ -78,22 +77,6 @@ function actOf(b, act) {
   }
 }
 
-const ROLES = { all: 'everybody', lead: 'the lead', worker: 'every worker', reviewer: 'every reviewer' };
-const GROUND = { card: 'card', tag: 'the tag', area: 'the area', ref: 'the reference' };
-
-function scopeText(scope) {
-  if (scope.includes('once')) return 'nothing beyond this question';
-  const roles = scope.filter((s) => ROLES[s]).map((s) => ROLES[s]);
-  const grounds = Object.keys(GROUND).flatMap((kind) => {
-    const of = scope.filter((s) => s.startsWith(`${kind}:`)).map((s) => s.slice(kind.length + 1));
-    if (!of.length) return [];
-    if (kind !== 'card') return [`${GROUND[kind]} ${of.join(' or ')}`];
-    const nos = of.flatMap((s) => s.split(','));
-    return [`${GROUND.card}${nos.length > 1 ? 's' : ''} ${nos.join(', ')}`];
-  });
-  return [roles.join(' or '), grounds.join(' and ')].filter(Boolean).join(' on ');
-}
-
 function reachOf(b, q) {
   const inOrder = (s) => (s.startsWith('card:') ? `card:${b.cardsOf(s.slice(5).split(',')).sort(compareNos).map((c) => c.no).join(',')}` : s);
   const scopes = ruleGrounds(b, q).map((scope) => scope.map(inOrder));
@@ -140,12 +123,14 @@ function cardWords(c) {
   return { short: cutTo(name, LIMITS.short), text: cutTo(name, LIMITS.text), context: [c.plain, readable(c.why) ? c.why : null].filter(Boolean).join('\n\n') || null };
 }
 
+const notYet = (it) => ['not_yet', 'Not yet', ['later', it.item], 'puts it off until tomorrow'];
+
 function cardOptions(b, it, c) {
   const ref = cardRef(c);
   const it_ = `“${cutTo(nameOf(c), 160)}”`;
   const drop = ['drop', 'Drop it', ['drop', ref], `drops ${it_}`];
   const away = ['put_away', 'Put it away', ['put away', ref], `puts away ${it_}`];
-  if (it.kind === 'look') return written(it, [['looked', 'I have looked', ['looked', ref], `marks ${it_} as looked at`]]);
+  if (it.kind === 'look') return written(it, [['looked', 'I have looked', ['looked', ref], `marks ${it_} as looked at`], notYet(it)]);
   if (it.kind === 'task') {
     const mine = it.proposed ? ['take', 'Take it', ['accept', ref], `makes ${it_} your task`] : ['done', 'Done', ['done', ref], `marks ${it_} as done`];
     return written(it, [mine, ['not_mine', 'Not mine', ['drop', ref], `drops ${it_}`]]);
@@ -190,12 +175,16 @@ function shownOf(b, it) {
   const words = { short: cutTo(it.gist, LIMITS.short), text: cutTo(it.gist, LIMITS.text), context: it.fixed.join(' ') };
   if (it.kind === 'merge') {
     const cards = b.cardsOf(b.batches.get(it.ref).active);
-    return whole({ ...words, options: written(it, [['not_yet', 'Not yet', ['later', it.item], 'puts it off until tomorrow']]), files: filesOf(cards), links: [it.url] });
+    return whole({ ...words, options: written(it, [notYet(it)]), files: filesOf(cards), links: [it.url] });
   }
   const p = b.prunings.get(it.ref);
-  const ref = marked(it.item, p ? pruningMark(p) : changeMark(b.changes.get(it.ref)));
+  const ch = b.changes.get(it.ref);
+  const ref = marked(it.item, p ? pruningMark(b, p) : changeMark(b, ch));
   const what = p ? 'the proposal to leave this out' : 'the change';
-  return whole({ ...words, options: written(it, [['approve', 'Approve it', ['agree', ref], `agrees ${what}`], ['drop', 'Drop it', ['drop', ref], `drops ${what}`]]) });
+  return whole({
+    ...words, approves: p ? pruningApproves(b, p) : changeApproves(b, ch),
+    options: written(it, [['approve', 'Approve it', ['agree', ref], `agrees ${what}`], notYet(it), ...(it.droppable ? [['drop', 'Drop it', ['drop', ref], `drops ${what}`]] : [])]),
+  });
 }
 
 // when the thing began to wait: what comes back is a new request, so an answer to the old one does not fit it
@@ -212,7 +201,11 @@ export function sinceOf(b, it) {
     return since;
   }
   if (it.kind === 'text') return b.duties.get(it.ref).edited ?? it.since;
+  // his yes was let go, since the thing read otherwise than he had read it
+  if (it.kind === 'change') return (b.changes.get(it.ref) ?? b.prunings.get(it.ref))?.demoted?.at ?? it.since;
   const c = it.kind === 'idea' || it.kind === 'task' ? b.cards.get(it.ref) : null;
+  // what he put away waits as it did, so its block says since when
+  if (c?.mark && b.waits.has(c.id)) return b.waits.get(c.id).since;
   return c ? later(it.since, c.mark ? null : c.markAt, c.returns.at(-1)?.at) : it.since;
 }
 
@@ -246,7 +239,7 @@ export function waitOf(b, key, it, asks, off = null) {
     item: it.item, kind, since, asks, for: null, instead: q?.rewrites ? b.label(q.rewrites) : null, shown, print: printOf(key, it.item, kind, since, shown),
     now: {
       holds: heldBy(b, it).filter((c) => c.mark !== 'dropped' && !b.isDone(c)).map((c) => ({ card: String(c.no), title: c.title })),
-      later: off ? { person: null, until: untilOf(b, off.until) } : null,
+      later: off ? { person: off.answer?.person ?? null, until: off.until ? untilOf(b, off.until) : null, since: off.at, why: off.answer ? null : off.words ?? null } : null,
     },
   };
 }

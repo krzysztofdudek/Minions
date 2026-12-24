@@ -8,6 +8,7 @@ import { Refusal, UsageError, hasWords, cut, plural, localDay, lineDiff } from '
 import { namedOn } from './ending.mjs';
 import * as B from './cmd-board.mjs';
 import * as R from './requirements.mjs';
+import { changeMark } from './agreed.mjs';
 import { siftChange, siftedLines, siftedJson } from './sift.mjs';
 import { candidatesOf, candidateLines, candidatesJson } from './candidates.mjs';
 import { ANSWERS, accountOf, unanswered, candidateName, answerText, accountLines, accountJson } from './account.mjs';
@@ -779,6 +780,13 @@ const REPLAY = {
   overturn: { run: (x) => B.cmdOverturn(x), booleans: [] },
 };
 
+// his yes in the chat may name the text he read, by the mark the list shows with it
+function refuseOtherText(ctx, ch) {
+  const read = ctx.args.get('read');
+  if (read === undefined || String(read).trim() === changeMark(ctx.board(), ch)) return;
+  throw new Refusal(`C${ch.no} does not read as he read it; ${NONE}`, `do: show it to him as it reads now (${ctx.cmd('owner')}) and record his yes to that`);
+}
+
 function replay(ctx, ch) {
   const [command, ...rest] = ch.argv;
   const how = REPLAY[command];
@@ -786,6 +794,7 @@ function replay(ctx, ch) {
   const w = ctx.isOwner ? ['--words', ctx.who.words, ...(ctx.who.via && ctx.who.via !== 'lead' ? ['--by', ctx.who.via] : [])] : ctx.args.has('by') ? ['--by', ctx.args.get('by')] : [];
   const sub = new Ctx({ args: parseArgs([...rest, ...w], new Set(how.booleans)), cwd: ctx.cwd, env: ctx.env, stdin: () => '', command });
   sub.root = ctx.root;
+  sub.draft = ctx.draft;
   sub.applying = { change: ch.id };
   how.run(sub);
   ctx.invalidate();
@@ -986,6 +995,7 @@ export function cmdChange(ctx) {
   if (verb === 'show') return cmdShow(ctx, ch);
   if (ch.applied || ch.dropped || ch.inForce) throw new Refusal(`C${ch.no} is ${ch.applied ? 'applied' : ch.dropped ? 'dropped' : 'in force'} already: ${stateText(ch, b)}`, ctx.cmd(`show C${ch.no}`));
   if (verb === 'account') return cmdAccount(ctx, ch, rest);
+  if (verb !== 'drop') refuseOtherText(ctx, ch);
   if (verb === 'apply') return cmdApply(ctx, ch);
   if (verb === 'agree') return cmdAgree(ctx, ch);
   return cmdDrop(ctx, ch);

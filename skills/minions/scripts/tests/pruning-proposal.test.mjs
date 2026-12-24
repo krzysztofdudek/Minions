@@ -48,11 +48,11 @@ test('a pruning filed without the owner\'s words is a proposal: it prunes nothin
 
   const owner = e.owner().waiting.find((x) => x.name === 'X1');
   assert.equal(owner.kind, 'change');
-  assert.deepEqual(owner.say.map((s) => s.said), ['X1: yes', 'X1: drop', 'X1: later']);
+  assert.deepEqual(owner.say.map((s) => s.said), ['X1: 1', 'X1: 2', 'X1: 3']);
   assert.match(owner.line, /^X1 · proposed prune: invoices on paper · touches /);
-  assert.match(e.ok(['owner']), /^\d\. X1 {3}→ .*prune X1 --words "…"\n {3}A proposal to leave something out of a requirement you agreed: Customers get their invoices on paper\.\n {3}What would be left out: invoices on paper\.\n {3}The reason: every customer gets them by e-mail\.\n {3}It reaches 1 requirement\.$/m);
+  assert.match(e.ok(['owner']), /^\d\. X1 {3}→ .*prune X1 --read [0-9a-f]{8} --words "…"\n {3}A proposal to leave something out of a requirement you agreed: Customers get their invoices on paper\.\n {3}What would be left out: invoices on paper\.\n {3}The reason: every customer gets them by e-mail\.\n {3}It reaches 1 requirement\.$/m);
   assert.match(e.ok(['owner']), /^ {3}or drop it: .*prune drop X1 --why "…" --words "…"$/m);
-  assert.match(e.ok(['owner']), /^ {3}he answers an agent with: X1: yes · X1: drop · X1: later$/m);
+  assert.match(e.ok(['owner']), /^ {3}he answers an agent with: X1: 1 · X1: 2 · X1: 3$/m);
 
   assert.match(e.run(['prune', 'X1']).err, /putting X1 in force is the owner's: it needs his exact words/);
   assert.match(e.run(['prune', 'X1', 'extra', '--words', 'tak']).err, /prune X1 takes only the owner's words/);
@@ -103,7 +103,7 @@ test('a proposal the owner puts off with later leaves For you until its day, and
   assert.deepEqual([e.json(['show', 'X1']).proposed, e.json(['show', 'X1']).inForce], [true, false], 'putting it off puts nothing in force');
 
   assert.match(e.ok(['later', 'X1', '--back', '--words', 'wracamy']), /^X1 is back on your list$/m);
-  assert.deepEqual(e.owner().waiting.filter((x) => x.name === 'X1').map((x) => x.say.map((s) => s.said)), [['X1: yes', 'X1: drop', 'X1: later']]);
+  assert.deepEqual(e.owner().waiting.filter((x) => x.name === 'X1').map((x) => x.say.map((s) => s.said)), [['X1: 1', 'X1: 2', 'X1: 3']]);
   assert.deepEqual(e.owner().later, []);
 }));
 

@@ -350,9 +350,9 @@ export function computeMoves(ctx, { engineOn } = {}) {
     }
     const left = unanswered(b, ch).length;
     if (ch.held) add(`C${ch.no} waits for its account: ${cut(ch.summary, 100)}; ${plural(left, 'candidate')} unanswered, and the owner's words it was filed with agree it once each is answered`, `${m} show C${ch.no}`, { engine: false });
-    else add(`C${ch.no} waits: ${cut(ch.summary, 100)}; ${left ? `its account leaves ${plural(left, 'candidate')} unanswered, written before he is asked; then ` : ''}it is the owner's: one question to him`, `${m} show C${ch.no}`, { owner: true, engine: false });
+    else add(`C${ch.no} waits${ch.demoted ? ' for him again, since it read otherwise than he had read it when he said yes' : ''}: ${cut(ch.summary, 100)}; ${left ? `its account leaves ${plural(left, 'candidate')} unanswered, written before he is asked; then ` : ''}it is the owner's: one question to him`, `${m} show C${ch.no}`, { owner: true, engine: false });
   }
-  for (const p of b.pendingPrunings().filter((x) => !b.laterOf(`pruning:${x.id}`))) add(`X${p.no} waits: proposed prune of ${cut(p.what, 100)}; it is the owner's: one question to him`, `${m} show X${p.no}`, { owner: true, engine: false });
+  for (const p of b.pendingPrunings().filter((x) => !b.laterOf(`pruning:${x.id}`))) add(`X${p.no} waits${p.demoted ? ' for him again, since it read otherwise than he had read it when he said yes' : ''}: proposed prune of ${cut(p.what, 100)}; it is the owner's: one question to him`, `${m} show X${p.no}`, { owner: true, engine: false });
   for (const x of b.openBatches()) {
     if (x.state !== 'back' || ctx.awayBatch(x)) continue;
     if (b.markersWaiting(x)) continue;
