@@ -6,10 +6,16 @@ import { commitFile, git, makeRepo, script, wtOf } from './board.mjs';
 import { cloneRepo } from './helpers.mjs';
 import { WORDS, sharedBoard } from './Shared present kit.mjs';
 
-// their shop, with a check that says whether its door opens and whether it shuts. before: what the first machine does before it shares the board
-export function twoShops(e, { deliver = 'push', before = () => {} } = {}) {
+// the repository of the shop at its remote, which each machine clones and lands on
+export function codeAtRemote(e) {
   const code = path.join(e.base, 'code.git');
   git(e.base, 'clone', '-q', '--bare', makeRepo(path.join(e.base, 'code')), code);
+  return code;
+}
+
+// their shop, with a check that says whether its door opens and whether it shuts. before: what the first machine does before it shares the board
+export function twoShops(e, { deliver = 'push', before = () => {} } = {}) {
+  const code = codeAtRemote(e);
   const opensShop = (m) => {
     m.shop = cloneRepo(code, path.join(e.base, `shop of ${m.name}`));
     m.ok('repo', 'add', 'shop', m.shop);
