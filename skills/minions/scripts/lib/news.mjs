@@ -131,7 +131,7 @@ export function newsSince(b, ids, turn, { ctx = null } = {}) {
 }
 
 // a worker's turn starts when it is raised and again each time it is told something in its own thread
-export function turnStart(a) {
+function turnStart(a) {
   return Math.max(a.n, a.resumedN ?? 0);
 }
 
