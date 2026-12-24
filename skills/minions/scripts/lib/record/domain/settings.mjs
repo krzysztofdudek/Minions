@@ -8,6 +8,9 @@ export const isOfMachine = (key) => OF_A_MACHINE.test(key);
 // what no board of this form has: whether the lead's cards enter work by themselves, and when a record of entries is sent and cut
 export const GONE_SETTINGS = Object.freeze(['intake', 'sync.push', 'sync.keep']);
 
+// the one word for where a key lies, as set and config say it
+export const homeOf = (key) => (isOfMachine(key) ? 'this machine' : 'the board');
+
 const NAME = 'settings';
 
 // ofMachine: whether these are the settings of this machine, which are read after those of the board

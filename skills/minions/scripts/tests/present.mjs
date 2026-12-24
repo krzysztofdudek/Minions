@@ -10,7 +10,7 @@ import { sharedLoop } from '../lib/store.mjs';
 import { Board, fold } from '../lib/state.mjs';
 import { realMs } from '../lib/clock.mjs';
 import { git } from '../lib/git.mjs';
-import { processCache, randomBase36, readJson, Refusal, sleepSync, writeJson } from '../lib/util.mjs';
+import { processCache, randomBase36, readJson, Refusal, sleepSync } from '../lib/util.mjs';
 import { handKeeper } from '../lib/trial.mjs';
 import { goOnWaiting } from '../lib/kept-waits.mjs';
 import { leadOf } from '../lib/watch.mjs';
@@ -48,13 +48,14 @@ function stateOf(root, store = storeOf(root)) {
   for (;;) {
     const tip = store.tip();
     if (tip === null) return { tip, files: new Map(), own: new Map() };
+    const mark = shared.ownMark(root);
     const held = texts.get(root);
-    if (held?.tip === tip) return held;
+    if (held?.tip === tip && held.mark === mark) return held;
     const { tip: read, files } = store.read();
     const own = readJson(ownFile(root, read), null);
     // on a shared board another machine may have made the newest write, and then nothing here is this machine's own yet
     if (own || (sharedLoop(root) && store.tip() === read)) {
-      const state = { tip: read, files, own: own ? new Map(Object.entries(own)) : writeBoard(fold([])).own };
+      const state = { tip: read, files, own: own ? new Map(Object.entries(own)) : writeBoard(fold([])).own, mark };
       texts.set(root, state);
       return state;
     }
@@ -107,7 +108,7 @@ function put(root, plan) {
     ...held,
     read: () => (from = stateOf(root, held)),
     move(was, tip) {
-      writeJson(ownFile(root, tip), Object.fromEntries(planned.first.own));
+      shared.writeOwn(root, [[tip, planned.first.own]]);
       return held.move(was, tip);
     },
   };
@@ -121,7 +122,7 @@ function put(root, plan) {
 }
 
 function settle(root, from, state) {
-  texts.set(root, state);
+  texts.set(root, { ...state, mark: shared.ownMark(root) });
   if (from.tip !== null && from.tip !== state.tip) fs.rmSync(ownFile(root, from.tip), { force: true });
 }
 
@@ -134,8 +135,8 @@ function sharedOf(root, limit = Infinity) {
   const secs = config.get('remote.timeout');
   return shared.sharedRecord(root, {
     recordDir: recordDir(root), branch: branchOf(root), limit: Number.isFinite(limit) || secs > 0 ? Math.min(limit, secs > 0 ? secs * 1000 : Infinity) : undefined, store: storeOf(root), seen: () => seenOf(root),
-    kept: (tip) => (texts.get(root)?.tip === tip ? texts.get(root) : null),
-    keep: (state) => texts.set(root, { tip: state.tip, files: state.files, own: state.own, seen: state.seen }),
+    kept: (tip) => (texts.get(root)?.tip === tip && texts.get(root).mark === shared.ownMark(root) ? texts.get(root) : null),
+    keep: (state) => texts.set(root, { tip: state.tip, files: state.files, own: state.own, seen: state.seen, mark: shared.ownMark(root) }),
     boardOf: (state) => boardOf(root, state), goOn: (board, events, asks) => goOnWaiting(board, asRead(events), asks), pause: sleepSync, chance, lineOf: (machine, board) => linesOf(machine, board, personOf(root)),
   });
 }
@@ -217,6 +218,9 @@ await handKeeper((door) => {
     url: import.meta.url,
     make: (root) => newRecord(recordDir(root)),
     tip: tipOf,
+    ownMark: (root) => shared.ownMark(root),
+    // changes with every write of the board, of its record or of this machine's own part
+    mark: (root) => `${tipOf(root)} ${shared.ownMark(root)}`,
     // a shared board: look() brings what is new and sends what waits, and answers as the use case of a shared act does
     look: (root, options = {}) => sharedOf(root, options.limit).run(null, options),
     ask: (root, options = {}) => sharedOf(root, options.limit).ask(options),
@@ -226,9 +230,10 @@ await handKeeper((door) => {
     before,
     read: readPresent,
     goOn,
+    keep: (root, events) => sharedOf(root).keep(events),
     append,
     forget: (root) => texts.delete(root),
-    // the folder in which a file changes with every write
-    watched: (root) => path.join(recordDir(root), 'refs', 'heads'),
+    // the folders in which a file changes with every write
+    watched: (root) => [path.join(recordDir(root), 'refs', 'heads'), ownDir(root)],
   };
 });
