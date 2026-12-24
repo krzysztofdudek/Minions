@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { readSpec, withEnv } from '../board.mjs';
+import { commitFile, git, readSpec, withEnv } from '../board.mjs';
 import { dice } from '../Random orders kit.mjs';
 import { play } from '../Random orders of the board kit.mjs';
 import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
@@ -56,6 +56,33 @@ test('a rule leaves no file once it is replaced, and one that reaches only cards
   e.ok(['decide', 'the till is grey', '--scope', 'all', '--words', 'grey']);
   assert.ok(keptBy(e).files['rules/0/4.json'], 'no number is given twice');
 }));
+
+for (const [form, given] of [['new', onTrial], ['old', {}]]) {
+  test(`a rule that lasts until a requirement is met ends then, and holds again after a revert of the landing that met it, a return of its card, and an edit that rewords its criterion (the ${form} form of the record)`, withEnv(given, (e) => {
+    e.board();
+    const page = String(e.leaf('the page', ['[see] it opens']));
+    const [card] = e.ok(['add', '--under', `${page}.1`]).match(/\d+/);
+    e.ok(['decide', 'it stays so', '--scope', 'all', '--until', page, ...WORDS]);
+    const holds = () => /D1 /.test(e.ok(['list', 'decisions']));
+    const built = (name) => {
+      const start = git(e.dir, 'rev-parse', 'HEAD');
+      commitFile(e.dir, `${name}.txt`, 'x\n', name);
+      e.ok(['land', '--here', card, '--since', start]);
+      e.ok(['see', page, '--note', 'there', '--by', 'tester']);
+      assert.equal(holds(), false, `the requirement is met after the ${name} landing`);
+    };
+    assert.equal(holds(), true);
+    built('first');
+    e.ok(['revert', 'B1', '--why', 'so', ...WORDS]);
+    assert.equal(holds(), true, 'after a revert');
+    built('second');
+    e.ok(['return', card, ...WORDS]);
+    assert.equal(holds(), true, 'after a return');
+    built('third');
+    e.ok(['edit', page, '--replace-c', '[see] it opens wide', ...WORDS]);
+    assert.equal(holds(), true, 'after its text changed');
+  }));
+}
 
 test('on a shared board what ended leaves every machine with the act that ended it, which counts there as one act; its number is given to nothing else, and an act that waited and still needs it is told how it ended and by whom', withEnv(ON_TRIAL, (e) => {
   const { machines: [one, two] } = sharedBoard(e, undefined, (m) => m.ok('decide', 'doors are red', '--scope', 'all', ...WORDS));
