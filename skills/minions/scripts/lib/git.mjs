@@ -180,12 +180,42 @@ export function mainCheckout(dir) {
   return list.length ? list[0].path : path.dirname(c);
 }
 
+const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const BRANCH = /^refs\/heads\/(?!.*\.\.)[^\s~^:]+$/;
+
+// The commit HEAD or a branch stands at, as the files say it, with no start of git: nearly every command asks it. undefined: only git can tell, as of a
+// branch that is not there, and of a repository that keeps its branches in tables.
+function commitInFiles(dir, ref) {
+  const at = placeInFiles(dir);
+  if (!at) return undefined;
+  const said = (file) => fs.readFileSync(file, 'utf8');
+  try {
+    let branch = ref;
+    if (ref === 'HEAD') {
+      const now = said(path.join(at.gitDir, 'HEAD')).trim();
+      if (COMMIT.test(now)) return now;
+      branch = now.replace(/^ref: /, '');
+    }
+    if (!BRANCH.test(branch)) return undefined;
+    const file = path.join(at.commonDir, branch);
+    // git writes the list of packed branches before it takes the file of one away, so the file is looked at first
+    const commit = fs.existsSync(file) ? said(file).trim() : said(path.join(at.commonDir, 'packed-refs')).split('\n').find((line) => line.endsWith(` ${branch}`))?.split(' ')[0];
+    return COMMIT.test(commit) ? commit : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function head(dir) {
+  const told = commitInFiles(dir, 'HEAD');
+  if (told) return told;
   const r = git(dir, ['rev-parse', 'HEAD'], { allowFail: true });
   return r.ok ? r.out : null;
 }
 
 export function revParse(dir, ref) {
+  const told = commitInFiles(dir, ref);
+  if (told) return told;
   const r = git(dir, ['rev-parse', '--verify', '-q', ref + '^{commit}'], { allowFail: true });
   return r.ok ? r.out : null;
 }

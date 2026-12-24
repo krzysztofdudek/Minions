@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { withEnv, git, commitFile } from './helpers.mjs';
 import { locateRoot } from '../lib/root.mjs';
-import { place, git as toolGit, writeRootPointer } from '../lib/git.mjs';
+import { forgetAnswers, head, place, git as toolGit, revParse, writeRootPointer } from '../lib/git.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 
@@ -142,6 +142,29 @@ test('a command finds its place with no start of git in a checkout, in a linked 
     assert.deepEqual(lookups(e, cwd, ['list']), { together: 0, alone: 0 }, cwd);
   }
   assert.deepEqual(lookups(e, path.join(e.dir, '.git'), ['list']), { together: 1, alone: 0 });
+}));
+
+test('the commit of HEAD and of a branch is the one git names, with branches in files of their own, packed, in a linked checkout, detached and not there', withEnv({}, (e) => {
+  const linked = path.join(e.base, 'linked');
+  const more = (dir) => git(dir, 'commit', '-q', '--allow-empty', '-m', 'more');
+  const asGit = (dir) => {
+    forgetAnswers();
+    const named = (ref) => git(dir, 'for-each-ref', '--format=%(objectname)', ref) || null;
+    assert.equal(head(dir), git(dir, 'rev-parse', 'HEAD'));
+    for (const ref of ['refs/heads/main', 'refs/heads/side/a', 'refs/heads/gone']) assert.equal(revParse(dir, ref), named(ref), ref);
+  };
+  more(e.dir);
+  git(e.dir, 'branch', 'gone');
+  git(e.dir, 'worktree', 'add', '-q', linked, '-b', 'side/a', 'HEAD~1');
+  asGit(e.dir);
+  asGit(linked);
+  git(e.dir, 'pack-refs', '--all');
+  more(linked);
+  asGit(e.dir);
+  asGit(linked);
+  git(e.dir, 'checkout', '-q', '--detach', 'HEAD~1');
+  git(e.dir, 'branch', '-q', '-D', 'gone');
+  asGit(e.dir);
 }));
 
 test('a checkout made in a folder, by this process or another, is seen at once', withEnv({}, (e) => {
