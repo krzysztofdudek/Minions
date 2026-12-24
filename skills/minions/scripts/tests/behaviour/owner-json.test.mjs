@@ -63,7 +63,7 @@ test('owner --json gives a question with every part its asker wrote, what each o
   const [first, second] = w.shown.options;
   assert.match(first.act[1], new RegExp(`^${slow}@[0-9a-f]{8}$`));
   assert.deepEqual({ ...w.shown, options: null, files: null }, {
-    short: q.short, text: q.text, context: q.context, details: q.details, options: null, reach: { scopes: [[`card:${page},${slow}`]], says: `cards ${page}, ${slow}` }, agree: null, steps: null, files: null, links: q.links,
+    short: q.short, text: q.text, context: q.context, details: q.details, options: null, reach: { scopes: [[`card:${page},${slow}`]], says: `cards ${page}, ${slow}` }, agree: null, approves: null, steps: null, files: null, links: q.links,
     weight: 2, stands: q.stands, stands_short: q.stands_short, meanwhile: q.meanwhile, without: q.without, permanent: true, by: q.by,
   });
   assert.deepEqual({ ...first, act: bare(first.act) }, { choice: 'Leave them out', code: null, leads: 'The export is quick.', act: ['drop', `${slow}@`], does: `drops card ${slow} (the slow export)`, recommended: 'Nobody asked for them.', preview: [['time', 'short']] });

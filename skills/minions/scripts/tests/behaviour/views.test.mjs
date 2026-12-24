@@ -71,7 +71,7 @@ test('views: show, list, owner, health, stats, move and edit', withEnv({}, (e) =
   assert.equal(bj.columns.ready[0].outside, true);
   assert.deepEqual(bj.waiting.map((w) => [w.kind, w.label]), [['idea', '4']]);
   assert.deepEqual(bj.settle.map((x) => [x.kind, x.cards]), []);
-  assert.match(e.ok(['owner']), /^1\. 4 {3}→ minions accept 4 --words "…"\n {3}A new idea, not agreed yet: The owner would lose time\.$/m);
+  assert.match(e.ok(['owner']), /^1\. 4 {3}→ minions accept 4 --read [0-9a-f]{8} --words "…"\n {3}A new idea, not agreed yet: The owner would lose time\.$/m);
   assert.match(e.ok(['health']), /side work: 0 commits/);
   assert.ok(e.json(['stats']).cards.columns.ready === 3);
   assert.match(e.ok(['list', 'decisions']), /no decisions/);

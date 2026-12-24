@@ -12,7 +12,7 @@ import { heldEntries, partlyLine, landedUnbackedWork, splitOutside, olderTrend, 
 import { compareNos, parseLabel } from './ids.mjs';
 import { asideLines } from './heard.mjs';
 import { syncState, unsyncedLine, lastSeen } from './sync.mjs';
-import { asksOf, bearerOf, sinceOf, waitOf } from './shown.mjs';
+import { asksOf, bearerOf, cardMark, sinceOf, waitOf } from './shown.mjs';
 import { answersHere, leadOf } from './watch.mjs';
 import { treeIndex, homeOf, homeText, homeJson } from './tree.mjs';
 import { consoleThings } from './settle.mjs';
@@ -213,7 +213,7 @@ export function ownTasks(b, off = false) {
 function ownTaskLine(ctx, t) {
   const c = t.card;
   const holds = t.holds.length ? ` · holds ${t.holds.map((x) => x.no).join(' ')}` : '';
-  if (t.proposed) return `${c.no} ${c.title} (proposed by ${c.by})${holds}   → take it: ${ctx.m} accept ${c.no} --words "…" · not yours: ${ctx.m} drop ${c.no} --why "…" --words "…"`;
+  if (t.proposed) return `${c.no} ${c.title} (proposed by ${c.by})${holds}   → take it: ${ctx.m} accept ${c.no} --read ${cardMark(c)} --words "…" · not yours: ${ctx.m} drop ${c.no} --why "…" --words "…"`;
   return `${c.no} ${c.title}${holds}   → when it is done: ${ctx.m} tick ${c.no} --words "…"`;
 }
 
@@ -901,7 +901,7 @@ export function cmdShow(ctx) {
       if (isProposal(c)) out.push(proposalText(b, c));
       if (c.firstVersion) out.push(`first worked in: ${c.firstVersion}, on the board it moved from`);
       if (c.accepted) out.push(`accepted: ${c.accepted.rule}${c.accepted.by && c.accepted.rule !== 'owner' ? ` (${c.accepted.by})` : ''}`);
-      else if (c.demoted && c.kind === 'requirement') out.push(`proposed again on ${localDay(c.demoted.at)}: it was agreed by ${c.demoted.was.by} without the owner's words, and waits for his yes`);
+      else if (c.demoted && c.kind === 'requirement') out.push(`proposed again on ${localDay(c.demoted.at)}: ${c.demoted.text ? 'its text changed while he said yes to an earlier one, so it waits for his yes to this one' : `it was agreed by ${c.demoted.was.by} without the owner's words, and waits for his yes`}`);
       const places = c.kind === 'requirement' ? placesOf(ctx, c) : null;
       if (c.kind === 'requirement') {
         out.push(`requirement: ${stageText(b, c)} · ${requirementText(b, c)}`);
@@ -1532,11 +1532,7 @@ function ownerWaits(ctx, off = false) {
     const it = proposalWait(ctx, p);
     tell(b, acc, { ...it, told: pruneTold(b, p, touchOf(b, { what: 'prune', on: p.on }), it.say) });
   }
-  for (const c of off ? [] : ownerIdeas(b)) {
-    const refused = changesProduct(b) && !!unbacked(b, c, { words: true });
-    const say = ideaSay(`${c.no}`, isProposal(c), !refused);
-    tell(b, acc, { told: refused ? unbackedIdeaTold(b, c, say) : ideaTold(b, c, isProposal(c) ? b.proposalAsks(c) : null, say), kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say, takeable: !refused, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : c.remark ? 'asked on a pull request' : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: refused ? `${ctx.m} drop ${c.no} --why "…" --words "…"` : `${ctx.m} accept ${c.no} --words "…"`, partLines: refused ? [] : [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
-  }
+  for (const c of off ? [] : ownerIdeas(b)) tell(b, acc, ideaWaiting(ctx, c));
   for (const t of ownTasks(b, off)) items.push(ownWaiting(ctx, t));
   for (const d of off ? [] : openItems(b).filter((x) => !x.agreed)) items.push(textWaiting(ctx, d));
   items.sort((x, y) => !!y.hard - !!x.hard || y.holds - x.holds || OWNER_KIND_ORDER[x.kind] - OWNER_KIND_ORDER[y.kind] || Date.parse(x.since) - Date.parse(y.since));
@@ -1568,9 +1564,19 @@ export function awayCards(ctx) {
   return [...by].map(([repo, cards]) => ({ repo, cards }));
 }
 
+// what else his yes agrees beside the line he is told: the list in the chat shows it too
+const agreedLines = (c) => [...c.criteria.map((x) => `done when: ${x.text}`), ...(c.doc ? ['its document:', ...String(c.doc).split('\n')] : [])];
+
+export function ideaWaiting(ctx, c) {
+  const b = ctx.board();
+  const refused = changesProduct(b) && !!unbacked(b, c, { words: true });
+  const say = ideaSay(`${c.no}`, c.kind === 'requirement', !refused);
+  return { told: refused ? unbackedIdeaTold(b, c, say) : ideaTold(b, c, isProposal(c) ? b.proposalAsks(c) : null, say), kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say, takeable: !refused, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : c.kind === 'requirement' ? 'proposed requirement' : c.remark ? 'asked on a pull request' : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: refused ? `${ctx.m} drop ${c.no} --why "…" --words "…"` : `${ctx.m} accept ${c.no} --read ${cardMark(c)} --words "…"`, partLines: [...agreedLines(c), ...(refused ? [] : [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`])] };
+}
+
 export function ownWaiting(ctx, t) {
   const c = t.card;
-  const cmd = t.proposed ? `${ctx.m} accept ${c.no} --words "…"` : `${ctx.m} tick ${c.no} --words "…"`;
+  const cmd = t.proposed ? `${ctx.m} accept ${c.no} --read ${cardMark(c)} --words "…"` : `${ctx.m} tick ${c.no} --words "…"`;
   return { kind: 'task', item: String(c.no), label: String(c.no), name: String(c.no), say: taskSay(String(c.no), t.proposed), title: c.title, plain: c.plain ?? null, proposed: t.proposed, default: null, options: [], since: c.at, holds: t.holds.length, exhibits: [], ref: c.id, cards: [c.no], by: c.by, card: c.no, line: ownTaskLine(ctx, t), ...(c.asked ? { partLines: partsLinesOf(c.asked), parts: c.asked } : {}), cmd };
 }
 
@@ -1588,7 +1594,8 @@ function namedText(x) {
 }
 
 function ownerNames(ctx) {
-  return ownerItems(ctx).map((it) => ({ name: it.name, kind: NAME_KIND[it.tick ? 'tick' : it.kind], title: it.gist ?? it.title, said: it.kind === 'merge' && it.lookParts ? `${it.lookParts.who} ${ageText(it.since)}` : null }));
+  const proposed = (it) => it.kind === 'idea' && ctx.board().cards.get(it.ref).kind === 'requirement';
+  return ownerItems(ctx).map((it) => ({ name: it.name, kind: proposed(it) ? 'proposed requirement' : NAME_KIND[it.tick ? 'tick' : it.kind], title: it.gist ?? it.title, said: it.kind === 'merge' && it.lookParts ? `${it.lookParts.who} ${ageText(it.since)}` : null }));
 }
 
 const WITHHELD_KIND = { merge: 'a pull request to merge', look: 'a shown result', idea: 'an idea', change: 'a change above' };

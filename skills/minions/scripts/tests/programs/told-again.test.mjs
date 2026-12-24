@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { script, withEnv } from '../board.mjs';
+import path from 'node:path';
+import { makeRepo, script, withEnv } from '../board.mjs';
 import { libCtx, settle, setup, tick } from '../engine-kit.mjs';
 import { card } from '../engine-tree-kit.mjs';
 import { bareRemote } from '../push-kit.mjs';
@@ -113,6 +114,24 @@ test('a machine that slept while another one dropped a card and parked a tag, an
   one.comesBack();
   one.ok('sync');
   assert.deepEqual(await Promise.all([watch(e, two.dir), watch(e, one.dir)]), [['door', 'step'], []], 'acts written anew on the newest record give the same moment');
+}));
+
+test('a proposed requirement whose text was edited on a machine that was away waits for him again after his yes to the earlier text, and is told once more', withEnv(ON_TRIAL, async (e) => {
+  let lamp;
+  const { machines: [one, two] } = sharedBoard(e, ['one', 'two'], (m) => {
+    m.ok('repo', 'add', 'shop', makeRepo(path.join(e.base, 'shop')));
+    m.ok('set', 'product', 'shop', ...WORDS);
+    lamp = m.ok('add', 'It lights the yard', '--kind', 'requirement', '--c', '[see] ok', '--plain', 'The lamp is lit at night.').match(/(\d+) /)[1];
+  });
+  assert.deepEqual(await watch(e, two.dir), ['lamp']);
+  one.goesAway();
+  e.clock.shift(60000);
+  one.ok('edit', lamp, '--plain', 'The lamp is lit from dusk to dawn.');
+  two.ok('accept', lamp, ...WORDS);
+  e.clock.shift(60000);
+  one.comesBack();
+  one.ok('sync');
+  assert.deepEqual([await watch(e, two.dir), await watch(e, two.dir)], [['lamp'], []]);
 }));
 
 test('what came back says the same moment whether its acts were taken in one by one or in one go', withEnv(ON_TRIAL, (e) => {

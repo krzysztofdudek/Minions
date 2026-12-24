@@ -129,11 +129,11 @@ test('a worker on a clone that does not drive the board reports and shows its ca
 
 test('the move for waiting ideas on a clone that does not drive names a labelled card by its label', withEnv({ git: false }, (e) => {
   const w = world(e);
-  const gaia = onMachine(e, w.two.m, 'Gaia');
-  gaia.ok(['sync']);
-  assert.match(gaia.ok(['add', 'an idea filed on gaia', '--kind', 'idea', '--plain', 'The owner reads this.', '--area', 'a']), /\bgaia-1\b/);
-  assert.match(gaia.ok(['owner']), /^1\. gaia-1 {3}→ minions accept gaia-1 --words "…"\n {3}A new idea, not agreed yet: The owner reads this\.$/m);
-  assert.deepEqual(gaia.state().settle.map((x) => [x.kind, x.cards]), []);
+  const bob = onMachine(e, w.two.m, 'Bob');
+  bob.ok(['sync']);
+  assert.match(bob.ok(['add', 'an idea filed on bob', '--kind', 'idea', '--plain', 'The owner reads this.', '--area', 'a']), /\bbob-1\b/);
+  assert.match(bob.ok(['owner']), /^1\. bob-1 {3}→ minions accept bob-1 --read [0-9a-f]{8} --words "…"\n {3}A new idea, not agreed yet: The owner reads this\.$/m);
+  assert.deepEqual(bob.state().settle.map((x) => [x.kind, x.cards]), []);
 }));
 
 test('what a clone that does not drive the board opens takes a label until the driving clone numbers it, so sync never renumbers anything already shown', withEnv({ git: false }, async (e) => {

@@ -338,6 +338,7 @@ export function computeMoves(ctx, { engineOn, hears = false } = {}) {
     const stale = b.staleDecisions(c);
     if (stale.length) add(staleDocumentText(c, stale), `${m} show ${c.no}`, { engine: false });
   }
+  for (const r of b.cards.values()) if (r.demoted?.text && !r.accepted && !r.mark) add(`requirement ${r.no} waits for him again: its text changed while he said yes to an earlier one`, `${m} show ${r.no}`, { owner: true, engine: false });
   for (const r of [...b.cardsIn('agreed'), ...b.cardsIn('delivered')]) {
     const st = b.requirementState(r);
     if (st.changed) add(`requirement ${r.no} changed since agreed: its cards not started wait until the owner agrees it again`, `${m} show ${r.no}`, { owner: true, engine: false });
