@@ -161,14 +161,14 @@ function deliveryEvents(ctx, b) {
   const out = [];
   for (const [repo, r] of b.remotes) out.push({ key: `delivery:remote:${repo}:${r.since}`, line: `the remote ${r.remote}${where(repo)} does not answer since ${r.since}${r.said ? `: ${cut(r.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
   for (const [repo, p] of b.pushes) {
-    if (p.state === 'failed' || p.state === 'refused') out.push({ key: `delivery:push:${repo}:${p.n}`, stands: `delivery:push:${repo}:${p.commit}:${p.at}`, line: `${p.target ?? 'the target'}${where(repo)} ${p.state === 'refused' ? `was refused by ${p.remote}/${p.branch}, which holds commits it lacks` : `could not be pushed to ${p.remote}/${p.branch}`}${p.said ? `: ${cut(p.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
+    if (p.state === 'failed' || p.state === 'refused') out.push({ key: `delivery:push:${repo}:${p.n}`, stands: `delivery:push:${repo}:${p.state}:${p.since}`, line: `${p.target ?? 'the target'}${where(repo)} ${p.state === 'refused' ? `was refused by ${p.remote}/${p.branch}, which holds commits it lacks` : `could not be pushed to ${p.remote}/${p.branch}`}${p.said ? `: ${cut(p.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
   }
   for (const [repo, h] of b.pushHolds) {
     if (h.said && h.n > (b.pushes.get(repo)?.n ?? 0)) out.push({ key: `delivery:held:${repo}:${h.since}`, line: `the CI${where(repo)} does not answer since ${h.since}: ${cut(h.said, 160)}`, cmd: ctx.cmd('health') });
   }
   for (const [repo, c] of b.cis) {
-    if (c.state === 'red') out.push({ key: `delivery:ci:${repo}:${c.commit}`, stands: `delivery:ci:${repo}:${c.commit}:${c.at}`, line: `the CI${where(repo)} is red on ${c.branch} at ${short(c.commit)}${c.said ? `: ${cut(c.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
-    if (c.state === 'blind') out.push({ key: `delivery:blind:${repo}:${c.said ?? ''}`, stands: `delivery:blind:${repo}:${c.said ?? ''}:${c.at}`, line: `the CI${where(repo)} cannot be followed on ${c.branch}${c.said ? `: ${cut(c.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
+    if (c.state === 'red') out.push({ key: `delivery:ci:${repo}:${c.commit}`, stands: `delivery:ci:${repo}:${c.commit}:${c.since}`, line: `the CI${where(repo)} is red on ${c.branch} at ${short(c.commit)}${c.said ? `: ${cut(c.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
+    if (c.state === 'blind') out.push({ key: `delivery:blind:${repo}:${c.said ?? ''}`, stands: `delivery:blind:${repo}:${c.said ?? ''}:${c.since}`, line: `the CI${where(repo)} cannot be followed on ${c.branch}${c.said ? `: ${cut(c.said, 160)}` : ''}`, cmd: ctx.cmd('health') });
   }
   return out;
 }

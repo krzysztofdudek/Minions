@@ -5157,13 +5157,15 @@ const HANDLERS = {
   },
   // a runner that could not start an agent, until one of its agents starts or a runner setting changes
   'runner.fail'(b, e) {
-    b.runnerFails.set(e.role, { role: e.role, ref: e.ref ?? null, said: e.said ?? '', n: e.n, at: e.at });
+    const before = b.runnerFails.get(e.role);
+    b.runnerFails.set(e.role, { role: e.role, ref: e.ref ?? null, said: e.said ?? '', since: before ? before.since ?? before.at : e.at, n: e.n, at: e.at });
   },
   'remote.up'(b, e) {
     b.remotes.delete(b.repoKey(e.repo));
   },
   push(b, e) {
-    b.pushes.set(b.repoKey(e.repo), { remote: e.remote, branch: e.branch, target: e.target ?? null, commit: e.commit, state: e.state, said: e.said ?? null, theirs: e.theirs ?? null, at: e.at, n: e.n });
+    const before = b.pushes.get(b.repoKey(e.repo));
+    b.pushes.set(b.repoKey(e.repo), { remote: e.remote, branch: e.branch, target: e.target ?? null, commit: e.commit, state: e.state, said: e.said ?? null, theirs: e.theirs ?? null, since: before?.state === e.state ? before.since ?? before.at : e.at, at: e.at, n: e.n });
   },
   // a hold for a CI command that cannot answer keeps the time it began until a push ends it; a hold for a run that goes ends it too
   'push.held'(b, e) {
@@ -5180,7 +5182,10 @@ const HANDLERS = {
     b.gateRuns.push({ gate: e.gate, repo: e.repo ?? null, commit: e.commit ?? null, state: e.state, red: e.red ?? [], broke: e.broke ?? [], filed: e.filed ?? [], ...since, n: e.n, at: e.at });
   },
   ci(b, e) {
-    b.cis.set(b.repoKey(e.repo), { commit: e.commit, branch: e.branch, state: e.state, said: e.said ?? null, tests: e.tests ?? [], card: e.card ?? null, at: e.at, n: e.n });
+    const before = b.cis.get(b.repoKey(e.repo));
+    // a red run is a run of its commit; what cannot be followed stays so over any number of commits
+    const stands = before?.state === e.state && before.said === (e.said ?? null) && (e.state === 'blind' || before.commit === e.commit);
+    b.cis.set(b.repoKey(e.repo), { commit: e.commit, branch: e.branch, state: e.state, said: e.said ?? null, tests: e.tests ?? [], card: e.card ?? null, since: stands ? before.since ?? before.at : e.at, at: e.at, n: e.n });
   },
   'batch.retry'(b, e) {
     const batch = b.batches.get(e.batch);
