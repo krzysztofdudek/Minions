@@ -67,7 +67,7 @@ const copy = (from, to) => {
   fs.rmSync(to, { recursive: true, force: true });
   fs.cpSync(from, to, { recursive: true, preserveTimestamps: true });
 };
-// a setup that others begin with is made once, and each of them starts from a copy of its board; it must be the first thing they do
+// each setup is made once, on the seeded board, and kept: its calls and the setups that begin with it start from a copy of its board; beginning with one must be the first thing a setup does
 const stages = new Map();
 function from(stage, e, n, m) {
   // a setup that has changed the board already cannot start from the kept one
@@ -100,7 +100,7 @@ function reviewed(e, n, m) {
   m.code = codeOf(e.ok(['review', m.batch]));
 }
 const report = (data) => (e, n, m) => {
-  open(e, n, m);
+  from(open, e, n, m);
   m.file = path.join(e.base, 'report.json');
   fs.writeFileSync(m.file, JSON.stringify({ cards: { [n.card]: data } }));
   return m.wt;
@@ -108,7 +108,7 @@ const report = (data) => (e, n, m) => {
 const question = ok('ask "Which colour?" --context "The page has none yet." --option "red => warm" --option "blue => cold" --recommend 1 --because "warm" --blocks {card}');
 const asked = ok('ask "Which colour?" --to lead --default "red"');
 const shown = (e, n, m) => {
-  question(e, n, m);
+  from(question, e, n, m);
   m.print = e.json(['owner']).waits.find((w) => w.item === 'Q1').print;
 };
 const registered = ok('probe {card} "node -e \'process.exit(1)\'"');
@@ -134,23 +134,22 @@ const shareable = (e) => {
   git(repo, 'push', '-q', 'origin', 'main');
   return dir;
 };
-const shared = (e) => {
-  const dir = shareable(e);
+const shared = (e, n, m) => {
+  const dir = from(shareable, e, n, m);
   e.ok(['share', '--words', 'w'], { cwd: dir });
   return dir;
 };
 // {held}: a card that another machine of a shared board carries
 const elsewhere = (e, n, m) => {
   const onTrial = (how) => (args, opts) => e[how](args, { ...opts, env: { ...opts.env, ...ON_TRIAL.env } });
-  const { machines: [one, two] } = sharedBoard({ ...e, run: onTrial('run'), ok: onTrial('ok'), json: onTrial('json') });
-  m.held = String(one.files('sweep the floor'));
-  two.ok('sync');
-  two.ok('carry', m.held, '--carrier', 'x', '--progress', 'progress.md');
-  one.ok('sync');
-  return one.dir;
+  const carries = (one) => {
+    m.held = String(one.files('sweep the floor'));
+    one.ok('carry', m.held, '--carrier', 'x', '--progress', 'progress.md');
+  };
+  return sharedBoard({ ...e, run: onTrial('run'), ok: onTrial('ok'), json: onTrial('json') }, undefined, carries).machines[1].dir;
 };
-const committed = (e) => {
-  const dir = shared(e);
+const committed = (e, n, m) => {
+  const dir = from(shared, e, n, m);
   const repo = path.join(e.base, 'ws');
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'the record');
@@ -177,16 +176,15 @@ const change = ok('edit {leaf} --add-c "[see] has a bell" --with {other}');
 const dropped = ok('drop {other} --why w');
 const source = (e, n, m) => { ok('source jira:A-1 --file {note}')(e, n, m); ok('source jira:A-2 --file {note}')(e, n, m); };
 const item = ok('duty add {matter} "Dear client" --place mail --to them');
-const agreed = (e, n, m) => {
-  item(e, n, m);
-  const mark = e.run(['duty', 'done', '1', '--where', 'w']).all.match(/--read (\S+)/)[1];
-  e.ok(['duty', 'agree', '1', '--read', mark, '--words', 'w']);
-};
 const unagreed = (e, n, m) => {
-  item(e, n, m);
+  from(item, e, n, m);
   m.mark = e.run(['duty', 'done', '1', '--where', 'w']).all.match(/--read (\S+)/)[1];
 };
-const inForce = (e, n, m) => { pruned(e, n, m); ok('prune X1 --words w')(e, n, m); };
+const agreed = (e, n, m) => {
+  from(unagreed, e, n, m);
+  e.ok(['duty', 'agree', '1', '--read', m.mark, '--words', 'w']);
+};
+const inForce = (e, n, m) => { from(pruned, e, n, m); ok('prune X1 --words w')(e, n, m); };
 const unclaimed = (e) => { commitFile(e.dir, 'lib/x.mjs', 'export const x = 1;\n', 'x'); };
 const pruned = ok('prune {leaf} "the dark mode" --why w');
 
@@ -197,12 +195,8 @@ const base = (e, n, m) => { m.base = e.base; };
 const idea = (e, n, m) => { m.idea = e.ok(['add', 'later perhaps', '--kind', 'idea', '--result', 'record', '--plain', 'You would see it.']).match(/^(\d+) /m)[1]; };
 const owned = (e, n, m) => { m.owned = String(e.matter('call them', ['--for', 'owner'])); };
 const judging = (e, n, m) => { m.fee = e.leaf('fee', ['[owner] I like it']); m.tip = String(e.leaf('tip', ['[owner] I like it too'])); };
-const retiring = (e, n, m) => { change(e, n, m); m.fee = e.leaf('fee', ['[see] is paid']); };
+const retiring = (e, n, m) => { from(change, e, n, m); m.fee = e.leaf('fee', ['[see] is paid']); };
 const here = (e) => { commitFile(e.dir, 'door.txt', 'shut\n', 'the door'); };
-function landed(e, n, m) {
-  from(reviewed, e, n, m);
-  approve(e, m);
-}
 const approve = (e, m) => e.ok(['verdict', 'V1', '--code', m.code, '-'], { input: '{"findings":[]}' });
 const pred = (e, n, m) => {
   from(reviewed, e, n, m);
@@ -213,21 +207,9 @@ const pred = (e, n, m) => {
   approve(e, m);
 };
 const opened = (e, n, m) => { from(pred, e, n, m); e.ok(['pr', m.batch, 'https://forge.example/pull/1']); };
-const waiting = (e, n, m) => { from(reviewed, e, n, m); m.own = true; e.ok(['set', 'land.auto', 'false', '--words', 'w']); approve(e, m); };
-const unreviewed = (e, n, m) => {
-  from(open, e, n, m);
-  m.own = true;
-  e.ok(['mode', 'fast', '--words', 'w']);
-  e.ok(['report', m.batch, '--done', 'all'], { cwd: m.wt });
-};
-// a batch that took lines out of a test, which its reviewer may doubt
-function trimmed(e, n, m) {
-  commitFile(e.dir, 'tests/a.test.mjs', 'one\ntwo\nthree\nfour\n', 'tests');
-  e.ok(['set', 'review.clears', 'true', '--words', 'w']);
-  open(e, n, m);
-  commitFile(m.wt, 'tests/a.test.mjs', 'one\n', 'trim the test');
-  e.ok(['report', m.batch, '--done', 'all'], { cwd: m.wt });
-}
+// under review on a board where nothing lands by itself
+const held = (e, n, m) => { from(reviewed, e, n, m); e.ok(['set', 'land.auto', 'false', '--words', 'w']); };
+const waiting = (e, n, m) => { from(held, e, n, m); approve(e, m); };
 const verdict = (data) => (e, n, m) => {
   from(reviewed, e, n, m);
   m.file = path.join(e.base, 'verdict.json');
@@ -243,11 +225,19 @@ const found = (e, n, m) => {
   m.use = e.card('gate', '[see] shut tight', ['--class', 'critical', '--area', 'gate']);
   gives({ findings: [{ title: 'the hinge', plain: 'It creaks.', why: 'anyone hears it', blocks: true, about: m.use, breaks: { card: m.use, quote: 'shut tight' }, done: ['[see] quiet'] }] })(e, n, m);
 };
-const drifted = gives({ findings: [], drift: [{ question: 'A page changed: keep it?', context: 'The work needs this settled.', options: ['leave it => it stays', 'undo it => it goes back'], recommend: 1, because: 'nothing broke' }] });
-const doubted = (e, n, m) => {
-  trimmed(e, n, m);
-  const d = e.ok(['review', m.batch]);
-  e.ok(['verdict', 'V1', '--code', codeOf(d), '-'], { input: JSON.stringify({ findings: [], flags: [{ flag: m.batch, doubt: 'A test lost lines.' }] }) });
+const drifted = (e, n, m) => {
+  from(held, e, n, m);
+  e.ok(['verdict', 'V1', '--code', m.code, '-'], { input: JSON.stringify({ findings: [], drift: [{ question: 'A page changed: keep it?', context: 'The work needs this settled.', options: ['leave it => it stays', 'undo it => it goes back'], recommend: 1, because: 'nothing broke' }] }) });
+};
+// a landing that took lines out of a test, which the review of the debt doubts
+const doubted = (e, n) => {
+  e.ok(['mode', 'fast', '--words', 'w']);
+  const start = commitFile(e.dir, 'tests/a.test.mjs', 'one\ntwo\nthree\nfour\n', 'tests');
+  e.ok(['set', 'review.clears', 'true', '--words', 'w']);
+  commitFile(e.dir, 'tests/a.test.mjs', 'one\n', 'trim the test');
+  e.ok(['land', '--here', String(n.card), '--since', start]);
+  const code = codeOf(e.ok(['review', '--debt', '--by', 'r1']));
+  e.ok(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ findings: [], flags: [{ flag: 'B1', doubt: 'A test lost lines.' }] }) });
 };
 const CALLS = {
   "init": [["g --words w --root {fresh}", fresh]],
@@ -329,8 +319,8 @@ const CALLS = {
   "keep": [["B1", reported, true]],
   "pr": [["B1 https://forge.example/pull/1", pred], ["B1 --seen --gates green --mergeable yes --note w --remark https://forge.example/r/1", opened], ["B1 --closed --why w", opened], ["B1 --wake --why w", opened]],
   "visit": [["B1", opened]],
-  "revert": [["B1 --why w", landed]],
-  "review": [["B1", reported], ["--debt", unreviewed], ["B1 --finding V1.1 --why w", found, true]],
+  "revert": [["B1 --why w", partly]],
+  "review": [["B1", reported], ["--debt --by r1", partly], ["B1 --finding V1.1 --why w", found, true]],
   "verdict": [["V1 --code {code} --file {file}", judged]],
   "finding": [["V1.1 --end --note w --words w", found]],
   "drift": [["V1 1 --words \"kept\" --note w", drifted]],
@@ -348,26 +338,21 @@ const CALLS = {
 test('every option of every command is read by the call that takes it, or the call is refused', withEnv({}, async (e) => {
   const names = seed(e);
   const seeded = `${e.base} seeded`;
-  const prepared = `${e.base} prepared`;
   stages.clear();
   copy(e.base, seeded);
   const fill = (line, more) => line.replace(/\{(\w+)\}/g, (_, k) => more[k] ?? names[k] ?? assert.fail(`no {${k}}`));
   const read = new Map();
   const wrong = [];
-  // one board for the calls that change nothing, made once: each setup runs once, and its board is kept beside the seed to be put back
-  const made = new Map();
+  // one board for the calls that change nothing
   const set = (prepare) => {
-    let row = made.get(prepare ?? null);
-    if (!row) {
+    if (!prepare) {
       copy(seeded, e.base);
-      const more = {};
-      const cwd = prepare?.(e, names, more) ?? e.dir;
-      const kept = prepare ? `${prepared} ${made.size}` : seeded;
-      if (prepare) copy(e.base, kept);
-      made.set(prepare ?? null, row = { more, cwd: prepare ? cwd : e.dir, kept });
+      return { more: {}, cwd: e.dir, kept: seeded, dirty: false };
     }
-    copy(row.kept, e.base);
-    return { ...row, dirty: false };
+    if (!stages.has(prepare)) copy(seeded, e.base);
+    const more = {};
+    const cwd = from(prepare, e, names, more) ?? e.dir;
+    return { more, cwd, kept: stages.get(prepare).at, dirty: false };
   };
   // the board is named to each call, as the engine names it to its agents: found from the folder, it would cost a start of git every time
   const board = (row) => e.env({ MINIONS_ROOT: fs.existsSync(path.join(row.cwd, '.minions')) ? row.cwd : e.dir });
@@ -429,6 +414,6 @@ test('every option of every command is read by the call that takes it, or the ca
     for (const f of new Set(named)) if (!got.has(f)) read.set(command, [...(read.get(command) ?? []), f]);
   }
   for (const [command, left] of read) wrong.push(`${command}: no call here reads --${left.join(' --')}`);
-  for (const dir of [seeded, ...[...made.values()].map((x) => x.kept), ...[...stages.values()].map((x) => x.at)]) fs.rmSync(dir, { recursive: true, force: true });
+  for (const dir of [seeded, ...[...stages.values()].map((x) => x.at)]) fs.rmSync(dir, { recursive: true, force: true });
   assert.equal(wrong.length, 0, wrong.join('\n'));
 }));

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { commitFile, withEnv } from '../board.mjs';
-import { ON_TRIAL, WORDS } from '../Shared present kit.mjs';
+import { ON_TRIAL, WORDS, sharedBoard } from '../Shared present kit.mjs';
 import { checkoutOf, heldNow, shopsWithCard } from '../Two shops kit.mjs';
 
 const CARRIED = ['--carrier', 'the thread of one', '--progress', 'progress.md'];
@@ -71,4 +71,17 @@ test('show, the list of cards and next name for every card in work the person, t
   one.ok('pr', 'B1', url);
   two.ok('sync');
   everywhere(card, 'one', url);
+}));
+
+test('a card carried on a board before it was shared is held by the machine that carried it, and another machine frees it only with the words of a person', withEnv(ON_TRIAL, (e) => {
+  let card;
+  const { machines: [one, two] } = sharedBoard(e, undefined, (m) => {
+    card = m.files('sweep the floor');
+    m.ok('carry', String(card), '--carrier', 'x', '--progress', 'progress.md');
+  });
+  assert.deepEqual([one, two].map((m) => m.card(card).held.here), [true, false]);
+  assert.match(two.refused('carry', String(card), '--off', '--why', 'it stands'), /only the words of a person free it; nothing is recorded/);
+  two.ok('cancel', String(card), '--why', 'it stands', ...WORDS);
+  one.ok('sync');
+  assert.deepEqual([one, two].map((m) => m.card(card).column), ['ready', 'ready']);
 }));

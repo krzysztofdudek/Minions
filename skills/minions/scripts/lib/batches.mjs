@@ -791,7 +791,7 @@ export function orphanText(ctx, batch) {
   const b = ctx.board();
   const lower = b.orphanOf(batch);
   if (!lower) return null;
-  const there = b.reached?.(lower);
+  const there = b.reached(lower);
   if (there) return { lower, text: `it stands on B${lower.no}, whose work is on the target at ${short(there)} since before its cards were freed, and that landing is not in the record yet`, move: ctx.cmd(`land B${lower.no}`), first: true };
   return { lower, text: `it stands on B${lower.no}, which was ${endedText(b, lower)}, so its branch holds B${lower.no}'s work, which nobody will review or count and which would reach ${targetOf(b, batch.repo ?? null).name} with it`, move: ctx.cmd(`cancel B${batch.no} --why "B${lower.no}, which it stood on, was ${b.standOf(lower)}"`) };
 }

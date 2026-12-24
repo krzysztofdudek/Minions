@@ -429,12 +429,12 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (r.state === 'lost' || r.exit !== 0) add(`R${r.no} ${r.check} ${r.state === 'lost' ? 'was lost' : notRunOf(r) ? `not run, ${notRunReason(r)}` : 'ended RED'} (detached)`, `${m} log R${r.no}`, { engine: false });
   }
   for (const x of b.freedBatches()) {
-    const there = b.reached?.(x);
+    const there = b.reached(x);
     if (there) add(`B${x.no}'s work is on the target at ${short(there)} since before its cards were freed: that landing is not in the record yet`, `${m} land B${x.no}`, { engine: true });
   }
   for (const x of b.openBatches().filter((y) => b.orphanOf(y))) {
     const lower = b.orphanOf(x);
-    if (b.reached?.(lower)) continue;
+    if (b.reached(lower)) continue;
     add(`B${x.no} stands on B${lower.no}, which was ${endedText(b, lower)}, and holds its work: cancel it so its cards start again from the target`, `${m} cancel B${x.no} --why "B${lower.no}, which it stood on, was ${b.standOf(lower)}"`, { engine: false });
   }
   for (const x of staleBatches(b).filter((y) => !ctx.awayBatch(y))) {

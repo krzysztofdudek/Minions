@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canClose, judgeClosing } from './closing.mjs';
 import { readKept, dropKeptBoard, eventsMark, forgetEvents, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
-import { changeAgreed, textMark, MOVES_LEAVES } from './state.mjs';
+import { changeAgreed, textMark, MOVES_LEAVES, looksWith } from './state.mjs';
 import { namedCriteria, namedBacks } from './criteria.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, holdsCommit, checkoutOf, forgetAnswers, readAgentMark } from './git.mjs';
@@ -107,7 +107,7 @@ export class Ctx {
     };
     b.ender = this.endsAgents ? writerId(this.root) : null;
     b.landing = landingIds(this.root);
-    b.reached = (batch) => reachedTarget(this, batch, b);
+    looksWith(b, (batch) => reachedTarget(this, batch, b));
     this._board = b;
     return b;
   }

@@ -231,6 +231,10 @@ function linkOut(links, c) {
   for (const id of new Set(c.related)) links.back.set(id, (links.back.get(id) ?? []).filter((x) => x !== c.id));
 }
 
+// Asks git where the work of a freed batch is. A command lays it beside the board: the board holds only what a fold gives, which is no function.
+const lookers = new WeakMap();
+export const looksWith = (board, look) => lookers.set(board, look);
+
 export class Board {
   constructor() {
     this.folding = true;
@@ -291,7 +295,6 @@ export class Board {
     this.lasts = newLasts();
     this.gateRuns = [];
     this.oracle = null;
-    this.reached = null;
     this.targetMoves = new Map();
     this.proofs = newProofs();
     this.memo = new Map();
@@ -548,7 +551,7 @@ export class Board {
   // a command put on the board to answer from, comes off first.
   more(events) {
     this.oracle = null;
-    this.reached = null;
+    lookers.delete(this);
     this.ender = undefined;
     this.landing = new Set();
     for (const c of this.cards.values()) c.repo = undefined;
@@ -655,9 +658,14 @@ export class Board {
     return [...this.batches.values()].filter((b) => this.isFreed(b));
   }
 
+  // the commit that has the work of this batch on the target, though the record holds no landing of it, or null
+  reached(batch) {
+    return lookers.get(this)?.(batch) ?? null;
+  }
+
   // The batch whose work with this card is on the target though the card was freed, and whose landing the record does not hold yet: { batch, commit }, or null
   reachedWith(card) {
-    if (!this.past || !this.reached) return null;
+    if (!this.past) return null;
     return this.m(`reached:${card.id}`, () => this.freedBatches().filter((x) => x.active.includes(card.id)).map((batch) => ({ batch, commit: this.reached(batch) })).find((x) => x.commit) ?? null);
   }
 
@@ -4361,7 +4369,7 @@ const HANDLERS = {
   },
   'card.carry'(b, e) {
     const c = b.cards.get(e.card);
-    if (c) c.carried = e.off ? null : { carrier: e.carrier, progress: e.progress ?? null, by: e.by, n: e.n, at: e.at, ...(e.machine ? { person: e.person ?? null, machine: e.machine, clone: splitId(e.id)[0] } : {}) };
+    if (c) c.carried = e.off ? null : { carrier: e.carrier, progress: e.progress ?? null, by: e.by, n: e.n, at: e.at, clone: splitId(e.id)[0], ...(e.machine ? { person: e.person ?? null, machine: e.machine } : {}) };
   },
   'card.see'(b, e) {
     for (const id of e.cards ?? []) {

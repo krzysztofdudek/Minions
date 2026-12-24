@@ -129,14 +129,14 @@ function finishedText(b, batch) {
 
 // how a freed batch reads where batches are listed
 export function freedState(b, batch) {
-  const there = b.reached?.(batch);
+  const there = b.reached(batch);
   if (there) return `freed after its work reached the target at ${short(there)}: that landing is not in the record yet`;
   return finishedText(b, batch) ? `over: ${finishedText(b, batch)}` : 'freed, its work is not used';
 }
 
 // why a batch of this machine is over though its file still reads as open
 export function freedText(b, batch) {
-  const there = b.reached?.(batch);
+  const there = b.reached(batch);
   if (there) return `B${batch.no}'s work is on the target at ${short(there)} since before its cards were freed, and that landing is not in the record yet`;
   const [cards, kept] = [b.cardsOf(batch.active), keptIn(b, batch)];
   const finished = finishedText(b, batch);
@@ -147,12 +147,12 @@ export function freedText(b, batch) {
 export function refuseFreed(ctx, batch, b = ctx.board()) {
   const now = b.batches.get(batch.id);
   if (!now || !b.isFreed(now)) return;
-  const move = b.reached?.(now) ? `land B${now.no}` : keptIn(b, now).length ? `cancel B${now.no} --why "…"` : `show ${b.cardsOf(now.active)[0].no}`;
+  const move = b.reached(now) ? `land B${now.no}` : keptIn(b, now).length ? `cancel B${now.no} --why "…"` : `show ${b.cardsOf(now.active)[0].no}`;
   throw new Refusal(`${freedText(b, now)}; nothing is recorded`, ctx.cmd(move));
 }
 
 // the cards that a batch still holds though another machine finished others of it: its cancel gives them back
-export const stillHolds = (b, batch) => b.isFreed(batch) && !b.reached?.(batch) && keptIn(b, batch).length > 0;
+export const stillHolds = (b, batch) => b.isFreed(batch) && !b.reached(batch) && keptIn(b, batch).length > 0;
 
 // what the landing of a batch says of its cards that were freed after its work had reached the target, asked before it is recorded
 export function freedMeanwhile(ctx, batch, commit) {
