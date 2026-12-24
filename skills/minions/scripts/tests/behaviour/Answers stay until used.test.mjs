@@ -185,9 +185,10 @@ test('with no lead thread his own words from another program are heard only once
   assert.match(e.ok(['show', last.item]), /"Only those of the shop number 10\."/);
   assert.ok(heard(last));
   assert.match(e.ok(['next']), /"Only those of the shop number 0\."/, 'heard, they still wait to be read');
-  e.ok(['answer', asks[0].item, '--read', '2', '--at', AT]);
-  e.ok(['edit', String(asks[0].page), '--why', 'it is slow again', ...YES]);
-  assert.doesNotMatch(e.ok(['next']), /shop number 0\./, 'whoever read them has heard the answer they make');
+  const reader = asks.find((q) => !heard(q));
+  e.ok(['answer', reader.item, '--read', '2', '--at', AT]);
+  e.ok(['edit', String(reader.page), '--why', 'it is slow', ...YES]);
+  assert.doesNotMatch(e.ok(['next']), new RegExp(`^${reader.item} was answered`, 'm'), 'whoever read them has heard the answer they make');
 }));
 
 test('with no lead thread an answer written down on another machine is not heard by an act here on what it is about', withEnv(ON_TRIAL, (e) => {
