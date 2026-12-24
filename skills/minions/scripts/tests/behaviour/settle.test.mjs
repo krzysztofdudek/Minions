@@ -68,7 +68,7 @@ test('without a lead runner the engine raises no call: next lists each thing as 
   assert.deepEqual(move(), [], 'written up for the owner: no move of the console');
   assert.deepEqual(e.owner().waiting.map((w) => w.label), ['Q1']);
   assert.match(e.run(['gate']).out, /^not ready: .*1 tick waiting/m);
-  e.ok(['answer', 'Q1', 'yes, it does', '--words', 'yes, it does']);
+  e.ok(['answer', 'Q1', 'yes, it does', '--read', 'rule', '--words', 'yes, it does']);
   assert.deepEqual(move(), [`card ${screen}: the owner answered Q1 "yes, it does"; when that does not tick it, file a card for what he says is missing, and the tick waits until that card is done`, `card ${screen} waits for the owner's tick on 1 criterion: settle it, or write it up for the owner`], 'his answer is acted on');
   e.ok(['tick', String(screen), '--words', 'yes, it does']);
   assert.deepEqual(move(), []);
@@ -87,7 +87,7 @@ test('a tag waits for the owner\'s tick only once its cards are done; written up
   assert.match(e.run(['ask', 'Does it ship?', ...parts({ tag: 'nope' })]).all, /there is no tag nope/);
   e.ok(['ask', 'Does release 1 ship well enough for you?', ...parts({ tag: 'rel' })]);
   assert.deepEqual(ticks(), [], 'written up for the owner');
-  e.ok(['answer', 'Q1', 'yes, it ships', '--words', 'yes, it ships']);
+  e.ok(['answer', 'Q1', 'yes, it ships', '--read', 'rule', '--words', 'yes, it ships']);
   assert.deepEqual(ticks().map((x) => x.text), ['the tag rel: the owner answered Q1 "yes, it ships"; when that does not tick it, file a card for what he says is missing, and the tick waits until that card is done', move.text], 'his answer is acted on');
   e.ok(['tick', 'rel', '--words', 'yes, it ships']);
   assert.deepEqual(ticks(), []);
@@ -125,7 +125,7 @@ test("a no to a tag's tick, or an answer in free words, is acted on: the lead's 
   const one = e.card('one', 'it works', ['--tag', 'rel', '--words', 'w']);
   e.ok(['done', String(one), '--words', 'w']);
   e.ok(['ask', 'Does release 1 ship well enough for you?', ...parts({ tag: 'rel' })]);
-  e.ok(['answer', 'Q1', 'no, the export is missing', '--words', 'no, the export is missing']);
+  e.ok(['answer', 'Q1', 'no, the export is missing', '--read', 'rule', '--words', 'no, the export is missing']);
   const [first] = decideEvents(e);
   assert.match(first.line, /he answered Q1 "no, the export is missing": when that does not tick it, file a card for what he says is missing$/);
   assert.match(first.cmd, new RegExp(`minions add --under <requirement>\\.<n> --tag rel --caused-by ${one} .*--from Q1$`));
@@ -143,7 +143,7 @@ test('a free answer to a card\'s tick is acted on the same way: the session that
   setup(e);
   const screen = e.card('the new screen', '[owner] it looks right on the phone', ['--tag', 'feature:work', '--done', '--words', 'w']);
   e.ok(['ask', 'Does the new screen look right on your phone?', ...parts({ blocks: String(screen) })]);
-  e.ok(['answer', 'Q1', 'no, the list is empty', '--words', 'no, the list is empty']);
+  e.ok(['answer', 'Q1', 'no, the list is empty', '--read', 'rule', '--words', 'no, the list is empty']);
   const [first] = decideEvents(e);
   assert.match(first.line, new RegExp(`^tick · card ${screen} waits for the owner's tick on 1 criterion: you put it to the owner; he answered Q1 "no, the list is empty"`));
   assert.match(first.cmd, new RegExp(`--caused-by ${screen} .*--from Q1$`));
@@ -167,7 +167,7 @@ test('without a lead runner, words that do not tick a card or a tag offer the co
   const screen = e.card('the new screen', '[owner] it looks right on the phone', ['--tag', 'feature:work', '--done', '--words', 'w']);
   const [ask] = ticks();
   e.ok(['ask', 'Does the new screen look right on your phone?', ...parts({ blocks: String(screen) })]);
-  e.ok(['answer', 'Q1', NO, '--words', NO]);
+  e.ok(['answer', 'Q1', NO, '--read', 'rule', '--words', NO]);
   const [file, again] = ticks();
   assert.match(file.text, /the owner answered Q1 "no, the list is empty"; when that does not tick it, file a card/);
   assert.match(file.cmd, new RegExp(`add --under <requirement>\\.<n> --caused-by ${screen} --from Q1$`));
@@ -179,7 +179,7 @@ test('without a lead runner, words that do not tick a card or a tag offer the co
   e.ok(['done', String(second), '--words', 'w']);
   assert.deepEqual(ticks().map((x) => x.text), [ask.text], 'he is asked again, and his earlier answer is acted on already');
   e.ok(['ask', 'Does the new screen look right now?', ...parts({ blocks: String(screen) })]);
-  e.ok(['answer', 'Q2', 'no, the button is gone', '--words', 'no, the button is gone']);
+  e.ok(['answer', 'Q2', 'no, the button is gone', '--read', 'rule', '--words', 'no, the button is gone']);
   assert.match(ticks()[0].cmd, /--from Q2$/, 'a second no is a new answer to act on');
   e.ok(['tick', String(screen), '--words', 'fine after all']);
   assert.deepEqual(ticks(), []);
@@ -187,7 +187,7 @@ test('without a lead runner, words that do not tick a card or a tag offer the co
   e.ok(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']);
   e.ok(['edit', String(screen), '--tag', 'rel', '--words', 'w']);
   e.ok(['ask', 'Does release 1 ship well enough for you?', ...parts({ tag: 'rel' })]);
-  e.ok(['answer', 'Q3', NO, '--words', NO]);
+  e.ok(['answer', 'Q3', NO, '--read', 'rule', '--words', NO]);
   const [missing] = ticks();
   assert.match(missing.cmd, new RegExp(`--tag rel --caused-by ${screen} --from Q3$`));
   const other = e.leaf('the list again', 'the list shows its rows');
@@ -203,7 +203,7 @@ test('a no to a matter\'s tick in a plain folder prints the command that files w
   const screen = Number(e.ok(['add', 'the new screen', '--tag', 'feature:work', '--c', '[owner] it looks right on the phone', '--words', 'w']).match(/^(\d+) /m)[1]);
   e.ok(['done', String(screen), '--note', 'drawn']);
   e.ok(['ask', 'Does the new screen look right on your phone?', ...parts({ blocks: String(screen) })]);
-  e.ok(['answer', 'Q1', NO, '--words', NO]);
+  e.ok(['answer', 'Q1', NO, '--read', 'rule', '--words', NO]);
   const [file] = ticks();
   assert.match(file.cmd, new RegExp(`^minions add "<what is missing>" --c "<what he can check>" --caused-by ${screen} --plain "[^"]+" --from Q1$`));
   const words = file.cmd

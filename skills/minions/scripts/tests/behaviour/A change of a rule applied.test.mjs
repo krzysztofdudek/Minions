@@ -32,7 +32,7 @@ test('a scope the tool has to interpret is read back below the line that names t
   assert.match(decided[0], /^D3 recorded/);
   readBack(decided);
   e.ok(['ask', '--scope', 'once', 'which size?', '--context', 'the size of the list', '--option', 'large => the list is long', '--option', 'small => the list is short', '--recommend', '1', '--because', 'it reads better', '--nothing-waits']);
-  const answered = lines(['answer', 'Q1', 'large', '--scope', scope, '--words', 'large']);
+  const answered = lines(['answer', 'Q1', 'large', '--scope', scope, '--read', 'rule', '--words', 'large']);
   assert.match(answered[0], /^Q1 answered/);
   readBack(answered);
   assert.match(lines(['overturn', 'D3', 'show the tax at the till', '--words', 'no'])[0], /^D3 overturned/);

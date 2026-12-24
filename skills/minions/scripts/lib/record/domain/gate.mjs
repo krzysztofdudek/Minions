@@ -12,7 +12,7 @@
 import { AGENTS_AT, isMade } from './names.mjs';
 
 const BOARD_ACTS = [
-  'answer', 'answer.act', 'answer.read', 'branch.set', 'card.accept', 'card.add', 'card.agree', 'card.carry', 'card.changelog', 'card.confirm', 'card.consider', 'card.cut', 'card.demote', 'card.done', 'card.edit',
+  'answer', 'answer.act', 'answer.read', 'answer.words', 'branch.set', 'card.accept', 'card.add', 'card.agree', 'card.carry', 'card.changelog', 'card.confirm', 'card.consider', 'card.cut', 'card.demote', 'card.done', 'card.edit',
   'card.finding', 'card.form', 'card.home', 'card.mark', 'card.priority', 'card.rank', 'card.return', 'card.see', 'card.source', 'card.under', 'change', 'change.account', 'change.agree', 'change.apply', 'change.cut',
   'change.drop', 'change.hold', 'change.join', 'change.part', 'change.rewrite', 'ci', 'ci.seen', 'clone', 'close', 'config', 'criterion.tests', 'decision', 'door.start', 'duty', 'duty.agree', 'duty.done', 'duty.edit',
   'duty.skip', 'engine', 'exhibit', 'fine', 'gate.over', 'goal', 'init', 'later', 'number', 'numbers.hand', 'numbers.take', 'outside.take', 'outside.taken', 'owed.line', 'pause', 'phrase', 'probe.add', 'probe.attach',

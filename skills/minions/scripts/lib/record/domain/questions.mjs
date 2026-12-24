@@ -4,6 +4,7 @@
 //              asked   while there is no answer: what its asker wrote. It never holds a sentence that the tool writes
 //              shown   once there is one: everything the person was shown. What asked still says beside it is only what shown does not
 //   said     the answer: person, at, print, pick, words, files, signed, read, refused, taken, used, done, doubt, held_for. The last word on each stands in "said" below
+//              Words of his own that no lead has read stand here with no answer beside them, and heard names the act that wrote them down
 //   answer   what the board made of it: its text, its reach, who wrote it down, the act of its option, the question it was passed to
 //
 // Beside them stands what moves while it waits: to, who, holds (cards, references, tags), goes_on (what is done meanwhile, and the sentence of the person that lets it),
@@ -13,6 +14,7 @@ import { actMeant, actSaid, shownAct, shownActMeant, unmarked } from './options.
 import { laterMeant, laterSaid } from './put-offs.mjs';
 import { moreOf } from './rules.mjs';
 import { told } from './shapes.mjs';
+import { spokenMeant, spokenText } from './words.mjs';
 import { alike, asUsual, headOf, madeOf, tellOdd, unusual } from './usual.mjs';
 
 const USUAL = { to: 'owner', who: null, finished: false, lead: null, review: null, about: null, detail: null, remark: null, read: null, refused: 0, unclear: null, withdrawn: undefined };
@@ -62,31 +64,35 @@ function mergedOf(left, shown) {
 const shownSaid = (shown, q, board) => ({ ...shown, options: shown.options.map((o, i) => ({ ...o, act: shownAct(board, o.act, q.acts[i]) })) });
 const shownMeant = (shown, board) => ({ ...shown, options: shown.options.map((o) => ({ ...o, act: shownActMeant(board, o.act) })) });
 
-function saidOf(q, waits) {
+// how a lead read his words: as the option of this number, as these rules, or as a question back, asked anew as this one
+const readOf = (a, board) => (Array.isArray(a.read) ? labelsOf(board, a.read) : a.read ?? (a.spoken && a.rewritten ? labelOf(board, a.rewritten) : null));
+
+function saidOf(q, waits, board) {
   const a = q.answer;
   const open = a.act === 'open' || a.act === 'refused' || !!q.asked?.permanent;
-  return {
-    person: a.said?.person ?? null, at: a.said?.at ?? a.at, print: a.said?.print ?? waits?.print ?? null, pick: a.pick ?? null, words: a.words ?? null, files: [], signed: null, read: null,
-    refused: a.refused ?? null, taken: a.taken?.at ?? null, used: null, done: open ? null : a.at, doubt: null, held_for: null,
-  };
+  const { taken = null, heard, ...said } = a.spoken ? spokenText(a.spoken, waits?.print) : { person: a.said?.person ?? null, at: a.said?.at ?? a.at, print: a.said?.print ?? waits?.print ?? null, pick: a.pick ?? null, words: a.words ?? null, files: [], signed: null };
+  return { ...said, read: readOf(a, board), refused: a.refused ?? null, taken: a.taken?.at ?? taken, used: null, done: open ? null : a.at, doubt: null, held_for: null, heard };
 }
 
 const PASSED = ['rewritten', 'points', 'relayed'];
 const answerOf = (a, board) => ({
   id: a.id, n: a.n, at: a.at, by: a.by, via: given(a.via), who: given(a.who), text: a.text, reach: list(a.scope.map((one) => scopeSaid(board, one))), act: given(a.act), in_place: a.heldThen || undefined, over: a.over,
-  take: a.take, owes: a.owes, filed: a.filed, ruled: a.ruled, settled: a.settled, elsewhere: a.said ? true : undefined, ...Object.fromEntries(PASSED.filter((key) => a[key]).map((key) => [key, labelOf(board, a[key])])),
+  ...(a.spoken ? { option: given(a.pick), words: given(a.words), carried: a.taken ? true : undefined } : {}), take: a.take, owes: a.owes, filed: a.filed, ruled: a.ruled, settled: a.settled, elsewhere: a.said ? true : undefined, ...Object.fromEntries(PASSED.filter((key) => a[key]).map((key) => [key, labelOf(board, a[key])])),
 });
 
 function answerMeant(held, board) {
   const { said, answer: a } = held;
   return {
-    text: a.text, scope: (a.reach ?? []).map((one) => scopeMeant(board, one)), by: a.by, words: said.words ?? undefined, via: a.via, who: a.who ?? null, n: a.n, at: a.at, id: a.id,
-    ...(a.settled ? { settled: true } : { pick: said.pick, act: a.act ?? null, heldThen: !!a.in_place, refused: said.refused }),
+    text: a.text, scope: (a.reach ?? []).map((one) => scopeMeant(board, one)), by: a.by, words: (said.heard ? a.words : said.words) ?? undefined, via: a.via, who: a.who ?? null, n: a.n, at: a.at, id: a.id,
+    ...(a.settled ? { settled: true } : { pick: said.heard ? a.option ?? null : said.pick, act: a.act ?? null, heldThen: !!a.in_place, refused: said.refused }),
     ...(a.over ? { over: true } : {}),
+    ...(said.heard ? { spoken: spokenMeant(said) } : {}), ...(readMeant(said, a, board)),
     ...(a.elsewhere ? { said: { person: said.person, print: said.print, at: said.at } } : {}), ...(a.take ? { take: true } : {}), ...(a.owes ? { owes: a.owes } : {}), ...(a.filed ? { filed: true } : {}), ...(a.ruled ? { ruled: true } : {}),
-    ...Object.fromEntries(PASSED.filter((key) => a[key]).map((key) => [key, idOf(board, a[key])])), ...(said.taken ? { taken: { at: said.taken } } : {}),
+    ...Object.fromEntries(PASSED.filter((key) => a[key]).map((key) => [key, idOf(board, a[key])])), ...(said.taken && (!said.heard || a.carried) ? { taken: { at: said.taken } } : {}),
   };
 }
+
+const readMeant = ({ read }, a, board) => (read === null || a.rewritten ? {} : { read: Array.isArray(read) ? idsOf(board, read) : read });
 
 function tell(q, board, unknown) {
   const { at, ...head } = headOf(q);
@@ -98,7 +104,7 @@ function tell(q, board, unknown) {
       kind: 'question', since: at, asks: waits ? waits.asks : undefined, for: null, instead: q.rewrites ? labelOf(board, q.rewrites) : undefined,
       ...(waits?.shown ? { shown: shownSaid(waits.shown, q, board), asked: leftOf(q, asked, shownSaid(waits.shown, q, board)) } : { asked }),
     },
-    ...(q.answer ? { said: saidOf(q, waits), answer: answerOf(q.answer, board) } : {}),
+    ...(q.answer ? { said: saidOf(q, waits, board), answer: answerOf(q.answer, board) } : board.spoken.has(q.id) ? { said: spokenText(board.spoken.get(q.id), waits?.print) } : {}),
     holds: some({ cards: list(labelsOf(board, q.blocks)), refs: list(q.refs), tags: list(q.tags), card: q.card ? labelOf(board, q.card) : undefined, tick_of: given(q.series) }),
     goes_on: some({ how: given(q.waits), option: given(q.meanwhile), text: given(q.default), words: given(q.allowed) }),
     joined: list(q.passed.map(({ id, same }) => ({ question: labelOf(board, id), same }))),
@@ -115,6 +121,7 @@ function hear(held, board) {
   const wrote = ASKED.filter((key) => asked[key] !== undefined && (!shown || waits.asked?.parts?.includes(key)));
   if (waits.asks !== undefined) board.waits.set(held.id, { kind: 'question', since: waits.since, asks: waits.asks, ...(shown ? { shown, print: held.said.print } : {}) });
   laterMeant(board, `q:${held.id}`, held.later);
+  if (held.said && !held.answer) board.spoken.set(held.id, spokenMeant(held.said));
   return {
     text: asked.text, context: asked.context ?? null, default: goesOn.text ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads ?? null), previews: options.map((o) => o.preview ?? null),
     asked: wrote.length ? Object.fromEntries(wrote.map((key) => [key, asked[key]])) : null, acts: options.map((o) => (o.act ? actMeant(board, o.act, o.choice) : null)),

@@ -150,6 +150,13 @@ export class Ctx {
     return this._who;
   }
 
+  // a lead that records how his words read acts with them, as if he had said them to it
+  actWith({ words, said }) {
+    this._who = { by: 'owner', via: this.who.caller, words, caller: this.who.caller };
+    this.saidBy = said;
+    this.reading = true;
+  }
+
   get isOwner() {
     return this.who.by === 'owner';
   }
