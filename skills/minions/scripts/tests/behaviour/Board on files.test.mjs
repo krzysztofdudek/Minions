@@ -149,7 +149,40 @@ test('a board goes through the store and back; with nothing new it changes no fi
 }));
 
 // the shortest orders in which a board that goes on from what the record keeps once wrote or knew something else than one that kept everything
+const BY_LEAD = { by: 'lead', via: undefined, words: undefined };
+const PAGE = { do: 'card.add', no: 90, kind: 'requirement', title: 'the gate is swept', plain: 'The gate is swept.', criteria: [{ text: 'it is swept', by: 'see' }], tests: 'own' };
+const WORK = { do: 'card.add', no: 91, kind: 'task', title: 'buy a broom', criteria: [{ text: 'it is there', by: 'see' }] };
+const LOOK_AWAY = { do: 'card.add', no: 92, kind: 'task', title: 'count the brooms', criteria: [], ...BY_LEAD };
+const TWO = [{ text: 'it is clean', by: 'see' }, { text: 'it is dry', by: 'see' }];
+const onItsWay = (leaf) => [
+  { ...PAGE, from_cards: [leaf] },
+  { ...WORK, from_cards: [leaf] },
+  { do: 'change', no: 1, what: 'edit', on: leaf, set: { title: 'the yard is swept daily' }, baseParts: { title: 'the yard is swept', plain: 'the yard is swept.', criteria: TWO, doc: null }, cards: ['old.2'], held: true },
+];
 const SHORT = {
+  'a change whose new requirement was dropped keeps the yes it is held by, and waits for its card as before': (leaf) => [
+    ...onItsWay(leaf),
+    { do: 'change.part', change: 'old.3', part: { what: 'new', on: 'old.1' } },
+    { do: 'card.mark', cards: ['old.1'], state: 'dropped', why: 'so' },
+    LOOK_AWAY,
+    { do: 'change.agree', change: 'old.3' },
+  ],
+  'a change that retires a requirement which was dropped before retires it all the same': (leaf) => [
+    ...onItsWay(leaf),
+    { do: 'card.mark', cards: ['old.1'], state: 'dropped', why: 'so' },
+    LOOK_AWAY,
+    { do: 'change.part', change: 'old.3', part: { what: 'retire', on: 'old.1', into: [leaf] } },
+    { do: 'change.agree', change: 'old.3' },
+  ],
+  'a card with words of its own that is sent back takes what it met from a requirement that was dropped since': (leaf) => [
+    { ...PAGE, from_cards: [leaf] },
+    { ...WORK, from_cards: ['old.1'] },
+    { do: 'card.done', cards: ['old.2'], note: 'there', ...BY_LEAD },
+    { do: 'card.see', cards: ['old.2'], note: 'so', ...BY_LEAD, by: 'r9' },
+    { do: 'card.mark', cards: ['old.1'], state: 'dropped', why: 'so' },
+    { do: 'card.return', card: 'old.2', why: 'it is lost' },
+    { do: 'card.mark', cards: ['old.1'], state: 'open', why: 'so' },
+  ],
   'a requirement whose title changes after it was dropped is read again, though its criteria are still told for the earlier text': (leaf) => [
     { do: 'card.mark', cards: [leaf], state: 'dropped', why: 'so' },
     { do: 'card.edit', card: leaf, set: { title: 'the yard is swept daily' }, tests: 'own' },
@@ -188,6 +221,17 @@ test('a thing whose home is a place the board has not is told whole, and whoever
   assert.equal(spelling.spell(held, ['cards', 'k.1', 'madeFor', 'said']), '{"text":"so"}');
   assert.equal(spelling.spell(held, ['cards', 'k.2', 'said']), '{"text":"so"}');
   assert.deepEqual(heard, ['cards > k.2 > said is the same as cards > k.1 > madeFor > said, and the board has something else there']);
+}));
+
+test('what only this machine knows of a card is at home on that card: a verdict on two cards and a proof that a report has too come back as the one thing they are', small((e) => {
+  const board = boardOf(actsIn(e));
+  const [one, two] = [...board.cards.values()].filter((card) => card.kind !== 'requirement');
+  const [verdict, proof] = [{ verdict: 'approve', findings: [] }, { text: 'it is swept' }];
+  Object.assign(one, { verdicts: [verdict], proof });
+  Object.assign(two, { verdicts: [verdict], proof });
+  const back = writtenAndRead(board);
+  assert.deepEqual(differences(back, board).found, []);
+  assert.equal(back.cards.get(one.id).verdicts[0], back.cards.get(two.id).verdicts[0]);
 }));
 
 test('a part of the board that the list of kinds does not name is an error at the first write, and so is a file no kind of the list has', small((e) => {

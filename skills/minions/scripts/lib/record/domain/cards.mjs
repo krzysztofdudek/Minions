@@ -151,13 +151,16 @@ const NOT_SO = { repoGiven: (card) => card.repo != null && card.repoGiven == nul
 // a card that has not ended reads as the requirements it brings the code to, and is judged by their criteria, also by those of one that was dropped meanwhile
 const readBy = (req, board) => board.cardsOf([...board.bringing]).some((card) => card.brings.some(({ ref }) => ref === req.id) && !endOf(card, board));
 
+// a change on its way is judged by the criteria of every requirement it is about, and turns or puts back the text of each when it comes into force
+const partOfOpen = (req, board) => [...board.travelling].map((id) => board.changes.get(id)).some((change) => !change.dropped && !change.applied && !change.inForce && [change, ...change.parts].some(({ on }) => on === req.id));
+
 // How a card ended, or null while somebody still has something to do with it: a result shown to a person waits for a look also when its criteria are met.
 function endOf(card, board) {
   if (card.over) return card.over;
   // the texts that go out from a matter stand in its file, so it stays while one of them is still to go
   if (board.itemsToGo(card).length) return null;
   const column = board.column(card);
-  if (column === 'dropped' && card.kind === 'requirement' && readBy(card, board)) return null;
+  if (column === 'dropped' && card.kind === 'requirement' && (readBy(card, board) || partOfOpen(card, board))) return null;
   if (column === 'dropped') return { how: 'dropped', n: card.markN ?? card.n, at: card.markAt ?? card.at };
   if (column !== 'done' || (card.landed?.result === 'show' && !board.ownerLooked(card))) return null;
   const { n, at } = card.landed ?? card.done;

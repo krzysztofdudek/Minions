@@ -437,7 +437,7 @@ This is the form of these kinds in the record that holds only what stands now. O
 | File | What it holds |
 |---|---|
 | `cards/<hundred>/<number>.json` | a card that has not ended, a matter too |
-| `requirements/<hundred>/<number>.json` | a requirement, also a dropped one while a card that brings the code to it has not ended |
+| `requirements/<hundred>/<number>.json` | a requirement, also a dropped one while a card that brings the code to it has not ended, or a change that is about it is on its way |
 | `finished/<hundred>.jsonl` | a line for each card and requirement that ended |
 | `changes/<number>.json` | a change that has not ended |
 | `finished/changes/<hundred>.jsonl` | a line for each change that ended |
@@ -534,7 +534,7 @@ A command that names an ended card or change reads it whole from the history. An
 | `shelved` | the same of an acceptance laid aside |
 | `demoted` | who took it out of work, with what let it in as `was` |
 | `parked` | who put it away and `why`, a block of words |
-| `dropped` | who dropped a requirement and `why`, while a card that brings the code to it has not ended |
+| `dropped` | who dropped a requirement and `why`, while a card that brings the code to it has not ended, or a change that is about it is on its way |
 | `broughtBack` | who brought it back after either |
 | `linked` | who joined it to a card it came from, where that was not whoever filed it |
 | `held` | who holds it: the batch by facts, `clone`, `machine` and `since`, or `carried` for work outside a batch |

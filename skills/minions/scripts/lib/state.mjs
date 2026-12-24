@@ -158,7 +158,7 @@ function textOfEnded(b, no) {
 function bringBack(b, e) {
   const over = (id) => (typeof id === 'string' ? [b.cards.get(id) ?? b.changes.get(id)].filter((x) => x?.over) : []);
   const back = (things) => things.forEach((thing) => makeWhole(b, thing));
-  const ids = REACHES.test(e.do) ? NAMES.flatMap((key) => [e[key]].flat()) : [];
+  const ids = REACHES.test(e.do) ? [...NAMES.flatMap((key) => [e[key]].flat()), e.part?.on] : [];
   if (e.do === 'batch.land' || e.do === 'batch.revert') ids.push(...(b.batches.get(e.batch)?.cards ?? []));
   // a verdict looks at the finished cards it covers
   if (e.do === 'review.verdict' && b.reviews.has(e.review)) ids.push(...b.reviewScope(b.reviews.get(e.review)));
@@ -167,10 +167,10 @@ function bringBack(b, e) {
   const inForce = e.do === 'batch.revert' || e.renames?.length ? [...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch.over && ch.cards.some((id) => ids.includes(id) || e.renames?.some((r) => r.card === id))) : [];
   back(inForce);
   for (const { was } of inForce) back([...was?.reqs.keys() ?? [], ...(was?.places ?? []).map((x) => x.card)].flatMap(over));
-  // What such a card brings, or takes back, counts for the criteria it names, also those of a requirement that was dropped. A revert ends looks at finished
+  // What such a card brings, or takes back, counts for the criteria it names, or with words of its own for all of its requirement's, also of one that was dropped. A revert ends looks at finished
   // work of other cards too.
   const reach = [...b.cardsOf(ids.filter((id) => typeof id === 'string')), ...(e.do === 'batch.revert' ? [...b.cards.values()].filter(workIn) : [])];
-  back([...new Set(reach.flatMap((card) => [...(card.brings ?? []).map((x) => x.ref), card.breaks?.ref]))].flatMap(over));
+  back([...new Set(reach.flatMap((card) => [...(card.brings?.map((x) => x.ref) ?? (card.kind === 'requirement' ? [] : card.from_cards)), card.breaks?.ref]))].flatMap(over));
 }
 
 // an event is read from a line of JSON, so it holds nothing but plain values, lists and objects
@@ -3538,7 +3538,8 @@ function heldText(b, ch) {
   return JSON.stringify(changeParts(ch).map((p) => {
     if (p.what === 'new') {
       const r = b.cards.get(p.on);
-      return ['new', p.on, p.place ?? null, r && [r.title, r.plain, r.criteria, r.doc, r.mark === 'dropped', r.from_cards.filter((id) => b.cards.get(id)?.kind === 'requirement').sort()]];
+      // of a dropped one the board may hold no text any more
+      return ['new', p.on, p.place ?? null, r && (r.mark === 'dropped' ? 'dropped' : [r.title, r.plain, r.criteria, r.doc, false, r.from_cards.filter((id) => b.cards.get(id)?.kind === 'requirement').sort()])];
     }
     if (p.what === 'edit') {
       const before = p.baseParts?.criteria?.map((c) => JSON.stringify(c));
