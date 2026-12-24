@@ -224,7 +224,7 @@ export class Ctx {
     if (!who) list.push(...(this.heardWith?.(list) ?? []));
     const read = this.readBefore(list);
     const held = this.heldChanges();
-    const ofMachine = list.every((e) => e?.do === 'config' && isOfMachine(e.key));
+    const ofMachine = list.every((e) => e?.do === 'engine' || (e?.do === 'config' && isOfMachine(e.key)));
     const evs = this.write((latest) => (check?.(latest()), list), who, { here, ofMachine });
     if (evs.length) this.wrote = true;
     else this.invalidate();

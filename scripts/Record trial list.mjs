@@ -108,7 +108,6 @@ export const LIST = {
       'the boards a process folds from the record it keeps are equal, and folding one leaves the record as it was read': 'files',
     },
     'hub-stands.test.mjs': {
-      'an engine\'s claim of a shared board fills only a record that names no machine, and never outranks the owner\'s words': 'files',
     },
     'jarl-gone.test.mjs': {
       'help lists no import of a Jarl loop and no series command, and an old record that brought a loop over loads clean': 'older',

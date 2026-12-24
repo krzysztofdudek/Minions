@@ -5,7 +5,7 @@ import { cutForm } from './bring.mjs';
 import { liveAgent, handHeld, handHolder, sessionName, debtReviewCall, reviewCall } from './moves.mjs';
 import { reportInFlight } from './batches.mjs';
 import { landsAfter } from './turns.mjs';
-import { budgetReached, drivenElsewhere, engineStarts, escalates, liveWorkers, reviewStalled, roundsUsed } from './engine.mjs';
+import { budgetReached, engineStarts, escalates, liveWorkers, reviewStalled, roundsUsed } from './engine.mjs';
 import { remoteDown } from './holds.mjs';
 import { NEWS_WAIT, waitsNews } from './news.mjs';
 import { clockMs } from './clock.mjs';
@@ -31,7 +31,6 @@ export class Holders {
     this.b = ctx.board();
     this.nowMs = nowMs;
     this.seen = new Map();
-    this.away = this.b.engine.on ? drivenElsewhere(this.b, ctx.env) : null;
   }
 
   // when the card last moved: what anyone wrote about it since is no move
@@ -55,13 +54,12 @@ export class Holders {
   // a step whoever drives the board makes next holds a card only for as long as that step may take
   due(text, times, more) {
     if (!this.b.engine.on) return held(`whoever leads the board: ${text}`);
-    if (this.away) return held(`the engine on ${this.away}: ${text}`);
     const limit = Math.max(STEP_MS, this.b.config.get('wait.limit') * 60000);
     return this.nowMs - latest([...times, this.b.engine.at]) < limit ? held(`the engine: ${text}`) : none(text, more);
   }
 
   agent(ref) {
-    const a = liveAgent(this.b, ref) ?? (this.away ? [...this.b.agents.values()].find((x) => x.ref === ref && x.state === 'running') : null);
+    const a = liveAgent(this.b, ref);
     return a ? held(`${this.b.label(a)}, a ${a.role} at work`) : null;
   }
 
@@ -321,7 +319,7 @@ export class Holders {
     if (remoteDown(b, x.repo)) return held(`the next try of ${remoteDown(b, x.repo).remote}`);
     const turn = landsAfter(ctx, x);
     if (turn) return this.behindBatch(turn.batch);
-    if (b.engine.on && !this.away && !b.prWaits(x) && !x.own && !b.config.get('land.auto')) return none(`someone to land B${x.no}, as land.auto is off`, land);
+    if (b.engine.on && !b.prWaits(x) && !x.own && !b.config.get('land.auto')) return none(`someone to land B${x.no}, as land.auto is off`, land);
     return this.due(b.prWaits(x) ? `a pull request for B${x.no}` : `the landing of B${x.no}`, [at], land);
   }
 

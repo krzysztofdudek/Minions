@@ -31,9 +31,9 @@ import { notIntegratedLine } from './health.mjs';
 import { isProposal, carriedText, twoCarriersText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, secondText, twinsOf, staleDocumentText, changeCards, changeParts } from './state.mjs';
 import { forceText, lackText, rewriteLines, tellReadAgain, readingAgainKeys, changesOfCard } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
-import { engineDriver, drivenElsewhere, engineStartsText } from './engine.mjs';
+import { engineDriver, engineStartsText } from './engine.mjs';
 import { turnText } from './turns.mjs';
-import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingeringThreadOf } from './runners.mjs';
+import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingeringThreadOf, appendStart } from './runners.mjs';
 import { gatesAfter } from './gates.mjs';
 import { dropBranch, keepCommits, onNoOtherBranch, keptText, refsText, staysText } from './branches.mjs';
 import { CHANGELOG, noCardLine, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
@@ -190,7 +190,7 @@ export function refuseBlocked(ctx, c, bl) {
   if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => blockerText(x)).join(', ')}`, ctx.cmd(`show ${bl[0].card ? bl[0].card.no : bl[0].question ? 'Q' + bl[0].question.no : c.no}`));
 }
 
-export function dispatch(ctx, cards, { worker, model, here, bring, force, carrier } = {}) {
+export function dispatch(ctx, cards, { worker, model, here, bring, force, carrier, engine = false } = {}) {
   cards = cards.map((c) => ctx.board().cards.get(c.id) ?? c);
   const b = ctx.board();
   carrier = carrierArg(ctx, carrier);
@@ -267,7 +267,8 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   const t = here ? null : freshTarget(ctx, repoDir, { repo });
   if (t && !t.tip) throw noTarget(ctx, t, repoDir);
   const seen = b.n;
-  const [ev] = ctx.append([(prev, nextNo, takeBack) => {
+  // the engine takes no card on a stopped board or once it is off
+  const [ev] = (engine ? appendStart.bind(null, ctx) : (items, check) => ctx.append(items, undefined, { check }))([(prev, nextNo, takeBack) => {
     const no = nextNo('batch');
     const w = worker ?? `w${no}`;
     if (bring) {
@@ -293,7 +294,8 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
     const rules = b.decisionsFor('worker', cards);
     const built = { decisions: [...rules.boundaries, ...rules.rules].map((d) => d.id), defaults: b.defaultsFor(cards).map((q) => q.id) };
     return { do: 'batch.open', ...takerHere(ctx), no: NEXT, cards: cards.map((c) => c.id), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, ...(b.mode === 'shared' && worktree ? { machine: machineName(ctx.env) } : {}), here: !!here, own: own || undefined, snapshot: own ? folderSnapshot(matter ? worktree : ctx.root) : undefined, bring: bring || undefined, on: on?.id, on_tip: on?.tip ?? undefined, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined, carrier: carrier ?? undefined };
-  }], undefined, { check: (now) => refuseTakenSince(ctx, seen, now, cards) });
+  }], (now) => refuseTakenSince(ctx, seen, now, cards));
+  if (!ev) return { batch: null, lines };
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
   firstCheckout(ctx, batch, repoDir);
@@ -2667,10 +2669,9 @@ function endSweepFolder(ctx, repoDir, wt) {
   }
 }
 
-// an engine driven on another machine lands no batch whose checkout is here, so the report lands it
 export function engineLands(ctx, repo = null) {
   const b = ctx.board();
-  return !!b.engine.on && !!b.config.get('land.auto') && !deliversPr(b, repo) && !!engineDriver(ctx.root) && !drivenElsewhere(b, ctx.env);
+  return !!b.engine.on && !!b.config.get('land.auto') && !deliversPr(b, repo) && !!engineDriver(ctx.root);
 }
 
 // while the landing runs, its area stays held: a card of that area must not start from the code without this landing
@@ -4002,7 +4003,7 @@ export function takeover(ctx, batch, { worker, model, why, hand = false, carrier
   const head = `B${x.no} taken over by ${w} · cards ${cardsNos(b.cardsOf(x.active))} · ${waitsForCheckout(x) ? "waits for its worker's checkout" : x.worktree}`;
   const told = (lines) => (remade ? [lines[0], remade, ...lines.slice(1)] : lines);
   if (nb.engine.on && !hand) {
-    return told([head, `${engineStartsText(ctx, nb, `worker ${w}`)}: raise no agent for it yourself; to have a helper this session raises carry it, take it over with --hand instead`]);
+    return told([head, `${engineStartsText(ctx, `worker ${w}`)}: raise no agent for it yourself; to have a helper this session raises carry it, take it over with --hand instead`]);
   }
   return told(spawnLines(ctx, {
     head, model, cards: b.cardsOf(x.active), role: 'worker', lbl: `B${x.no}`, dir: x.worktree,

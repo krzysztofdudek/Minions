@@ -21,7 +21,7 @@ import { holderLine, proofLine } from './waits.mjs';
 import { freesLines, heldByText, heldJson, holding } from './freeing.mjs';
 import { folderHolds, holdText } from './use.mjs';
 import { stopState, handedList, offText } from './live.mjs';
-import { engineDriver, drivenElsewhere } from './engine.mjs';
+import { engineDriver } from './engine.mjs';
 import { followCiByHand, pushBranch, noCardText } from './pushes.mjs';
 import { delivery } from './lasts.mjs';
 import { health, healthDetail, stats, targetTip, notIntegrated } from './health.mjs';
@@ -419,7 +419,7 @@ export function digest(ctx, { withRules = true } = {}) {
   engineLines.push(...ownTableLines(b));
   if (own) engineLines.push(`this board names no code repository: its cards are worked in place, in ${ctx.repoDir(null, { quiet: true }) ?? ctx.root}, and finished by their reports`);
   const k = columnCounts(b);
-  const ready = `${k.ready} ready${k.blocked || k.unshaped || k.outside ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : '', k.outside ? `${k.outside} outside the engine's tags` : ''].filter(Boolean).join(', ')})` : ''}`;
+  const ready = `${k.ready} ready${k.blocked || k.unshaped || k.outside ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : '', k.outside ? `${k.outside} outside ${b.mode === 'shared' ? "this machine's" : "the engine's"} tags` : ''].filter(Boolean).join(', ')})` : ''}`;
   const cards = [`cards: ${k.ideas} ideas · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'}${carriedCards(b).length ? ` (${carriedCards(b).length} carried outside one)` : ''} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`];
   const held = new Map(b.cardsIn('doing').map((c) => [c, holding(ctx, c)]).filter(([, h]) => h));
   for (const c of carriedCards(b)) {
@@ -484,7 +484,7 @@ export function digest(ctx, { withRules = true } = {}) {
   stopLines.push(...asideLines(ctx));
   if (h.record?.move) stopLines.push(`record: ${h.record.text}     → ${h.record.cmd}`);
   const healthLine = [`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}${h.damaged ? ` · damaged lines ${h.damaged.value}` : ''}${h.push && h.push.level !== 'ok' ? ` · push: ${h.push.text}` : ''}${h.probes.lag ? ` · ${h.probes.lag}: side work and probes are of ${b.branchOf(null)} as it is here` : ''}`];
-  const driven = b.engine.on && (engineDriver(ctx.root) || drivenElsewhere(b, ctx.env));
+  const driven = b.engine.on && engineDriver(ctx.root);
   const moves = computeMoves(ctx, { engineOn: Boolean(driven) });
   const engineOnLines = [];
   if (b.engine.on) {

@@ -1193,11 +1193,11 @@ minions duty done <n> --where "<its link or place>" [--at "<yyyy-mm-dd hh:mm>"]
 
 #### `engine`
 
-Console, with no words. Turns the engine on or off; the hub drives a board whose engine is on (`hub`). Off starts nothing new and lets running agents finish. On is refused without a worker runner.
+Console, with no words. Turns the engine of this clone on or off; the hub drives a board whose engine is on (`hub`). Off starts nothing new and lets running agents finish. On is refused without a worker runner.
 
 `minions engine on`   or   `minions engine off --why "<one line>"`
 
-- `on`: turns it on. On a shared board it also moves the engine to this machine. On a board that changes a product, the first start records the moment the rule holds from (The first start, in [Keeping the requirements](<Keeping the requirements.md>)).
+- `on`: turns it on. On a shared board each machine turns its own engine on and off, and takes only the cards under its own `engine.tags`. On a board that changes a product, the first start records the moment the rule holds from (The first start, in [Keeping the requirements](<Keeping the requirements.md>)).
 - `off`: turns it off. It takes one line of why, `--why`; with his words, `--words` serve as the line. Without either, or with a `--why` of more than one line, it is refused and the engine stays as it was. `next` and the session start then say since when, who and why. On an engine already off it says so and changes neither.
 
 #### `hub`
@@ -1273,7 +1273,7 @@ minions stop --hard
 - `--soft` (the default for the board): every agent is asked to end at its next safe point. The engine starts and lands nothing.
 - `--hard`: every agent is stopped at once, as far as its platform allows; checkouts and work stay.
 
-An agent ended by the board's stop (`--soft` or `--hard`) uses up no attempt. The stop holds across a restart until `start`.
+An agent ended by the board's stop (`--soft` or `--hard`) uses up no attempt. The stop holds across a restart until `start`. The stop is the board's: on a shared board no engine of any machine starts anything once it has synced. After `--hard` every other clone stops its own agents and checks at its next sync, and after `start` resumes them at its next sync; `--soft` asks the agents of this machine only.
 
 #### `start`
 
