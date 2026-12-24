@@ -224,7 +224,8 @@ test('Not yet cannot wait for a card, or a tag, that itself waits for the item, 
 
 test('a question asked about one card is put off and brought back by the card number, and the put-off list names it by that number', withEnv({ git: false }, (e) => {
   e.board('g');
-  e.matter('the header reads like paper', ['--c', '[owner] the header reads like the paper invoice', '--done', '--words', 'check the header']);
+  const header = e.matter('the header reads like paper', ['--c', '[owner] the header reads like the paper invoice', '--words', 'check the header']);
+  e.ok(['done', String(header), '--note', 'drawn']);
   e.ok(['ask', 'does the header read like the paper invoice?', '--context', 'Only you can say.', '--option', 'it does => done', '--option', 'it does not => back', '--act', '1 tick 1', '--act', '2 return 1', '--recommend', '1', '--because', 'it matches', '--blocks', '1']);
   assert.match(e.ok(['later', '1', '--words', '1: later']), /^card 1 put off until .*: it leaves your list until then$/m);
   assert.deepEqual(putOff(e), [['1', `until ${tomorrow()}`, '1: later']]);
