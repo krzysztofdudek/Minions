@@ -4,7 +4,7 @@ import { REC, sharedLoop } from './root.mjs';
 import { splitId, KIND_BY_DO } from './ids.mjs';
 import { machineName } from './machine.mjs';
 import { noteWriter } from './copies.mjs';
-import { append as appendTo, ask, branchOf, forgetDays, goOn, look, readBoard, sweepRecord, tipOf } from './record/door.mjs';
+import { append as appendTo, ask, branchOf, forgetBoard, forgetDays, goOn, look, readBoard, sweepRecord, tipOf } from './record/door.mjs';
 import { dirLock, ensureDir, nowIso, pidAlive, randomBase36, Refusal, hasWords, processCache, sleepSync } from './util.mjs';
 
 export const NEXT = '+';
@@ -119,6 +119,7 @@ const keptBoards = processCache();
 // while a lane reads a board of its own the record moves under it anyway, and two boards held at once cost more than the readings saved
 export function dropKeptBoard(root) {
   keptBoards.delete(root);
+  forgetBoard(root);
 }
 
 // `ahead`: acts an act of this command would record, read as if it had

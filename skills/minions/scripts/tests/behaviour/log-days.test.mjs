@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { readBoard } from '../../lib/boards.mjs';
 import { failuresOf } from '../../lib/failures.mjs';
+import { engineCtx, engineTick } from '../../lib/engine.mjs';
+import { makeReader } from '../../lib/reader.mjs';
 import { withEnv, commitFile, wtOf, script } from '../board.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -43,6 +45,41 @@ test('once log.days have passed the log of that day is gone, the open batch goes
   assert.ok(fs.existsSync(path.join(e.dir, '.minions', 'local', 'exhibits', String(card), 'shot.png')));
   const days = path.join(e.dir, '.minions', 'local', 'log');
   assert.deepEqual(fs.readdirSync(days).filter((n) => n !== 'swept'), []);
+}));
+
+// what lies on this machine of the days of its log: the folders of those days, and the runs it still keeps
+const kept = (e) => ({ days: fs.readdirSync(path.join(e.dir, '.minions', 'local', 'log')).filter((n) => n !== 'swept'), runs: readBoard(e.dir).runs.size });
+
+test('the log of a day over goes with the look of a hub while the engine is off, and with no command of anybody', withEnv({}, (e) => {
+  sentBack(e);
+  const hub = makeReader({ env: e.env() });
+  hub.sweep(e.dir);
+  assert.deepEqual([kept(e).days.length, kept(e).runs], [1, 1]);
+  assert.equal(readBoard(e.dir).engine.on, false);
+  e.clock.shift(15 * DAY);
+  hub.sweep(e.dir);
+  assert.deepEqual(kept(e).days, []);
+  assert.match(e.ok(['show', 'R1']), /^its log went after 14 days$/m);
+}));
+
+test('the log of a day over goes with the round of an engine that no hub drives', withEnv({}, async (e) => {
+  sentBack(e);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0);\n')} {prompt}`, '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  assert.equal(kept(e).days.length, 1);
+  e.clock.shift(15 * DAY);
+  await engineTick(engineCtx(e.dir, e.env()));
+  assert.deepEqual(kept(e).days.filter((day) => day < new Date(Date.now() + DAY).toISOString().slice(0, 10)), []);
+}));
+
+test('a sweep of the logs that fails is told and stops no command', withEnv({}, (e) => {
+  sentBack(e);
+  const log = path.join(e.dir, '.minions', 'local', 'log');
+  fs.rmSync(log, { recursive: true, force: true });
+  fs.writeFileSync(log, 'no folder');
+  const shown = e.run(['show', '1']);
+  assert.equal(shown.code, 0, shown.all);
+  assert.match(shown.err, /^the logs were not cleared: /m);
 }));
 
 test('the failing tests a run named are still known after its log went', withEnv({}, (e) => {

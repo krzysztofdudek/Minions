@@ -86,7 +86,11 @@ function stateOf(root, store = storeOf(root)) {
 
 function boardOf(root, state) {
   const { tip, files, own } = state;
-  const board = tip === null ? fold([]) : boardFrom({ shared: files, own }, new Board());
+  return withPast(root, tip === null ? fold([]) : boardFrom({ shared: files, own }, new Board()), state);
+}
+
+function withPast(root, board, state) {
+  const { tip, files } = state;
   const store = storeOf(root);
   board.past = pastOf({
     store, tip,
@@ -105,14 +109,25 @@ export function tipOf(root) {
   return null;
 }
 
-// the process that wrote last still sees what ended with its own write, as a command that tells what it did has to
+// the process that wrote last still sees what ended with its own write, as a command that tells what it did has to; the first to ask after that write gets the
+// board the write left, and whoever asks then one of its own
 export function readBoard(root) {
   const state = stateOf(root);
-  return boardOf(root, { ...state, files: state.seen ?? state.files });
+  const as = { ...state, files: state.seen ?? state.files };
+  if (!state.board) return boardOf(root, as);
+  const { board } = state;
+  state.board = null;
+  return withPast(root, board.reused(), as);
 }
 
 // a thread that reads the record only now and then lets go of it in between
 export const forgetRecord = (root) => newest.delete(root);
+
+// lets go of the board the last write left, where nobody asked for it
+export function forgetBoard(root) {
+  const state = newest.get(root);
+  if (state) state.board = null;
+}
 
 // the folder in which a file changes with every write
 export const watchedFolder = (root) => path.join(recordDir(root), 'refs', 'heads');
@@ -148,7 +163,7 @@ function put(root, { pause, chance }, plan) {
   });
   if (gaveUp) throw new Refusal(gaveUp, 'do: run the command again');
   if (tip === undefined) return;
-  newest.set(root, { tip, files: planned.standing.shared, own: planned.first.own, seen: planned.kept.shared });
+  newest.set(root, { tip, files: planned.standing.shared, own: planned.first.own, seen: planned.kept.shared, board: planned.board });
   if (from.tip !== null && from.tip !== tip) fs.rmSync(ownFile(root, from.tip), { force: true });
 }
 
@@ -205,7 +220,7 @@ export function forgetDays(root, { isPast, stays }) {
   if (!going.size) return;
   const own = new Map([...state.own].filter(([name]) => !going.has(name)));
   writeJson(ownFile(root, state.tip), Object.fromEntries(own));
-  newest.set(root, { ...state, own });
+  newest.set(root, { ...state, own, board: null });
 }
 
 // takes away what no write needs any more, with git's own tidying

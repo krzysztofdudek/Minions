@@ -962,7 +962,12 @@ export function reconcileRuns(ctx) {
   } catch {
     return;
   }
-  sweepLogs(ctx.root, b);
+  // whoever asked for something else gets it, whatever keeps the logs from being cleared; the hub's look says the same of its own sweep
+  try {
+    sweepLogs(ctx.root, b);
+  } catch (e) {
+    process.stderr.write(`the logs were not cleared: ${e.message.split('\n')[0]}\n`);
+  }
   const writer = writerId(ctx.root);
   const ends = [];
   // the record keeps whole seconds: a run started in the second a gap ended would look cut by it

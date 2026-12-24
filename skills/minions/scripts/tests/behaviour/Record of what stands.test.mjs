@@ -65,3 +65,21 @@ test('a command that takes away the checkout it was called from still writes the
   assert.ok(!fs.existsSync(wt));
   assert.equal(e.json(['show', 'B1']).state, 'landed');
 }));
+
+test('doctor names what the record does not know of a board that every machine gets, and nothing on a board the tool made', withEnv({ git: false }, (e) => {
+  e.board('ship it');
+  const no = String(e.matter('paint the door'));
+  assert.doesNotMatch(e.ok(['doctor']), /what every machine of the board gets/);
+  const record = recordOf(e.dir);
+  const file = path.join(e.base, 'card.json');
+  const inRecord = (...args) => git(record, ...args);
+  const tip = inRecord('rev-parse', 'board');
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(inRecord('show', `board:cards/0/${no}.json`)), pid: 4711 }));
+  inRecord('read-tree', tip);
+  inRecord('update-index', '--cacheinfo', `100644,${inRecord('hash-object', '-w', file)},cards/0/${no}.json`);
+  const next = inRecord('commit-tree', inRecord('write-tree'), '-p', tip, '-m', 'a write of another program');
+  const own = (commit) => path.join(e.dir, '.minions', 'local', 'own', `${commit}.json`);
+  fs.renameSync(own(tip), own(next));
+  inRecord('update-ref', 'refs/heads/board', next);
+  assert.match(e.ok(['doctor']), new RegExp(`^what every machine of the board gets may say too much, for the record does not know this: .*pid`, 'm'));
+}));
