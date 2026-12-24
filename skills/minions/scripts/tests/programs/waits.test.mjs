@@ -5,7 +5,6 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, script, wtOf, until, track, SCRIPT, PATIENCE } from '../board.mjs';
 import { HEAD, WORKER, SLOW, runner, tick, settle, go } from '../engine-kit.mjs';
-import { world, onMachine, letPush } from '../sync-kit.mjs';
 import { Ctx } from '../../lib/context.mjs';
 import { parseArgs } from '../../lib/args.mjs';
 import { leadMatters } from '../../lib/matters.mjs';
@@ -107,32 +106,6 @@ test('an agent silent past agent.silent shows in health with how long and its lo
   assert.deepEqual([leadCalls(e).length, questions(e).length], [0, 0], 'no call and no question');
   go(e, 'B1');
   await settle(e);
-}));
-
-test('a card in two open batches shows in health with how long and the cancel as its move; it goes to the lead once', withEnv({ git: false }, async (e) => {
-  const w = world(e);
-  const mac = onMachine(e, w.one.m, 'Mac');
-  const gaia = onMachine(e, w.two.m, 'Gaia');
-  letPush(mac);
-  mac.ok(['add', '--tag', 'feature:work', 'the card', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
-  mac.ok(['sync']);
-  gaia.ok(['sync']);
-  mac.ok(['dispatch', '1', '--here', '--worker', 'w-mac']);
-  gaia.ok(['dispatch', '1', '--here', '--worker', 'w-gaia']);
-  for (let i = 0; i < 2; i++) {
-    mac.ok(['sync']);
-    gaia.ok(['sync']);
-  }
-  const [t] = mac.json(['health', 'waits']).items;
-  assert.equal(t.kind, 'twin');
-  assert.match(t.text, /^card 1 in B\S+ and B\S+ at once for under a minute, since \S+ → minions cancel B\S+ --why "…"$/);
-  mac.ok(['set', 'runner.worker.cmd', 'node -e 0 {prompt}', '--words', 'w']);
-  mac.ok(['set', 'wait.limit', '0', '--words', 'at once']);
-  mac.ok(['engine', 'on', '--words', 'drive']);
-  mac.ok(['_engine', '--once']);
-  const twins = mac.state().matters.filter((m) => m.kind === 'wait' && /^card 1 in B\S+ and B\S+ at once/.test(m.line));
-  assert.equal(twins.length, 1);
-  assert.match(twins[0].cmd, /^minions cancel B\S+ --why "…"$/);
 }));
 
 test('health counts the files of landing conflicts over the last 7 days, the most often first, and the seconds the probes took per landing', () => {

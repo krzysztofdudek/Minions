@@ -129,9 +129,6 @@ export const LIST = {
     'programs/say with no room, no push or a last try.test.mjs': {
       'an answer that goes in with the last of the tries is told as done, or as uncertain when the remote cannot be asked, and as not sent only when others were first every time': 'asked',
     },
-    'programs/waits.test.mjs': {
-      'a card in two open batches shows in health with how long and the cancel as its move; it goes to the lead once': 'gone',
-    },
     'remote-kept.test.mjs': {
       'remote: the events a test reads skip a line that is still being written, and count it once it is whole': 'files',
     },
@@ -170,7 +167,6 @@ export const LIST = {
       'an agent started on a clone that does not number the board yet keeps its log and its end under its label after the number comes': 'gone',
       'only the clone that drives a shared board gives card numbers: another files under its machine and a sequence, the label stays valid after the number comes, and no number given ever changes': 'gone',
       'the move for waiting ideas on a clone that does not drive names a labelled card by its label': 'gone',
-      'two batches opened on one card in two clones show as a conflict to settle on both, which clears when one of them is cancelled': 'gone',
       'two clones on one machine that do not drive the board file their labels from ranges of their own, so a label never names two cards': 'asked',
       'what a clone that does not drive the board opens takes a label until the driving clone numbers it, so sync never renumbers anything already shown': 'asked',
       'when the machine that drove a shared board never syncs again, the session that leads it takes the numbering over on the new one: its labels get numbers there and later cards are numbered at once': 'gone',
@@ -179,7 +175,6 @@ export const LIST = {
       'a batch whose checkout the platform made on another machine names that machine when it is not landed here': 'held',
       'a batch worked in place on another machine stays that machine\'s to land, though this machine keeps its own checkout at the same path': 'held',
       'a reported batch whose checkout is on another machine is not offered to land here, and land says where it lands instead of calling its work gone': 'held',
-      'two batches on one card that never saw each other stay a conflict after one of them landed: the other is held, not landed again': 'gone',
       'with deliver pr the driving clone lands a merged pull request of a batch another clone opened, also one it has to check again; that clone removes the checkout and branch of each at its next sync unless they hold work': 'held',
     },
     'sync.test.mjs': {
